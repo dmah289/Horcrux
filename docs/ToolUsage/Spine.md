@@ -130,4 +130,8 @@ delay đo tay.
 - **Anim chưa có event:** đọc `TrackEntry.AnimationTime` mỗi `LateUpdate` (sau khi Spine đã tiến frame) và bắn khi mốc nằm trong
   khoảng (frame trước, frame này]. Anim lặp thì thời điểm quay về đầu: khoảng bị cắt làm hai. Có event thật thì bỏ đường đọc
   thời điểm, không bắn hai lần. Biết anim có event chưa: duyệt `animation.Timelines` tìm `EventTimeline` có event cùng tên.
+- **Event đánh số theo vật trong preview** (`Hit_1…4`, `Move_1…4`): clip giả định số vật và nhịp so le cố định của bản
+  hoạ sĩ quay. Số vật thật đổi theo gameplay thì hiệu ứng của từng vật phát ở sự kiện thật (vật chạm đích); event của clip chỉ
+  neo khoảnh khắc không phụ thuộc số vật (bắt đầu hút, nắp sập). Nhiều vật đi qua một clip ngắn thì mỗi vật một lượt clip, vật
+  sau bắt đầu ở event kết lượt trước.
 - File có cả `using Spine;` lẫn `using UnityEngine;` thì `Animation` mơ hồ (CS0104): viết đủ `Spine.Animation`, `Spine.Event`.

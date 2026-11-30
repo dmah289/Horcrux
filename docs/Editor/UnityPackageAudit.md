@@ -6,7 +6,8 @@ Code: `Editor/UnityPackageAudit/Tools~/unitypackage_audit.py`
 - những file prefab, scene gốc cần kéo theo, tức đúng các dòng phải tick;
 - phần còn lại so với dự án: giống, khác bản hay mới.
 
-Mục đích là import đúng phần cần, và không để runtime, plugin đóng kèm đè bản dự án đang chạy.
+Mục đích là import đúng phần cần, và không để runtime, plugin đóng kèm đè bản dự án đang chạy. Có `--map` thì tool tự ghi phần cần
+vào thư mục của dự án, giữ guid, không qua hộp thoại import: cách agent nhập gói khi không tick hộp thoại được.
 
 ## Ngữ cảnh đã chốt
 
@@ -14,7 +15,7 @@ Mục đích là import đúng phần cần, và không để runtime, plugin đ
 |---|---|
 | Người dùng | agent soát gói rồi viết hướng dẫn import cho developer; developer chạy khi nhận gói mới |
 | Đầu vào | file `.unitypackage` và thư mục gốc dự án (chứa `Assets/`) |
-| Ranh giới | chỉ đọc và báo. Không import, không giải nén ra đĩa, không sửa dự án. Tick trong hộp thoại import do người dùng làm |
+| Ranh giới | mặc định chỉ đọc và báo. `--map … --write` ghi đúng các file `mới` của phần gốc cần (asset + `.meta` của gói) vào thư mục dự án đã ánh xạ; không ghi đè, không xoá, không gọi Unity |
 | Chỗ đặt | Python ở `Editor/UnityPackageAudit/Tools~/`, Unity không import, không vào build |
 | Phụ thuộc | thư viện chuẩn của Python; chạy được bằng `-I` |
 
@@ -22,7 +23,9 @@ Mục đích là import đúng phần cần, và không để runtime, plugin đ
 
 | Không làm | Vì |
 |---|---|
-| Tự import phần cần | hộp thoại import của Unity là chỗ người dùng thấy và quyết; tool chỉ chỉ dòng nào |
+| Gọi `AssetDatabase.ImportPackage` | chế độ không hộp thoại nhập cả gói, kể cả runtime đóng kèm; `--map` ghi file thẳng nên chỉ phần cần vào dự án |
+| `--map` ghi đè mục `khác bản`, mục gãy | bản dự án có thể là bản đã chỉnh hay đã được Unity lưu lại; ghi đè thuộc quyết định của người dùng (bảng Đọc kết quả) |
+| `--map` ghi một phần khi có chỗ vướng | gói là dữ liệu ngoài; ghi nửa chừng để lại dự án lưng chừng khó dọn hơn không ghi gì |
 | Đọc tham chiếu của asset nhị phân | asset lưu dạng nhị phân không đọc được bằng chuỗi `guid:`; tool báo `nhị phân` để người dùng biết danh sách có thể thiếu |
 | Diff nội dung file khác bản | đủ biết là khác để không import đè; cần diff thì giải nén file đó ra thư mục riêng rồi so |
 
@@ -57,6 +60,7 @@ in: cần cho gốc (từng file) · chỗ gãy · ngoài gói · không cần c
 ```bash
 T="<horcrux>/Editor/UnityPackageAudit/Tools~/unitypackage_audit.py"
 python -X utf8 -I "$T" <gói.unitypackage> --project <gốc dự án> [--root <chuỗi> …] [--list]
+python -X utf8 -I "$T" <gói> --project <gốc dự án> --root <chuỗi> … --map "<thư mục trong gói>=<thư mục dự án>" … [--write]
 python -X utf8 -I "$T" selftest
 ```
 
@@ -65,6 +69,8 @@ python -X utf8 -I "$T" selftest
 | `--project` | thư mục gốc dự án. Bỏ trống thì chỉ liệt kê gói, mọi mục coi là mới |
 | `--root` | chuỗi nằm trong đường dẫn của gốc cần dùng, không phân biệt hoa thường; lặp cờ cho nhiều gốc |
 | `--list` | in mọi file không cần cho gốc và mọi file dự án bị chạm, không cắt ở 15 dòng |
+| `--map` | `<tiền tố gói>=<tiền tố dự án>`, lặp cờ cho nhiều thư mục; tiền tố dài nhất thắng. In kế hoạch đặt từng file. Mục `giống` bỏ qua (dự án đã có guid đó); mục `khác bản`, gãy, `THIẾU`, mục `mới` không tiền tố nào khớp, đích đã có file hay ra ngoài `Assets/` thì dừng, không ghi file nào |
+| `--write` | cùng `--map`: ghi thật. Chạy lại sau khi ghi thì mọi mục thành `giống`, không lỗi |
 
 Vài giây cho gói vài trăm mục và dự án khoảng 8 000 asset.
 
@@ -91,6 +97,11 @@ Vài giây cho gói vài trăm mục và dự án khoảng 8 000 asset.
 3. `THIẾU` khác 0 thì dừng, hỏi người gửi gói trước khi import. `GÃY` hay `cùng tên` thì bỏ tick dòng đó, xử lý theo bảng trên.
 4. Sau khi import: dời phần vừa nhập về thư mục của dự án nếu cần. Guid giữ nguyên nên lần import gói sau tool vẫn nhận ra.
 
+Agent nhập thay developer: bước 1 xong thì chạy `--map` không `--write`, đọc kế hoạch, rồi thêm `--write`; quay lại Editor để
+Unity import, soát `git status` chỉ có thư mục vừa đặt. Gói lần sau của hoạ sĩ thường báo prefab `khác bản` vì Unity đã lưu lại
+bản đã import: xử theo bảng Đọc kết quả, không ghi đè. Script C# hoạ sĩ kèm để dựng preview (gắn hiệu ứng vào xương theo event)
+không thuộc phần cần: đọc nó để lấy *event → hiệu ứng → xương*, rồi dựng theo hệ của dự án.
+
 ## Nghiệm thu
 
 `selftest` dựng một gói và một dự án giả. Gói có prefab trỏ material, script của thư viện và một guid dựng sẵn. Material trỏ
@@ -106,6 +117,11 @@ khác. Phải đọc ra:
 - prefab khác bản đổi hết fileID báo `0/2`, gãy đúng override trỏ fileID cũ từ prefab dự án lồng nó; `m_SourcePrefab`
   (fileID 100100000, không là doc) không tính;
 - prefab mới trùng tên prefab dự án khác guid được báo, prefab mới không trùng tên thì không;
-- `--root` theo chuỗi chỉ lấy material và texture.
+- `--root` theo chuỗi chỉ lấy material và texture;
+- `--map`: gốc kéo theo mục khác bản thì không ghi gì · thiếu `--write` không ghi · mục mới không tiền tố nào khớp thì dừng · đích
+  ra ngoài `Assets/` thì dừng · một đích đã có file thì không ghi cả mục khác · ghi đúng mục mới, `.meta` giữ guid gói, mục giống
+  bỏ qua · chạy lại không lỗi.
 
-Đối chứng: thay `broken_refs`, `same_name_elsewhere` bằng hàm trả rỗng thì ba phép kiểm mới báo `SAI`.
+Đối chứng: thay `broken_refs`, `same_name_elsewhere` bằng hàm trả rỗng thì ba phép kiểm mới báo `SAI`; `safe_target` bỏ soát thì
+phép kiểm đích ra ngoài báo `SAI`. Chạy thật trên một gói hiệu ứng: ba prefab, bốn material, hai texture vào thư mục dự án, Unity
+import đủ ref material; lần chạy lại báo material, texture `giống`.

@@ -1,9 +1,11 @@
 """Soát một .unitypackage trước khi import: thứ gốc cần kéo theo, phần còn lại so với dự án. Xem docs/Editor/UnityPackageAudit.md.
 
   unitypackage_audit.py <gói.unitypackage> [--project <thư mục dự án>] [--root <chuỗi trong đường dẫn> …] [--list]
+  unitypackage_audit.py <gói> --project <dự án> --root … --map "<thư mục gói>=<thư mục dự án>" … [--write]
   unitypackage_audit.py selftest
 
-Đọc gói ngay trong bộ nhớ (tar.gz), không giải nén ra đĩa. Chỉ cần thư viện chuẩn của Python.
+Đọc gói ngay trong bộ nhớ (tar.gz), không giải nén ra đĩa; `--map --write` chỉ ghi các file mới của phần gốc cần, giữ guid.
+Chỉ cần thư viện chuẩn của Python.
 """
 import argparse
 import io
@@ -305,7 +307,97 @@ def audit(package, project, root_filters, list_all, out=print):
         for e in rest:
             out('  %-26s %9s  %s' % (status[e.guid][0], human(e.size), e.path))
     return dict(entries=entries, status=status, need=need, missing=missing, in_project=in_project, builtin=builtin,
-                broken=broken)
+                broken=broken, by_guid=by_guid, paths=paths)
+
+
+# ---------------------------------------------------------------- place
+
+def parse_maps(specs):
+    """['<tiền tố trong gói>=<tiền tố trong dự án>', …] → [(gói, dự án)], tiền tố dài trước để khớp sâu nhất."""
+    maps = []
+    for s in specs:
+        if '=' not in s:
+            sys.exit('unitypackage_audit: --map cần dạng <tiền tố gói>=<tiền tố dự án>, nhận "%s"' % s)
+        a, b = (x.strip().strip('/') for x in s.split('=', 1))
+        maps.append((a, b))
+    return sorted(maps, key=lambda m: -len(m[0]))
+
+
+def map_path(path, maps):
+    for a, b in maps:
+        if path == a or path.startswith(a + '/'):
+            return b + path[len(a):]
+    return None
+
+
+def safe_target(project, rel):
+    """Đường dẫn tuyệt đối trong project/Assets, hoặc None khi rel thoát ra ngoài (.., đường dẫn tuyệt đối)."""
+    if os.path.isabs(rel) or '..' in rel.replace('\\', '/').split('/'):
+        return None
+    base = os.path.realpath(os.path.join(project, 'Assets'))
+    full = os.path.realpath(os.path.join(project, rel))
+    return full if full.startswith(base + os.sep) else None
+
+
+def place(report, project, maps, write, out=print):
+    """Ghi phần gốc cần ra dự án theo --map, giữ guid của gói (.meta đi kèm), không qua hộp thoại import.
+    Chỉ ghi mục `mới`; mục `giống` bỏ qua vì dự án đã có cùng guid. Mọi nhãn khác, THIẾU, đích đã có file thì dừng trước khi
+    ghi byte nào: gói là dữ liệu ngoài, ghi một nửa rồi dừng còn tệ hơn không ghi."""
+    entries, status, by_guid, paths = report['entries'], report['status'], report['by_guid'], report['paths']
+    plan, problems = [], []
+    if report['missing']:
+        problems.append('gốc trỏ %d guid không có trong gói lẫn dự án (THIẾU ở trên)' % len(report['missing']))
+    for g in entries:
+        if g not in report['need'] or entries[g].is_dir:
+            continue
+        e = entries[g]
+        st, where = status[g]
+        if st == 'giống':
+            out('  bỏ qua  dự án đã có  %s' % (where or e.path))
+            continue
+        # trùng đường dẫn khác guid: guid chưa có, chỉ đường dẫn gốc của gói vướng; đích sau --map được soát riêng ở dưới
+        if st not in ('mới', 'trùng đường dẫn khác guid'):
+            problems.append('%s: %s' % (st, e.path))
+            continue
+        if not e.meta:
+            problems.append('gói thiếu .meta: %s' % e.path)
+            continue
+        if g in report['broken'] and report['broken'][g][2]:
+            problems.append('gãy tham chiếu: %s' % e.path)
+            continue
+        rel = map_path(e.path, maps)
+        if rel is None:
+            problems.append('không --map nào khớp %s' % e.path)
+            continue
+        full = safe_target(project, rel)
+        if full is None:
+            problems.append('đích ra ngoài Assets/: %s → %s' % (e.path, rel))
+            continue
+        if os.path.exists(full) or os.path.exists(full + '.meta') or rel in paths:
+            problems.append('đích đã có file: %s' % rel)
+            continue
+        plan.append((e, rel, full))
+    dests = [rel.lower() for _, rel, _ in plan]
+    if len(set(dests)) != len(dests):
+        problems.append('hai mục gói ghi vào cùng một đích')
+    out('')
+    out('đặt vào dự án: %d file%s' % (len(plan), '' if write else ' (chạy thử; thêm --write để ghi)'))
+    for e, rel, _ in plan:
+        out('  %s  ←  %s' % (rel, e.path))
+    if problems:
+        out('không ghi gì, %d chỗ phải xử lý trước:' % len(problems))
+        for p in problems:
+            out('  ' + p)
+        return False
+    if write:
+        for e, rel, full in plan:
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, 'wb') as fh:
+                fh.write(e.asset)
+            with open(full + '.meta', 'wb') as fh:
+                fh.write(e.meta)
+        out('đã ghi %d file kèm .meta; quay lại Editor để Unity import (thư mục mới tự sinh .meta)' % len(plan))
+    return True
 
 
 # ---------------------------------------------------------------- selftest
@@ -404,6 +496,29 @@ def selftest():
     r2 = audit(package, proj, ['Glow.mat'], False, out=lambda *_: None)
     need2 = {r2['entries'][g].path for g in r2['need']}
     check(need2 == {'Assets/FX', 'Assets/FX/Glow.mat', 'Assets/FX/glow.png'}, '--root chọn gốc theo chuỗi (%s)' % ', '.join(sorted(need2)))
+
+    # place: Win.prefab kéo theo Glow.mat (mới), glow.png và Comp.cs (giống: dự án đã có cùng guid)
+    quiet = lambda *_: None
+    def placed(rel):
+        return os.path.exists(os.path.join(proj, rel))
+    def run_place(roots, maps, write):
+        return place(audit(package, proj, roots, False, out=quiet), proj, parse_maps(maps), write, out=quiet)
+    check(not run_place([], ['Assets/FX=Assets/Game/FX'], True) and not placed('Assets/Game/FX/Win.prefab'),
+          'gốc kéo theo mục khác bản thì không ghi file nào')
+    check(run_place(['Win.prefab'], ['Assets/FX=Assets/Game/FX'], False) and not placed('Assets/Game/FX'),
+          'thiếu --write chỉ in kế hoạch, không ghi')
+    check(not run_place(['Win.prefab'], ['Assets/Nope=Assets/X'], True), 'mục mới không --map nào khớp thì dừng')
+    check(not run_place(['Win.prefab'], ['Assets/FX=../escape'], True) and not os.path.exists(os.path.join(tmp, 'escape')),
+          'đích ra ngoài Assets/ thì dừng')
+    write_project('Assets/Game/FX2/Win.prefab', b'cu', guid(50))
+    check(not run_place(['Win.prefab'], ['Assets/FX=Assets/Game/FX2'], True) and not placed('Assets/Game/FX2/Glow.mat'),
+          'một đích đã có file thì không ghi cả mục khác')
+    ok = run_place(['Win.prefab'], ['Assets/FX=Assets/Game/FX'], True)
+    with open(os.path.join(proj, 'Assets/Game/FX/Glow.mat.meta'), encoding='utf-8') as fh:
+        meta_ok = ('guid: %s' % g_mat) in fh.read()
+    check(ok and placed('Assets/Game/FX/Win.prefab') and meta_ok and not placed('Assets/Game/FX/glow.png'),
+          'ghi mục mới theo --map, .meta giữ guid gói, mục giống bỏ qua')
+    check(run_place(['Win.prefab'], ['Assets/FX=Assets/Game/FX'], True), 'chạy lại sau khi đặt: mọi mục đã giống, không lỗi')
     if fails:
         sys.exit('selftest: %d phép kiểm sai' % len(fails))
     print('selftest: mọi phép kiểm khớp đáp án dựng sẵn')
@@ -418,11 +533,18 @@ def main():
     p.add_argument('--project', default=None, help='thư mục gốc dự án (chứa Assets/); bỏ trống thì chỉ liệt kê gói')
     p.add_argument('--root', action='append', default=[], help='chuỗi nằm trong đường dẫn của gốc cần dùng; lặp cờ cho nhiều gốc. Mặc định mọi prefab, scene')
     p.add_argument('--list', action='store_true', help='in mọi file không cần cho gốc')
+    p.add_argument('--map', action='append', default=[],
+                   help='<tiền tố gói>=<tiền tố dự án>: đặt phần gốc cần vào dự án theo ánh xạ, giữ guid; lặp cờ cho nhiều thư mục')
+    p.add_argument('--write', action='store_true', help='cùng --map: ghi thật; thiếu thì chỉ in kế hoạch')
     a = p.parse_args()
     project = os.path.abspath(a.project) if a.project else None
     if project and not os.path.isdir(os.path.join(project, 'Assets')):
         sys.exit('unitypackage_audit: %s không có thư mục Assets' % project)
-    audit(a.package, project, a.root, a.list)
+    if (a.map or a.write) and not (project and a.map):
+        sys.exit('unitypackage_audit: đặt vào dự án cần cả --project và --map')
+    report = audit(a.package, project, a.root, a.list)
+    if a.map and not place(report, project, parse_maps(a.map), a.write):
+        sys.exit(1)
 
 
 if __name__ == '__main__':

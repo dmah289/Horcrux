@@ -82,6 +82,8 @@ playrun.sh: thấy .done → nhớ cursor console → playmode stop → PrefsSna
 | `PrefabDump.Refs(GameObject root, string pathFilter = null)` | một dòng mỗi ô reference của component logic (MonoBehaviour không phải UIBehaviour): `đường dẫn:Kiểu.ô -> đích (Kiểu)`; đích trong cây in đường dẫn, ngoài cây `asset tên`, ô trống `null`. Soát wiring sau khi sửa, thay khối, ghép prefab. Graphic, Selectable không in — ô của chúng là art, `Dump` đã có |
 | `ScreenBox.Of(GameObject target)` | khung trên Game view theo pixel, gốc trên trái: `Left` `Top` `Right` `Bottom` `Width` `Height`, `ToString()` ra `y top-bottom x left-right`. RectTransform: rect của chính nó, canvas Overlay đọc thẳng, canvas Camera và World qua `worldCamera` (thiếu thì `Camera.main`), không canvas qua `Camera.main`. Còn lại: gộp bounds mọi Renderer con đang bật, chiếu tám góc qua `Camera.main`. Không có cả hai thì ném `InvalidOperationException`. Gọi trong Play, sau khi layout chạy |
 | `ScreenBox.Of(Renderer renderer)` | khung của riêng renderer đó qua `Camera.main`, không gộp con: cho sprite nền có con nhô ra ngoài. Bounds gồm viền trong suốt của art: so với pixel demo thì lấy cột từ khung này rồi đo màu bằng `DemoCompare.Runs` trên cả demo lẫn ảnh chụp |
+| `StateLog.Start(StringBuilder sb, Func<string> state, CancellationToken ct)` | mỗi frame ở `PostLateUpdate` (sau Spine, Animator, tween) đọc `state()`, ghi `  t=<giây> <chuỗi>` vào `sb` khi chuỗi đổi; lần đọc đầu ở frame kế. Trả lời *chặng nào bắt đầu lúc nào* không cần ghi mỗi frame: chuỗi chỉ gồm thứ đổi theo chặng (tên clip, cờ, số đếm), không gồm vị trí. `state` ném thì ghi một dòng rồi dừng |
+| `StateLog.Restart()` · `Note(string)` · `Elapsed` · `Dispose()` | `Restart` đặt t=0 về bây giờ và ghi lại trạng thái ở lần đọc kế — gọi trong `begin` của `FrameRecorder.RecordAsync` thì t trùng số frame ảnh ÷ 30 · `Note` ghi `  t=… * <chữ>` lên cùng dòng thời gian (thao tác script vừa gõ, vật vừa chạm) · `Dispose` dừng, gọi lại không sao |
 | `new FrameSheet(RectInt crop, int shrink = 2)` | `crop` theo pixel Game view, gốc dưới trái, `width` 0 là cả màn; `shrink` thu nhỏ nguyên lần |
 | `FrameSheet.CaptureAsync(CancellationToken ct)` | chờ cuối frame hiện tại rồi chụp Game view (gồm UI overlay). Gọi trong `Act` của FeelTrace là chụp đúng frame đó |
 | `FrameSheet.Save(string pngPath, int columns)` · `Count` · `Dispose()` | ghép lưới: ảnh 0 trên trái, đi theo hàng, khe 4 px xám; `Dispose` huỷ texture đã chụp |
@@ -246,6 +248,9 @@ Run In Background và auto-tick runner tự bật, và trả lại khi thoát �
   `FeelTraceRecorder`, `FrameRecorder` (tự trả về giá trị trước đó ở mọi đường ra).
 
 ## Kiểm thử
+
+`StateLog` kiểm bằng chạy thật: probe một vật Spine nối nhiều clip in đúng thứ tự clip, mỗi đổi một dòng, mốc `Note`
+xen đúng chỗ; chuỗi có vị trí thì ra mỗi frame một dòng (lý do câu "không gồm vị trí" ở bảng API).
 
 `Tests/EditMode/ProbeTests.cs`: `Field`, `Call` với private khai trên base, tên không có thì ném; `Shrink` lấy trung bình trong vùng
 cắt; `Compose` đặt ảnh 0 trên trái theo hàng; `Dump` tính bounds trong hệ toạ độ root và đánh dấu object tắt.

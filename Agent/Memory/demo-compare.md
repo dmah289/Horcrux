@@ -22,6 +22,13 @@ Bài học đã trả giá khi làm việc với `demo-compare`. Đọc trọn c
 **Thấy:** thiết kế chọn một hằng số cho quãng đưa vật ra ngoài mép vì vật "neo theo mép"; đo sáu cỡ màn thì quãng cần bằng nhau ở mọi cỡ rộng hơn tỉ lệ thiết kế, rồi tăng dần ở màn cao hơn. **Vì:** độ lệch pixel thiết kế co giãn theo chiều cao màn, còn camera qua tỉ lệ thiết kế thì giữ bề ngang: lề tính bằng unit lớn dần theo chiều cao. Nhiều cỡ cho cùng một số không chứng minh là hằng khi chúng nằm cùng phía của ngưỡng.
 **Làm:** câu "không đổi theo tỉ lệ màn" trong thiết kế là giả định tới khi đo: plan đặt bước đo ở các cỡ nằm hai phía tỉ lệ thiết kế, kèm luật dừng khi lệch quá ngưỡng; hằng số lấy theo cỡ xấu nhất cộng lề, hoặc tính lúc chạy (`workflow` › Nghiệm thu).
 
+### Art mới thay art cũ, chơi thử thấy nhỏ hay to hơn demo cả lần
+`2026-11` · vấp 1 · đã đo · đúng với art thay thế có video demo của hoạ sĩ
+**Thấy:** skeleton mới đặt scale cho thân rộng bằng sprite cũ nó thay; quay Play so demo thì nhỏ hơn khoảng 1.9 lần, phải dựng lại cỡ
+và độ lệch trong prefab. **Vì:** "giữ cỡ vật cũ" trông an toàn nhưng cỡ cũ không phải mốc: hoạ sĩ thiết kế lại cả tỉ lệ với vật kề.
+**Làm:** trước khi đặt scale trong prefab, đo trên video demo tỉ số vật mới với một vật world đứng cạnh (thanh, ô, hộp) và lấy
+cùng tỉ số trong Editor (`demo-compare` › Demo là video); cỡ vật cũ chỉ dùng khi không có demo, và ghi là nháp chưa đo.
+
 ### Cỡ màn đọc trong Editor là cỡ cửa sổ, không phải cỡ máy
 `2026-10` · vấp 1 · đã đo
 **Thấy:** tính bố cục theo `Handles.GetMainGameViewSize()` ra số của cửa sổ Game view. **Vì:** ở Free Aspect hàm trả cỡ cửa sổ đang mở, không phải độ phân giải máy đang giả lập.
