@@ -21,9 +21,7 @@ nhận reference · đọc ngầm giá trị prefab ở `Start` thay vì phơi �
   nằm trên component code; asset chỉ giữ phần code không chạm, tooltip nói rõ phần nào.
 - **Bắt buộc nối bằng code thì bên đời ngắn tự trình diện với bên đời dài:** đăng ký và huỷ là **một cặp trong một file**,
   xong **trước tín hiệu cần tới nó**.
-- **Điều kiện dựng hệ là mục "Trước khi chạy" của tài liệu module** (`docs` › `.md`): tạo asset, dựng GameObject, gán
-  reference, đặt layer, thêm scene vào build. Bước setup tay là cách developer hiểu hệ; đổi lại hệ **nợ** mục đó đủ dựng lại
-  từ 0.
+- **Bước setup tay là cách developer hiểu hệ;** đổi lại hệ **nợ** mục "Trước khi chạy" đủ dựng lại từ 0 (`docs` › `.md`).
 
 ## Agent thao tác Editor qua công cụ
 
@@ -31,8 +29,8 @@ Khi được giao làm thao tác Editor qua MCP, CLI, eval:
 
 - **Kết quả là asset đã lưu** developer mở ra thấy, không phải code chạy lúc boot làm thay. Nghiệm thu **sau khi lưu và nạp
   lại** — lỗi pivot, override mất chỉ lộ sau khi nạp.
-- **Gọi helper Horcrux, không chép khung vào eval:** mở, sửa, lưu prefab, dump, chụp, đo đã có sẵn và đã compile thật (tìm
-  ở `docs/Editor/`); eval chỉ còn phần riêng của bài.
+- **Gọi helper Horcrux, không chép khung vào eval:** mở, sửa, lưu prefab, dump, chụp, đo đã có sẵn và đã compile thật
+  (`reuse-gate` › tra cứu › Khảo sát); eval chỉ còn phần riêng của bài.
 - **Nhìn trước khi sửa:** đọc giá trị qua engine (dump cây, field serialize, override) trước khi chạm — tên file và số trong
   YAML có thể đánh lừa.
 - **Soát `git status` ngay sau mỗi lệnh lưu**; file ngoài phạm vi thì báo. Giá trị developer đổi giữa hai lượt là quyết định

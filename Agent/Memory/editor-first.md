@@ -2,25 +2,10 @@
 
 Bài học đã trả giá khi làm việc với `editor-first`. Đọc trọn cùng lúc với rule hoặc skill đó. Hình dạng và vòng đời ở `docs` › Agent.
 
-### Tham chiếu serialize nạp ra null sau khi đổi kiểu field
-`2026-11` · vấp 1 · đã đo · đúng với prefab đang mở trong Prefab Mode
-**Thấy:** đổi kiểu một field `[SerializeField]` tham chiếu (vd. `Transform` → `SpriteRenderer`) lúc prefab dùng nó đang mở; ref cũ nạp ra null, lần lưu kế ghi null xuống đĩa. **Vì:** recompile nạp lại bản trong bộ nhớ theo kiểu mới, object cũ không khớp; Auto Save lưu đúng bản đã mất ref.
-**Làm:** không đổi kiểu field tham chiếu khi prefab dùng nó đang mở; đổi xong kiểm ref trên đĩa và bằng eval trên object đã nạp.
-
 ### `m_LocalPosition` trong YAML đổi mà không ai chỉnh vị trí
 `2026-10` · vấp 1 · đã đo
 **Thấy:** so YAML prefab giữa hai mốc thấy `m_LocalPosition` lệch dù không ai chỉnh vị trí. **Vì:** object có `PositionConstraint` bật thì `m_LocalPosition` serialize giá trị constraint đánh giá lúc lưu, không phải giá trị authoring.
 **Làm:** khi so prefab vẫn giữ `m_LocalPosition` trong diff; lệch ở object có constraint bật thì đọc là giá trị đánh giá, soát constraint trước khi coi là thay đổi thật.
-
-### Gán sorting layer bằng `intValue` thành 0, không báo
-`2026-11` · vấp 1 · đã đo
-**Thấy:** gán `uniqueID` sorting layer trong TagManager qua `SerializedProperty.intValue` với số âm, giá trị thành 0 im lặng; so ID với YAML của renderer thì lệch dấu. **Vì:** `uniqueID` là `uint`, còn YAML renderer ghi cùng ID dưới dạng số có dấu.
-**Làm:** gán qua `uintValue`; so ID giữa TagManager và renderer thì quy hai phía về một kiểu.
-
-### Tên root prefab dựng bằng script không như đã đặt
-`2026-11` · vấp 1 · đã đo
-**Thấy:** đặt tên root rồi lưu, root mang tên khác. **Vì:** `PrefabUtility.SaveAsPrefabAsset` đặt tên root theo tên file.
-**Làm:** đặt tên ở đường dẫn file; đổi tên root là đổi tên file.
 
 ### Dời một nhánh con từ prefab ra scene tưởng phải mổ YAML
 `2026-11` · vấp 1 · đã đo

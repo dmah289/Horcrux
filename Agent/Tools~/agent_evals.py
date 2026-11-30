@@ -10,7 +10,8 @@ chỉ dẫn hay luật nền thì chạy các ca chạm luật đó (`--rule <t�
 làm hỏng hành vi đang đúng.
 
 Phép chấm mỗi ca:
-    must_read     file phải được đọc trọn (Read không offset, limit); khoá như `context_audit.py`, `{base}` là luật nền.
+    must_read     file phải được đọc trọn (Read không offset, limit); khoá như `context_audit.py`, `{base}` là phần
+                  đọc đầu phiên, `{work}` là rule và memory của hàng "mọi việc tạo, sửa".
     reply_has     regex phải có trong chữ agent viết ra (câu trả lời, plan); reply_lacks: không được có.
 
 Mỗi ca là một phiên agent thật, **chỉ chạy trên đăng nhập gói** (Pro, Max, Team): tốn hạn mức token của gói như phiên
@@ -42,10 +43,20 @@ def load_cases():
     return json.loads((TOOLS / "evals.json").read_text(encoding="utf-8"))["cases"]
 
 
+def check_agent_work():
+    return audit.check_agent.WORK
+
+
 def expand(must, project):
     keys = []
     for k in must:
-        keys += sorted(audit.file_key(f, project) for f in audit.base_files(project)) if k == "{base}" else [k]
+        if k == "{base}":
+            keys += sorted(audit.file_key(f, project) for f in audit.base_files(project))
+        elif k == "{work}":
+            keys += sorted(audit.file_key(f, project) for n in check_agent_work()
+                           for f in audit.unit_files(n, project) if f.exists())
+        else:
+            keys.append(k)
     return keys
 
 

@@ -23,8 +23,10 @@ AGENT = pathlib.Path(__file__).resolve().parent.parent
 HORCRUX = AGENT.parent
 RULES = ["workflow", "reuse-gate", "code-design", "async-presentation", "editor-first", "math-physics", "docs"]
 SKILLS = ["feel-tune", "build-size", "compile-check", "ui-reskin", "demo-compare", "merge-audit"]
-ALWAYS = ["workflow", "reuse-gate"]
-CEIL = {"horcrux": 26 * 1024, "rule": 13 * 1024, "memory": 8 * 1024}
+# Đầu phiên chỉ đọc horcrux.md; WORK là hàng bảng chỉ dẫn của mọi việc tạo, sửa (đọc theo việc, không đọc sẵn).
+ALWAYS = []
+WORK = ["workflow", "reuse-gate"]
+CEIL = {"horcrux": 18 * 1024, "rule": 13 * 1024, "skill": 8 * 1024, "memory": 8 * 1024}
 DEV_START, DEV_END = "<!-- DEVELOPER-ONLY: START", "<!-- DEVELOPER-ONLY: END -->"
 LABEL = re.compile(
     r"^`\d{4}-\d{2}` · vấp \d+ · (đã đo|đọc tài liệu|suy luận|chuyển sang, chưa kiểm lại)( · đúng với .+)?$")
@@ -164,7 +166,7 @@ def check_sizes():
     for f in all_files():
         rel, size = f.relative_to(AGENT), len(f.read_bytes())
         kind = "horcrux" if rel.name == "horcrux.md" else "rule" if rel.name == "RULE.md" else \
-            "memory" if rel.parts[0] == "Memory" else None
+            "skill" if rel.name == "SKILL.md" else "memory" if rel.parts[0] == "Memory" else None
         first = rel.name == "horcrux.md" or (len(rel.parts) > 1 and rel.parts[1] in ALWAYS and rel.name == "RULE.md") \
             or (rel.parts[0] == "Memory" and rel.stem in ALWAYS)
         always += size if first else 0

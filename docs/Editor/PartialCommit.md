@@ -10,7 +10,7 @@ chỉ còn phần chưa commit.
 
 | Mục | Chốt |
 |---|---|
-| Người dùng | agent commit việc của mình khi developer hay session khác đang sửa dở cùng repo, kể cả cùng file (skill `workflow` › commit) |
+| Người dùng | agent commit việc của mình khi developer hay session khác đang sửa dở cùng repo, kể cả cùng file (`workflow` › Git) |
 | Đầu vào | path tính từ gốc repo chứa thư mục hiện tại; submodule thì chạy trong submodule |
 | Ranh giới | chỉ tạo commit và dời nhánh hiện tại; không push, không sửa working tree, không chạm path đã stage riêng |
 | Chỗ đặt | `Editor/PartialCommit/Tools~/`; cần `git`, Python 3; không có C# |

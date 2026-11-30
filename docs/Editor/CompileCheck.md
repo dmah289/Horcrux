@@ -106,6 +106,11 @@ bash "<horcrux>/Editor/CompileCheck/Tools~/verify.sh" --csproj <A.csproj,B.cspro
 | `UNITY_CLI` | biến môi trường ép đường dẫn `unity.exe`; mặc định `unity` trên PATH |
 | `MSBUILD` | biến môi trường ép đường dẫn `MSBuild.exe`; không đặt thì dùng `dotnet` trên PATH, thiếu nữa thì MSBuild mới nhất của Rider hay Visual Studio trong `Program Files` ổ c–h |
 
+Tên csproj và assembly test của dự án ghi trong file hướng dẫn agent của dự án (`CLAUDE.md`), để Plan và task chỉ chép một
+dòng; chưa có thì lấy từ `.asmdef` trong `Assets/` và csproj cùng tên ở gốc. Task chạm Horcrux thêm
+`com.horcrux.runtime.csproj,com.horcrux.editor.csproj` và `Horcrux.EditModeTests`. Chạy tiền cảnh; hạn giờ lệnh gọi dài
+hơn `--timeout`.
+
 Thời gian (đo 2026-11): Refresh 3 s · recompile 1–20 s · chọn test 1–3 s · mỗi lượt `test run` ~6 s cộng thời gian test ·
 build (chỉ khi không Editor hay recompile LỖI) 3 s mỗi csproj khi đã build trước đó, 25–30 s lần đầu.
 

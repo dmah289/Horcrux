@@ -48,6 +48,8 @@ mặc định `public`, explicit interface chỉ cho method gọi sai gây mất
 hằng) · `Implementations/` giữ thứ dự án chỉ **wire** (host, bootstep, `*Initializer`) · mỗi bên chia `Foundations/` (độc
 lập) và `Composites/` (kết hợp) · `Utilities/` ngoài cả hai. Namespace
 `Horcrux.Runtime.<Abstractions|Implementations>.<Hệ>`: tầng `Foundations`/`Composites` chỉ ở thư mục, không vào namespace.
+Bọc SDK bên thứ ba ở `Vendors/<Vendor>/`, namespace `Horcrux.Vendors.<Vendor>`; mỗi package phụ thuộc thêm một assembly
+con, để dự án không cài package đó vẫn compile.
 
 > **Nền tảng** — `partial class` nửa framework nửa dự án: **hỏng** (phải cùng assembly, `.asmref` vào framework thì không
 > tra được type dự án). `abstract class` ở framework, dự án khai subclass: **đúng**; phần framework không "tự chạy được"

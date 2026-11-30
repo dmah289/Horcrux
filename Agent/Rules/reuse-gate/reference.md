@@ -4,6 +4,13 @@ Nền tảng và Sổ tay của `reuse-gate`. Đọc mục được bảng Tra c
 
 ## Khảo sát
 
+- **Tìm theo động từ, không theo tên miền:** helper nằm trong `docs/Editor/<Tool>.md` của Horcrux và tài liệu module cạnh
+  code dự án, đặt tên theo việc nó làm. Trước eval dựng, chụp, đo, soát hay sửa asset, grep các file đó theo động từ và
+  triệu chứng (`chụp`, `soát`, `Audit`, `gãy`, `World(`, `Edit(`, `BBox`, `Dump`); tìm theo miền đang làm (VFX, world,
+  Spine) thì không ra. Viết test cho asset thì grep `Tests/` theo tên type asset trước.
+- **Trùng tên với Horcrux** (CS0121 giữa hai extension cùng tên khi file `using` cả hai namespace): sửa `using` ở chính file
+  đó — giữ bản Horcrux, bỏ `using` namespace dự án nếu file không cần gì khác từ đó; không alias, không đụng file extension;
+  gộp hai bản là đề xuất riêng.
 - **Đường di sản song song** (hệ cũ còn sống cạnh hệ mới): đếm call site đường cũ trước khi thêm vào đường mới — nhánh sót
   lại vẫn chạy, chỉ lệch cấu hình.
 - **Hệ port từ dự án khác** thì diff với **bản nguồn hiện tại** (kể cả giá trị mặc định trong scene), hỏi nhánh nào là lõi

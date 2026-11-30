@@ -5,81 +5,39 @@ description: Dùng khi chỉnh, refactor hay dò lỗi feeling của game Unity 
 
 # feel-tune — chỉnh feeling với công cụ dựng sẵn
 
-Skill dưới `Agent/horcrux.md` (NT, tầng, ký hiệu định nghĩa ở đó).
-`<horcrux>` là gốc Horcrux trong dự án. API chi tiết: `docs/Editor/Probe.md`, `docs/Editor/FeelTrace.md`.
-Khi nào được vào Play và khi nào giao developer chơi thử: `workflow` › Nghiệm thu. Số tinh chỉnh là nháp: NT11.
+Skill dưới `Agent/horcrux.md` (NT, tầng, ký hiệu định nghĩa ở đó). Khi nào được vào Play, khi nào giao developer chơi thử:
+`workflow` › Nghiệm thu. Số tinh chỉnh là nháp: NT11. Sửa theo `async-presentation`.
 
 ## Luật
 
-- **Đo bằng công cụ dựng sẵn, chọn theo câu hỏi** (bảng dưới): khung vào Play, thử lại eval, bắt log, khoá fps, chụp, ghép
-  ảnh đã có. Thiếu thì mở rộng công cụ Horcrux hoặc class đường tắt của dự án (NT6). Dữ liệu thô không vào ngữ cảnh: trace
-  đọc qua `stat`, `diff`, `sig`; kết quả probe dưới 4 KB; ảnh là một sheet đã cắt và thu nhỏ.
-- **Refactor phải giữ chuyển động thì chứng minh bằng trace**, không bằng mắt — quay mốc **trước** khi sửa: mỗi frame ở cuối
-  frame, frame rate khoá (`Time.captureFramerate`), kịch bản gõ qua đúng đường input thật, ghi mọi thuộc tính nhìn thấy của
-  mọi entity. Chứng minh trace **tất định** trước — hai lần quay mốc 0 chênh, so theo chữ ký trạng thái đầu (thời gian nạp
-  đổi số lần gọi `Random`) — rồi mới so trước–sau. Trace chứng minh "không đổi", không thay chơi thử.
-- **Lỗi bố cục thì `PrefabDump` trước**, không vào Play. **Sửa theo `async-presentation`**; báo cáo số đo kèm tên file, phần cảm giác giao kịch bản chơi thử.
+- **Đo bằng công cụ dựng sẵn, chọn theo câu hỏi** (bảng dưới); thiếu thì mở rộng công cụ Horcrux, hoặc class đường tắt
+  `*Probe` của dự án cho phần đưa game tới trạng thái cần đo (NT6). Dữ liệu thô không vào ngữ cảnh: trace đọc qua bản tóm,
+  kết quả probe vài KB, ảnh là một sheet đã cắt và thu nhỏ; một lần đo là một lệnh chạy cả kịch bản.
+- **Refactor phải giữ chuyển động thì chứng minh bằng trace**, không bằng mắt — quay mốc **trước** khi sửa, frame rate
+  khoá, kịch bản gõ qua đúng đường input thật, ghi mọi thuộc tính nhìn thấy của mọi entity. Chứng minh trace **tất định**
+  trước (hai lần quay mốc 0 chênh) rồi mới so trước–sau. Trace chứng minh "không đổi", không thay chơi thử.
+- **Luồng kẹt giữa chừng thì không dừng Play:** đọc console tới dòng cuối trước khi im, rồi đọc trạng thái hai bên chỗ đứt
+  (hệ ngoài đã trả chưa, bên chờ còn sống không) — dừng Play là mất chính thứ cần nhìn.
+- **Lỗi bố cục thì dump prefab trước**, không vào Play. Báo cáo số đo kèm tên file; phần cảm giác giao kịch bản chơi thử.
 
 ## Chọn công cụ theo câu hỏi
 
-| Câu hỏi | Công cụ | Vào Play |
-|---|---|---|
-| vị trí, cỡ, sorting, bounds trong prefab; override của prefab lồng nhau | `PrefabDump.DumpAsset(path, filter)` qua `script eval` | không |
-| refactor có giữ nguyên chuyển động | FeelTrace: quay mốc, sửa, quay lại, `feeltrace.py diff` | có |
-| chuyển động cao bao nhiêu, bao lâu, vọt lố bao nhiêu | FeelTrace quay một lần, `stat <entity> --from --to` | có |
-| GC, batches, renderer bật mà không vẽ lúc diễn | `feeltrace.sh --gc`, `stat <file> M0 --cols 0` | có |
-| một hàm có cấp phát dưới vài chục KB | test PlayMode `Is.Not.AllocatingGCMemory`, **không** đọc từ M0 — GC mỗi frame trong Editor có nền nhiễu ≈ 100 KB | có |
-| trạng thái nội bộ sau một chuỗi thao tác | `playrun.sh` + `PlayProbe.Run` | có |
-| developer giao kiểm kịch bản hành vi (thiếu điều kiện thì rẽ nhánh nào, đủ thì ghi đúng số) | một probe chạy hết các ca: dựng dữ liệu, `Click`, đọc số trước–sau; runner trả PlayerPrefs, save ngoài PlayerPrefs thì probe tự trả (`docs/Editor/Probe.md` › Bẫy); mỗi ngữ cảnh cửa tự chọn (menu, màn chơi) là một ca | có |
-| luồng dừng giữa chừng, Editor còn giữ nguyên (không chuyển màn, popup kẹt) | **không dừng Play**: `console_digest.py` tới dòng cuối trước khi im, rồi `PlayProbe.Field` đọc trạng thái hai bên chỗ đứt (hệ ngoài đã trả chưa, bên chờ còn sống không) | đang Play |
-| sửa xong, tái hiện luồng (thắng → quảng cáo → chuyển màn) | `playrun.sh`: `WaitForSceneAsync` trước mọi service, `Call` handler nút hay `Click`, đóng quảng cáo giả (`docs/Editor/Probe.md` › Bẫy), ghi số trước–sau | có |
-| mất hình, lệch lớp, nháy ở một frame | `FrameSheet` trong probe hay `Act` của kịch bản, một PNG | có |
-| vật đứng đâu trên màn, cách mép bao nhiêu, đã ra ngoài khung chưa, ở nhiều cỡ màn hay máy | `ScreenBox.Of` trong probe, chạy với `SIZES`, `DEVICES` (pixel, so với `Screen.width`, `height`) | có |
-| một look ở vài giá trị thông số (lớp vẽ có bị che, độ toả, offset, scale đỉnh) | `UICapture.Variants` qua `script eval` (`docs/Editor/UIReskin.md`) | không |
-| tiếng "không phát", to nhỏ lệch giữa các tiếng | nguồn đang phát chưa (`PlayProbe.Field`), rồi nút `Audit Loudness` của catalog audio (`docs/Runtime/AudioSystem/AudioSystem.md`): file nhỏ hơn mặt bằng hàng chục dB nghe như không phát — sửa file, không sửa code | không (audit) |
-| FPS, giật, nóng máy chỉ thấy trên máy thật; build đang cài có bản sửa chưa | DeviceProbe (`docs/Editor/DeviceProbe.md`): `play --fps-out` kịch bản có mốc, `summary` theo trạng thái màn, tách CPU/GPU bằng `threads`, `res-ab` | trên máy |
-| chơi lại đúng chuỗi thao tác developer báo lỗi trên máy | `record` lúc developer chơi, `play` để tái hiện và đo | trên máy |
-| event analytics, doanh thu quảng cáo build thật có gửi đi không, mang tham số gì | DeviceProbe `events` (`docs/Editor/DeviceProbe.md` › Kiểm event analytics) | trên máy |
-| cảm giác, nhịp, "đã tay" | developer chơi thử | — |
+| Câu hỏi | Công cụ | Vào Play | Tài liệu |
+|---|---|---|---|
+| vị trí, cỡ, sorting, bounds, override trong prefab | `PrefabDump` | không | `Probe.md` |
+| refactor có giữ nguyên chuyển động | FeelTrace quay mốc → sửa → quay lại → `diff` | có | `FeelTrace.md` |
+| chuyển động cao, lâu, vọt lố bao nhiêu | FeelTrace `stat` | có | `FeelTrace.md` |
+| GC, batches, renderer bật mà không vẽ lúc diễn | FeelTrace `--gc` | có | `FeelTrace.md` |
+| một hàm có cấp phát nhỏ | test PlayMode `Is.Not.AllocatingGCMemory`, không đọc GC theo frame (Editor có nền nhiễu) | có | `FeelTrace.md` |
+| trạng thái nội bộ sau một chuỗi thao tác; kiểm kịch bản hành vi nhiều ca; tái hiện một luồng sau khi sửa | `PlayProbe` qua `playrun.sh` | có | `Probe.md` |
+| luồng dừng giữa chừng, Play còn giữ nguyên | `console_digest.py` + `PlayProbe.Field` | đang Play | `Probe.md` |
+| mất hình, lệch lớp, nháy ở một frame | `FrameSheet` | có | `Probe.md` |
+| vật đứng đâu trên màn, cách mép bao nhiêu, ở nhiều cỡ màn, nhiều máy | `ScreenBox` | có | `Probe.md` |
+| một look ở vài giá trị thông số | `UICapture.Variants` | không | `UIReskin.md` |
+| tiếng "không phát", to nhỏ lệch nhau | nguồn đang phát chưa (`PlayProbe.Field`), rồi audit độ to của catalog audio — file nhỏ hơn mặt bằng hàng chục dB nghe như không phát: sửa file, không sửa code | không | tài liệu hệ audio |
+| FPS, giật, nóng máy chỉ thấy trên máy thật; build đang cài có bản sửa chưa | DeviceProbe `play --fps-out`, `summary`, `threads` | trên máy | `DeviceProbe.md` |
+| chơi lại đúng chuỗi thao tác developer báo lỗi | DeviceProbe `record` rồi `play` | trên máy | `DeviceProbe.md` |
+| event analytics, doanh thu quảng cáo của build thật | DeviceProbe `events` | trên máy | `DeviceProbe.md` |
+| cảm giác, nhịp, "đã tay" | developer chơi thử | — | — |
 
-## Lệnh
-
-```bash
-# Không vào Play: dump một nhánh prefab
-unity cmd --project-path <project> --result-only script eval --code 'return Horcrux.Editor.Probe.PrefabDump.DumpAsset("<prefab>", "<nhánh>");'
-
-# Luồng dừng giữa chừng trong phiên developer để nguyên: tóm console, đọc dòng cuối trước khi im
-PROJECT_PATH=<project> python -X utf8 -I "<horcrux>/Editor/Probe/Tools~/console_digest.py" --drop "^Tween" [--level error] [--since <cursor>]
-
-# Chạy một probe trong Play, in kết quả
-bash "<horcrux>/Editor/Probe/Tools~/playrun.sh" <probe.cs> <file ra>
-
-# Quay trace, so, tóm tắt
-bash "<horcrux>/Editor/FeelTrace/Tools~/feeltrace.sh" [--gc] <kịch bản.cs> <runs> <tên>   # unity.exe: UNITY_CLI, rồi `unity` trên PATH
-python -X utf8 -I "<horcrux>/Editor/FeelTrace/Tools~/feeltrace.py" pairs "<runs>/*.txt"   # quay tới khi có hai file cùng chữ ký
-python -X utf8 -I "<horcrux>/Editor/FeelTrace/Tools~/feeltrace.py" diff <a> <b>
-python -X utf8 -I "<horcrux>/Editor/FeelTrace/Tools~/feeltrace.py" stat <file> <entity> --cols 1.y,3 --from 0 --to 120
-
-# Máy Android thật: đọc máy, chụp nhỏ, chạy cả kịch bản một lệnh kèm FPS theo mốc
-python -X utf8 -I "<horcrux>/Editor/DeviceProbe/Tools~/device.py" info
-python -X utf8 -I "<horcrux>/Editor/DeviceProbe/Tools~/device.py" shot a.jpg --scale 0.35
-python -X utf8 -I "<horcrux>/Editor/DeviceProbe/Tools~/device.py" play <kịch bản.txt> --fps-out fps.log
-```
-
-Probe tối thiểu (thân hàm, không `using`, type viết đủ namespace):
-
-```csharp
-var outPath = @"__OUT__";
-Horcrux.Editor.Probe.PlayProbe.Run(outPath, async (sb, ct) =>
-{
-    await <Game>.Editor.Probe.<Game>Probe.<ĐưaTớiTrạngThái>Async(ct);
-    // gõ, chờ, đo; ghi số đã tính vào sb, không ghi mỗi frame
-});
-return "playrun";
-```
-
-**Đường tắt của dự án:** mỗi dự án giữ **một class Editor** `*Probe` đưa game tới trạng thái cần đo (vào màn chơi, chờ rảnh,
-chọn entity, gọi hàm private qua `PlayProbe.Call`). Đường tắt cần lần thứ hai thì thêm vào class đó; kịch bản FeelTrace
-của dự án dùng chung nó, dự án chỉ viết kịch bản.
-
-Trên máy thật: cả đoạn chơi viết thành một file kịch bản chạy bằng `play`; ảnh `--scale 0.35` chỉ ở điểm kiểm.
+Tài liệu ở `docs/Editor/`: lệnh, cờ, mẫu script, hợp đồng của đường tắt `*Probe`, cách đọc kết quả.

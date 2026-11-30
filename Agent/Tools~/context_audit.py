@@ -123,8 +123,9 @@ def cmd_plan(args):
     print(f"\n{'loại việc':52} {'bắt buộc':>22} {'chạm hết':>22}")
     seen_base = {f.resolve() for f in base}
     for task, must, extra in routing_rows():
-        if task.startswith("Mọi tác vụ") or not must:
+        if not must or must == check_agent.WORK:
             continue
+        must = check_agent.WORK + must if not task.startswith("Hỏi, đọc") else must  # hàng việc tạo, sửa gộp WORK
         def load(names):
             fs = {f.resolve() for n in names for f in unit_files(n, project) if f.exists()} - seen_base
             return sum(size(f) for f in fs)

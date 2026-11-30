@@ -47,17 +47,14 @@ Rule dưới `Agent/horcrux.md` (NT, tầng, ký hiệu định nghĩa ở đó)
 
 ## Module — độc lập trước, kết hợp là ngoại lệ (NT4, NT8)
 
-- Ranh giới hệ **nhìn thấy được** trong cấu trúc dự án. **Module không tham chiếu implementation của nhau** — trung gian
-  (interface, event bus, dữ liệu thuần) chọn theo bài toán, miễn đổi một bên không sửa bên kia. **Consumer cần method nào
-  thì method đó thuộc contract.**
+- **Module không tham chiếu implementation của nhau** — trung gian (interface, event bus, dữ liệu thuần) chọn theo bài
+  toán, miễn đổi một bên không sửa bên kia. **Consumer cần method nào thì method đó thuộc contract.**
 - Phân tầng quyết từ đầu: hệ **độc lập** · hệ **kết hợp** · **Utilities** static, không phụ thuộc hệ nào. File đặt nhầm
   tầng là một phụ thuộc giấu.
-- **Cơ chế mở rộng không ép dự án đẩy domain sang framework.** Phép kiểm: *nửa dự án viết có nằm trong ranh giới biên dịch
-  của dự án không?*
-- **Framework sở hữu cơ chế, dự án sở hữu từ vựng** (NT8). Tập giá trị dự án đặt tên (khoá, loại, trạng thái) → framework
-  khai **type parameter** có ràng buộc, dự án chốt bằng class con. Phép kiểm: *dự án có phải cast, gõ số, gõ chuỗi ở call
-  site hay trong asset không?* Tập giá trị **do dữ liệu ngoài định nghĩa** thì từ vựng thuộc dữ liệu, không enum. **Hàm
-  kiểm dữ liệu của framework kiểm bất biến của chính dữ liệu, không kiểm kịch bản** của một dự án.
+- **Cơ chế mở rộng không ép dự án đẩy domain sang framework** — nửa dự án viết nằm trong ranh giới biên dịch của dự án.
+  Từ vựng dự án (khoá, loại, trạng thái) vào framework qua **type parameter** có ràng buộc, dự án chốt bằng class con;
+  phép kiểm: *dự án có phải cast, gõ số, gõ chuỗi ở call site hay trong asset không?* Tập giá trị **do dữ liệu ngoài định
+  nghĩa** thì thuộc dữ liệu, không enum. **Hàm kiểm dữ liệu của framework kiểm bất biến của dữ liệu, không kiểm kịch bản.**
 - **Trừu tượng hoá cho tái sử dụng khi người dùng thứ hai đang có thật:** hàm thuần → Utilities · state hay nhiều biến thể
   → interface · chỉ khác một giá trị → tham số; đặt ở **tầng thấp nhất cả hai với tới**. Sắp viết bản thứ n của cơ chế đã
   có ở module anh em thì bản mới là bản dùng chung đầu tiên, bản cũ chuyển sau bằng thêm rồi xoá.
@@ -66,11 +63,10 @@ Rule dưới `Agent/horcrux.md` (NT, tầng, ký hiệu định nghĩa ở đó)
 
 ## Hiệu năng (NT3)
 
-**Nghiệm thu:** **chỗ đo** và **số trước–sau**; đo "0 cấp phát" kèm **đối chứng** — cùng dụng cụ phải bắt được một cấp phát
-cỡ đang tìm. Trước khi cache hay tối ưu, dừng ở câu "có" đầu tiên: **không cần tính** được không · tính **một lần lúc
-authoring** được không · đổi **cấu trúc dữ liệu** để câu hỏi biến mất được không? Nhịp chậm không phải miễn trừ: rác mỗi
-tương tác vẫn là rác. `Update`, polling, `OnGUI` bị gọi lại cho **cùng một state**; việc nặng thuộc event handler hoặc
-authoring.
+Trước khi cache hay tối ưu, dừng ở câu "có" đầu tiên: **không cần tính** được không · tính **một lần lúc authoring** được
+không · đổi **cấu trúc dữ liệu** để câu hỏi biến mất được không? Nhịp chậm không phải miễn trừ: rác mỗi tương tác vẫn là
+rác. `Update`, polling, `OnGUI` bị gọi lại cho **cùng một state**; việc nặng thuộc event handler hoặc authoring. Đo "0 cấp
+phát" kèm **đối chứng** — cùng dụng cụ phải bắt được một cấp phát cỡ đang tìm.
 
 ## Bất biến — bảo vệ bằng cấu trúc, không bằng kỷ luật
 

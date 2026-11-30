@@ -2,11 +2,6 @@
 
 Bài học đã trả giá khi làm việc với `code-design`. Đọc trọn cùng lúc với rule hoặc skill đó. Hình dạng và vòng đời ở `docs` › Agent.
 
-### Phép đo cấp phát báo +0 B dù code có closure
-`2026-10` · vấp 1 · đã đo
-**Thấy:** meter theo kích thước heap báo +0 B cho 1000 closure. **Vì:** kích thước heap không cho thấy cấp phát đó.
-**Làm:** đếm GC.Alloc (`Is.Not.AllocatingGCMemory()`) thì thấy — không đo kích thước heap (`feel-tune` › Chọn công cụ).
-
 ### Helper ở class con làm overload của engine biến mất
 `2026-11` · vấp 1 · chuyển sang, chưa kiểm lại
 **Thấy:** helper cùng tên trong class con che **mọi** overload của `UnityEngine.Object`. **Vì:** tên trùng ở class con che mọi overload cùng tên của base.

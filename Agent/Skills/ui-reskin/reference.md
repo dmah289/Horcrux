@@ -2,6 +2,67 @@
 
 Nền tảng và Sổ tay của `ui-reskin`. Đọc mục được bảng Tra cứu trong `SKILL.md` gọi.
 
+## Dựng prefab
+
+- **Tắt cây skin cũ:** `GetComponentInChildren`, `GetComponentsInChildren(false)` bỏ qua object tắt, reference kéo thả thì
+  không — soát code với tới object nào trước khi tắt. Dạng thường gặp là variant của prefab gốc.
+- **Override cho một nhóm variant** đặt tại gốc tầng giữa (`PrefabAudit.ApplyOverrides`); chép sang từng variant là n bản
+  buộc khớp, đặt ở gốc rộng hơn kéo theo nhóm khác.
+- **Nhiễu layout:** LayoutGroup, ContentSizeFitter ghi đè vị trí, cỡ mỗi lần tính; override đó che thay đổi của prefab gốc —
+  gỡ bằng `PrefabAudit.PruneNoise`, xem danh sách trước: cùng một property có thể là ý đồ.
+- **Số đo trên demo:** rect của art gồm cả bóng và viền trong suốt, nên khung đo trên demo nhỏ hơn rect.
+- **Chữ co:** mỗi lần thay art xét từng chữ — chữ có thể đổi thì bật autosize, cỡ tối đa là cỡ demo. Đo vùng chữ được phép
+  nằm trên art (`DemoCompare.InnerRegion`), đặt rect của chữ đúng vùng, soát cả thư mục prefab bằng `PrefabAudit.TextFit`.
+  Khung mọc cao theo số dòng thì bề ngang vẫn theo lòng. Khung chữ trên demo là trạng thái dài nhất. Mỗi loại chữ co
+  theo chiều nào: `async-presentation` › tra cứu › Renderer và chữ.
+- **Thanh co giãn có trang trí:** co kéo méo trang trí và trượt vạch; cắt giữ art đứng yên. Bước k/tổng nằm ở tâm vạch k để
+  mỗi lần dừng đầu ruột chạm đúng một vạch. Cắt hay che một renderer thì làm trong chính nó (shader, tham số theo renderer);
+  mask dùng chung kéo theo mọi renderer khác cùng dải.
+- **9-slice:** art hai màu (thân và chân khác màu) chỉ đổi cạnh trên, dưới để vạch chia không bị kéo giãn; chân dày mỏng khác
+  art thì chỉnh `pixelsPerUnitMultiplier` trên Image, không sửa border.
+- **Neo theo màn:** màn hẹp hơn bề rộng thiết kế thì thu nhỏ đều, rộng hơn (tablet) thì nằm giữa. Art vẽ sẵn chi tiết (bóng
+  sàn, khe) thì con đặt theo pixel của ảnh và phóng cùng ảnh. Fitter chạy trong Editor khai giá trị nó ghi là driven
+  (`DrivenRectTransformTracker`, `overrideSprite`) để đổi Game view không làm bẩn asset.
+- **Nhìn trước khi sửa:** dump cây và override (`PrefabDump`, `PrefabAudit.ListOverrides`), contact sheet art
+  (`DemoCompare.ContactSheet`), báo cáo sprite (`SpriteSlicing.Report`). Sau khi thay khối (`PrefabEdit.ReplaceWithPrefab`)
+  hay ghép prefab, soát wiring bằng `PrefabDump.Refs`: ô trỏ sai chỗ không lỗi nào báo tới lúc bấm.
+- **Edit mode cho dựng và soát; Play cho thứ cần dữ liệu thật.** Bố cục khối chụp canvas ngoài Play (`UICapture.Canvas`);
+  một look ở vài giá trị chụp copy, mỗi ô một giá trị (`UICapture.Variants`; vật world `UICapture.World`, đúng px mỗi unit
+  của demo). Màn cần service thì vào Play; nhiều cỡ gom một lần `playrun.sh` với `SIZES`.
+- **Hình đúng ở Prefab Mode mà sai ở Play:** liệt kê điều kiện vẽ khác nhau giữa hai nơi (chế độ render canvas, camera,
+  mask, quality), lật từng cái trên bản chạy, không lưu, tới khi gọi tên được nguyên nhân rồi mới sửa asset.
+
+## Chữ art
+
+**Sổ tay** — cắt một đường qua nét dày từ nền vào tới ruột, kéo tiếp sang phía bóng; mỗi dải màu là một lớp, cho màu và bề
+dày px (`DemoCompare.Layers`). Màu lấy ở lõi dải, không ở pixel mép (khử răng cưa trộn màu lớp kề); ruột gradient đo cả hai
+đầu. Bề dày đo bằng px ở cỡ demo rồi mới đổi ra đơn vị của kiểu chữ — đơn vị tương đối theo cỡ chữ thì đổi cỡ là đổi bề dày.
+Bóng đổ cho chữ khối nổi: thiếu nó chữ dẹt dù màu và khung đều đúng. Nghiệm thu: cùng đường cắt trên demo và ảnh chụp ra cùng
+số dải, màu và bề dày từng dải khớp (`DemoCompare.LayerDiff`). Khâu đổi màu hay gặp: không gian màu, alpha cha, tint, lớp đè.
+
+## Atlas
+
+- **Soát, dựng:** `AtlasAudit` mỗi khi thêm art UI, dựng bằng `SpriteAtlasBuilder` (`docs/Editor/SpriteAtlasBuilder.md`).
+- **Chỗ đặt:** art của một màn vào atlas của màn; art nhiều màn cùng dùng vào atlas chung hoặc atlas của bên luôn có mặt
+  (khung popup mở trên mọi màn). Thư mục art là packable của atlas để art mới thả vào tự vào atlas; thứ không nên pack dời
+  sang thư mục khác — GUID giữ, nhưng đường dẫn viết bằng chữ trong code, bảng layout thì vỡ: grep đường dẫn cũ sau mỗi lần dời.
+- **Để lẻ hay pack:** nền theo loại máy (mobile, tablet) chỉ một bản hiện, pack chung là nạp cả hai. Sprite to mà vừa trang
+  (`BIG`): so trang nhỏ hơn cộng texture lẻ với trang lớn chứa nó — texture lẻ cỡ lẻ trên Android rơi về format nặng hơn nên
+  thường thua. Art của scene nằm sẵn trong build (boot, loading) mà atlas đi Addressables: scene kéo cả trang vào build thêm một
+  bản và giữ trang suốt lúc scene sống — để lẻ, hoặc atlas riêng không đi Addressables; soát bằng Addressables Analyze, rule
+  `Check Scene to Addressable Duplicate Dependencies`.
+- **Entry tường minh:** atlas nhiều bundle cùng dùng không là entry thì mỗi bundle chép một bản (`DUP`). Thứ mọi màn dùng nạp
+  lúc boot, thứ của một màn đi với màn; khai ở bảng layout của dự án (`AddressablesLayout`). Cài đặt importer theo spec atlas
+  sẵn có của dự án.
+- **Dependency ẩn:** ô của chế độ đang tắt (mesh trên renderer hạt vẽ Billboard, material của lớp tắt) vẫn kéo asset vào
+  bundle; thêm VFX hay prefab bên thứ ba thì đọc `GetDependencies` của prefab nhận, gỡ ô thừa.
+- **Gỡ art cũ, giữ cây:** skin cũ tắt mà còn giữ sprite kéo theo cả trang atlas cũ — `Usage` báo `off`. Gỡ reference art,
+  giữ object (`HiddenArt`, `docs/Editor/UIReskin.md`); trên variant gỡ là override, prefab gốc không đổi. Gốc tắt không phải
+  lúc nào cũng là skin cũ (ô thưởng, nút chỉ hiện ở một màn, trạng thái code bật lên): chọn gốc từ `List` theo tay, rồi vào
+  Play mở từng màn đã gỡ, xem hình và console.
+- **Số nghiệm thu:** batch trong Play (`UnityEditor.UnityStats.batches`), số trang và fill (`AtlasAudit.Atlases`), không còn
+  `DUP`, texture lẻ ngoài thứ cố ý để lẻ, atlas cũ chỉ object tắt giữ.
+
 ## Hành vi UGUI, prefab, sprite cần biết
 
 | Triệu chứng | Nguyên nhân · cách tránh |

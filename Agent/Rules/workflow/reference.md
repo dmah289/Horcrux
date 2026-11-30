@@ -11,13 +11,18 @@ Nền tảng và Sổ tay của `workflow`. Đọc mục được bảng Tra c�
   Commit theo pathspec lấy nội dung working tree, bỏ qua phần đã tách vào index. Công cụ: `docs/Editor/PartialCommit.md`.
   Merge khi index có file đã stage: `merge-audit`.
 - **Developer thao tác git song song** (app GUI pull, push, trả stash, commit hay stage giữa lượt): trước bước ghi ra ngoài
-  đọc lại `status`, `reflog`, nhánh remote — trạng thái đọc trước lượt chờ là bản chết. Commit, stage chụp cả file agent
-  đang sửa dở: trước báo cáo cuối đọc `git log` từ đầu lượt và cột index của `git status --short` ở dự án và submodule, nêu
-  phần nào đã vào commit, phần nào đã stage, phần nào còn ngoài.
-- Vào Play hay import làm đổi file không thuộc task (config, scene khởi động, xuống dòng, `.meta` texture Unity tự thêm mục
-  platform mặc định): stage theo danh sách file của task.
+  đọc lại `status`, `reflog`, nhánh remote. Commit, stage của người khác chụp cả file agent đang sửa dở: trước báo cáo cuối
+  đọc `git log` từ đầu lượt và cột index của `git status --short` ở dự án và submodule, nêu phần nào đã vào commit, phần nào
+  đã stage, phần nào còn ngoài.
+- **File nhiễu:** vào Play hay import làm đổi file không thuộc task (config, scene khởi động, xuống dòng, `.meta` texture
+  Unity tự thêm mục platform mặc định): stage theo danh sách file của task. File thường là nhiễu (group Addressables đổi mỗi
+  lần mở Editor) vẫn **đọc diff trước khi bỏ**: hash, thời điểm là nhiễu; entry (guid, address) task vừa sinh là phần của
+  task — bỏ nó thì nội dung không nạp được mà không lỗi nào báo trước lúc chơi.
 - **Pathspec:** `git commit -- <paths>` không nhận file chưa track, nên `git add -- <file mới>` trước; file đã `git rm` thì
   không `git add` được nữa, chỉ để trong pathspec của commit — một path hỏng làm hỏng cả lệnh. Không chạy commit nền.
+- **Session mở trong git worktree:** Editor và MCP chỉ mở trên checkout chính; worktree thiếu submodule, art chưa track,
+  Library. Việc cần Editor thì hỏi ngay đầu task làm ở đâu; được làm ở checkout chính thì giữ kiểu xuống dòng của file gốc,
+  không commit nếu developer chưa bảo.
 
 ## Đối chiếu
 
@@ -40,21 +45,19 @@ Nền tảng và Sổ tay của `workflow`. Đọc mục được bảng Tra c�
 - **Case khẳng định "luôn"** chọn input mà bảo đảm có hiệu lực — input ngẫu nhiên rơi vào ca biên được phép thì đỏ oan.
 - **Chỗ nhiều vật chồng nhau trên ảnh** thì định vị vật bằng toạ độ runtime của nó ở frame đó rồi mới lấy mẫu.
 - **Dấu hiệu vét cạn, cụ thể:** *tầm nhìn* gồm state nội bộ sai khi màn hình đúng · *nhất quán chéo* gồm trước–sau refactor
-  phải trùng.
-- **Điều kiện đo** (chế độ render, đơn vị, quality): số trong tài liệu mang theo đơn vị và điều kiện nó được đo; công cụ kiểm đổi điều kiện (chụp ở chế độ
-  render khác) không chứng minh gì cho điều kiện kia.
+  phải trùng. Liệt kê biên trước khi chạy: rỗng, một phần tử, chạm giới hạn, trùng, ngoài dải, thứ tự đảo, hai sự kiện cùng
+  lúc, frame đầu, object huỷ giữa chừng; rò rỉ sau hàng nghìn vòng. Luật thuần chạy qua eval không vào Play; Play chỉ còn
+  cho wiring và đường host.
+- **Điều kiện đo** (chế độ render, đơn vị, quality): số trong tài liệu mang theo đơn vị và điều kiện nó được đo; công cụ
+  kiểm đổi điều kiện (chụp ở chế độ render khác) không chứng minh gì cho điều kiện kia.
 - **Play qua công cụ chạy trên save thật của developer:** sao lưu đúng các key sẽ chạm trước khi vào, trả lại và so khớp
-  trước khi báo (`playrun.sh` tự làm với PlayerPrefs; eval rời thì `PrefsSnapshot`, `docs/Editor/Probe.md`). Dừng ở phần
-  tĩnh (code, YAML, eval không vào Play) khi thứ cần kiểm developer cảm được.
-- **Vét cạn — liệt kê biên trước khi chạy:** rỗng, một phần tử, chạm giới hạn, trùng, ngoài dải, thứ tự đảo, hai sự kiện
-  cùng lúc, frame đầu, object huỷ giữa chừng; rò rỉ sau hàng nghìn vòng. Test dựng dữ liệu riêng không thấy config đã trôi;
-  luật thuần chạy qua eval không vào Play, Play chỉ còn cho wiring và đường host.
+  trước khi báo (`docs/Editor/Probe.md`). Dừng ở phần tĩnh (code, YAML, eval không vào Play) khi thứ cần kiểm developer cảm
+  được.
 - **Test trên asset nội dung** (thứ người khác đang sửa): phạm vi định bằng quy ước game và tool cùng dùng (thư mục, label),
-  không theo kiểu — `FindAssets("t:<Type>")` không giới hạn thư mục nhặt cả nháp, bản đóng băng, asset của người khác; tool
-  cho chọn asset ngoài quy ước thì cảnh báo ở ô chọn. Khẳng định cố định dùng fixture đóng băng trong thư mục test, id lấy
-  từ asset lúc chạy; test cố ý chạy trên dữ liệu sống chỉ khẳng định tính chất đúng với mọi dữ liệu hợp lệ, không khẳng định
-  dữ liệu đang sạch. Đỏ mà code không đổi thì chạy lại trên bản asset ngày viết test (lấy từ git) để tách lỗi dữ liệu khỏi
-  lỗi code; golden đổi vì field thêm, bớt thì ghi lại kèm cách dựng JSON cũ khớp hash cũ.
+  không theo kiểu — `FindAssets("t:<Type>")` không giới hạn thư mục nhặt cả nháp, bản đóng băng, asset của người khác.
+  Khẳng định cố định dùng fixture đóng băng trong thư mục test; test cố ý chạy trên dữ liệu sống chỉ khẳng định tính chất
+  đúng với mọi dữ liệu hợp lệ. Đỏ mà code không đổi thì chạy lại trên bản asset ngày viết test (lấy từ git) để tách lỗi dữ
+  liệu khỏi lỗi code; golden đổi vì field thêm, bớt thì ghi lại kèm cách dựng JSON cũ khớp hash cũ.
 
 ## Cheat
 
@@ -65,26 +68,23 @@ khối lượng (đủ điểm mốc cuối) · trạng thái đầu (save mới
   `private`, gọi đúng lệnh thật của hệ.
 - **Lệnh thật có cổng** (khoá, cửa sổ thời gian) mà đường thật đóng cổng trước khi QA kịp bấm thì cheat là lệnh riêng vượt
   cổng, đặt trong hệ.
-- **Cheat đổi môi trường** để kiểm một kịch bản: lần theo kịch bản tới chỗ nó chạm hệ được đổi trước khi làm nút — kịch bản
-  không đi qua hệ đó thì nút đúng mà vô nghĩa; cổng chặn im lặng dọc đường (anti-cheat, consent, cờ tắt) ghi vào kịch bản QA.
+- **Cheat đổi môi trường** để kiểm một kịch bản: lần theo kịch bản tới chỗ nó chạm hệ được đổi trước khi làm nút; cổng chặn
+  im lặng dọc đường (anti-cheat, consent, cờ tắt) ghi vào kịch bản QA.
 - **Lệnh thật nằm sau ranh `internal` của SDK bên thứ ba** thì mở công cụ debug của chính SDK: reflection hay ghi lại khoá
   lưu của SDK câm im lặng ở bản SDK sau.
 - **Lệnh rời trạng thái giữa chừng đi đường người chơi rời nó;** màn con còn mở lúc chuyển màn bị đóng theo nhánh huỷ của
   chính nó — đếm hệ quả nhánh đó tự làm trước khi gọi thêm. Cheat **rời** trạng thái không thu giá của nó (mạng, vé,
-  lượt) kể cả khi đường thật thu: bỏ bước trừ, thứ màn con tự trừ ở nhánh huỷ thì trả lại sau khi nó đóng. Cheat **giả
-  lập kết cục** (thua, thắng) đi y đường thật, kể cả bước trừ.
+  lượt) kể cả khi đường thật thu; cheat **giả lập kết cục** (thua, thắng) đi y đường thật, kể cả bước trừ.
 - **Lệnh đặt thẳng một giá trị** bỏ qua việc đường thật làm khi giá trị đi qua ngưỡng: làm cùng việc đó, không thì hệ tự
   sửa lại ở nhịp sau.
 - **Cheat chọn cửa ghi không bắn tracking:** số cheat lẫn vào số liệu thì không lọc ra được.
 - **Ô nhập ngoài miền người chơi tới được** thì từ chối kèm log, không kẹp — QA thấy mình gõ sai.
 - **Panel có trong build chính thức, không `#if`** — QA kiểm bản người chơi cầm.
-- **Lệnh, cửa đọc `private` và suy luận thuộc hệ**, không phụ thuộc công cụ debug — hệ mang được sang dự án dùng panel
-  khác; lớp nối với panel thuộc dự án.
+- **Lệnh, cửa đọc `private` và suy luận thuộc hệ**, không phụ thuộc công cụ debug; lớp nối với panel thuộc dự án.
 - **Đưa về trạng thái đầu** đi qua chủ giữ state: thay bản trong RAM lẫn bản lưu, flush, rồi **thoát app** — xoá kho lưu
-  giữa phiên bị flush lúc pause/quit ghi đè, việc chỉ chạy lúc boot không chạy lại. Lệnh đổi cấu hình chỉ đọc lúc boot cũng
-  ghi rồi thoát; ở Editor thoát là dừng Play, `Application.Quit` không tác dụng. Cờ của khởi tạo lười giữ ở "đã kiểm" tới
-  hết tiến trình: mở lại thì thứ đọc trước lúc thoát khởi tạo lại từ state cũ và bật lại cờ vừa xoá. "Như cài mới" xoá đúng danh sách key, không
-  xoá cả kho (consent, prefs của SDK).
+  giữa phiên bị flush lúc pause/quit ghi đè, việc chỉ chạy lúc boot không chạy lại. Ở Editor thoát là dừng Play,
+  `Application.Quit` không tác dụng. Cờ của khởi tạo lười giữ "đã kiểm" tới hết tiến trình. "Như cài mới" xoá đúng danh sách
+  key, không xoá cả kho (consent, prefs của SDK).
 
 > **Nền tảng** — khi dự án dùng SRDebugger: tab Options, một category mỗi hệ, trigger `Off`; cách mở panel do dự án quyết.
 > Option chỉ đọc lại getter khi bind, `OnEnable` (mở panel, đổi tab) hoặc khi được báo, không theo frame: lệnh xong phải
@@ -94,4 +94,29 @@ khối lượng (đủ điểm mốc cuối) · trạng thái đầu (save mới
 `Init/Dispose` ở `Awake/OnDestroy`, `internal sealed` vì SRDebugger quét mọi public member) · hàng đọc là `string`
 read-only · lệnh có tham số = property số hoặc chuỗi + method không tham số · `INotifyPropertyChanged` bắn `null` sau mỗi
 lệnh · hàng là delegate đọc hệ thì `DynamicOptionContainer` + `OptionDefinition.Create`/`FromMethod`, báo bằng
-`Property.NotifyValueChanged()`, không còn class public cho SRDebugger quét.
+`Property.NotifyValueChanged()`.
+
+## Subagent
+
+Mỗi subagent nạp lại phần nền trước dòng việc đầu: chỉ dùng khi việc song song thật, hay soát chéo; việc vài lệnh thì tự
+làm. Subagent là ngữ cảnh trắng: prompt **tự chứa như một giai đoạn của Plan** — trích đoạn luật cần, đường dẫn file sẽ
+chạm, tiêu chí nghiệm thu; thiếu thì báo về, không tự đi đọc luật — trừ **code nó sẽ sửa**.
+
+- **Chạy Plan bằng subagent:** hỏi gộp một lần trước task đầu (nhánh, commit mỗi task, điểm dừng) rồi chạy liền · mỗi
+  subagent commit task của nó bằng pathspec · mọi bước chơi thử và duyệt art gom thành một kịch bản cuối · review mỗi task
+  loại commit ngoài Plan chen giữa.
+- **Soát chéo khi bằng chứng là phán đoán và sai thì đắt** (soát merge, duyệt Plan, review diff lớn, khớp ảnh với demo):
+  agent làm đã tin kết luận, đọc lại chỉ thấy điều xác nhận nó. Subagent soát nhận **vật** (diff, ảnh, file, tiêu chí),
+  không nhận kết luận; agent làm phân xử từng phát hiện bằng bằng chứng, nêu cả phát hiện bác bỏ.
+
+## Công cụ
+
+> **Nền tảng** — Python trên Windows: console mặc định cp1252 nên in tiếng Việt ném lỗi encode giữa lượt; `-I` bỏ qua
+> `PYTHONIOENCODING` và bỏ site-packages của user (nơi `pip install --user` đặt OpenCV, numpy). Script chỉ dùng thư viện
+> chuẩn chạy `python -X utf8 -I`; script cần gói bên thứ ba chạy `python -X utf8 -P` (vẫn chặn thư mục script khỏi
+> `sys.path`), đúng cờ tài liệu tool ghi; script tự viết thì `sys.stdout.reconfigure(encoding="utf-8")` ở đầu.
+
+> **Nền tảng** — harness có thể từ chối lệnh xoá (`rm -rf` trong `Assets`, `AssetDatabase.DeleteAsset` trong eval,
+> `git checkout -- <file>`) và chặn cả cụm lệnh gộp cùng; thử lại cùng ý định không qua. Tách lệnh xoá khỏi lệnh sửa để
+> phần sửa vẫn chạy; bước xoá (trong Project window, để `.meta` đi cùng) và bước trả file giao developer ở mục thao tác
+> Editor cuối báo cáo.

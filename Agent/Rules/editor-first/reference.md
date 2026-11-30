@@ -30,6 +30,10 @@ Nền tảng và Sổ tay của `editor-first`. Đọc mục được bảng Tra
   nó build chạy mặc định trong code, khác Editor — so hai giá trị rồi hỏi commit.
 - **`SaveAsPrefabAsset` ghi lại cả field chưa serialize và override thừa** trên prefab lồng nhau: gỡ một component thì sửa
   YAML từ bản đã commit (dòng `- component:` và khối `--- !u!114 &id`), diff chỉ còn đúng khối đó.
+- **Bẫy ghi im lặng của API Editor:** `SaveAsPrefabAsset` đặt tên root theo tên file — đổi tên root là đổi tên file ·
+  `uniqueID` sorting layer là `uint` mà YAML renderer ghi có dấu: gán qua `uintValue` (`intValue` âm thành 0), so hai phía
+  quy về một kiểu · đổi kiểu field `[SerializeField]` tham chiếu lúc prefab dùng nó đang mở thì recompile nạp ref ra null
+  và lần lưu kế ghi null xuống đĩa: đóng prefab trước, đổi xong kiểm ref trên đĩa.
 - **Lệnh dựng lỗi giữa chừng mà asset chưa lưu** thì mở lại để bỏ phần dở rồi dựng từ đầu, không vá tiếp trên trạng thái
   không ai biết.
 - **Sửa text YAML khi developer cũng đang làm:** kiểm asset có đang mở, đang bẩn trong Editor (Editor lưu sau sẽ đè); neo
@@ -54,11 +58,19 @@ Nền tảng và Sổ tay của `editor-first`. Đọc mục được bảng Tra
 > tự bật). Scene đang mở có thay đổi chưa lưu thì vào Play hay chạy test bật hộp thoại hỏi lưu: Editor đứng, CLI chỉ thấy
 > timeout.
 
+**Sổ tay** — type `internal` của dự án: `System.Type.GetType("Ns.Type, TênAssembly")` rồi `AddComponent(type)`; field
+`[SerializeField]` gán qua `SerializedObject.FindProperty(...)` · sửa prefab qua helper Horcrux (`docs/Editor/UIReskin.md`
+› `PrefabEdit`); tự mở thì `UnloadPrefabContents` huỷ cây vừa sửa — giá trị cần trả dựng thành chuỗi trước khi dỡ; lỗi ở
+dòng `return` sau khi đã lưu thì soát file trên đĩa trước khi chạy lại · script dài viết file `.cs`, chạy `eval_file` để
+sửa một chỗ rồi chạy lại; gọi từ Git Bash thì `MSYS_NO_PATHCONV=1` và đường dẫn Windows từ `cygpath -w` (MSYS đổi đối số
+trông như đường dẫn POSIX).
+
 ## Gói asset từ ngoài
 
 Nhập cả gói là đè bản đang chạy bằng bản lệch. Gói của hoạ sĩ, của store hay đóng kèm runtime, plugin và mẫu mà dự án đã có bản khác; nhập đè không lỗi nào báo. Đọc phụ
 thuộc từ prefab, scene đích trước, so phần còn lại với file dự án đang có, rồi mới tick. Tool:
-`docs/Editor/UnityPackageAudit.md`.
+`docs/Editor/UnityPackageAudit.md` (soát gói) · `docs/Editor/PrefabYaml.md` (chép giá trị, giữ fileID) ·
+`docs/Editor/SpineJson.md` (tóm anim, event của skeleton hoạ sĩ giao).
 
 **Prefab hoạ sĩ xuất lại có thể đổi hết fileID nội bộ dù giữ guid** (đã đo: gói hiệu ứng giao lần hai, 0/12 fileID trùng bản
 đang dùng). Prefab dự án lồng nó giữ override (Loop, Play On Awake) và ô `[SerializeField]` trỏ object con theo fileID nguồn:

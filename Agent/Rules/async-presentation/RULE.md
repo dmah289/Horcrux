@@ -15,7 +15,7 @@ quanh từng callback trong vòng dispatch).
 - **Mỗi loop chỉ ra token của nó là đời của ai, dài đúng bằng nhịp.** Token của pha ngắn hơn đời loop thì loop **chết im
   lặng** — huỷ là hợp đồng, không log.
 - **Bước sau một lượt chờ thuộc chủ sống qua cả lượt.** Caller tự huỷ khi đóng mà còn chờ bằng token của chính nó thì bước
-  sau chết im lặng Cặp "chờ rồi làm" vào chủ đời dài, caller gọi một hàm.
+  sau chết im lặng. Cặp "chờ rồi làm" vào chủ đời dài, caller gọi một hàm.
 - **Hàm mở tiến trình sở hữu trạng thái cuối ở mọi đường ra** (xong, huỷ, thời lượng 0) qua **một** `try/finally` bọc toàn
   thân — trạng thái cuối và callback đúng một lần. Caller chỉ `await`, ghép `WhenAll`. Đường dọn từ ngoài về đúng trạng thái cuối của đường
   ra tự nhiên.
@@ -58,12 +58,11 @@ Dữ liệu đổi ở một nơi, người chơi thấy ở nơi khác, có khi
 
 Chất liệu quyết *cái gì được biến dạng*; phần vui đến từ nhịp và phản ứng của môi trường, không từ bóp méo vật.
 
-- **Vật cứng không biến dạng khi bay;** cú "nặng" đi vào vật nhận (lún, nảy, loé, hạt) và bóng tách khỏi vật để đọc độ cao.
+- **Vật cứng không biến dạng khi bay;** cú "nặng" đi vào vật nhận (lún, nảy, loé, hạt), bóng tách khỏi vật để đọc độ cao.
 - **Một cử chỉ một hình dạng ở mọi nơi** — cùng một hàm đường cong dù diễn trong world hay trên UI; mỗi bên chỉ quy đổi hệ
   toạ độ.
 - **Lực của cú đáp đọc từ gia tốc cuối chuyến;** vật chuyển giữa hai chủ thì **đích đọc lại mỗi frame**, không chốt lúc
-  cất cánh.
-- **Sprite giữ tỉ lệ hoạ sĩ vẽ.**
+  cất cánh. **Sprite giữ tỉ lệ hoạ sĩ vẽ.**
 
 ## Tra cứu — `async-presentation/reference.md`
 
@@ -71,5 +70,5 @@ Chất liệu quyết *cái gì được biến dạng*; phần vui đến từ 
 |---|---|
 | UniTask, token, `await`, Addressables, PrimeTween, pool, pause/quit | Stack async |
 | viết luồng trình diễn, mốc đã thấy, Sequence, phản hồi, chỉ dẫn, dạy thao tác, điều phối màn | Trình diễn |
-| vật bay, đáp, vào vật chứa, bản sao UI ↔ world, sprite có cạnh dày | Vật thể |
+| vật bay, đáp, chuyển chủ, thu vào đích, đi vào vật chứa, bản sao UI ↔ world, sprite có cạnh dày | Vật thể |
 | chữ autosize, lớp vẽ, sorting, mask, `SpriteRenderer` | Renderer và chữ |

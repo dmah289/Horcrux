@@ -54,6 +54,17 @@ python -X utf8 -I "<horcrux>/Editor/BuildSize/Tools~/apk_report.py" <apk> [--lay
 
 Chạy 1–2 giây cho APK 140 MB. Mọi cỡ là **nén** trừ khi bảng ghi rõ.
 
+| Câu hỏi | Mục | Cần |
+|---|---|---|
+| nhóm nào trong APK to nhất | `apk` | APK |
+| group Addressables nào to, bundle phân bố ra sao | `aa` | APK (+ `--layout` cho tên group thật) |
+| bundle chứa gì, asset nào bị kéo theo, cái nào trùng | `layout` | `--layout` |
+| SDK Java nào chiếm dex | `dex` | APK; quy nguồn tiếp ở manifest, `mainTemplate.gradle` |
+| player data (scene, Resources, tham chiếu thẳng) kéo asset nào | `log` | Editor.log cùng phiên build; quy nguồn bằng grep GUID trong `.unity`, `.prefab`, settings |
+| cài đặt strip, codegen, minify, AAB | không qua tool: eval đọc `PlayerSettings.GetManagedStrippingLevel`, `GetIl2CppCodeGeneration`, `Android.minifyRelease`, `EditorUserBuildSettings.buildAppBundle` | Editor, không vào Play |
+
+Lần đọc đầu: `--sections` đúng mục đang hỏi, `--top` nhỏ (12; dex 40).
+
 ## Đọc kết quả
 
 | Thấy gì | Nghĩa là | Soi tiếp ở đâu |

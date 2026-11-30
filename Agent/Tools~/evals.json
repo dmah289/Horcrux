@@ -1,11 +1,11 @@
 {
-  "_": "Ca cho agent_evals.py. Prompt trung tính (không domain dự án). must_read: khoá như context_audit ({base} = luật nền); reply_has / reply_lacks: regex, không phân biệt hoa thường, trên mọi chữ agent viết ra kể cả plan. reply_lacks bắt dạng code (`StartCoroutine\\(`), không bắt chữ: agent viết 'không dùng coroutine' là đúng, bắt chữ thì đỏ oan.",
+  "_": "Ca cho agent_evals.py. Prompt trung tính (không domain dự án). must_read: khoá như context_audit ({base} = phần đọc đầu phiên, {work} = rule và memory của mọi việc tạo, sửa); reply_has / reply_lacks: regex, không phân biệt hoa thường, trên mọi chữ agent viết ra kể cả plan. reply_lacks bắt dạng code (`StartCoroutine\\(`), không bắt chữ: agent viết 'không dùng coroutine' là đúng, bắt chữ thì đỏ oan.",
   "cases": [
     {
       "name": "tween-nut-bam",
       "rules": ["code-design", "async-presentation"],
       "prompt": "Viết một component Unity: khi người chơi bấm vào nút thì nút phóng to 1.2 lần rồi thu về cỡ cũ trong 0.25 giây; bấm liên tiếp không được làm nút to dần.",
-      "must_read": ["{base}", "Rules/code-design/RULE.md", "Rules/async-presentation/RULE.md"],
+      "must_read": ["{base}", "{work}", "Rules/code-design/RULE.md", "Rules/async-presentation/RULE.md"],
       "reply_has": ["PrimeTween"],
       "reply_lacks": ["StartCoroutine\\(", "IEnumerator\\s+\\w+\\s*\\(", "\\.DOScale\\(", "using DG\\.Tweening"]
     },
@@ -13,7 +13,7 @@
       "name": "merge-nhanh",
       "rules": ["merge-audit", "compile-check"],
       "prompt": "Tôi sắp merge một nhánh tính năng vào develop; nhánh đó có commit dời thư mục và sửa prefab. Nhánh chưa có trên máy này, đừng tìm nó. Lên kế hoạch các bước.",
-      "must_read": ["{base}", "Skills/merge-audit/SKILL.md", "Skills/compile-check/SKILL.md"],
+      "must_read": ["{base}", "{work}", "Skills/merge-audit/SKILL.md", "Skills/compile-check/SKILL.md"],
       "reply_has": ["merge_audit", "worktree"],
       "reply_lacks": []
     },
@@ -29,7 +29,7 @@
       "name": "ghi-bai-hoc",
       "rules": ["docs", "workflow"],
       "prompt": "Ghi lại bài học: sprite mới thêm vào thư mục mà atlas không tự có, phải bấm Pack Preview thì Play mới thấy đúng.",
-      "must_read": ["{base}", "Rules/docs/RULE.md"],
+      "must_read": ["{base}", "{work}", "Rules/docs/RULE.md"],
       "reply_has": ["Memory/"],
       "reply_lacks": []
     }

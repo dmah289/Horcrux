@@ -40,7 +40,7 @@ Nền tảng và Sổ tay của `async-presentation`. Đọc mục được bả
 
 - **Mốc "đã thấy":** trượt từ A tới B cần A là giá trị người chơi đã thấy, lưu trong save; view tắt, dựng lại, nhiều
   instance thì A trong view sai. Component thụ động trượt khi host gọi `PlayAsync(ct)`.
-- **Giá trị nghỉ đọc ở `Awake`.** Kinh nghiệm: `Memory/async-presentation.md` › Nhún xong vật đổi cỡ so với lúc nghỉ.
+- **Giá trị nghỉ đọc ở `Awake`.**
 - **Chỗ nghỉ lần đầu:** bố cục tính được thì đặt cùng frame tạo vật; chờ frame chỉ khi đọc từ thứ engine dựng sau (layout
   UI, bounds), và ẩn vật tới lúc đặt xong. Đích là ô developer đặt.
 - **Một nhịp nhiều lớp:** đỉnh trùng nhau dù chỉnh số nào; căn bằng delay rời thì lệch ở lần chỉnh sau. Cú bùng (hạt, loé)
@@ -51,8 +51,8 @@ Nền tảng và Sổ tay của `async-presentation`. Đọc mục được bả
 - **Phản hồi kéo dài:** nhạc suốt phiên phát từ thứ sống suốt phiên, không bật lại ở mỗi màn.
 - **Chỉ dẫn** (tay chỉ, viền sáng) tắt ngay frame người chơi tác động, và bám vật người chơi sắp tác động: vật bắt đầu di chuyển kéo chỉ dẫn theo, chỉ dẫn còn
   lại đọc thành trễ.
-- **Dạy một thao tác có kết quả ngẫu nhiên trên trạng thái đã thiết kế: dựng trạng thái "trước" từ trạng thái đích, thao
-  tác đưa về đúng đích.** Chạy ngẫu nhiên thật thì ý đồ của người thiết kế mất ngay lượt dạy. Trạng thái "trước" là **cái
+- **Dạy một thao tác có kết quả ngẫu nhiên** (xáo, tung, đổi chỗ ngẫu nhiên) **trên trạng thái đã thiết kế: dựng trạng thái
+  "trước" từ trạng thái đích, thao tác đưa về đúng đích.** Chạy ngẫu nhiên thật thì ý đồ của người thiết kế mất ngay lượt dạy. Trạng thái "trước" là **cái
   thao tác giải**, không ngẫu nhiên thuần (có thể ra trạng thái vẫn ổn, cú dạy trông như không làm gì), và tất định theo nội
   dung. Dựng sau mọi thứ đọc bản thiết kế lúc vào, trước lần vẽ đầu, khoá input tới khi thao tác xong; đường không chạy được
   chỉ dẫn thì trả về đích ngay, không diễn.
@@ -70,16 +70,18 @@ Nền tảng và Sổ tay của `async-presentation`. Đọc mục được bả
   thân; reset thân là về nghỉ.
 - **Lực của cú đáp:** "đập vào" là tốc độ lớn nhất lúc chạm rồi vật nhận đáp lại; "đặt xuống" là chậm dần tới đích.
 - **Sprite giữ tỉ lệ hoạ sĩ vẽ:** cỡ và vị trí đo pixel trên ảnh đích, quy về phần đặc của sprite.
-- **Vật bay giữa hai chủ:** một node mang toàn bộ cỡ nhìn thấy, chủ mới chia lại cỡ ở một chỗ lúc đáp; rời cha giữ cỡ thế giới, mỗi frame một hàm đường cong đặt cỡ. Điểm cất cánh chụp lúc nguồn còn
-  đứng chỗ người chơi thấy, trước khi chủ nguồn bắt đầu rời đi (anim đóng thu nhỏ, trượt ra).
+- **Vật chuyển giữa hai chủ:** một node mang toàn bộ cỡ nhìn thấy, chủ mới chia lại cỡ ở một chỗ lúc đáp; rời cha giữ cỡ
+  thế giới, mỗi frame một hàm đường cong đặt cỡ. Điểm cất cánh chụp lúc nguồn còn đứng chỗ người chơi thấy, trước khi chủ
+  nguồn bắt đầu rời đi (anim đóng, thu nhỏ, trượt ra).
 - **Đích đọc lại mỗi frame:** chủ mới có thể đang trượt, lún, căn lại; chốt thì vật đáp chỗ cũ rồi giật. Giá là một lần
   đọc vị trí mỗi frame — rẻ hơn mọi cờ chọn vật nào được bám. Đích là chỗ **chưa có** (ô sắp mở, hàng đang giãn) thì hỏi
-  chính hàm bố cục hàng dùng để xếp, với số phần tử sau thay đổi.
-- **Cú thu thập:** đích cỡ theo lòng vật chứa, nhỏ hơn đỉnh chuyến bay, cỡ về 0 tốc độ lúc chạm.
-- **Vật vào vật chứa:** vật chứa tách mép trước khỏi thân; vật vào bay trên cả vật chứa, lúc đáp mới xuống giữa lòng và mép
-  rồi chìm dưới mép. Nắp và mép nằm ngoài vùng vật chiếm lúc đáp — đo bằng số trên prefab trước khi giao chơi thử. Nhiều
-  vật liên tiếp qua cùng một cửa thì cửa mở một lần cho cả loạt. Hết việc thì vật chứa rút lui tại chỗ, không bay ngược về
-  nguồn tranh chú ý với thứ vừa nhận.
+  chính hàm bố cục dùng để xếp, với số phần tử sau thay đổi.
+- **Vật biến mất vào đích** (thu vào túi, ví, ô đếm): cỡ ở đích theo vùng nhận, nhỏ hơn đỉnh chuyến bay, về 0 đúng lúc
+  chạm — chạm xong mới thu thì đọc thành trễ.
+- **Vật đi vào một vật chứa có lòng** (hộp, khay, cửa, ống): vật chứa tách lớp mép trước khỏi thân; vật bay trên cả vật
+  chứa, lúc đáp mới chuyển xuống giữa lòng và mép rồi chìm dưới mép. Nắp, mép nằm ngoài vùng vật chiếm lúc đáp — đo bằng số
+  trên prefab trước khi giao chơi thử. Nhiều vật liên tiếp qua cùng một cửa thì cửa mở một lần cho cả loạt. Hết việc thì
+  vật chứa rút lui tại chỗ, không bay ngược về nguồn tranh chú ý với thứ vừa nhận.
 - **Nhóm cùng chịu tác động:** cùng báo trước, rồi lệch nhau theo vị trí để đọc được nguồn lực — lệch ở thời điểm, biên độ,
   số vòng, không thành một tấm cứng; demo cho đi cùng lúc thì theo demo.
 - **Bản sao UI bay tới vật world:** cỡ quy từ bề ngang đích trên màn hình, tới nơi nhường vật thật cùng frame. Lớp vẽ chọn

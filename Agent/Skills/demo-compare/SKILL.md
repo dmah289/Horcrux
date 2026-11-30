@@ -5,11 +5,13 @@ description: Dùng khi so màn game với ảnh demo hay ảnh chụp máy thậ
 
 # demo-compare — so demo ở Game view và trên máy giả lập
 
-Skill dưới `Agent/horcrux.md` (NT, tầng, ký hiệu định nghĩa ở đó). Tool: `docs/Editor/Probe.md` (chạy nhiều cỡ,
-nhiều máy, chọn máy Simulator, thêm máy thật, đo khung object) · `docs/Editor/UIReskin.md` (dò dải màu, ghép ảnh cạnh nhau, số lệch `Diff`, fit shader vầng sáng) ·
-`docs/Editor/VideoDemo.md` (video demo: lưới khung hình, đoạn động, bám vật ra thời lượng và ease, mốc xuất hiện từng lớp, khung vật
-để đo cỡ, so nhịp với bản quay Unity; quay bản Unity bằng `FrameRecorder` của Probe). Dựng
-prefab UI theo demo: `ui-reskin`.
+Skill dưới `Agent/horcrux.md` (NT, tầng, ký hiệu định nghĩa ở đó). Dựng prefab UI theo demo: `ui-reskin`.
+
+| Câu hỏi | Tài liệu tool (`docs/Editor/`) |
+|---|---|
+| chạy nhiều cỡ, nhiều máy; chọn, thêm máy Simulator; đo khung object | `Probe.md` |
+| dò dải màu, ghép ảnh cạnh nhau, số lệch, fit vầng sáng | `UIReskin.md` (`DemoCompare`) |
+| video demo: lưới khung, đoạn động, bám vật ra thời lượng và ease, mốc từng lớp, so nhịp với bản quay Unity | `VideoDemo.md`; quay bản Unity bằng `FrameRecorder` của Probe |
 
 ## Demo là video
 
@@ -51,7 +53,7 @@ theo từng dải màu mới được dùng làm chuẩn để sửa và nghiệ
 tolerance. Khối nằm chỗ khác nhau trên hai ảnh (ảnh chụp riêng một khối, bố cục đã dời) thì so theo khối với gốc riêng mỗi ảnh, không
 cắt ghép ảnh ngoài Editor. Khung object chỉ để tìm cột. Đè ảnh mờ lên màn chỉ để nhìn, không để kết luận: hai ảnh khác tỉ lệ thì khối neo theo bề rộng
 và khối co theo chiều cao trôi khác nhau. Khớp khung chưa phải khớp hình: chữ art, nút có viền và bóng so theo từng lớp
-(`ui-reskin` › Tổ chức prefab, chữ art).
+(`ui-reskin` › Chữ art).
 
 **So ở trạng thái cao nhất.** Phần tử chỉ hiện theo gameplay (chữ nhiều dòng, badge, thứ trượt ra) ép hiện với nội dung dài nhất rồi mới
 đo; đo lúc nó ẩn thì khe trông rộng, dời quá tay. Ép trạng thái trong Play thì tắt thứ đang giữ trạng thái đó trước: code ghi lại hình

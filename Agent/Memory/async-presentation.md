@@ -2,16 +2,6 @@
 
 Bài học đã trả giá khi làm việc với `async-presentation`. Đọc trọn cùng lúc với rule hoặc skill đó. Hình dạng và vòng đời ở `docs` › Agent.
 
-### Bước sau lượt chờ chết im lặng chỉ khi một điều kiện mở
-`2026-11` · vấp 1 · chuyển sang, chưa kiểm lại
-**Thấy:** lượt chờ chỉ có trong một điều kiện (từ một mốc tiến độ) — ngoài điều kiện hàm chờ trả ngay trước khi caller huỷ, lỗi chỉ lộ khi điều kiện mở. **Vì:** caller tự huỷ khi đóng mà còn chờ bằng token của chính nó thì bước sau chết im lặng; hàm chờ trả ngay che mất điều đó.
-**Làm:** bước sau một lượt chờ thuộc chủ sống qua cả lượt; cặp "chờ rồi làm" vào chủ đời dài, caller gọi một hàm (`async-presentation` › Async và vòng đời).
-
-### Nhún xong vật đổi cỡ so với lúc nghỉ
-`2026-11` · vấp 1 · chuyển sang, chưa kiểm lại
-**Thấy:** nhún quanh scale 1 trên node scale khác 1 — co vĩnh viễn · gán scale 0 rồi mới bật object tắt sẵn — `Awake` chụp nghỉ là 0. **Vì:** tween không nhân, cộng trên giá trị nghỉ thật của node; giá trị nghỉ chụp ở `Awake` lấy đúng thứ đang có lúc object bật.
-**Làm:** giá trị nghỉ đọc ở `Awake`; tween nhân hoặc cộng trên giá trị nghỉ, reset về nghỉ, không về `one`/`zero` (`async-presentation` › Trình diễn một thay đổi; `async-presentation` › tra cứu › Trình diễn).
-
 ### Port DOTween sang PrimeTween đúng số mà nhịp khác
 `2026-10` · vấp 1 · đã đo · đúng với dự án chuyển từ DOTween mà phải giữ cảm giác
 **Thấy:** chép thời lượng, ease theo call site DOTween mà chuyển động, độ trễ khác bản cũ; PrimeTween cảnh báo tween bắt đầu ở đích. **Vì:** cảm giác cũ nằm trong mặc định ẩn của DOTween, không ở call site: không có settings asset thì ease `OutQuad`, scaled time, autoKill · `DOVirtual.DelayedCall` bỏ qua `timeScale` · `SetRelative` tính đích lúc tween bắt đầu · DOTween im lặng khi giá trị đầu bằng đích.

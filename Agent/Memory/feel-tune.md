@@ -7,11 +7,6 @@ Bài học đã trả giá khi làm việc với `feel-tune`. Đọc trọn cùn
 **Thấy:** lệnh trả 504 "waiting for another command to finish"; lượt Play kẹt giữa chừng, `playmode stop` không chạy. **Vì:** hàng lệnh của Editor đang bị session khác giữ.
 **Làm:** trước `playrun.sh` xem `git status` có ai đang sửa, `editor status` có `compiling` không; PlayerPrefs trả hỏng thì chạy lệnh trả tay `playrun.sh` in ra.
 
-### `eval_file` gọi từ Bash báo "File must have a .cs extension"
-`2026-11` · vấp 1 · đã đo · đúng với Git Bash trên Windows
-**Thấy:** CLI `script eval_file` gọi từ Git Bash báo file phải có đuôi `.cs` dù đường dẫn đúng. **Vì:** MSYS tự đổi đối số trông như đường dẫn POSIX trước khi truyền cho chương trình Windows.
-**Làm:** đặt `MSYS_NO_PATHCONV=1` và truyền đường dẫn Windows đầy đủ lấy từ `cygpath -w`.
-
 ### Play ra lỗi thiếu service, event đăng ký trùng sau một eval mở scene
 `2026-10` · vấp 1 · đã đo · đúng với service toàn cục nằm ở scene do scene khởi động nạp
 **Thấy:** Play báo thiếu service — code không đổi gì. **Vì:** eval `OpenScene` để lại scene khác scene khởi động; Play từ đó bỏ qua bước nạp scene chứa service.
@@ -20,7 +15,7 @@ Bài học đã trả giá khi làm việc với `feel-tune`. Đọc trọn cùn
 ### GC vọt vài MB trong một frame lúc chữ mới hiện
 `2026-10` · vấp 1 · suy luận · đúng với font TMP atlas Dynamic
 **Thấy:** trace có một frame cấp phát vài MB ngay khi chữ mới lên màn; asset font hiện đổi trong `git status` sau Play. **Vì:** atlas động thêm glyph và dựng lại texture lúc chạy, rồi ghi ngược vào asset.
-**Làm:** chốt bằng Profiler đúng frame đó trước khi sửa; đúng thì bake atlas tĩnh theo tập ký tự game dùng (`build-size` › Chọn mục).
+**Làm:** chốt bằng Profiler đúng frame đó trước khi sửa; đúng thì bake atlas tĩnh theo tập ký tự game dùng (`docs/Editor/BuildSize.md` › Đọc kết quả).
 
 ### Pipeline Editor không tới được ngay sau khi vào Play qua công cụ
 `2026-10` · vấp 1 · đã đo · đúng với Windows, Editor điều khiển qua CLI hoặc MCP
@@ -36,11 +31,6 @@ Bài học đã trả giá khi làm việc với `feel-tune`. Đọc trọn cùn
 `2026-11` · vấp 1 · đã đo · đúng với đo FPS trên máy thật
 **Thấy:** chốt nguyên nhân GPU bằng phép tính × số pixel ÷ GFLOPS của chip, cộng tương quan FPS giữa hai lần đo cách nhau; sửa xong chỉ lên 4–8 FPS. **Vì:** ước từ thông số lệch nhiều lần (băng thông, trần xung bị siết); hai lần đo cách nhau phút lẫn biến khác (trần xung trôi, quảng cáo, vừa vào màn).
 **Làm:** trước khi sửa, tách biến bằng phép thử trên đúng màn, hai bên đo liền nhau ≥ 20 s: bật–tắt thứ nghi ngờ, hoặc đổi độ phân giải (`docs/Editor/DeviceProbe.md` › `res-ab`); báo nguyên nhân kèm phép thử đó, không kèm phép ước.
-
-### Script eval dừng ở lỗi của chính script, việc đang làm chưa chạy hay đã chạy xong
-`2026-11` · vấp 1 · đã đo · đúng với `script eval` của Unity CLI/MCP
-**Thấy:** `CS0104 'Object' is an ambiguous reference` · `There is no 'MeshRenderer' attached` ở `GetComponent<MeshRenderer>()?.sortingOrder` · `Transform has been destroyed` ở dòng `return` sau khi prefab đã lưu xong. **Vì:** giới hạn của eval và object giả-null · `UnloadPrefabContents` huỷ cây vừa sửa, đọc lại nó sau đó là đọc object đã huỷ.
-**Làm:** viết eval theo `editor-first` › tra cứu › Eval và Play qua công cụ · sửa prefab qua `PrefabEdit.Edit` (`docs/Editor/UIReskin.md`), giá trị cần trả dựng thành chuỗi trước khi dỡ; lỗi ở `return` thì soát file trên đĩa trước khi chạy lại · script dài viết file `.cs`, chạy `script eval_file` để sửa một chỗ rồi chạy lại.
 
 ### Đường tới cheat trên máy thật kẹt ở màn hướng dẫn hoặc mã PIN
 `2026-11` · vấp 1 · đã đo · đúng với build phát hành giấu bảng debug sau thao tác bí mật

@@ -49,12 +49,12 @@ là Plan, không tạo file code.
 
 ## Agent
 
-Ghi tri thức là một tác vụ như mọi tác vụ: Luật đọc đầu phiên (`horcrux.md`) đã xong trước bước nào dưới đây.
+Ghi tri thức là một tác vụ như mọi tác vụ: nạp ngữ cảnh theo `horcrux.md` trước bước nào dưới đây.
 
 **Rule, skill, reference.** `RULE.md` và `SKILL.md` chỉ giữ luật và tư tưởng — thứ đúng cho mọi game Unity, viết ở mức *cần
 đạt gì*, mỗi tư tưởng một câu, không trình tự cứng, không lệnh chi tiết. Nền tảng, Sổ tay, trình tự đã chạy được vào
-`reference.md`, mỗi mục một hàng bảng Tra cứu; cách dùng tool ở `docs/Editor/<Tool>.md`. **Một luật một nơi:** thêm dòng
-trước hết là gộp vào luật đang có.
+`reference.md`, mỗi mục một hàng bảng Tra cứu; lệnh, cờ, mẫu script, cách đọc kết quả của tool ở `docs/Editor/<Tool>.md`
+— skill chỉ trỏ tên tool. Thêm dòng trước hết là gộp vào luật đang có (`horcrux.md` › Các loại: một điều một nơi).
 
 **Cổng ghi** — một điều mới đi từ trên xuống, dừng ở câu đầu tiên trả lời "có":
 
@@ -65,7 +65,7 @@ trước hết là gộp vào luật đang có.
 | 2 | Chỉ đúng cho máy này — đường dẫn cài đặt, bản đã cài, cấu hình local? | memory máy | ghi thẳng |
 | 3 | Chỉ đúng cho dự án này? **Khái quát trước**: phần cơ chế đi tiếp xuống câu 5–7, chỉ phần từ vựng dừng ở đây | *ràng buộc* → `CLAUDE.md` của dự án · *sự thật, bài học, quyết định* → `docs/agent-memory/` | đề xuất · ghi thẳng |
 | 4 | Nói về chính developer? | mục developer-only | **agent không ghi**, nêu trong báo cáo |
-| 5 | Là tư tưởng và công cụ cho một loại việc sẽ lặp lại? | `Skills/<việc>/` (trình tự đã chạy được vào `reference.md` của skill) | đề xuất |
+| 5 | Là tư tưởng và công cụ cho một loại việc sẽ lặp lại? | `Skills/<việc>/` (Sổ tay vào `reference.md` của skill, cách dùng tool vào tài liệu tool) | đề xuất |
 | 6 | Là **lựa chọn** của ta — có phương án hợp lệ khác mà ta không chọn? Đúng cho ít nhất hai loại game? | `Rules/<miền>/RULE.md` | đề xuất |
 | 7 | Là **sự thật** hay **bài học** về engine, thư viện, công cụ, cách làm việc? | `Memory/<miền>.md`; chưa rõ miền thì `Memory/inbox.md` | ghi thẳng |
 
@@ -78,8 +78,8 @@ nào mới ghi trọn ở dự án. Memory ba tầng, ghi ở tầng
 
 **Qua cổng rồi đối chiếu với nội dung cũ** — mọi rule, skill, memory cùng chủ đề ở cả ba tầng: đã có thì thôi · là trường
 hợp riêng của luật đang có thì trỏ về · **bổ trợ nhau hoặc là bản cải tiến thì tổng hợp thành một tri thức** — viết lại khối
-cũ bao trọn cả hai, xoá bản thừa, sửa con trỏ, khối memory gộp thì cộng số vấp; tổng hợp theo quyền của file đích · mâu thuẫn thì sửa dòng cũ; mâu thuẫn với
-dòng developer đặt hay luật trong rule, skill thì nêu để developer phân xử.
+cũ bao trọn cả hai, xoá bản thừa, sửa con trỏ, khối memory gộp thì cộng số vấp; tổng hợp theo quyền của file đích · mâu
+thuẫn thì theo Kỷ luật viết.
 
 **Khối memory:**
 
@@ -100,8 +100,9 @@ dòng developer đặt hay luật trong rule, skill thì nêu để developer ph
   gộp khối trùng · kiểm lại khối *suy luận*, *chuyển sang* · khối trên sáu tháng mà vấp 1 thì xác minh hoặc xoá · xếp
   `inbox.md` về miền · báo bảng *giữ / gộp / nâng / xoá*. Xoá, dời khối bằng `Agent/Tools~/check_agent.py memory drop|move`.
 
-**Trần:** `horcrux.md` 26 KB · mỗi `RULE.md` 13 KB · mỗi file memory 8 KB; vượt thì không ghi thêm tới khi dọn hoặc dời bớt —
-`RULE.md` vượt trần là dấu hiệu chi tiết chưa dời sang tra cứu. Phần đọc đầu phiên thêm vào thì cắt chỗ khác. Kiểm bằng
+**Trần:** `horcrux.md` 18 KB · mỗi `RULE.md` 13 KB · mỗi `SKILL.md` 8 KB · mỗi file memory 8 KB; vượt thì không ghi thêm
+tới khi dọn hoặc dời bớt — `RULE.md`, `SKILL.md` vượt trần là dấu hiệu chi tiết chưa dời sang tra cứu, tài liệu tool.
+`horcrux.md` là phần duy nhất đọc đầu phiên: thêm vào thì cắt chỗ khác. Kiểm bằng
 `Agent/Tools~/check_agent.py all`. **Sửa luật thì đo** (`Agent/Tools~/`): context nạp trước–sau (`context_audit.py plan`) ·
 ca hành vi chạm luật đó (`agent_evals.py run --rule <tên>`); dọn hay đề xuất nâng lấy số từ `context_audit.py hooks`, `files`.
 
