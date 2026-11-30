@@ -1,7 +1,5 @@
 # merge-audit — tra cứu
 
-Nền tảng và Sổ tay của `merge-audit`. Đọc mục được bảng Tra cứu trong `SKILL.md` gọi.
-
 ## Merge theo bậc
 
 > **Nền tảng** — rename nguyên vẹn (`-X find-renames=100%`) không kéo theo directory rename: file mới phía kia ở thư mục cũ

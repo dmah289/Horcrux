@@ -1,4 +1,5 @@
-"""Kiểm bộ Agent/ của Horcrux: con trỏ, định nghĩa, trần kích thước, mục developer-only, nội dung so với mốc.
+"""Kiểm bộ Agent/ của Horcrux: con trỏ, định nghĩa, trần kích thước, tên dự án lọt vào Horcrux (NT8), mục
+developer-only, nội dung so với mốc.
 `all` còn in cảnh báo `CÓ THỂ ĐÃ NÂNG` (không tính lỗi) cho khối memory mà câu Làm phần lớn đã có ở luật, tra cứu hay tài
 liệu công cụ cùng miền — khối nâng rồi mà chưa xoá; đối chiếu tay rồi `memory drop`.
 
@@ -13,6 +14,7 @@ liệu công cụ cùng miền — khối nâng rồi mà chưa xoá; đối chi
 chối, không ghi gì, khi: `drop` mà tiêu đề còn được nhắc ở file khác · `move` mà dòng nhắc tiêu đề còn gọi tên file nguồn ·
 file đích đã có khối cùng tiêu đề hay sẽ vượt trần memory.
 """
+import collections
 import pathlib
 import re
 import subprocess
@@ -21,7 +23,7 @@ import uuid
 
 AGENT = pathlib.Path(__file__).resolve().parent.parent
 HORCRUX = AGENT.parent
-RULES = ["workflow", "reuse-gate", "code-design", "async-presentation", "editor-first", "math-physics", "docs"]
+RULES = ["workflow", "reuse-gate", "code-design", "async-presentation", "editor-first", "math-physics", "docs", "lessons"]
 SKILLS = ["feel-tune", "build-size", "compile-check", "ui-reskin", "demo-compare", "merge-audit"]
 # Đầu phiên chỉ đọc horcrux.md; WORK là hàng bảng chỉ dẫn của mọi việc tạo, sửa (đọc theo việc, không đọc sẵn).
 ALWAYS = []
@@ -94,6 +96,10 @@ def check_definitions():
     for f in all_files():
         rel = f.relative_to(AGENT)
         text = read(f)
+        # Giá trị YAML không nháy có ": " hay " #" thì frontmatter hỏng: Claude Code bỏ description, skill không được gọi.
+        desc = re.search(r"\A---\n(?:.*\n)*?description: (.*)\n", text)
+        if desc and re.search(r": | #", desc.group(1)):
+            print("DESCRIPTION HỎNG YAML (': ' hay ' #')", rel); bad += 1
         if rel.parts[0] in ("Rules", "Skills") and ("*Bẫy:*" in text or re.search(r"^## Bẫy", text, re.M)):
             print("CÒN BẪY NGOÀI MEMORY", rel); bad += 1
         # inbox.md cũng kiểm: khối chờ xếp miền vẫn phải đúng hình dạng, không thì lỗi chỉ lộ lúc dời về miền.
@@ -235,9 +241,66 @@ def write_meta():
             print("đã sinh", meta.relative_to(AGENT))
 
 
-# ---------- dọn memory ----------
-
 PROJECT = HORCRUX.parent.parent if HORCRUX.parent.name == "Assets" else None
+
+
+def squash(s):
+    return re.sub(r"[^0-9a-z]", "", s.lower())
+
+
+def project_vocab():
+    """Tên riêng của dự án đang chứa Horcrux: thư mục dự án, `productName`, root namespace, và đoạn đầu tên asmdef ngoài
+    Horcrux trùng một trong các tên đó (`<Tên>.Gameplay`). Tên package bên thứ ba không vào: Horcrux được nhắc chúng."""
+    if not PROJECT:
+        return []
+    names = {PROJECT.name}
+    for f, key in (("ProjectSettings.asset", "productName"), ("EditorSettings.asset", "m_ProjectGenerationRootNamespace")):
+        path = PROJECT / "ProjectSettings" / f
+        m = re.search(rf"^\s*{key}: *(\S.*)$", path.read_text(encoding="utf-8", errors="replace"), re.M) \
+            if path.exists() else None
+        names |= {m.group(1).strip()} if m else set()
+    keys = {squash(n) for n in names}
+    for a in (PROJECT / "Assets").rglob("*.asmdef"):
+        head = a.stem.split(".")[0]
+        if HORCRUX not in a.parents and squash(head) in keys:
+            names.add(head)
+    return sorted(n for n in names if len(squash(n)) >= 5)
+
+
+def vocab_pattern(name):
+    """`my-game`, `MyGame`, `My Game` khớp nhau: tách từ rồi cho phép nối bằng rỗng, gạch, cách."""
+    words = re.findall(r"[A-Z]?[a-z0-9]+|[A-Z]+(?![a-z])", name)
+    return re.compile(r"(?<![0-9A-Za-z])" + r"[\s_-]?".join(map(re.escape, words)) + r"(?![0-9A-Za-z])", re.I)
+
+
+# Plan chờ gõ có dòng Bản tạm và khối Chuyển dự án trỏ về dự án (`reuse-gate` › Đặt ở đâu): chỉ cảnh báo.
+LEAK_WARN = ("Plans",)
+LEAK_EXT = (".md", ".cs", ".py", ".json", ".asmdef", ".sh")
+ABS_PATH = re.compile(r"(?<![\w`])[A-Za-z]:[\\/](?:Users|game|Projects?)\b", re.I)
+
+
+def check_leaks():
+    """NT8: tên riêng của dự án chứa Horcrux, đường dẫn tuyệt đối của máy, trong text Horcrux."""
+    vocab = project_vocab()
+    pats = [vocab_pattern(v) for v in vocab] + [ABS_PATH]
+    bad, warn = 0, collections.Counter()
+    for f in sorted(HORCRUX.rglob("*")):
+        rel = f.relative_to(HORCRUX)
+        if f.suffix not in LEAK_EXT or any(p.startswith(".") or p in ("Library", "__pycache__") for p in rel.parts):
+            continue
+        for i, line in enumerate(f.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            hit = next((m.group(0) for p in pats for m in [p.search(line)] if m), None)
+            if hit and rel.parts[0] in LEAK_WARN:
+                warn[rel.as_posix()] += 1
+            elif hit:
+                print("TÊN DỰ ÁN TRONG HORCRUX", rel.as_posix(), i, hit); bad += 1
+    print("tên dự án đã dò:", ", ".join(vocab) or "(không nằm trong dự án)")
+    for path, n in sorted(warn.items()):
+        print(f"cảnh báo: {path} nhắc dự án {n} dòng")
+    return bad
+
+
+# ---------- dọn memory ----------
 
 
 class MemoryFile:
@@ -344,7 +407,7 @@ if __name__ == "__main__":
     elif cmd == "meta":
         write_meta()
     else:
-        bad = check_pointers() + check_definitions() + check_sizes()
+        bad = check_pointers() + check_definitions() + check_sizes() + check_leaks()
         check_promoted()
         if "--base" in sys.argv:
             bad += check_dev_block(sys.argv[sys.argv.index("--base") + 1])

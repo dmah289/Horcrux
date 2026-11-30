@@ -1,7 +1,5 @@
 # reuse-gate — tra cứu
 
-Nền tảng và Sổ tay của `reuse-gate`. Đọc mục được bảng Tra cứu trong `RULE.md` gọi.
-
 ## Khảo sát
 
 - **Tìm theo động từ, không theo tên miền:** helper nằm trong `docs/Editor/<Tool>.md` của Horcrux và tài liệu module cạnh

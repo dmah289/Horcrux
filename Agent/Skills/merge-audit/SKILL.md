@@ -5,8 +5,6 @@ description: Dùng khi merge hai nhánh của project Unity — nhất là khi m
 
 # merge-audit — merge nhánh Unity, chứng minh không mất gì
 
-Skill dưới `Agent/horcrux.md` (NT, tầng, ký hiệu định nghĩa ở đó).
-
 | Câu hỏi | Công cụ |
 |---|---|
 | có commit dời thư mục không, merge mấy bậc, file mới nào phải dời tay | `merge_audit.py plan` |
@@ -31,7 +29,7 @@ Lệnh, cờ, cách đọc: `docs/Editor/MergeAudit.md`, `docs/Editor/PrefabYaml
 - **Prefab, scene conflict không lấy nguyên một bên:** lấy bản đổi cấu trúc nhiều hơn rồi ghép khối object phía kia bằng
   công cụ, không sửa YAML tay; rồi mở trong Editor xem.
 - **Conflict ngữ nghĩa là quyết định của developer** (NT1): hai bên đổi cùng hành vi khác hướng, một bên bỏ tính năng bên
-  kia vừa sửa, hai số đo cho cùng thứ. Bày phương án *giữ gì · mất gì*, chốt một đề xuất, hỏi.
+  kia vừa sửa, hai số đo cho cùng thứ. Bày phương án (`workflow` › Thiết kế) theo *giữ gì · mất gì*, hỏi.
 - **Mọi dòng công cụ báo đều được phân loại:** *chủ ý* (nêu lý do) hay *rơi* (sửa ngay). Lỗi có sẵn ở một cha thì báo,
   không sửa trong merge.
 - **Test golden đổi vì schema đổi thì chứng minh tương đương trước khi ghi mốc mới.**

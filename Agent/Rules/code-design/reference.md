@@ -1,7 +1,5 @@
 # code-design — tra cứu
 
-Nền tảng và Sổ tay của `code-design`. Đọc mục được bảng Tra cứu trong `RULE.md` gọi.
-
 ## Stack và quy ước
 
 > **Nền tảng** — DI runtime là InitArgs: `[Service(typeof(T))]` đăng ký, `MonoBehaviour<TDep>` + `Init(TDep)` nhận. **Mỗi
@@ -134,7 +132,7 @@ Bốn bất biến chuyên biệt, cùng gốc "một trạng thái = một cử
 - **Danh sách vừa là lệnh vừa để vẽ:** thực thi gộp theo khoá hệ nhận lệnh, hiển thị theo khoá người dùng nhìn; kho cộng dồn
   gộp lúc đọc.
 - **Hai bản buộc khớp — thêm:** định danh số chia sẻ với asset là `enum` tường minh từ `= 1` · phía nhận chuỗi định danh trỏ
-  symbol phía phát · vật kề nhau ở world và canvas neo cùng mép, cùng luật co giãn (`demo-compare` › Tỉ lệ màn) · kênh phản
+  symbol phía phát · vật kề nhau ở world và canvas neo cùng mép, cùng luật co giãn (`demo-compare` › tra cứu › Tỉ lệ màn) · kênh phản
   hồi nghe event riêng sẽ bắn cả ca đã chặn · consumer tự giữ bản cũ của giá trị là bản sao thứ hai.
 
 ## Naming

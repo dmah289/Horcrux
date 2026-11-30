@@ -1,11 +1,11 @@
 ---
 name: math-physics
-description: Dùng khi hệ cần công thức toán hay vật lý: quyết có cần toán không và sâu tới đâu, dẫn giải cho người đọc hiểu sâu, đối chiếu công thức với code bằng phép kiểm chạy được.
+description: Dùng khi hệ cần công thức toán hay vật lý — quyết có cần toán không và sâu tới đâu, dẫn giải cho người đọc hiểu sâu, đối chiếu công thức với code bằng phép kiểm chạy được.
 ---
 
 # math-physics — toán và vật lý trong hệ
 
-Rule dưới `Agent/horcrux.md` (NT, tầng, ký hiệu định nghĩa ở đó). Rule này không có
+Rule này không có
 `reference.md`.
 
 ## Khi nào dùng toán, sâu tới đâu

@@ -105,7 +105,7 @@ F1 …
 |---|---|
 | `bash feeltrace.sh <kịch bản .cs> <thư mục runs> <tên run>` | quay một trace vào `<runs>/<tên>.txt` qua `playrun.sh`, in chữ ký. Biến môi trường và mã thoát theo `playrun.sh` (`docs/Editor/Probe.md`); timeout 4 phút |
 | `python -X utf8 -I feeltrace.py sig <glob>…` | in `đường dẫn => chữ ký`, chỉ đọc phần đầu file |
-| `python -X utf8 -I feeltrace.py pairs <glob>…` | nhóm file theo chữ ký, in nhóm có từ hai file; mã thoát 0 khi có nhóm. Chia box ở boot ngẫu nhiên nên quay nhiều lần rồi chọn cặp (7 lần mới được một cặp ở category-jam 2026-11-01) |
+| `python -X utf8 -I feeltrace.py pairs <glob>…` | nhóm file theo chữ ký, in nhóm có từ hai file; mã thoát 0 khi có nhóm. Chia box ở boot ngẫu nhiên nên quay nhiều lần rồi chọn cặp (đã đo: có dự án 7 lần quay mới được một cặp) |
 | `python -X utf8 -I feeltrace.py diff <a> <b> [--tol 2e-4] [--limit 40]` | in hai chữ ký, tối đa `limit` chỗ chênh, rồi `mismatches: N`; mã thoát 0 khi N = 0 |
 | `python -X utf8 -I feeltrace.py stat <file> <entity> [--cols 1.y,3] [--from F] [--to F] [--series N]` | tóm tắt một entity (`T3`, `B#0`, `M0`) trong khoảng frame. Cột đặt tên theo token: `3` là token 3, `1.y` là trục y của token vector 1. Mỗi cột đang đổi một dòng; cột đứng yên gom vào dòng `đứng yên`; `--series N` in thêm mỗi N frame |
 
@@ -120,7 +120,7 @@ Kịch bản là **thân của một hàm** do `eval_file` biên dịch: không 
 4. `Act` dùng `FeelTraceInput` cho input — đi đúng đường input thật — và ghi lựa chọn quyết bố cục vào `Signature`.
 5. Dòng cuối `return "feeltrace";` — runner dựa vào chuỗi này để biết eval đã chạy tới cuối.
 
-Kịch bản mẫu rút gọn (bản đầy đủ: `docs/tools/feel_trace/trace.cs` của category-jam):
+Kịch bản mẫu rút gọn (bản đầy đủ đặt ở `docs/tools/feel_trace/` của dự án):
 
 ```csharp
 var outPath = @"__TRACE_OUT__";

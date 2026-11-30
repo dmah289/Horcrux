@@ -6,16 +6,17 @@
     python -X utf8 -I context_audit.py hooks    [--days N]
     python -X utf8 -I context_audit.py digest   [--session <id | file.jsonl>] [--width 160]
 
-plan      mỗi hàng bảng chỉ dẫn: nền (mọi phiên đọc) + Bắt buộc, và khi chạm hết cột Thêm khi chạm. Hàng trỏ một mục
-          (`tên` › Mục) tính trọn file: cận trên.
+plan      mỗi hàng bảng chỉ dẫn: nền (mọi phiên đọc) + Bắt buộc, và khi chạm hết cột Thêm khi chạm. Hàng việc tạo, sửa
+          cộng hàng mọi việc tạo, sửa; cột chạm hết cộng thêm hàng ghi bài học. Hàng trỏ một mục (`tên` › Mục)
+          tính trọn file: cận trên.
 sessions  mỗi phiên: KB và token luật đã đọc so với đỉnh context · file nền chưa đọc trọn trước lần sửa file đầu ·
-          số lần compact và nền có được đọc lại sau đó không · KB subagent tự đọc luật (`workflow` › Subagent: orchestrator
+          số lần compact và nền có được đọc lại sau đó không · KB subagent tự đọc luật (`workflow` › tra cứu › Subagent: orchestrator
           bơm ngữ cảnh, subagent không tự đi đọc).
 files     mỗi file luật, skill, memory: số phiên đọc, tổng KB. Nặng mà ít phiên cần → ứng viên tách sang tra cứu; không
           phiên nào đọc → bảng chỉ dẫn trỏ hụt, hoặc file thừa.
 hooks     số lần hook chặn theo luật, từ `Library/HorcruxVerify/hook-log.jsonl` (`agent_hooks.py` ghi).
-digest    một phiên (mặc định phiên ghi gần nhất, kể cả phần trước compact) cho bước quét cuối chat (`workflow` › Chưng
-          cất): lời developer · lỗi công cụ gộp theo dấu hiệu, lặp trước (ứng viên memory) · script viết ngoài dự án và
+digest    một phiên (mặc định phiên ghi gần nhất, kể cả phần trước compact) cho bước quét cuối chat (`workflow` › Bàn
+          giao): lời developer · lỗi công cụ gộp theo dấu hiệu, lặp trước (ứng viên memory) · script viết ngoài dự án và
           `eval_file` (ứng viên công cụ).
 
 Token = byte ÷ tỉ lệ byte/token đo trên chính transcript: lượt chỉ đọc một file .md ≥ 8 KB, lấy phần context tăng ở lượt
@@ -122,10 +123,14 @@ def cmd_plan(args):
           " · ".join(f"{file_key(f, project)} {kb(size(f))}" for f in base))
     print(f"\n{'loại việc':52} {'bắt buộc':>22} {'chạm hết':>22}")
     seen_base = {f.resolve() for f in base}
-    for task, must, extra in routing_rows():
-        if not must or must == check_agent.WORK:
+    rows = list(routing_rows())
+    # Việc tạo, sửa có điều đáng ghi thì cuối việc đọc thêm hàng "Ghi bài học": tính vào cột chạm hết.
+    lesson = next((m for t, m, _ in rows if t.startswith("Ghi bài học")), [])
+    for task, must, extra in rows:
+        if must == check_agent.WORK:
             continue
-        must = check_agent.WORK + must if not task.startswith("Hỏi, đọc") else must  # hàng việc tạo, sửa gộp WORK
+        if not task.startswith("Hỏi, đọc"):
+            must, extra = check_agent.WORK + must, extra + lesson
         def load(names):
             fs = {f.resolve() for n in names for f in unit_files(n, project) if f.exists()} - seen_base
             return sum(size(f) for f in fs)
@@ -374,7 +379,7 @@ def signature(line):
 
 def cmd_digest(args):
     """Một phiên → lời developer, lỗi công cụ gộp theo dấu hiệu, script tạm đã viết hay chạy. Đọc để chưng cất
-    (`workflow` › Chưng cất): lỗi lặp là ứng viên memory, script tạm là ứng viên công cụ, lời developer là thứ đã chốt hay sửa."""
+    (`workflow` › Bàn giao): lỗi lặp là ứng viên memory, script tạm là ứng viên công cụ, lời developer là thứ đã chốt hay sửa."""
     project = project_dir()
     if args.session and os.path.isfile(args.session):
         path = pathlib.Path(args.session)

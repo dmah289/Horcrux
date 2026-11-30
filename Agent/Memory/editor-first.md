@@ -1,7 +1,5 @@
 # editor-first — kinh nghiệm
 
-Bài học đã trả giá khi làm việc với `editor-first`. Đọc trọn cùng lúc với rule hoặc skill đó. Hình dạng và vòng đời ở `docs` › Agent.
-
 ### `m_LocalPosition` trong YAML đổi mà không ai chỉnh vị trí
 `2026-10` · vấp 1 · đã đo
 **Thấy:** so YAML prefab giữa hai mốc thấy `m_LocalPosition` lệch dù không ai chỉnh vị trí. **Vì:** object có `PositionConstraint` bật thì `m_LocalPosition` serialize giá trị constraint đánh giá lúc lưu, không phải giá trị authoring.

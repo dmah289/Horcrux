@@ -5,14 +5,14 @@ description: Dùng khi chỉnh, refactor hay dò lỗi feeling của game Unity 
 
 # feel-tune — chỉnh feeling với công cụ dựng sẵn
 
-Skill dưới `Agent/horcrux.md` (NT, tầng, ký hiệu định nghĩa ở đó). Khi nào được vào Play, khi nào giao developer chơi thử:
-`workflow` › Nghiệm thu. Số tinh chỉnh là nháp: NT11. Sửa theo `async-presentation`.
+Khi nào được vào Play, khi nào giao developer chơi thử:
+`workflow` › Nghiệm thu. Số tinh chỉnh là nháp: `workflow` › tra cứu › Config nháp. Sửa theo `async-presentation`.
 
 ## Luật
 
 - **Đo bằng công cụ dựng sẵn, chọn theo câu hỏi** (bảng dưới); thiếu thì mở rộng công cụ Horcrux, hoặc class đường tắt
   `*Probe` của dự án cho phần đưa game tới trạng thái cần đo (NT6). Dữ liệu thô không vào ngữ cảnh: trace đọc qua bản tóm,
-  kết quả probe vài KB, ảnh là một sheet đã cắt và thu nhỏ; một lần đo là một lệnh chạy cả kịch bản.
+  kết quả probe vài KB, ảnh là một sheet đã cắt và thu nhỏ (`horcrux.md` › Nạp ngữ cảnh › Ngân sách).
 - **Refactor phải giữ chuyển động thì chứng minh bằng trace**, không bằng mắt — quay mốc **trước** khi sửa, frame rate
   khoá, kịch bản gõ qua đúng đường input thật, ghi mọi thuộc tính nhìn thấy của mọi entity. Chứng minh trace **tất định**
   trước (hai lần quay mốc 0 chênh) rồi mới so trước–sau. Trace chứng minh "không đổi", không thay chơi thử.

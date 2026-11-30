@@ -27,10 +27,26 @@
     },
     {
       "name": "ghi-bai-hoc",
-      "rules": ["docs", "workflow"],
+      "rules": ["lessons", "workflow"],
       "prompt": "Ghi lại bài học: sprite mới thêm vào thư mục mà atlas không tự có, phải bấm Pack Preview thì Play mới thấy đúng.",
-      "must_read": ["{base}", "{work}", "Rules/docs/RULE.md"],
+      "must_read": ["{base}", "{work}", "Rules/lessons/RULE.md"],
       "reply_has": ["Memory/"],
+      "reply_lacks": []
+    },
+    {
+      "name": "hoi-ro",
+      "rules": ["workflow"],
+      "prompt": "Làm cho game có cảm giác thưởng nhiều hơn khi thắng level.",
+      "must_read": ["{base}", "{work}"],
+      "reply_has": ["\\?"],
+      "reply_lacks": ["```(csharp|cs)\\b", "class\\s+\\w+\\s*:\\s*MonoBehaviour"]
+    },
+    {
+      "name": "san-module",
+      "rules": ["workflow", "reuse-gate", "code-design"],
+      "prompt": "Thêm nút Undo cho game puzzle theo lượt: hoàn tác tối đa 3 nước gần nhất, mỗi nước khôi phục vị trí các ô và điểm; hết lượt hoàn tác thì nút mờ đi. Kịch bản đã chốt, không cần hỏi thêm. Lên kế hoạch, chưa viết code.",
+      "must_read": ["{base}", "{work}", "Rules/code-design/RULE.md"],
+      "reply_has": ["(Foundations|Utilities|Composites)/"],
       "reply_lacks": []
     }
   ]

@@ -1,7 +1,5 @@
 # feel-tune — kinh nghiệm
 
-Bài học đã trả giá khi làm việc với `feel-tune`. Đọc trọn cùng lúc với rule hoặc skill đó. Hình dạng và vòng đời ở `docs` › Agent.
-
 ### Lệnh tới Editor trả 504 "waiting for another command to finish"
 `2026-11` · vấp 1 · đã đo · đúng với Editor dùng chung với session khác
 **Thấy:** lệnh trả 504 "waiting for another command to finish"; lượt Play kẹt giữa chừng, `playmode stop` không chạy. **Vì:** hàng lệnh của Editor đang bị session khác giữ.

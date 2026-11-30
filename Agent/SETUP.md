@@ -7,13 +7,13 @@ Làm một lần cho mỗi dự án dùng Horcrux làm submodule ở `Assets/Hor
 ```markdown
 ## Hard rule — read before anything else
 
-At the start of every session, read `Assets/Horcrux/Agent/horcrux.md` in full, and only that file, to understand my system design philosophy and how I work with AI. For each task, before touching a domain, read in full every rule and skill the routing table in `horcrux.md` names for that task, plus their memory files when present in both tiers (`Assets/Horcrux/Agent/Memory/<name>.md`, `docs/agent-memory/<name>.md`), and strictly follow them; every task that creates or changes anything reads `workflow` and `reuse-gate` this way. Read each file entirely, do not skim; read nothing the table does not call for. Record lessons by `Assets/Horcrux/Agent/Rules/docs/RULE.md` › Agent: generalize to the shared tier first; machine-local memory holds only machine-specific facts. Never edit the developer-only section at the end of `horcrux.md`.
+At the start of every session, read `Assets/Horcrux/Agent/horcrux.md` in full, and only that file, to understand my system design philosophy and how I work with AI. For each task, before touching a domain, read in full every rule and skill the routing table in `horcrux.md` names for that task, plus their memory files when present in both tiers (`Assets/Horcrux/Agent/Memory/<name>.md`, `docs/agent-memory/<name>.md`), and strictly follow them; every task that creates or changes anything reads `workflow` and `reuse-gate` this way. Read each file entirely, do not skim; read nothing the table does not call for. Record lessons by `Assets/Horcrux/Agent/Rules/lessons/RULE.md`: generalize to the shared tier first; machine-local memory holds only machine-specific facts. Never edit the developer-only section at the end of `horcrux.md`.
 ```
 
 ## 2. Memory dự án
 
 Tạo thư mục `docs/agent-memory/` ở gốc dự án, đi theo git. File đặt tên theo rule hoặc skill như `Agent/Memory/`
-(`workflow.md`, `feel-tune.md`, …), chỉ giữ từ vựng, con số, quyết định riêng dự án (`docs` › Agent).
+(`workflow.md`, `feel-tune.md`, …), chỉ giữ từ vựng, con số, quyết định riêng dự án (`lessons`).
 
 ## 3. File mồi skill và hook
 
@@ -37,7 +37,7 @@ in phần lệch, không ghi.
 |---|---|---|
 | mở phiên | không chặn; báo khi file mồi hay hook lệch Horcrux | mục này |
 | sau compact | không chặn; nhắc agent đọc lại trọn `horcrux.md` và luật của việc đang làm, vì file đọc bằng Read chỉ còn bản tóm tắt | `horcrux.md` › Nạp ngữ cảnh |
-| trước lệnh shell | `git add -A`, `-u`, `.` · `git commit -a` · commit không `-- <paths>` (trừ lúc merge) · commit vào `Agent/` khi `check_agent.py` báo lỗi ở chính file đó · Windows: lệnh Bash có `\\` trong thân heredoc hay nháy đơn (Git Bash gộp thành `\` sau hook) | `workflow` › Git · `docs` › Agent |
+| trước lệnh shell | `git add -A`, `-u`, `.` · `git commit -a` · commit không `-- <paths>` (trừ lúc merge) · commit vào `Agent/` khi `check_agent.py` báo lỗi ở chính file đó · Windows: lệnh Bash có `\\` trong thân heredoc hay nháy đơn (Git Bash gộp thành `\` sau hook) | `workflow` › tra cứu › Git · `lessons` |
 | trước sửa file | sửa mục developer-only của `horcrux.md` | `horcrux.md` › Yêu cầu của developer |
 | sau sửa file, khi dừng | báo xong khi còn `.cs` agent sửa sau lần `verify.sh` chạy tới cuối gần nhất (xanh hay đỏ); chặn một lần mỗi lượt dừng | `compile-check` › Luật |
 | sau lệnh shell, sau sửa file | không chặn lệnh đã chạy; báo agent khi git ghi nhận ≥ 10 dòng của một file đổi chỉ vì CR cuối dòng, ở dự án hay submodule. Đo trên diff: `core.autocrlf=true` chuẩn hoá CR nên im; `autocrlf=false` hay file `-text` thì đổi kiểu xuống dòng thành diff cả file. Mỗi file báo một lần cho mỗi lần sửa | ghi giữ kiểu xuống dòng của file gốc |

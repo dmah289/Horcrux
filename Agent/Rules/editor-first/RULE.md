@@ -5,8 +5,6 @@ description: Dùng khi quyết thứ gì làm ở Editor thay vì code, khi agen
 
 # editor-first — Editor lo cấu hình và kết nối, thao tác qua công cụ, tool, import/export
 
-Rule dưới `Agent/horcrux.md` (NT, tầng, ký hiệu định nghĩa ở đó).
-
 ## Editor-first
 
 Luật ở NT5. Trước khi viết code cho một việc, hỏi: *developer làm việc này một lần trong Editor được không?* Được thì đó là

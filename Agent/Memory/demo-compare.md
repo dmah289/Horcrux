@@ -1,7 +1,5 @@
 # demo-compare — kinh nghiệm
 
-Bài học đã trả giá khi làm việc với `demo-compare`. Đọc trọn cùng lúc với rule hoặc skill đó. Hình dạng và vòng đời ở `docs` › Agent.
-
 ### Popup khớp trên điện thoại, tràn hai mép trên tablet
 `2026-11` · vấp 1 · chuyển sang, chưa kiểm lại
 **Thấy:** Khối toàn màn (popup) khớp demo trên điện thoại, trên tablet tiêu đề và nút tràn hai mép. **Vì:** canvas của nó match khác canvas HUD (popup không match height): khung thấp hơn khối thiết kế.
@@ -15,7 +13,7 @@ Bài học đã trả giá khi làm việc với `demo-compare`. Đọc trọn c
 ### Hai video demo mang tên của nhau
 `2026-11` · vấp 1 · đã đo · đúng với gói demo hoạ sĩ đặt tên tay
 **Thấy:** video tên theo vật A quay vật B và ngược lại; đo theo tên là dựng nhịp của hiệu ứng này cho hiệu ứng kia. **Vì:** hoạ sĩ xuất nhiều bản preview rồi đặt tên tay.
-**Làm:** `video_demo.py sheet` từng video trước khi đo, gọi video theo nội dung thấy trong lưới; tên lệch thì nói trong báo cáo để developer báo lại hoạ sĩ (`demo-compare` › Demo là video).
+**Làm:** `video_demo.py sheet` từng video trước khi đo, gọi video theo nội dung thấy trong lưới; tên lệch thì nói trong báo cáo để developer báo lại hoạ sĩ (`demo-compare` › tra cứu › Demo là video).
 
 ### Khoảng cách tới mép màn tưởng là hằng, lệch theo tỉ lệ màn
 `2026-11` · vấp 1 · đã đo · đúng với vật world neo mép bằng độ lệch pixel thiết kế, camera đổi trục khớp theo tỉ lệ
@@ -27,9 +25,9 @@ Bài học đã trả giá khi làm việc với `demo-compare`. Đọc trọn c
 **Thấy:** skeleton mới đặt scale cho thân rộng bằng sprite cũ nó thay; quay Play so demo thì nhỏ hơn khoảng 1.9 lần, phải dựng lại cỡ
 và độ lệch trong prefab. **Vì:** "giữ cỡ vật cũ" trông an toàn nhưng cỡ cũ không phải mốc: hoạ sĩ thiết kế lại cả tỉ lệ với vật kề.
 **Làm:** trước khi đặt scale trong prefab, đo trên video demo tỉ số vật mới với một vật world đứng cạnh (thanh, ô, hộp) và lấy
-cùng tỉ số trong Editor (`demo-compare` › Demo là video); cỡ vật cũ chỉ dùng khi không có demo, và ghi là nháp chưa đo.
+cùng tỉ số trong Editor (`demo-compare` › tra cứu › Demo là video); cỡ vật cũ chỉ dùng khi không có demo, và ghi là nháp chưa đo.
 
 ### Cỡ màn đọc trong Editor là cỡ cửa sổ, không phải cỡ máy
 `2026-10` · vấp 1 · đã đo
 **Thấy:** tính bố cục theo `Handles.GetMainGameViewSize()` ra số của cửa sổ Game view. **Vì:** ở Free Aspect hàm trả cỡ cửa sổ đang mở, không phải độ phân giải máy đang giả lập.
-**Làm:** đặt Game view về cỡ máy cần đo trước khi đọc, hoặc đo trong Simulator; đọc cỡ hiện tại trước khi tin số (`demo-compare` › Hai chế độ).
+**Làm:** đặt Game view về cỡ máy cần đo trước khi đọc, hoặc đo trong Simulator; đọc cỡ hiện tại trước khi tin số (`demo-compare` › tra cứu › Game view và Simulator).

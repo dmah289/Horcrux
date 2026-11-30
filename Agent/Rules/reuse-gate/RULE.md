@@ -1,11 +1,11 @@
 ---
 name: reuse-gate
-description: Dùng trước khi sinh code, công cụ, script tạm hay Plan: có sẵn chưa, có cần không, đặt ở dự án hay Horcrux, ai gõ.
+description: Dùng trước khi sinh code, công cụ, script tạm hay Plan — có sẵn chưa, có cần không, đặt ở dự án hay Horcrux, ai gõ.
 ---
 
 # reuse-gate — có sẵn chưa → có cần không → đặt ở đâu
 
-Rule dưới `Agent/horcrux.md` (NT, tầng, ký hiệu định nghĩa ở đó). Ba câu theo thứ tự, trước cả Plan hay đoạn mẫu — code
+Ba câu theo thứ tự, trước cả Plan hay đoạn mẫu — code
 trong Plan là code developer gõ nguyên, thừa ở đó cũng là thừa.
 
 ## Có sẵn chưa (NT6)
@@ -50,7 +50,7 @@ chung + lớp nối → **tách** (NT8). Thư mục, namespace, assembly: `code-
 |---|---|---|
 | code runtime | **developer tự gõ** theo Plan; agent viết Plan, đoạn mẫu, review, test — chạy trong build mọi dự án sau, developer phải hiểu từng dòng | agent viết **bản tạm** ở dự án + **Plan**, cùng lượt |
 | code Editor (assembly Editor, `#if UNITY_EDITOR`, `Tools~`, test) | **agent viết thẳng** vào Horcrux; developer review, veto — hỏng chỉ lộ trên máy developer. Developer chọn tự gõ thì đi đường runtime | sửa thẳng Horcrux |
-| tài liệu, tài liệu tool, rule, skill, memory | agent, theo quyền ở `docs` › Agent | sửa thẳng Horcrux |
+| tài liệu, tài liệu tool, rule, skill, memory | agent, theo quyền ở `lessons` | sửa thẳng Horcrux |
 
 **Đường của code runtime.** Không gấp: Plan → developer gõ vào Horcrux → dự án dùng bản Horcrux. **Ưu tiên tiến độ:**
 ① agent viết **bản tạm** trong dự án, gom một chỗ, chữ ký theo Plan · ② agent viết **Plan** (`docs` › Plan) vào `Plans/`,

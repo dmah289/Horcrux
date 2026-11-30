@@ -1,14 +1,12 @@
 # docs — tra cứu
 
-Nền tảng và Sổ tay của `docs`. Đọc mục được bảng Tra cứu trong `RULE.md` gọi.
-
 ## `.md`
 
 Code trích nguyên văn; chữ ký API thành bảng. **Nghiệm thu:** lần theo một giá trị từ input tới output không nhảy section;
 mỗi so sánh thấy **tiêu chí** và **kết luận**.
 
 **Kho mục:** Data structures · Core algorithm · Lifecycle · Framework integration · Design decisions (theo Ngữ cảnh đã chốt ở
-`workflow` › Báo cáo và trình bày) · Safety và error · Platform issues · Architecture · Testing · Extension · Performance. "Trước khi chạy" ghi
+`workflow` › tra cứu › Thiết kế) · Safety và error · Platform issues · Architecture · Testing · Extension · Performance. "Trước khi chạy" ghi
 menu, tên ô Inspector, thứ kéo vào ô nào.
 
 > **Nền tảng — KaTeX:** lệnh có `\` phải nằm trong `$…$`/`$$…$$` (trong backtick hiện raw); mỗi `$$…$$` trên một dòng.
@@ -87,7 +85,7 @@ Khối không có nội dung thì bỏ, không ghi "không". Tên dự án ngu�
 - **Plan chạm cả Horcrux lẫn consumer thì phần Horcrux chỉ thêm** (member mới mang mặc định, API cũ giữ); xoá API cũ là việc
   riêng. Sau mỗi giai đoạn developer gõ, agent compile, so code với Plan, phân loại chỗ lệch: *lỗi* → báo kèm bằng chứng ·
   *trôi* (tên, thứ tự, chi tiết không mang lý do) → sync Plan theo code · *tư tưởng* (đổi hình dạng, ranh giới, kiểu, cách
-  tiêm) → qua cổng ghi (`docs` › Agent).
+  tiêm) → qua cổng ghi (`lessons`).
 - Plan chỉ có Horcrux: giai đoạn developer gõ "thấy được" là compile sạch và bảng case xanh; thấy trong game ở Chuyển dự
   án — dự án sang bản Horcrux, xoá bản tạm, xoá Plan, chơi thử theo bảng Kịch bản.
 - Plan cho code Editor (chỉ khi developer chọn tự gõ, `reuse-gate` › Đặt ở đâu): không có test thì caller là nút của dự

@@ -123,6 +123,10 @@ def grade(stream, case, project, crash=""):
                         reads.add(audit.key_of(ti.get("file_path", "")))
                     elif c["name"] == "ExitPlanMode":
                         text.append(ti.get("plan", ""))
+                    elif c["name"] == "Write" and re.search(r"[\\/]\.claude[\\/]plans[\\/]", ti.get("file_path", "")):
+                        text.append(ti.get("content", ""))  # plan mode không có ExitPlanMode: plan nằm ở file này
+                    elif c["name"] == "AskUserQuestion":  # câu hỏi qua hộp chọn cũng là chữ agent viết ra
+                        text += [q.get("question", "") for q in ti.get("questions") or []]
         elif e.get("type") == "result":
             text.append(e.get("result") or "")
             u = e.get("usage") or {}

@@ -1,4 +1,4 @@
-# Cài graphify cho Category Jam
+# Cài graphify cho một dự án
 
 Cập nhật: 2026-10-07.
 

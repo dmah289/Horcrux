@@ -5,7 +5,7 @@ description: Dùng sau mỗi task sửa code C# trong project Unity, trước kh
 
 # compile-check — một lệnh kiểm sau mỗi task
 
-Skill dưới `Agent/horcrux.md` (NT, tầng, ký hiệu định nghĩa ở đó). Công cụ: `verify.sh` — lệnh, cờ, tên csproj, cách đọc
+Công cụ: `verify.sh` — lệnh, cờ, tên csproj, cách đọc
 từng dòng kết quả ở `docs/Editor/CompileCheck.md`.
 
 ## Luật

@@ -1,17 +1,19 @@
 # workflow — tra cứu
 
-Nền tảng và Sổ tay của `workflow`. Đọc mục được bảng Tra cứu trong `RULE.md` gọi.
-
 ## Git
 
-- **Con trỏ submodule** là thứ duy nhất ghi dự án đi với bản Horcrux nào, kể cả khi chỉ đổi skill, tài liệu hay Plan: bỏ
+- **Commit chỉ mang phần của việc mình** (pathspec), không đụng thứ developer đã stage, không `stash` khi còn đường khác ·
+  việc nhiều bước chia commit theo nhóm bước, theo thứ tự phụ thuộc, mỗi commit compile sạch.
+- **File đổi giữa phiên mà mình không chạm** thì đọc `git log -- <file>`, `git status` trước khi gán nguyên nhân:
+  developer và session khác sửa song song, bản họ đã commit thắng bản mình.
+- **Con trỏ submodule** — commit trong Horcrux thì commit luôn con trỏ ở dự án — là thứ duy nhất ghi dự án đi với bản Horcrux nào, kể cả khi chỉ đổi skill, tài liệu hay Plan: bỏ
   lại thì máy khác, nhánh khác, phiên agent sau đọc bản cũ, và `git status` luôn bẩn che thay đổi thật. Submodule hay đứng ở
   detached HEAD: commit xong thì đưa nhánh lên commit đó, không để commit không nhánh nào giữ.
 - **File trùng với sửa dở của developer** thì tách theo hunk qua một index tạm; soát `git show --stat` sau mỗi commit.
   Commit theo pathspec lấy nội dung working tree, bỏ qua phần đã tách vào index. Công cụ: `docs/Editor/PartialCommit.md`.
   Merge khi index có file đã stage: `merge-audit`.
-- **Developer thao tác git song song** (app GUI pull, push, trả stash, commit hay stage giữa lượt): trước bước ghi ra ngoài
-  đọc lại `status`, `reflog`, nhánh remote. Commit, stage của người khác chụp cả file agent đang sửa dở: trước báo cáo cuối
+- **Developer thao tác git song song** (app GUI pull, push, trả stash, commit hay stage giữa lượt): sau một lượt chờ dài,
+  trước bước ghi ra ngoài đọc lại `status`, `reflog`, nhánh remote. Commit, stage của người khác chụp cả file agent đang sửa dở: trước báo cáo cuối
   đọc `git log` từ đầu lượt và cột index của `git status --short` ở dự án và submodule, nêu phần nào đã vào commit, phần nào
   đã stage, phần nào còn ngoài.
 - **File nhiễu:** vào Play hay import làm đổi file không thuộc task (config, scene khởi động, xuống dòng, `.meta` texture
@@ -30,22 +32,49 @@ Nền tảng và Sổ tay của `workflow`. Đọc mục được bảng Tra c�
   tượng chỉ nhận về hai câu cũ.
 - **Chữ người chơi thấy là hành vi quan sát được:** đổi logic không kéo theo đổi nhãn, kể cả khi nhãn cũ nghe lệch nghĩa —
   nêu một dòng.
-- **Đổi vai của một khái niệm:** thứ sinh ra từ vai cũ gồm cờ, khoá, tên field, nhánh riêng.
+- **Đổi vai của một khái niệm là đổi mô hình:** soát mọi thứ sinh ra từ vai cũ (cờ, khoá, tên field, nhánh riêng) rồi đề
+  xuất trên mô hình mới; đổi tên mà giữ cơ chế cũ là chưa đổi.
 - Số đọc từ hai file YAML chỉ so được khi quy về một kiểu, hoặc đọc qua API engine.
 - Code có nhánh `#if` thì nhánh đang chạy đọc trên assembly đã compile, không suy từ source: define toàn cục và define theo
   phiên bản package chồng nhau chọn nhánh khác điều source gợi ý.
 - Hiệu ứng có sẵn mà asset không vẽ (object tắt, thiếu sprite, sai lớp): nêu trước khi thiết kế bản mới đứng trên nó.
-- Giá trị sống ngoài repo: bản trong repo chỉ là lưới đỡ; nghiệm thu giao developer đối chiếu bằng công cụ so.
+- **Giá trị sống ngoài repo** (remote config, server): bản đang chạy là bản ngoài, bản trong repo chỉ là lưới đỡ — nêu cả
+  hai bản; nghiệm thu giao developer đối chiếu bằng công cụ so.
 - Báo lại lỗi đã sửa làm mất tin vào phát hiện còn đúng.
+
+## Thiết kế
+
+**Ngữ cảnh đã chốt** — tài liệu nêu ở mở đầu, đề xuất nêu trước khi viết Plan: người dùng · mục tiêu · ranh giới · chỗ đặt
+· **thứ cố ý KHÔNG làm, kèm lý do** · **quyết định trái trực giác** · **"Mở rộng sau"** — hướng đã tính chưa làm, mỗi dòng
+một hướng, kèm bản tạm và Plan nếu có.
+
+**Đề xuất công cụ** một dòng: *việc gì · lặp mấy lần · công cụ trông thế nào · chỗ đặt · công viết · tiết kiệm mỗi lần*.
+Developer đồng ý thì viết công cụ, tài liệu tool, cập nhật skill hoặc mở skill mới kèm hàng trong bảng chỉ dẫn.
+
+## Config nháp
+
+Số trong asset, bảng cấu hình, remote config là **nháp của developer** tới khi developer nói chốt. Đổi đơn vị, trục, công
+thức: không tự ánh xạ giá trị cũ, không tự dựng đối chiếu để chứng minh "cảm giác không đổi"; giữ **hành vi thuật toán**
+bất biến, chứng minh bằng mốc, rồi hỏi giá trị cũ là nháp hay mốc. Chuẩn hoá là **bỏ** neo, không chọn neo tốt hơn; **mẫu
+số là đại lượng gốc**, không phải đại lượng đã bị núm khác nhân vào.
 
 ## Nghiệm thu
 
+- **Phép kiểm phải đỏ được:** mỗi bước của thuật toán có ít nhất một case đỏ khi bỏ bước đó, chạy đối chứng một lần; case
+  đỏ oan dạy người đọc bỏ qua màu đỏ. Lỗi chập chờn thì đối chứng với bản chưa sửa trên cùng máy, nhiều lượt, báo tỉ lệ hỏng.
+- **Số đo:** mắt developer trái số đo thì nghi chỗ đo trước.
+- **Hướng dẫn developer tự làm cũng là output phải nghiệm thu:** mỗi giá trị, thứ tự, tên ô đã dựng thử trên engine.
+- **Vét cạn** khi có đáp án xác định được và một dấu hiệu: *sức* (không gian đầu vào lớn) · *thiên kiến* (ca biên khó nghĩ
+  hết) · *tầm nhìn* (chứng minh **vắng mặt**, kể cả state nội bộ sai khi màn hình đúng) · *nhất quán chéo* (nhiều bản buộc
+  khớp, kể cả trước–sau refactor). Sai ở đó hỏng dữ liệu ghi ra hay thuật toán lõi thì làm luôn; còn lại đề xuất một dòng.
+  **Đổi mô hình của hệ thì chạy lại mọi dòng kịch bản đã chốt** trên dữ liệu asset thật.
+- **Cheat mở đường tới kịch bản, không mở nắp kỹ thuật** (mục Cheat); agent dùng cheat khi nó **không đổi chính thứ đang
+  kiểm**, báo cáo nêu cheat nào và vì sao.
 - **Wire format** kiểm qua đúng cửa đọc–ghi hệ dùng, không gọi serializer trực tiếp — setting của serializer là một phần
   của format. **State đầu** (cài mới, save cũ) dựng qua đúng đường hệ tạo ra nó, không `new` trong test.
 - **Case khẳng định "luôn"** chọn input mà bảo đảm có hiệu lực — input ngẫu nhiên rơi vào ca biên được phép thì đỏ oan.
 - **Chỗ nhiều vật chồng nhau trên ảnh** thì định vị vật bằng toạ độ runtime của nó ở frame đó rồi mới lấy mẫu.
-- **Dấu hiệu vét cạn, cụ thể:** *tầm nhìn* gồm state nội bộ sai khi màn hình đúng · *nhất quán chéo* gồm trước–sau refactor
-  phải trùng. Liệt kê biên trước khi chạy: rỗng, một phần tử, chạm giới hạn, trùng, ngoài dải, thứ tự đảo, hai sự kiện cùng
+- **Vét cạn — liệt kê biên trước khi chạy:** rỗng, một phần tử, chạm giới hạn, trùng, ngoài dải, thứ tự đảo, hai sự kiện cùng
   lúc, frame đầu, object huỷ giữa chừng; rò rỉ sau hàng nghìn vòng. Luật thuần chạy qua eval không vào Play; Play chỉ còn
   cho wiring và đường host.
 - **Điều kiện đo** (chế độ render, đơn vị, quality): số trong tài liệu mang theo đơn vị và điều kiện nó được đo; công cụ

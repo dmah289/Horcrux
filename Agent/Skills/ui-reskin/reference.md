@@ -1,26 +1,35 @@
 # ui-reskin — tra cứu
 
-Nền tảng và Sổ tay của `ui-reskin`. Đọc mục được bảng Tra cứu trong `SKILL.md` gọi.
-
 ## Dựng prefab
 
+- **Skin trên prefab có hành vi:** script, address, reference đã nối là hợp đồng với code; dựng lại là nối lại từng ô và mất
+  override. Cây hình cũ **tắt** thay vì xoá để merge với prefab gốc không vỡ; **cây giữ, art cũ thì gỡ** (art khác style
+  không quay lại).
+- **Nguồn hình:** màu, nhãn skin cũ gán theo ý nghĩa cũng là skin cũ; vai tham chiếu không có hình cho thì hỏi.
+- **Art cũ còn vẽ ở đâu** (theo GUID): bản sao trong tool thiết kế, preview, prefab song song — nêu từng nơi cho developer quyết.
+- **Khối dùng chung, variant:** đổi kiểu ở một chỗ thì mọi chỗ theo; thêm mục mới là *thêm*, không chép.
 - **Tắt cây skin cũ:** `GetComponentInChildren`, `GetComponentsInChildren(false)` bỏ qua object tắt, reference kéo thả thì
   không — soát code với tới object nào trước khi tắt. Dạng thường gặp là variant của prefab gốc.
 - **Override cho một nhóm variant** đặt tại gốc tầng giữa (`PrefabAudit.ApplyOverrides`); chép sang từng variant là n bản
   buộc khớp, đặt ở gốc rộng hơn kéo theo nhóm khác.
 - **Nhiễu layout:** LayoutGroup, ContentSizeFitter ghi đè vị trí, cỡ mỗi lần tính; override đó che thay đổi của prefab gốc —
   gỡ bằng `PrefabAudit.PruneNoise`, xem danh sách trước: cùng một property có thể là ý đồ.
-- **Số đo trên demo:** rect của art gồm cả bóng và viền trong suốt, nên khung đo trên demo nhỏ hơn rect.
-- **Chữ co:** mỗi lần thay art xét từng chữ — chữ có thể đổi thì bật autosize, cỡ tối đa là cỡ demo. Đo vùng chữ được phép
+- **Số đo trên demo:** một pixel demo là một đơn vị UI khi reference resolution bằng cỡ demo. Rect của art gồm cả bóng và
+  viền trong suốt, nên khung đo trên demo nhỏ hơn rect.
+- **Chữ co:** khung co là vùng chữ được phép nằm (lòng trừ viền, gờ, icon), không phải rect của Image; phần chạy theo nhịp
+  (chấm, số đếm) neo về phía phần đứng yên. Mỗi lần thay art xét từng chữ — chữ có thể đổi thì bật autosize, cỡ tối đa là cỡ demo. Đo vùng chữ được phép
   nằm trên art (`DemoCompare.InnerRegion`), đặt rect của chữ đúng vùng, soát cả thư mục prefab bằng `PrefabAudit.TextFit`.
   Khung mọc cao theo số dòng thì bề ngang vẫn theo lòng. Khung chữ trên demo là trạng thái dài nhất. Mỗi loại chữ co
   theo chiều nào: `async-presentation` › tra cứu › Renderer và chữ.
 - **Thanh co giãn có trang trí:** co kéo méo trang trí và trượt vạch; cắt giữ art đứng yên. Bước k/tổng nằm ở tâm vạch k để
   mỗi lần dừng đầu ruột chạm đúng một vạch. Cắt hay che một renderer thì làm trong chính nó (shader, tham số theo renderer);
   mask dùng chung kéo theo mọi renderer khác cùng dải.
-- **9-slice:** art hai màu (thân và chân khác màu) chỉ đổi cạnh trên, dưới để vạch chia không bị kéo giãn; chân dày mỏng khác
+- **Khung nổi:** nằm trọn vùng an toàn và chỉ đúng vật là ràng buộc cứng; phía ưu tiên, mũi tên giữa hộp nhường khi thiếu
+  chỗ.
+- **9-slice:** đọc border hiện có trước khi ghi. Art hai màu (thân và chân khác màu) chỉ đổi cạnh trên, dưới để vạch chia không bị kéo giãn; chân dày mỏng khác
   art thì chỉnh `pixelsPerUnitMultiplier` trên Image, không sửa border.
-- **Neo theo màn:** màn hẹp hơn bề rộng thiết kế thì thu nhỏ đều, rộng hơn (tablet) thì nằm giữa. Art vẽ sẵn chi tiết (bóng
+- **Neo theo màn:** nền phủ ra ngoài safe area, nội dung bấm được nằm trong; khối thiết kế theo một bề rộng thì giữ bề rộng
+  đó. Màn hẹp hơn bề rộng thiết kế thì thu nhỏ đều, rộng hơn (tablet) thì nằm giữa. Art vẽ sẵn chi tiết (bóng
   sàn, khe) thì con đặt theo pixel của ảnh và phóng cùng ảnh. Fitter chạy trong Editor khai giá trị nó ghi là driven
   (`DrivenRectTransformTracker`, `overrideSprite`) để đổi Game view không làm bẩn asset.
 - **Nhìn trước khi sửa:** dump cây và override (`PrefabDump`, `PrefabAudit.ListOverrides`), contact sheet art
@@ -34,6 +43,9 @@ Nền tảng và Sổ tay của `ui-reskin`. Đọc mục được bảng Tra c�
 
 ## Chữ art
 
+Kiểu chữ có sẵn chỉ dùng khi khớp số từng lớp; sửa kiểu dùng chung là đổi mọi chữ khác đang dùng nó. Màu đặt đúng mà ảnh
+ra khác thì tìm khâu đổi màu, không chỉnh mò.
+
 **Sổ tay** — cắt một đường qua nét dày từ nền vào tới ruột, kéo tiếp sang phía bóng; mỗi dải màu là một lớp, cho màu và bề
 dày px (`DemoCompare.Layers`). Màu lấy ở lõi dải, không ở pixel mép (khử răng cưa trộn màu lớp kề); ruột gradient đo cả hai
 đầu. Bề dày đo bằng px ở cỡ demo rồi mới đổi ra đơn vị của kiểu chữ — đơn vị tương đối theo cỡ chữ thì đổi cỡ là đổi bề dày.
@@ -43,10 +55,10 @@ số dải, màu và bề dày từng dải khớp (`DemoCompare.LayerDiff`). Kh
 ## Atlas
 
 - **Soát, dựng:** `AtlasAudit` mỗi khi thêm art UI, dựng bằng `SpriteAtlasBuilder` (`docs/Editor/SpriteAtlasBuilder.md`).
-- **Chỗ đặt:** art của một màn vào atlas của màn; art nhiều màn cùng dùng vào atlas chung hoặc atlas của bên luôn có mặt
+- **Chỗ đặt:** một màn vẽ từ ít atlas nhất, không nạp trang mà phần lớn nó không dùng. Art của một màn vào atlas của màn; art nhiều màn cùng dùng vào atlas chung hoặc atlas của bên luôn có mặt
   (khung popup mở trên mọi màn). Thư mục art là packable của atlas để art mới thả vào tự vào atlas; thứ không nên pack dời
   sang thư mục khác — GUID giữ, nhưng đường dẫn viết bằng chữ trong code, bảng layout thì vỡ: grep đường dẫn cũ sau mỗi lần dời.
-- **Để lẻ hay pack:** nền theo loại máy (mobile, tablet) chỉ một bản hiện, pack chung là nạp cả hai. Sprite to mà vừa trang
+- **Để lẻ hay pack:** sprite to hơn trang thì để lẻ. Nền theo loại máy (mobile, tablet) chỉ một bản hiện, pack chung là nạp cả hai. Sprite to mà vừa trang
   (`BIG`): so trang nhỏ hơn cộng texture lẻ với trang lớn chứa nó — texture lẻ cỡ lẻ trên Android rơi về format nặng hơn nên
   thường thua. Art của scene nằm sẵn trong build (boot, loading) mà atlas đi Addressables: scene kéo cả trang vào build thêm một
   bản và giữ trang suốt lúc scene sống — để lẻ, hoặc atlas riêng không đi Addressables; soát bằng Addressables Analyze, rule
@@ -61,7 +73,7 @@ số dải, màu và bề dày từng dải khớp (`DemoCompare.LayerDiff`). Kh
   lúc nào cũng là skin cũ (ô thưởng, nút chỉ hiện ở một màn, trạng thái code bật lên): chọn gốc từ `List` theo tay, rồi vào
   Play mở từng màn đã gỡ, xem hình và console.
 - **Số nghiệm thu:** batch trong Play (`UnityEditor.UnityStats.batches`), số trang và fill (`AtlasAudit.Atlases`), không còn
-  `DUP`, texture lẻ ngoài thứ cố ý để lẻ, atlas cũ chỉ object tắt giữ.
+  `DUP`, texture lẻ ngoài thứ cố ý để lẻ, atlas cũ chỉ object tắt giữ; ảnh trước–sau sai khác ~0.
 
 ## Hành vi UGUI, prefab, sprite cần biết
 

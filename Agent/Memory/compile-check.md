@@ -1,7 +1,5 @@
 # compile-check — kinh nghiệm
 
-Bài học đã trả giá khi làm việc với `compile-check`. Đọc trọn cùng lúc với rule hoặc skill đó. Hình dạng và vòng đời ở `docs` › Agent.
-
 ### Cần chạy test mà Editor không mở project
 `2026-10` · vấp 1 · đã đo · đúng với Editor không mở project đó
 **Thấy:** cần kết quả test PlayMode hay EditMode nhưng không có Editor nào mở project, CLI và MCP không có gì để nối. **Vì:** test runner chạy trong Editor; Editor đang mở thì khoá project (`Temp/UnityLockfile`), nên chạy batchmode song song sẽ hỏng.

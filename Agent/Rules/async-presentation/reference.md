@@ -1,7 +1,5 @@
 # async-presentation — tra cứu
 
-Nền tảng và Sổ tay của `async-presentation`. Đọc mục được bảng Tra cứu trong `RULE.md` gọi.
-
 ## Stack async
 
 > **Nền tảng** — stack Horcrux:

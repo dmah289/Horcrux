@@ -1,7 +1,5 @@
 # async-presentation — kinh nghiệm
 
-Bài học đã trả giá khi làm việc với `async-presentation`. Đọc trọn cùng lúc với rule hoặc skill đó. Hình dạng và vòng đời ở `docs` › Agent.
-
 ### Port DOTween sang PrimeTween đúng số mà nhịp khác
 `2026-10` · vấp 1 · đã đo · đúng với dự án chuyển từ DOTween mà phải giữ cảm giác
 **Thấy:** chép thời lượng, ease theo call site DOTween mà chuyển động, độ trễ khác bản cũ; PrimeTween cảnh báo tween bắt đầu ở đích. **Vì:** cảm giác cũ nằm trong mặc định ẩn của DOTween, không ở call site: không có settings asset thì ease `OutQuad`, scaled time, autoKill · `DOVirtual.DelayedCall` bỏ qua `timeScale` · `SetRelative` tính đích lúc tween bắt đầu · DOTween im lặng khi giá trị đầu bằng đích.
@@ -18,6 +16,6 @@ Bài học đã trả giá khi làm việc với `async-presentation`. Đọc tr
 **Làm:** tên hợp lệ lấy theo label, tên lạ `LogError` rồi về bản mặc định là `AssetReference` kéo thả · nạp bản mới xong mới `Release` bản cũ, mọi bản chung một group Pack Together (bật GUID in Catalog cho bản mặc định) để phụ thuộc chung không nhân bản, không bị nhả lúc đổi · phép kiểm authoring canh address = tên, label, group, schema (`async-presentation` › tra cứu › Stack async).
 
 ### FPS tụt hẳn sau khi app Android quay lại từ nền, không tự hồi
-`2026-11` · vấp 1 · đọc tài liệu · đúng với Android màn 90/120Hz, Unity 6, Optimized Frame Pacing bật
+`2026-11` · vấp 1 · đã đo · đúng với Android màn 90/120Hz, Unity 6, Optimized Frame Pacing bật
 **Thấy:** `targetFrameRate` vẫn 60, nằm nền vài giây rồi quay lại thì bộ đếm báo 30–45 FPS tới khi tắt app. **Vì:** nhịp FPS trên Android là ước số của tần số quét (120Hz → 60/40/30, 90Hz → 45); sau resume Unity và Swappy có thể chốt chu kỳ vsync khác — lỗi Unity còn mở "targetFrameRate changes after locking/unlocking the screen". Gán lại đúng số cũ có thể bị bỏ qua.
-**Làm:** một chủ giữ frame rate, khi về foreground trả `-1` một frame rồi xin lại số mục tiêu (`Plans/Horcrux_FrameRate_Plan.md`, chờ gõ); vẫn tụt thì thử tắt Optimized Frame Pacing. Cách xin lại chưa kiểm trên máy: nghiệm thu trên máy 90/120Hz bằng bộ đếm FPS. Máy 60Hz không có ca này; trước khi sửa, đo FPS theo trạng thái màn (`docs/Editor/DeviceProbe.md` › Đo một nghi vấn FPS).
+**Làm:** một chủ giữ frame rate, khi về foreground trả `-1` một frame rồi xin lại số mục tiêu (`Plans/Horcrux_FrameRate_Plan.md`, chờ gõ) — đo trên máy 120Hz, ra nền rồi về: không xin lại kẹt 30 FPS ở 3/8 lượt, có xin lại 0/9; vẫn tụt thì thử tắt Optimized Frame Pacing. Máy 60Hz không có ca này; trước khi sửa, đo FPS theo trạng thái màn (`docs/Editor/DeviceProbe.md` › Đo một nghi vấn FPS).

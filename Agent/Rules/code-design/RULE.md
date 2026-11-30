@@ -1,11 +1,9 @@
 ---
 name: code-design
-description: Dùng khi viết hoặc sửa code runtime: SOLID, bậc cấu trúc, giới hạn của composite, module và phân tầng phụ thuộc, hiệu năng bộ nhớ và thời gian, bất biến và guard, naming.
+description: Dùng khi viết hoặc sửa code runtime — SOLID, bậc cấu trúc, giới hạn của composite, module và phân tầng phụ thuộc, hiệu năng bộ nhớ và thời gian, bất biến và guard, naming.
 ---
 
 # code-design — hình dạng, module, hiệu năng, bất biến, naming
-
-Rule dưới `Agent/horcrux.md` (NT, tầng, ký hiệu định nghĩa ở đó).
 
 ## Hình dạng — SOLID, bậc cấu trúc
 
@@ -55,8 +53,8 @@ Rule dưới `Agent/horcrux.md` (NT, tầng, ký hiệu định nghĩa ở đó)
   Từ vựng dự án (khoá, loại, trạng thái) vào framework qua **type parameter** có ràng buộc, dự án chốt bằng class con;
   phép kiểm: *dự án có phải cast, gõ số, gõ chuỗi ở call site hay trong asset không?* Tập giá trị **do dữ liệu ngoài định
   nghĩa** thì thuộc dữ liệu, không enum. **Hàm kiểm dữ liệu của framework kiểm bất biến của dữ liệu, không kiểm kịch bản.**
-- **Trừu tượng hoá cho tái sử dụng khi người dùng thứ hai đang có thật:** hàm thuần → Utilities · state hay nhiều biến thể
-  → interface · chỉ khác một giá trị → tham số; đặt ở **tầng thấp nhất cả hai với tới**. Sắp viết bản thứ n của cơ chế đã
+- **Trừu tượng hoá cho tái sử dụng khi người dùng thứ hai đang có thật:** hàm thuần → Utilities · chỉ khác một giá trị →
+  tham số · còn lại leo bậc theo Hình dạng; đặt ở **tầng thấp nhất cả hai với tới**. Sắp viết bản thứ n của cơ chế đã
   có ở module anh em thì bản mới là bản dùng chung đầu tiên, bản cũ chuyển sau bằng thêm rồi xoá.
 - **Nâng bằng kế thừa thì cắt ở ranh *cơ chế / quyết định*:** base giữ phần giống hệt mọi nơi, lớp con chỉ còn *nói gì,
   lúc nào*.
@@ -107,7 +105,7 @@ không gọi tên được lượt kiểm nào bắt nó → guard.
   XML doc. Trần **17–20 từ** comment, tooltip · **35 từ** `<summary>` — chạm trần thì sửa gốc hoặc dời vào tài liệu.
 - **Một từ = một nghĩa toàn hệ.** **Tên hệ, field, lý do theo cơ chế, không theo người dùng hay kịch bản đầu tiên** — kịch
   bản thứ hai tới thì tên nói sai.
-- **Đổi tên là đổi cả hệ** (NT12): code, comment, chuỗi debug, tài liệu cùng lần, kiểm bằng grep. Khoá wire format, dữ
+- **Đổi tên là đổi cả hệ** (NT11): code, comment, chuỗi debug, tài liệu cùng lần, kiểm bằng grep. Khoá wire format, dữ
   liệu ngoài repo không đổi theo: định danh vừa là tên trong code vừa là khoá ngoài repo thì đổi tên là **hai quyết định**,
   hỏi tách trước khi làm. Đổi đơn vị cũng vậy.
 

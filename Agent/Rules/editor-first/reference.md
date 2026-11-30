@@ -1,7 +1,5 @@
 # editor-first — tra cứu
 
-Nền tảng và Sổ tay của `editor-first`. Đọc mục được bảng Tra cứu trong `RULE.md` gọi.
-
 ## Wiring
 
 > **Nền tảng** — dữ liệu serialize sửa không cần compile, ai trong team cũng chỉnh được, thiếu thì lộ ô trống thay vì nổ
