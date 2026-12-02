@@ -152,6 +152,7 @@ cắt; đổi rồi không để bản cũ làm cầu. Chi tiết: `docs` › K�
 | Dựng, reskin UI hay art world theo demo; thêm art, atlas | `ui-reskin`, `editor-first` | `code-design` khi viết script UI · `build-size` khi đo byte · `demo-compare` khi so với demo |
 | So màn với demo, ảnh máy thật; bố cục trên máy; dựng anim, hiệu ứng theo video demo | `demo-compare` | `ui-reskin` khi sửa prefab UI · `editor-first` khi chỉnh scene, prefab · `feel-tune` khi chỉnh tween theo số đo |
 | Build nặng, giảm size | `build-size` | |
+| Viết changelog từ commit A tới B | `changelog` | |
 | Kết thúc task sửa code C#, trước khi báo xong hay commit | `compile-check` | |
 | Merge nhánh, `git pull` ra merge commit, soát merge người khác đẩy lên | `merge-audit`, `compile-check` | `editor-first` khi ghép prefab, scene |
 | Giao việc cho subagent | `workflow` › tra cứu › Subagent | hàng của việc được giao |
