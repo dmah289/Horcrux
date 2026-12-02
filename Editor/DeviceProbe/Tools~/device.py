@@ -767,6 +767,12 @@ def cmd_events(a):
     print(f"nguồn cài  {installer.group(1) if installer else 'không đọc được'} (com.android.vending = Google Play)")
 
     old = {k: sh(f"getprop {k}").strip() for k in FA_PROPS}
+    leaked = [k for k in FA_PROPS if old[k] and old[k] != FA_PROPS[k] and (k.startswith("debug.") or old[k] == "VERBOSE")]
+    if leaked:
+        # Lần ghi trước bị dừng ngang (kill) không trả cờ; trả về "cũ" thì giữ luôn trạng thái rò đó.
+        print("cờ đang bật sẵn từ lần ghi trước, sẽ trả về mặc định: " + " · ".join(f"{k}={old[k]}" for k in leaked))
+        for k in leaked:
+            old[k] = FA_PROPS[k]
     for k in FA_PROPS:
         sh(f"setprop {k} {PKG if k.startswith('debug.') else 'VERBOSE'}")
     raw = a.log or os.path.join(tempfile.gettempdir(), f"device_events_{os.getpid()}.log")
@@ -777,6 +783,7 @@ def cmd_events(a):
             sh(f"am force-stop {PKG}")
             sh(f"am start -n {launcher_activity()}")
             print(f"đã mở lại {PKG} để cờ debug có hiệu lực")
+        stop = raw + ".stop"
         with open(raw, "w", encoding="utf-8", errors="replace") as f:
             cat = subprocess.Popen([ADB, "-s", SERIAL, "logcat", "-v", "threadtime"], stdout=f, stderr=subprocess.DEVNULL)
             try:
@@ -784,8 +791,14 @@ def cmd_events(a):
                     cmd_play(argparse.Namespace(script=a.script, fps_out=None, speed=a.speed, target=60, skip=2))
                     time.sleep(a.tail)
                 else:
-                    print(f"ghi {a.seconds:.0f} s — chơi trên máy (Ctrl+C dừng sớm)", flush=True)
-                    time.sleep(a.seconds)
+                    print(f"ghi {a.seconds:.0f} s — chơi trên máy (Ctrl+C hoặc `mark {raw} <chữ> --stop` dừng sớm)", flush=True)
+                    end = time.time() + a.seconds
+                    # Chạy nền thì dừng êm qua `mark --stop`: kill trên Windows bỏ qua finally, cờ FA VERBOSE kẹt lại.
+                    while time.time() < end and not os.path.exists(stop):
+                        time.sleep(0.5)
+                    if os.path.exists(stop):
+                        os.remove(stop)
+                        print("dừng sớm theo mark --stop")
             except KeyboardInterrupt:
                 print("dừng sớm")
             finally:
@@ -825,6 +838,69 @@ def cmd_events(a):
         print(f"  {n:4}  {name}")
     impressions = sum(1 for o, n, _ in events if n == a.impression)
     print(f"so: callback doanh thu {sum(paid.values())} · {a.impression} Firebase {impressions}")
+
+
+# Tham số Firebase tự gắn, không phải của game.
+FA_NOISE = re.compile(r"^(ga_\w+|engagement_time_msec|_\w+)$")
+# Mốc ghi thẳng vào logcat (`adb shell log -t DeviceProbe <chữ>`): cùng đồng hồ, cùng dòng chảy với event. Ghi chen vào
+# file logcat đang ghi thì trên Windows bị logcat đè.
+MARK_TAG = re.compile(r"\s[VDIWEF] DeviceProbe\s*:\s?(.*)")
+
+
+def read_timeline(lines):
+    """Event Firebase theo thứ tự thời gian (giờ, origin, tên, đủ tham số) và mốc tag DeviceProbe.
+    Cùng event in ở cả FA lẫn FA-SVC: lấy tag in nhiều nhất như `read_events`."""
+    rows = {"FA": [], "FA-SVC": []}
+    marks = []
+    for i, l in enumerate(lines):
+        m = MARK_TAG.search(l)
+        if m:
+            marks.append((i, f"{l[6:18]} ── {m.group(1).strip()}"))
+            continue
+        t = FA_TAG.search(l)
+        e = FA_EVENT.search(l) if t else None
+        if e:
+            p = {k: v for k, v in bundle_params(e.group(3)).items() if not FA_NOISE.match(k)}
+            rows[t.group(1)].append((i, l[6:18], e.group(1), strip_code(e.group(2)), p))
+    tag = max(rows, key=lambda k: len(rows[k]))
+    return rows[tag], marks
+
+
+def read_expect(path):
+    """Mỗi dòng `<event> k=v k=v …` là một dòng kịch bản phải có ít nhất một event khớp; `#` là chú thích."""
+    out = []
+    for n, raw in enumerate(open(path, encoding="utf-8").read().splitlines(), 1):
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        name, *pairs = line.split()
+        bad = [x for x in pairs if "=" not in x]
+        if bad:
+            sys.exit(f"{path} dòng {n}: cần k=v, gặp {' '.join(bad)}")
+        out.append((line, name, dict(x.split("=", 1) for x in pairs)))
+    return out
+
+
+def cmd_timeline(a):
+    rows, marks = read_timeline(open(a.log, encoding="utf-8", errors="replace").read().splitlines())
+    keep = lambda r: (a.all or r[2] == "app") and (not a.since or r[1] >= a.since) and (not a.until or r[1] <= a.until)
+    rows = [r for r in rows if keep(r)]
+    if a.expect:
+        cases = read_expect(a.expect)
+        missing = 0
+        for line, name, want in cases:
+            hits = [r for r in rows if r[3] == name and all(k in r[4] if v == "*" else r[4].get(k) == v
+                                                            for k, v in want.items())]
+            missing += not hits
+            print(f"{'ok    ' + hits[0][1] if hits else 'THIẾU ' + ' ' * 12}  ×{len(hits):<3} {line}")
+        print(f"{len(cases) - missing}/{len(cases)} dòng có event" + (f" · thiếu {missing}" if missing else ""))
+        sys.exit(1 if missing else 0)
+    if a.name:
+        rows = [r for r in rows if re.search(a.name, r[3])]
+    merged = sorted([(r[0], r[1] + " " + r[3] + " " + " ".join(f"{k}={v}" for k, v in r[4].items())) for r in rows]
+                    + ([(i, m) for i, m in marks] if not a.name else []))
+    for _, text in merged[-a.tail:] if a.tail else merged:
+        print(text[:a.width])
 
 
 # ---------- CLI ----------
@@ -886,6 +962,12 @@ def main():
                    help="regex dòng callback doanh thu của SDK quảng cáo; nhóm 1 là tên (mặc định AppLovin MAX Unity)")
     s.add_argument("--impression", default="ad_impression", help="event Firebase đối chiếu với callback doanh thu")
     s.add_argument("--log", help="giữ logcat thô ở file này")
+    s = sub.add_parser("timeline", help="event Firebase theo thời gian, đủ tham số, từ logcat `events --log` (đọc được khi đang ghi)")
+    s.add_argument("log"); s.add_argument("--name", help="regex tên event")
+    s.add_argument("--since", help="HH:MM:SS"); s.add_argument("--until", help="HH:MM:SS")
+    s.add_argument("--tail", type=int, default=0, help="chỉ n dòng cuối"); s.add_argument("--width", type=int, default=400)
+    s.add_argument("--all", action="store_true", help="kể cả event Firebase tự log (origin auto)")
+    s.add_argument("--expect", help="file kịch bản `<event> k=v …` mỗi dòng: báo dòng nào có, dòng nào thiếu event")
     s = sub.add_parser("adb", help="chạy adb với đường dẫn và máy đã chọn"); s.add_argument("args", nargs=argparse.REMAINDER)
     a = p.parse_args()
 
@@ -894,7 +976,7 @@ def main():
         print(ADB)
         print(subprocess.run([ADB, "devices", "-l"], capture_output=True, text=True).stdout.strip())
         return
-    offline = {"summary": cmd_summary, "mark": cmd_mark, "wait": cmd_wait}
+    offline = {"summary": cmd_summary, "mark": cmd_mark, "wait": cmd_wait, "timeline": cmd_timeline}
     if a.cmd in offline:
         offline[a.cmd](a)
         return
