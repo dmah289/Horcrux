@@ -39,3 +39,13 @@
 `2026-11` · vấp 1 · đã đo · đúng với SDK quảng cáo tự log doanh thu thẳng lên analytics, còn event của game đi qua cổng có anti-cheat
 **Thấy:** một nhóm nhỏ user có doanh thu quảng cáo dồn ở giá trị mặc định của level và placement; code không có chỗ sinh giá trị đó. **Vì:** máy cài APK ngoài store bị anti-cheat của game coi là cheater, cổng analytics của game bỏ mọi event và user property, nhưng SDK quảng cáo log `ad_impression` thẳng và hỏi anti-cheat riêng của SDK (chưa đăng ký nên luôn "không cheat"); báo cáo ghép thiếu nên rơi về mặc định.
 **Làm:** đo trên máy cắm cáp sớm, trước khi đoán tiếp: DeviceProbe `events` in nguồn cài, event theo tên và tham số, callback doanh thu của SDK (`docs/Editor/DeviceProbe.md` › Kiểm event analytics). Sửa bằng một luật: đăng ký interface anti-cheat của SDK trỏ về anti-cheat của game, hoặc cho cả hai cùng qua rồi lọc theo nguồn cài ở phía dữ liệu.
+
+### Chạm mù trên máy thật mở sheet thanh toán hoặc kẹt ở quảng cáo không có nút đóng
+`2026-12` · vấp 1 · đã đo · đúng với chạm qua adb trên build có IAP và quảng cáo playable
+**Thấy:** chạm theo toạ độ cũ trúng nút giá, mở sheet thanh toán; playable không có nút đóng, chạm tiếp mở store. **Vì:** sau giao dịch hay đóng popup màn đã khác ảnh chụp; playable chỉ đóng sau một quãng hoặc qua BACK.
+**Làm:** chụp màn trước mỗi chạm ở màn có nút mua; lỡ mở sheet thì BACK tới khi log ghi huỷ. Playable: chờ, BACK, chụp tìm X.
+
+### Chi phí mỗi event analytics không tách được bằng FPS quanh mốc bắn
+`2026-12` · vấp 1 · đã đo · đúng với Unity 6 Editor (Mono) và đo FPS theo giây trên máy thật
+**Thấy:** FPS tụt đúng lúc bắn nhiều event; eval Editor đo `GC.GetAllocatedBytesForCurrentThread`, `GC.GetTotalMemory` ra 0 byte dù có boxing. **Vì:** mốc bắn trùng popup, chuyển level nên FPS đo popup; Mono của Editor không đếm byte theo luồng.
+**Làm:** trên máy A/B ở màn tĩnh, cùng nhịp chạm: nút có event với chỗ trống, mỗi bên ≥ 7 s, hai vòng. Editor đếm cấp phát bằng `Recorder.Get("GC.Alloc")` (`FilterToCurrentThread`, `sampleBlockCount`).
