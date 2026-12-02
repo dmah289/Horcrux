@@ -25,6 +25,9 @@ bỏ tính nào thì ghi tại chỗ kèm giá, và developer duyệt.
   giữa) và xuống đĩa trong **cùng một lượt ghi**.
 - **Hợp đồng kiểm ở cửa ghi, một lần.** Giới hạn của hệ nhận (độ dài, số tham số, bộ ký tự) là một phần hợp đồng; luật
   biết được lúc authoring thì thêm test duyệt mọi loại bản ghi.
+- **Nhãn theo kịch bản người đọc báo cáo tách.** Nhãn phân loại gửi bên phân tích (nơi nhận, nguồn, nhóm) đặt theo kịch
+  bản trên báo cáo, không theo chỗ code chạy: một kịch bản một giá trị, khai một hằng mọi chỗ gửi dùng chung; đề xuất ghi
+  bảng *kịch bản → `trường = giá trị`*, không viết tắt ghép hai trường.
 - **Chụp, không tham chiếu.** Bản ghi là giá trị bất biến dựng lúc xảy ra, không giữ tham chiếu tới state sống để đọc
   lúc gửi. Callback từ thread khác về main thread trước khi chạm state; cửa ghi bị gọi giữa lúc dispatch thì xếp sau
   lượt đang chạy, không tái nhập.
