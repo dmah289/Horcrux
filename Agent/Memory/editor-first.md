@@ -44,3 +44,8 @@
 `2026-11` · vấp 1 · đã đo · đúng với spine-unity, skeleton nằm trong prefab lồng
 **Thấy:** lưu scene sau một sửa không liên quan, diff thêm khối override `m_Mesh` của MeshFilter skeleton lồng. **Vì:** `SkeletonRenderer` chạy cả ngoài Play, gán mesh dựng tạm vào MeshFilter; lúc lưu Unity so với prefab nguồn và ghi chênh thành override.
 **Làm:** sau khi lưu scene, prefab chứa skeleton lồng, đọc diff và gỡ khối override `m_Mesh` đó khỏi YAML (Spine dựng lại mesh lúc chạy).
+
+### Soát prefab, scene bằng đọc YAML sót, bằng eval thì hết giờ hay không thấy type
+`2026-12` · vấp 1 · đã đo · đúng với MCP `script_eval`
+**Thấy:** grep, awk trên YAML bỏ sót component ở prefab lồng và override; eval mở scene additive bị cắt ở hạn 30 s mặc định; eval nhắc tới class `internal` của dự án báo CS0122. **Vì:** YAML không chứa giá trị đã áp override; scene nặng nạp quá hạn; eval biên dịch ở assembly riêng.
+**Làm:** soát bằng eval nạp asset, `timeout: 120` khi mở scene; type internal thì lọc qua interface hay type public; soát sẽ lặp lại thì viết thành test EditMode duyệt prefab.

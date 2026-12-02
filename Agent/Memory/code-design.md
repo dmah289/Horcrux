@@ -29,3 +29,13 @@
 `2026-11` · vấp 1 · suy luận · đúng với giá trị remote chọn nội dung hay quyết một lần rồi lưu save, Firebase Remote Config và A/B Testing
 **Thấy:** remote chọn một nội dung trong build (bộ level, bảng cấu hình) hoặc quyết một thứ lưu vào save ở phiên đầu (tập user mặc định), chạy đúng trong Editor, nhưng số liệu nhóm lẫn người chơi bản mặc định. **Vì:** build cũ thiếu nội dung mới nên rơi về mặc định mà vẫn được tính vào nhóm · fetch phiên đầu quá hạn chờ (khởi tạo SDK lần đầu nằm trong hạn đó) thì phiên đó chạy giá trị trong asset; giá trị chỉ chọn nội dung thì áp từ phiên sau, còn giá trị **quyết một lần rồi lưu** thì khoá user vào bản asset mãi mãi · `FetchAsync()` không tham số giữ cache 12 giờ, đổi trên console không thấy ngay khi kiểm.
 **Làm:** giá trị lưới đỡ trong asset phải khớp console (so bằng tool diff remote config trước build) · thứ quyết một lần mà đọc remote thì nêu ca fetch trễ ở phiên đầu cho developer chọn: chấp nhận, nới hạn chờ phiên đầu, hay quyết lại khi quyết định cũ đứng trên giá trị asset · experiment lọc theo phiên bản app có nội dung · kiểm nhanh bằng cheat hoặc xoá dữ liệu app (`workflow` › tra cứu › Đối chiếu).
+
+### Trường tuỳ chọn gửi ra ngoài luôn mang giá trị 0
+`2026-12` · vấp 1 · đã đo · đúng với bộ chuyển bỏ trường `null` (analytics, JSON bỏ null)
+**Thấy:** mọi action của một event đều gửi `progress=0`, dù kịch bản chỉ đặt trường ở một action. **Vì:** bộ chuyển chỉ bỏ trường `null`; kiểu giá trị (`int`, `bool`, enum) không bao giờ null nên luôn đi kèm mặc định.
+**Làm:** trường tuỳ chọn khai nullable (`int?`) hoặc chỉ ghi khi đặt; test snapshot kiểm cả vế *không có khoá* ở action không đặt (`code-design` › tra cứu › Bất biến).
+
+### Logic cần test nằm trong assembly mặc định của Unity
+`2026-12` · vấp 1 · đã đo · đúng với script không asmdef (Assembly-CSharp)
+**Thấy:** muốn test hàm ánh xạ, định dạng giá trị mà assembly test không thấy type. **Vì:** asmdef không tham chiếu được Assembly-CSharp.
+**Làm:** tách phần thuần (ánh xạ, định dạng, quyết định gửi hay không) sang assembly có asmdef; phần ở Assembly-CSharp chỉ nghe sự kiện rồi chuyển tiếp; runtime và test gọi cùng một hàm.
