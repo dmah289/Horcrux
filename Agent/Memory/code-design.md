@@ -39,3 +39,8 @@
 `2026-12` · vấp 1 · đã đo · đúng với script không asmdef (Assembly-CSharp)
 **Thấy:** muốn test hàm ánh xạ, định dạng giá trị mà assembly test không thấy type. **Vì:** asmdef không tham chiếu được Assembly-CSharp.
 **Làm:** tách phần thuần (ánh xạ, định dạng, quyết định gửi hay không) sang assembly có asmdef; phần ở Assembly-CSharp chỉ nghe sự kiện rồi chuyển tiếp; runtime và test gọi cùng một hàm.
+
+### Đổi chuỗi gửi tracking theo spec làm lệch event khác hoặc logic của game
+`2026-12` · vấp 1 · đã đo · đúng với nhãn (placement, nguồn, tên vật) dựng bằng chuỗi ở call site
+**Thấy:** khảo sát trước khi đổi nhãn theo spec gặp đủ ba ca: một hằng vừa là placement quảng cáo vừa là placement giao dịch tiền tệ (hai event, hai hợp đồng); ví nhận ra phần thưởng thắng bằng cách so placement với một chuỗi; cùng một vật mà hai event gửi tên khác hoa thường (`ToString()` của enum và hàm ánh xạ tên tracking). **Vì:** chuỗi tracking vừa là nhãn gửi đi vừa là khoá so sánh, rải ở call site; một bên đổi thì compile không bắt, test snapshot của event đang sửa vẫn xanh.
+**Làm:** trước khi đổi một nhãn, grep mọi chỗ đọc chuỗi đó (so sánh, `switch`, event khác); hai event khác hợp đồng thì tách hằng; logic phải nhận ra nhãn thì bên gửi và bên so dùng chung một hằng có tên; tên vật lấy từ một hàm ánh xạ tracking duy nhất, không `ToString()` enum.
