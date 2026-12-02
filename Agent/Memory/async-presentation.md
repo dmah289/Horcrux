@@ -19,3 +19,8 @@
 `2026-11` · vấp 1 · đã đo · đúng với Android màn 90/120Hz, Unity 6, Optimized Frame Pacing bật
 **Thấy:** `targetFrameRate` vẫn 60, nằm nền vài giây rồi quay lại thì bộ đếm báo 30–45 FPS tới khi tắt app. **Vì:** nhịp FPS trên Android là ước số của tần số quét (120Hz → 60/40/30, 90Hz → 45); sau resume Unity và Swappy có thể chốt chu kỳ vsync khác — lỗi Unity còn mở "targetFrameRate changes after locking/unlocking the screen". Gán lại đúng số cũ có thể bị bỏ qua.
 **Làm:** một chủ giữ frame rate, khi về foreground trả `-1` một frame rồi xin lại số mục tiêu (`Plans/Horcrux_FrameRate_Plan.md`, chờ gõ) — đo trên máy 120Hz, ra nền rồi về: không xin lại kẹt 30 FPS ở 3/8 lượt, có xin lại 0/9; vẫn tụt thì thử tắt Optimized Frame Pacing. Máy 60Hz không có ca này; trước khi sửa, đo FPS theo trạng thái màn (`docs/Editor/DeviceProbe.md` › Đo một nghi vấn FPS).
+
+### Chờ cờ bật từ event Start của clip Spine mà cờ không bao giờ bật, clip vẫn chạy
+`2026-12` · vấp 1 · đã đo · đúng với spine-csharp 4.x
+**Thấy:** clip chạy đủ trên màn, nhưng lượt chờ mốc "clip đã bắt đầu" treo mãi; chỉ hỏng khi track vừa bị xoá (lượt diễn thứ hai, đường không có clip mở đầu), đường có clip xếp trước thì chạy. **Vì:** `AddAnimation`, `SetAnimation` trên track rỗng đặt entry thành clip hiện tại và xả hàng event ngay trong lời gọi: `Start` bắn trước khi kịp gắn `entry.Start +=`.
+**Làm:** gắn nghe xong thì kiểm `state.GetTrack(i) == entry` — đúng là đã bắt đầu, tự bật cờ; mốc giữa clip (`Event`, `Complete`) bắn lúc `Update` nên không vướng. Tái hiện bằng đường không có clip đứng trước (`async-presentation` › Async và vòng đời).
