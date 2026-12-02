@@ -28,3 +28,13 @@
 `2026-12` · vấp 1 · đã đo · đúng với ngữ cảnh (màn, placement) khai thành ô trên prefab lồng hay prefab dùng chung
 **Thấy:** nút đóng, nút mở cửa hàng có ở nhiều màn đều gửi placement của màn đầu tiên người ta gắn. **Vì:** ngữ cảnh là thuộc tính của màn chứa, nhưng khai trên phần dùng chung; prefab lồng mang giá trị đó tới mọi màn.
 **Làm:** màn khai ngữ cảnh một lần trên gốc của nó (component qua interface); phần dùng chung tìm lên cha lúc gửi, ô riêng chỉ để ghi đè; màn đổi ngữ cảnh theo trạng thái (tab) thì component đọc trạng thái đó. Gửi trước handler của cú bấm, vì handler đổi tab, đóng màn thì event đọc ra màn mới (chụp lúc xảy ra: `data-integrity` › Cách đạt). Máy canh: test EditMode duyệt mọi prefab màn, gọi đúng hàm tìm ngữ cảnh runtime dùng, tìm cả cha đang tắt (`GetComponentInParent<T>(true)`) để soát nút ẩn sẵn; bỏ component ngữ cảnh khỏi màn thì test phải đỏ.
+
+### Sổ nhận–dùng tài nguyên có số dư nhảy hoặc lượt dùng thiếu ngữ cảnh ván
+`2026-12` · vấp 1 · đã đo · đúng với event in/out kèm số dư sau (booster, vật phẩm, tiền tệ)
+**Thấy:** event out phát trong hàm trừ kho mang nhãn chung ("use") mà không có level, lần chơi, bước; lượt dùng miễn phí (tut, hồi sinh) đi đường riêng không chạm kho nên có lượt dùng mà sổ không ghi, hoặc `balance_after` của hai event liền nhau không khớp `value`. **Vì:** hàm kho chỉ biết số, không biết ván; lượt miễn phí không qua cửa ghi.
+**Làm:** in phát ở cửa ghi kho (mọi nguồn cộng qua đó, `balance_after` đọc sau khi ghi); out phát ở chỗ dùng có ngữ cảnh ván, kho thôi phát chiều trừ để không trùng; lượt miễn phí ghi in quà rồi trừ như lượt thường, kho không đổi mà sổ liền mạch (đổi dữ liệu ghi ra nên hỏi developer trước). Khảo sát bằng bảng mọi chỗ số dư đổi (`workflow` memory), mỗi dòng ghi rõ gửi in, out hay cố ý không gửi.
+
+### QA báo event thiếu tham số mà log chỉ thiếu ở một action
+`2026-12` · vấp 1 · đã đo · đúng với spec khai tham số riêng cho từng action của cùng tên event
+**Thấy:** QA báo event thiếu khoá X; trên log máy, mọi dòng thiếu X cùng một `action_name`, và spec không khai X cho action đó. **Vì:** bộ kiểm của QA đòi hợp tham số của mọi action cho cả event; DeviceProbe `timeline --expect` chỉ chứng minh *có ít nhất một* event khớp, không chứng minh *mọi* event đủ khoá.
+**Làm:** trước khi sửa code, tách log theo (event, `action_name`), đếm dòng thiếu X ở từng nhóm, đối chiếu cột action trên spec, xem build cũ có thiếu không; trả QA một dòng "action A theo spec chỉ có …" và ghi vào mục dấu hiệu hỏng của tài liệu module.
