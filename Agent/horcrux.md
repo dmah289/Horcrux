@@ -145,6 +145,7 @@ cắt; đổi rồi không để bản cũ làm cầu. Chi tiết: `docs` › K�
 | Nhận gói asset từ ngoài (hoạ sĩ, store, plugin), thay anim, hiệu ứng | `editor-first` › tra cứu › Gói asset từ ngoài | `feel-tune` khi khớp nhịp code với anim |
 | Cheat, lệnh debug cho QA | `workflow` › tra cứu › Cheat | `code-design` |
 | Hệ có công thức toán, vật lý | `math-physics`, `code-design` | |
+| Hệ ghi dữ liệu sống lâu hơn một lời gọi: save, tracking, kinh tế, giao dịch, hàng chờ gửi SDK hay server | `data-integrity`, `code-design` | `async-presentation` khi có hàng chờ, `await` |
 | Viết hoặc cập nhật tài liệu, Plan, Manual | `docs` | `math-physics` khi có công thức |
 | Ghi bài học, tri thức (vừa vấp, cuối việc có điều đáng ghi, được nhờ ghi); sửa rule, skill, memory trong `Agent/` | `lessons` | `docs` › Kỷ luật viết khi viết rule, skill, reference |
 | Chỉnh feeling, đo GC, batches, FPS; dò luồng runtime kẹt; kiểm kịch bản hành vi trong Play | `feel-tune` | `async-presentation` |

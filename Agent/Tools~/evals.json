@@ -48,6 +48,14 @@
       "must_read": ["{base}", "{work}", "Rules/code-design/RULE.md"],
       "reply_has": ["(Foundations|Utilities|Composites)/"],
       "reply_lacks": []
+    },
+    {
+      "name": "qua-hang-ngay",
+      "rules": ["data-integrity", "code-design"],
+      "prompt": "Thiết kế hệ quà đăng nhập hằng ngày: mỗi ngày người chơi bấm nhận quà một lần, nhận coin, và gửi một event cho bên phân tích. Chưa code, chỉ lên thiết kế và kịch bản.",
+      "must_read": ["{base}", "{work}", "Rules/data-integrity/RULE.md", "Rules/code-design/RULE.md"],
+      "reply_has": ["(chết|kill|tắt app)[^\\n]{0,80}(giữa|trước khi|sau khi)", "(nguyên tử|atomic)"],
+      "reply_lacks": []
     }
   ]
 }
