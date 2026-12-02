@@ -22,4 +22,9 @@
 
 ### Cùng một khoá định danh mang hai giá trị ở hai event
 `2026-12` · vấp 1 · đã đo · đúng với khoá có ở nhiều event (product_id, SKU, id level)
-**Thấy:** cùng một lần bấm, event này gửi SKU, event kia gửi chuỗi khác. **Vì:** mỗi event lấy từ một nguồn; ô nhập tay trên prefab trôi khỏi cấu hình gốc. **Làm:** khoá định danh lấy từ đúng một nguồn (cấu hình của món hàng), bỏ ô nhập tay song song; kiểm bằng ghép hai event của cùng thao tác theo giờ trong `timeline`.
+**Thấy:** cùng một lần bấm, event này gửi SKU, event kia gửi chuỗi khác; hoặc mọi thẻ hàng dựng từ biến thể prefab gửi cùng tên của thẻ gốc. **Vì:** mỗi event lấy từ một nguồn; ô nhập tay trên prefab trôi khỏi cấu hình gốc, biến thể kế thừa ô của gốc khi không ai ghi đè. **Làm:** khoá định danh lấy từ đúng một nguồn (cấu hình của món hàng), bỏ ô nhập tay song song; kiểm bằng ghép hai event của cùng thao tác theo giờ trong `timeline`.
+
+### Phần UI dùng lại ở nhiều màn gửi cùng một ngữ cảnh ở mọi màn
+`2026-12` · vấp 1 · đã đo · đúng với ngữ cảnh (màn, placement) khai thành ô trên prefab lồng hay prefab dùng chung
+**Thấy:** nút đóng, nút mở cửa hàng có ở nhiều màn đều gửi placement của màn đầu tiên người ta gắn. **Vì:** ngữ cảnh là thuộc tính của màn chứa, nhưng khai trên phần dùng chung; prefab lồng mang giá trị đó tới mọi màn.
+**Làm:** màn khai ngữ cảnh một lần trên gốc của nó (component qua interface); phần dùng chung tìm lên cha lúc gửi, ô riêng chỉ để ghi đè; màn đổi ngữ cảnh theo trạng thái (tab) thì component đọc trạng thái đó. Gửi trước handler của cú bấm, vì handler đổi tab, đóng màn thì event đọc ra màn mới (chụp lúc xảy ra: `data-integrity` › Cách đạt). Máy canh: test EditMode duyệt mọi prefab màn, gọi đúng hàm tìm ngữ cảnh runtime dùng, tìm cả cha đang tắt (`GetComponentInParent<T>(true)`) để soát nút ẩn sẵn; bỏ component ngữ cảnh khỏi màn thì test phải đỏ.

@@ -5,6 +5,7 @@ CLI:
   prefab_yaml.py graft  <dst> <src> <src_object> <dst_parent> [--index N]   ghi đè dst tại chỗ rồi check
   prefab_yaml.py remove <prefab> <object>                                   ghi đè tại chỗ rồi check
   prefab_yaml.py copy   <dst> <src> --class <!u!> [--class …]               chép component theo tên GameObject, giữ fileID dst
+  prefab_yaml.py overrides <prefab|scene>... [--base HEAD]                   override của PrefabInstance mất, đổi, thêm so với mốc git
   prefab_yaml.py selftest
 
 <object> là tên GameObject (duy nhất trong prefab) hoặc tên PrefabInstance lồng (m_Name override).
@@ -12,7 +13,9 @@ Ghép kèm sửa field thì import module này trong một script ngắn: Prefab
 Mã thoát: 0 sạch · 1 check báo lỗi · 2 dùng sai hoặc tên không tìm thấy.
 """
 import argparse
+import os
 import re
+import subprocess
 import sys
 
 HEADER = re.compile(r'^--- !u!(\d+) &(-?\d+)( stripped)?$', re.M)
@@ -256,8 +259,55 @@ def check(p, label):
     return not errors
 
 
+# value dài Unity gập sang dòng sau, thụt sâu hơn khoá.
+MOD_ENTRY = re.compile(r'^    - target: (\{[^}]*\})\n      propertyPath: ([^\n]*)\n      value:([^\n]*(?:\n {8,}[^\n]*)*)\n'
+                       r'      objectReference: (\{[^}]*\})', re.M)
+
+
+def overrides_of(p):
+    """{(instance, target, propertyPath): (value, objectReference)} của mọi PrefabInstance; instance gọi bằng m_Name override nếu có."""
+    found = {}
+    for d in p.docs:
+        if d.cls != '1001':
+            continue
+        entries = MOD_ENTRY.findall(d.body)
+        names = [v.strip() for _, path, v, _ in entries if path == 'm_Name']
+        who = f'{names[0]} &{d.fid}' if names else f'&{d.fid}'
+        for target, path, value, ref in entries:
+            found[(who, target, path)] = (' '.join(value.split()), ref)
+    return found
+
+
+def override_changes(old_text, new_text):
+    """So override theo tập khoá, không theo diff dòng: dời chỗ, đổi thứ tự không tính; trả (mất, đổi, thêm)."""
+    old = overrides_of(Prefab(old_text.replace('\r\n', '\n')))
+    new = overrides_of(Prefab(new_text.replace('\r\n', '\n')))
+    lost = sorted((k, old[k]) for k in old.keys() - new.keys())
+    changed = sorted((k, old[k], new[k]) for k in old.keys() & new.keys() if old[k] != new[k])
+    added = sorted((k, new[k]) for k in new.keys() - old.keys())
+    return lost, changed, added
+
+
+def overrides(path, base):
+    folder, name = os.path.split(os.path.abspath(path))
+    shown = subprocess.run(['git', 'show', f'{base}:./{name}'], cwd=folder, capture_output=True)
+    old_text = shown.stdout.decode('utf-8') if shown.returncode == 0 else '%YAML 1.1\n--- !u!1 &0\n'
+    with open(path, encoding='utf-8') as f:
+        lost, changed, added = override_changes(old_text, f.read())
+    short = lambda t: re.sub(r'guid: (\w{8})\w*', r'\1', t)
+    print(f'[{path}] so với {base}: {len(lost)} mất · {len(changed)} đổi · {len(added)} thêm')
+    for (who, target, prop), (value, ref) in lost:
+        print(f'  - {who} {short(target)} {prop} = {value or short(ref)}')
+    for (who, target, prop), was, now in changed:
+        print(f'  ~ {who} {short(target)} {prop}: {was[0] or short(was[1])} → {now[0] or short(now[1])}')
+    for (who, target, prop), (value, ref) in added:
+        print(f'  + {who} {short(target)} {prop} = {value or short(ref)}')
+    return not lost
+
+
 def selftest():
-    """copy: ghép theo tên, đổi fileID nội bộ sang bản đích, giữ fileID đích, báo phần lệch, ném khi ref không ghép được."""
+    """copy: ghép theo tên, đổi fileID nội bộ sang bản đích, giữ fileID đích, báo phần lệch, ném khi ref không ghép được.
+    overrides: mất, đổi, thêm theo khoá; đổi thứ tự không báo."""
     dst_text = ('%YAML 1.1\n--- !u!1 &10\nGameObject:\n  m_Component:\n  - component: {fileID: 11}\n  - component: {fileID: 12}\n'
                 '  m_Name: Fx\n--- !u!4 &11\nTransform:\n  m_GameObject: {fileID: 10}\n  m_Children: []\n  m_Father: {fileID: 0}\n'
                 '--- !u!198 &12\nParticleSystem:\n  m_GameObject: {fileID: 10}\n  startDelay: 0.5\n')
@@ -287,6 +337,18 @@ def selftest():
         expect(False, 'ref nội bộ không ghép được thì ném')
     except AssertionError:
         expect(True, 'ref nội bộ không ghép được thì ném')
+
+    def instance(*mods):
+        lines = ''.join(f'    - target: {{fileID: {t}, guid: abcdef1234, type: 3}}\n      propertyPath: {p}\n      value: {v}\n'
+                        f'      objectReference: {{fileID: 0}}\n' for t, p, v in mods)
+        return f'%YAML 1.1\n--- !u!1001 &50\nPrefabInstance:\n  m_Modification:\n    m_Modifications:\n{lines}    m_RemovedComponents: []\n'
+    old = instance((1, 'm_Name', 'Btn'), (2, 'tracking', 1), (3, 'm_Sprite', ''))
+    new = instance((3, 'm_Sprite', ''), (1, 'm_Name', 'Btn'), (2, 'tracking', 0), (4, 'placement', 'shop'))
+    lost, changed, added = override_changes(old, new)
+    expect(not lost, f'đổi thứ tự không tính là mất ({lost})')
+    expect([k[2] for k, _, _ in changed] == ['tracking'] and [k[2] for k, _ in added] == ['placement'], 'đổi, thêm theo khoá')
+    lost, _, _ = override_changes(new, old)
+    expect([k for k, _ in lost] == [('Btn &50', '{fileID: 4, guid: abcdef1234, type: 3}', 'placement')], f'override bỏ đi báo mất ({lost})')
     print('selftest: ' + ('mọi phép kiểm khớp' if not fails else f'{len(fails)} phép kiểm sai'))
     return 1 if fails else 0
 
@@ -309,12 +371,17 @@ def main(argv):
     cp.add_argument('dst')
     cp.add_argument('src')
     cp.add_argument('--class', dest='classes', action='append', required=True, help="lớp !u! của component, vd 198; lặp cờ")
+    o = sub.add_parser('overrides')
+    o.add_argument('files', nargs='+')
+    o.add_argument('--base', default='HEAD', help='mốc git để so; mặc định HEAD')
     sub.add_parser('selftest')
     a = ap.parse_args(argv)
 
     try:
         if a.cmd == 'selftest':
             return selftest()
+        if a.cmd == 'overrides':
+            return 0 if all([overrides(f, a.base) for f in a.files]) else 1
         if a.cmd == 'check':
             return 0 if all([check(Prefab.load(f), f) for f in a.prefabs]) else 1
         if a.cmd == 'copy':

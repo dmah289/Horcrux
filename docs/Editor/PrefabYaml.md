@@ -6,6 +6,8 @@ Chép một cây object (kèm component, con, PrefabInstance lồng) từ prefab
 sửa field theo dòng, chép cài đặt component từ bản khác theo tên object, rồi kiểm cây Transform còn khớp — không mở Unity.
 Dùng khi chuyển phần của một prefab từ nhánh khác sang (VFX, khối UI), khi giải conflict prefab theo `merge-audit` (lấy bản
 một phía rồi ghép khối object phía kia thêm), hay khi hoạ sĩ giao lại prefab đổi hết fileID mà `UnityPackageAudit` báo `GÃY`.
+`overrides` soát override của PrefabInstance lồng mất, đổi, thêm so với một mốc git — đọc diff prefab, scene sau khi Editor
+hay script lưu, trước khi commit.
 
 ## Ngữ cảnh đã chốt
 
@@ -33,6 +35,7 @@ một phía rồi ghép khối object phía kia thêm), hay khi hoạ sĩ giao l
 | Ghi lại bằng LF | Unity ghi YAML bằng LF trên mọi nền tảng; giữ CRLF của working copy Windows làm diff toàn file |
 | `check` báo `{fileID: X}` treo, không báo `guid` treo | fileID nội bộ kiểm được trong một file; GUID cần cả dự án — mở prefab trong Editor là phép kiểm đó |
 | `copy` ghép theo tên GameObject, không theo fileID | bản hoạ sĩ xuất lại có thể đổi hết fileID; tên là thứ duy nhất còn khớp. Tên trùng trong một prefab thì ném, vì ghép theo tên không chắc |
+| `overrides` so tập khoá (instance, target, `propertyPath`), không đọc diff dòng | Unity lưu lại xếp khối override theo thứ tự khác; diff dòng ghép nhầm khối và báo override "mất" khi nó chỉ dời chỗ (đã báo nhầm `m_Sprite` một lần) |
 | `copy` thay cả body component, không chỉ dòng khác | hoạ sĩ đổi nhiều module hạt một lúc (đường cong, gradient); diff sau đó chỉ còn đúng các dòng đã đổi vì phần giống nhau giữ nguyên |
 
 ## Lệnh
@@ -42,6 +45,7 @@ python -X utf8 -I "<horcrux>/Editor/PrefabYaml/Tools~/prefab_yaml.py" check  <pr
 python -X utf8 -I "<horcrux>/Editor/PrefabYaml/Tools~/prefab_yaml.py" graft  <dst> <src> <src_object> <dst_parent> [--index N]
 python -X utf8 -I "<horcrux>/Editor/PrefabYaml/Tools~/prefab_yaml.py" remove <prefab> <object>
 python -X utf8 -I "<horcrux>/Editor/PrefabYaml/Tools~/prefab_yaml.py" copy   <dst> <src> --class <!u!> [--class …]
+python -X utf8 -I "<horcrux>/Editor/PrefabYaml/Tools~/prefab_yaml.py" overrides <prefab|scene>... [--base HEAD]
 python -X utf8 -I "<horcrux>/Editor/PrefabYaml/Tools~/prefab_yaml.py" selftest
 ```
 
@@ -56,6 +60,11 @@ Mã thoát: 0 sạch · 1 `check` báo lỗi · 2 dùng sai, tên không tìm th
 `check` kiểm ba thứ: fileID không trùng · `m_Children` của cha ↔ `m_Father` của con (với PrefabInstance lồng là
 `m_TransformParent`) · mọi `{fileID: X}` không kèm `guid` trỏ vào doc có trong file. Sau `remove`, dòng
 `… trỏ fileID X không có` là field serialize còn trỏ vào cây vừa xoá.
+
+`overrides` in mỗi file một dòng đếm rồi từng override: `-` mất · `~` đổi (cũ → mới) · `+` thêm; instance gọi bằng `m_Name`
+override kèm fileID, guid rút còn 8 ký tự. `--base` là mốc git bất kỳ (`HEAD`, `<commit>~1` để soát một commit đã có). Mã thoát
+1 khi có override mất — thứ hỏng im lặng: prefab nguồn lấy lại giá trị gốc, không gì báo; đổi và thêm chỉ in để đối chiếu
+với việc vừa làm. Chỉ đọc danh sách override trong file, không dựng cây đã áp; component, object thêm vào instance không so.
 
 ## Ghép kèm sửa field — script ngắn
 
@@ -98,3 +107,5 @@ Lớp `!u!` hay gặp: `1` GameObject · `4` Transform · `224` RectTransform ·
 
 `selftest` dựng hai prefab giả cho `copy`: ghép theo tên, body lấy từ `src` kèm ref có guid, fileID nội bộ đổi sang bản đích,
 object chỉ có ở `src` được báo, ref nội bộ không ghép được thì ném. Đối chứng: bỏ bước đổi fileID thì hai phép kiểm báo `SAI`.
+Với `overrides`: đổi thứ tự khối không báo, đổi và thêm theo khoá, override bỏ đi báo mất. Ca thật: một commit lưu prefab qua
+Editor mà diff dòng báo mất `m_Sprite` — `overrides --base <commit>~1` báo 0 mất, chỉ thêm hai field vừa đặt.
