@@ -40,6 +40,11 @@ Kiểm: `bash "<horcrux>/Editor/CompileCheck/Tools~/verify.sh" --csproj com.horc
 | đo thời lượng bằng `Clock.Now` qua một lượt nền | trừ thời gian nền | thời lượng chỉ tính lúc người chơi có thể chơi |
 | `Clock.Pause()` lúc quảng cáo, trùng lượt nền | một khoảng đóng băng | không trừ hai lần |
 | `Clock.Resume()` thừa | bỏ qua | `LogError` |
+| lối mở gọi `Request`, màn gửi show sau đó (chờ anim, trễ) | màn `Open` dùng yêu cầu rồi xoá | show mang ngữ cảnh của lối mở, không bị mặc định của màn đè |
+| màn tự mở, không lối nào đặt | `Open(mặc định)` dùng mặc định | show mang mặc định của màn |
+| màn chỉ mở qua lối mở mà không lối nào đặt | `Open()` không có yêu cầu | `LogError`; event mang ngữ cảnh rỗng, không mang của lần trước |
+| lối mở đặt mà màn không mở (đã mở sẵn, bị chặn) | lối mở gọi `DiscardRequest` | lần mở sau không mang ngữ cảnh cũ |
+| event sau show (bấm, kết quả về sau khi màn đóng) | đọc `Current` lúc màn mở, `Last` sau khi đóng | mang ngữ cảnh của đúng lần mở đó |
 
 ## Flow
 
@@ -56,6 +61,7 @@ AnalyticsService  (Implementations/Foundations/Analytics, DontDestroyOnLoad)
  └─ Clock ─► SessionClock (Utilities/Common)              AnalyticsJournalBootStep (Implementations/Composites)
                                                               └─► BasePersistenceDataCollection.FlushAll
 boot: AnalyticsJournalBootStep.InitializeAsync ─► AttachJournal ─► Load ─► RestoreRecord ─► đầu hàng
+lối mở, màn (dự án) ──Request · Open · Close──► OpenContext<T> ──Current · Last──► tham số event
 
 IAnalyticsSink ◄── FirebaseAnalyticsSink (Vendors/Firebase/Analytics) ◄── lớp con [Service] ở dự án
                ◄── AnalyticsRecorderSink (test)
@@ -2089,11 +2095,113 @@ namespace Horcrux.Runtime.Utilities.Common
 
 ---
 
+## GĐ6 — xong thì event của một màn mang ngữ cảnh của đúng lần mở đó; lối mở không để lại giá trị cho lần sau
+
+```
+lối mở (dự án) ──Request+ · DiscardRequest+──► OpenContext<T>+ (Abstractions/Foundations/Analytics)
+màn (dự án) ──Open()+ · Open(mặc định)+ · Close+──► OpenContext<T>
+event của màn (dự án) ──Current+ · Last+──► tham số lúc dựng event, trước Track
+```
+
+Mỗi màn một instance, kiểu ngữ cảnh (enum, struct) là từ vựng của dự án. Màn chỉ mở qua lối mở gọi `Open()`; màn tự mở
+được (tab, tự bật) gọi `Open(mặc định)`.
+
+**Phần được gọi** — `Runtime/Abstractions/Foundations/Analytics/OpenContext.cs`:
+
+```csharp
+using UnityEngine;
+
+namespace Horcrux.Runtime.Abstractions.Analytics
+{
+    /// <summary>
+    /// Context (placement, source) of one opening of a screen, for that screen's events. An entry point requests it
+    /// before opening; the screen consumes the request once, so a later opening never inherits it. Main thread only.
+    /// </summary>
+    public sealed class OpenContext<TContext> where TContext : struct
+    {
+        private TContext requested;
+        private bool hasRequest;
+
+        public bool IsOpen { get; private set; }
+
+        /// <summary>Context of the opening in progress; default while closed.</summary>
+        public TContext Current { get; private set; }
+
+        /// <summary>Context of the latest opening, kept after Close for results that arrive after the screen closed.</summary>
+        public TContext Last { get; private set; }
+
+        /// <summary>Entry point, before it opens the screen. A second request before Open replaces the first.</summary>
+        public void Request(TContext context)
+        {
+            requested = context;
+            hasRequest = true;
+        }
+
+        /// <summary>Entry point requested but the screen did not open (already open, blocked).</summary>
+        public void DiscardRequest()
+        {
+            hasRequest = false;
+        }
+
+        /// <summary>Screen that only opens through entry points: a missing request is a wiring bug.</summary>
+        public TContext Open()
+        {
+            if (hasRequest)
+                return Begin(requested);
+
+            // An empty context shows on the dashboard as a hole; the previous opening's would look valid.
+            Debug.LogError($"[OpenContext<{typeof(TContext).Name}>]: opened without Request — an entry point does not set its context.");
+            IsOpen = true;
+            Current = default;
+            return default;
+        }
+
+        /// <summary>Screen that also opens by itself (tab, auto-open): no request means <paramref name="whenNotRequested"/>.</summary>
+        public TContext Open(TContext whenNotRequested)
+        {
+            return Begin(hasRequest ? requested : whenNotRequested);
+        }
+
+        /// <summary>Screen closed. Opening again before Close replaces the opening in progress.</summary>
+        public void Close()
+        {
+            IsOpen = false;
+            Current = default;
+        }
+
+        private TContext Begin(TContext context)
+        {
+            hasRequest = false;
+            IsOpen = true;
+            Current = context;
+            Last = context;
+            return context;
+        }
+    }
+}
+```
+
+`Tests/EditMode/OpenContextTests.cs` (agent), ngữ cảnh là enum `{ None, A, B, Fallback }`:
+
+| Input | Kỳ vọng |
+|---|---|
+| `Request(A)`, `Open(Fallback)` | trả `A`; `Current` = `Last` = `A`; `IsOpen` |
+| như trên, `Close()`, `Open(Fallback)` | trả `Fallback`: yêu cầu chỉ dùng một lần |
+| `Open(Fallback)` không có yêu cầu | trả `Fallback` |
+| `Request(A)`, `Request(B)`, `Open(Fallback)` | trả `B` |
+| `Request(A)`, `DiscardRequest()`, `Open(Fallback)` | trả `Fallback` |
+| `Request(A)`, `Open()` | trả `A`, không log |
+| `Request(A)`, `Open()`, `Close()`, `Open()` | lần hai `LogError`, trả `None`; `IsOpen`; `Last` vẫn `A` |
+| `Request(A)`, `Open()`, `Close()` | `IsOpen` false; `Current` = `None`; `Last` = `A` |
+| `Open(A)`, `Open(B)` không `Close` | `Current` = `Last` = `B` |
+
+---
+
 ## Chuyển dự án (agent)
 
 | Chỗ | Đổi |
 |---|---|
-| dự án | không ở Plan này: event, placement, chống gian lận, adapter Zego là việc riêng sau khi developer gõ xong |
+| dự án | không ở Plan này: event, placement, chống gian lận, adapter Zego là việc riêng sau khi developer gõ xong. Riêng ngữ cảnh mở màn: `Event_IAP_TRACK` bỏ ba biến static (`requestedPlacement`, `lastShopPlacement`, `openShop`), giữ một `OpenContext<PLACEMENT>`; asmdef `Core` tham chiếu `com.horcrux.runtime`; test snapshot `IapTrack_*` của dự án phải xanh nguyên |
 | `docs/Runtime/Analytics/Analytics.md` + `.html` | mới, từ code: hợp đồng ở cửa ghi, ba loại delivery, cửa sổ mất và trùng, đồng hồ phiên, *Trước khi chạy* gộp hai Editor setup trên |
 | `Plans/SystemPlan.md` › bảng hệ, hàng 12 · bảng *Hệ đã có plan chi tiết*, hàng §12 | trỏ sang `docs/Runtime/Analytics/Analytics.md`, ghi các điểm lệch có chủ ý so với §12 (một sink, không filter "một lần trong đời") |
 | Plan này | xoá cùng `.meta`; grep con trỏ chết trong `Assets/Horcrux` |
@@ -2114,6 +2222,10 @@ namespace Horcrux.Runtime.Utilities.Common
 | bỏ | hàng lệnh SDK (FIFO) cho user id, property | chỉ giá trị cuối có nghĩa: giữ ý muốn đang chờ, gửi một lần ở flush |
 | bỏ | tham số dạng số trên wire mặc định | lớp nối của dự án chọn `sendsNumbersAsText`; một chỗ quyết cho cả dự án |
 | bỏ | đồng hồ riêng cho từng event có thời lượng | hai đồng hồ trừ nền khác nhau cho ra hai số không so được |
+| bỏ | một `OpenContext` chung trong `AnalyticsService` | lối mở màn này đè ngữ cảnh màn kia; mỗi màn một instance do dự án giữ |
+| bỏ | `OpenContext` tự ghi ngữ cảnh vào event | event là kiểu của dự án; dự án đặt trường từ `Current` lúc dựng event |
+| bỏ | yêu cầu tự hết hạn theo thời gian | độ trễ từ lối mở tới show tuỳ màn; xoá ở `Open` và `DiscardRequest` đã đủ |
+| bỏ | `Close` theo token của từng lần mở | chưa có ca hai lần mở cùng màn chồng nhau; mở lại trước `Close` thay lần đang mở |
 | sau | mọi event chờ user id | đổi mặc định `Delivery` của event dự án; pipeline đã hỗ trợ |
 | sau | công cụ so spec (sheet) với event trong code, skill `analytics-spec` | khi hệ đã dựng và dự án đầu tiên chuyển xong |
 | sau | đăng ký recorder trong Editor để QA đọc event không cần DebugView | khi QA cần; recorder đã là một `IAnalyticsSink` |

@@ -10,10 +10,10 @@
 **Thấy:** spec tracking hay team data đòi "user_id" như tham số hay user property. **Vì:** `user_id` là tên user property Firebase giữ riêng, `SetUserProperty("user_id", …)` bị bỏ im lặng; user id đặt bằng `SetUserId`, ra BigQuery là cột `user_id` của mọi event sau lúc đặt, không phải tham số.
 **Làm:** đặt bằng `SetUserId`; ghi `Giả định (cần xác nhận)` rằng cột đó là thứ team data cần; muốn thêm tham số trùng tên vào event thì hỏi trước.
 
-### Event mang ngữ cảnh (nơi mở, nguồn) của lần trước
-`2026-12` · vấp 1 · đã đo · đúng với ngữ cảnh event giữ ở biến static do nơi mở màn đặt
-**Thấy:** event gửi placement, nguồn mở của lần mở trước; mở cùng màn từ một lối mới thì mang giá trị cũ; một property "hiện tại" xuất hiện như tham số ở event không đặt nó. **Vì:** ngữ cảnh là state sống do *một số* lối vào đặt, không lối nào xoá khi rời màn, và event đọc nó lúc gửi thay vì chụp ở lối vào (`data-integrity` › Cách đạt); snapshot event bằng reflection đọc cả property static nên state chung lọt vào mọi event cùng type.
-**Làm:** grep mọi lối mở màn (nút, popup, HUD, luồng tự mở) — mỗi lối đặt đủ ngữ cảnh, rời màn thì xoá; snapshot chỉ đọc property `Public | Instance`, test snapshot kiểm vế *không có khoá* cho property static. Trên máy: mở cùng màn từ hai lối liền nhau, so tham số bằng DeviceProbe `timeline`.
+### Event mang ngữ cảnh (nơi mở, nguồn) của lần trước hoặc mặc định của màn đích
+`2026-12` · vấp 2 · đã đo · đúng với ngữ cảnh event giữ ở biến static do nơi mở màn đặt
+**Thấy:** event gửi placement, nguồn mở của lần mở trước; mở cùng màn từ một lối mới thì mang giá trị cũ; một property "hiện tại" xuất hiện như tham số ở event không đặt nó. **Vì:** ngữ cảnh là state sống do *một số* lối vào đặt, không lối nào xoá khi rời màn, và event đọc nó lúc gửi thay vì chụp ở lối vào (`data-integrity` › Cách đạt); màn đích gửi show muộn hơn lối mở (chờ anim, trễ) mà tự đặt mặc định thì đè giá trị lối mở vừa đặt; snapshot event bằng reflection đọc cả property static nên state chung lọt vào mọi event cùng type.
+**Làm:** grep mọi lối mở màn (nút, popup, HUD, luồng tự mở) — mỗi lối đặt *yêu cầu*, show của màn dùng một lần rồi xoá, mặc định chỉ khi không có yêu cầu; event sau show (bấm, kết quả mua về muộn) chụp ngữ cảnh từ show, không đọc static; snapshot chỉ đọc property `Public | Instance`, test snapshot kiểm vế *không có khoá* cho property static. Trên máy: mở cùng màn từ hai lối liền nhau, so tham số bằng DeviceProbe `timeline`. Đang nâng ① sửa gốc: `Plans/Horcrux_Analytics_Plan.md` › GĐ6 (`OpenContext<T>`); dự án chuyển sang bản gõ xong thì xoá khối.
 
 ### Event kết thúc không gửi dù event bắt đầu có
 `2026-12` · vấp 1 · đã đo · đúng với Unity, event kết thúc gửi từ `OnDisable`
