@@ -4,6 +4,7 @@ Xem docs/Editor/MergeAudit.md.
   merge_audit.py plan   <ours> <theirs> [--repo .] [--min-renames 20] [--top 30]
   merge_audit.py lines  [<merge>] [--repo .] [--ext .cs,.md,...] [--top 60] [--samples 3]
   merge_audit.py assets [<merge>] [--repo .] [--all] [--groups <dir>] [--top 60]
+  merge_audit.py refs   [<a>..<b> | <commit>] [--repo .] [--top 60]
   merge_audit.py replay <merge>... | --range <a>..<b> [--repo .] [--find-renames <n>]
 
 <merge> mặc định HEAD, phải là commit hai cha. Mã thoát: 0 sạch · 1 có phát hiện · 2 dùng sai hoặc git lỗi.
@@ -477,6 +478,41 @@ def cmd_assets(a):
     return 1 if findings else 0
 
 
+# ---------------------------------------------------------------- refs
+
+def untracked_guids(repo):
+    """GUID → file của mọi .meta chưa track trong working tree (bỏ file .gitignore loại)."""
+    out = git(repo, "ls-files", "--others", "--exclude-standard", "-z", "--", "*.meta")
+    res = {}
+    for path in filter(None, out.split("\0")):
+        try:
+            with open(os.path.join(repo, path), encoding="utf-8", errors="replace") as fh:
+                m = GUID_LINE.search(fh.read(400))
+        except OSError:
+            continue
+        if m:
+            res[m.group(1)] = path[:-5]
+    return res
+
+
+def cmd_refs(a):
+    base_rev, sep, head_rev = a.range.partition("..")
+    if not sep:
+        base_rev, head_rev = f"{a.range}^", a.range
+    base, head = resolve(a.repo, base_rev or "HEAD"), resolve(a.repo, head_rev or "HEAD")
+    print(f"từ  {short(a.repo, base)}\ntới {short(a.repo, head)}")
+    extra = package_guids(a.repo)
+    dang_head = dangling_refs(a.repo, head, guid_paths(a.repo, head), extra)
+    # Gãy sẵn ở base thì không do khoảng này, kể cả khi file khác trong khoảng trỏ thêm vào GUID đó.
+    old = {g for _, g in dangling_refs(a.repo, base, guid_paths(a.repo, base), extra)}
+    loose = untracked_guids(a.repo)
+    rows = sorted(f"{path} -> {g} · " + (f"chưa track: {loose[g]}" if g in loose else "không có .meta chưa track mang GUID này")
+                  for path, g in dang_head if g not in old)
+    print(f"\n=== tham chiếu GUID gãy khoảng này thêm: {len(rows)} · {len({g for _, g in dang_head} & old)} GUID gãy sẵn ở base")
+    print_capped(rows, a.top)
+    return 1 if rows else 0
+
+
 # ---------------------------------------------------------------- replay
 
 def cmd_replay(a):
@@ -538,13 +574,17 @@ def build_parser():
     s.add_argument("--groups", default=GROUPS_DIR, help=f"thư mục group Addressables, mặc định {GROUPS_DIR}")
     s.set_defaults(run=cmd_assets)
 
+    f = sub.add_parser("refs", help="trước push: YAML trong khoảng commit trỏ GUID không có trong commit (asset chưa track)")
+    f.add_argument("range", nargs="?", default="@{upstream}..HEAD", help="<a>..<b> hoặc một commit; mặc định @{upstream}..HEAD")
+    f.set_defaults(run=cmd_refs)
+
     r = sub.add_parser("replay", help="merge commit có sửa gì ngoài kết quả merge tự động")
     r.add_argument("merges", nargs="*")
     r.add_argument("--range", help="mọi merge commit trong a..b")
     r.add_argument("--find-renames", type=int, help="ngưỡng rename khi dựng lại, mặc định như git merge thường")
     r.set_defaults(run=cmd_replay)
 
-    for sp in (p, l, s, r):
+    for sp in (p, l, s, f, r):
         sp.add_argument("--repo", default=".")
         sp.add_argument("--top", type=int, default=40, help="số dòng tối đa mỗi mục")
     return ap

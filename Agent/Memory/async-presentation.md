@@ -24,3 +24,8 @@
 `2026-12` · vấp 1 · đã đo · đúng với spine-csharp 4.x
 **Thấy:** clip chạy đủ trên màn, nhưng lượt chờ mốc "clip đã bắt đầu" treo mãi; chỉ hỏng khi track vừa bị xoá (lượt diễn thứ hai, đường không có clip mở đầu), đường có clip xếp trước thì chạy. **Vì:** `AddAnimation`, `SetAnimation` trên track rỗng đặt entry thành clip hiện tại và xả hàng event ngay trong lời gọi: `Start` bắn trước khi kịp gắn `entry.Start +=`.
 **Làm:** gắn nghe xong thì kiểm `state.GetTrack(i) == entry` — đúng là đã bắt đầu, tự bật cờ; mốc giữa clip (`Event`, `Complete`) bắn lúc `Update` nên không vướng. Tái hiện bằng đường không có clip đứng trước (`async-presentation` › Async và vòng đời).
+
+### Chèn bước `await` trước một bước có sẵn, bước mới ném thì bước cũ không chạy
+`2026-12` · vấp 1 · suy luận · đúng với chuỗi bước độc lập chạy tuần tự sau một mốc (vào màn, xong level: popup, hướng dẫn, quà)
+**Thấy:** Plan chèn `await A` trước `B` có sẵn; compile, test sạch, review mới thấy A ném thì B bị bỏ, mà B là bước trả lại trạng thái một bước chuẩn bị trước đó đang giữ (màn đã đổi chờ B dựng lại). **Vì:** `await` tuần tự biến hai bước độc lập thành phụ thuộc lỗi; B chưa từng có bước đứng trước có thể ném.
+**Làm:** chèn bước vào chuỗi có sẵn thì hỏi *bước này ném thì bước sau còn chạy không, có phải chạy không*; bước độc lập bọc `try/catch` loại `OperationCanceledException` (huỷ vẫn lan), `LogException` rồi đi tiếp (tiêu chí *cô lập được lỗi* đầu `async-presentation`).

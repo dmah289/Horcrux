@@ -28,3 +28,5 @@ Nhận chuỗi rồi tự parse là parse hai nơi: che lỗi khỏi log hệ ng
 ## Chuyển bản tạm
 
 Bản tạm đã gắn trong asset thì `.meta` bản Horcrux nhận lại GUID của bản tạm, để reference trong prefab, scene không gãy.
+Grep nghiệm thu "không còn tên bản tạm" quét `Assets/` (cả Horcrux), không cả repo: spec, plan lịch sử dưới `docs/` giữ tên
+cũ nên phép "ra 0" không bao giờ đạt; cây thư mục trong tài liệu cấu trúc viết tên tách dòng (`Thư mục/ Con/`), soát tay.

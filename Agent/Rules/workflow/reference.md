@@ -19,7 +19,9 @@
 - **File nhiễu:** vào Play hay import làm đổi file không thuộc task (config, scene khởi động, xuống dòng, `.meta` texture
   Unity tự thêm mục platform mặc định): stage theo danh sách file của task. File thường là nhiễu (group Addressables đổi mỗi
   lần mở Editor) vẫn **đọc diff trước khi bỏ**: hash, thời điểm là nhiễu; entry (guid, address) task vừa sinh là phần của
-  task — bỏ nó thì nội dung không nạp được mà không lỗi nào báo trước lúc chơi.
+  task — bỏ nó thì nội dung không nạp được mà không lỗi nào báo trước lúc chơi. Cũng vậy với asset **mới** (sprite, atlas,
+  `.meta` thư mục) mà prefab, scene của task trỏ tới, kể cả khi luật dự án bảo không stage `.meta` art (luật đó nhắm nhiễu
+  reimport): để ngoài thì máy khác mất sprite im lặng. Trước push, bàn giao: `merge_audit.py refs` (`docs/Editor/MergeAudit.md`).
 - **Pathspec:** `git commit -- <paths>` không nhận file chưa track, nên `git add -- <file mới>` trước; file đã `git rm` thì
   không `git add` được nữa, chỉ để trong pathspec của commit — một path hỏng làm hỏng cả lệnh. Không chạy commit nền.
 - **Session mở trong git worktree:** Editor và MCP chỉ mở trên checkout chính; worktree thiếu submodule, art chưa track,
