@@ -2627,6 +2627,7 @@ namespace Horcrux.Runtime.Abstractions.Analytics
 |---|---|---|
 | bỏ | fan-out nhiều sink (§12 cũ) | mỗi dự án đang có một backend phân tích; Adjust doanh thu đi đường riêng. Thêm sau là một sink gộp, pipeline không đổi |
 | bỏ | filter, cờ "một lần trong đời" trong Horcrux | cờ phải nằm trong save cạnh sự thật của dự án; đặt cờ rồi Track `Durable` trong cùng đoạn đồng bộ đã cho đủ nguyên tử |
+| bỏ | filter đọc tham số (bỏ event có nguồn cheat của user thật) | nơi phát biết nguồn và bỏ được ở đó; filter đọc tham số phải chạy sau `WriteParameters`, hợp đồng nặng thêm cho một ca |
 | bỏ | `Log(string, Dictionary)` hay nhận `IAnalyticsEvent` không generic | cấp phát và boxing ở chỗ gọi dày nhất; typo tên chỉ lộ trên dashboard |
 | bỏ | cắt cụt text dài, sửa hộ tên sai | dashboard có hàng mà sai nghĩa; từ chối cả event kèm `LogError` thì lộ ngay lúc chơi thử |
 | bỏ | gửi ngay trong Track | lời gọi vendor rơi vào giữa gameplay, và event trong một frame không gom được một lượt |
@@ -2639,6 +2640,7 @@ namespace Horcrux.Runtime.Abstractions.Analytics
 | bỏ | `SetUserId(null)` khi hết chờ | null xoá user id tới hết phiên; hết chờ chỉ thả event đang giữ, id về muộn vẫn gửi |
 | bỏ | một struct cho mọi action của event, trường nullable | action lặng lẽ thiếu khoá hay mang khoá của action khác; QA báo thiếu khoá mà không ai biết action nào đúng spec |
 | bỏ | nhãn enum đổi sang kiểu chữ khác (snake_case), hay thuộc tính đặt chữ riêng | tên member là giá trị gửi đi, không có bản thứ hai; chữ không viết được thành tên thì `Write(string)` với một hằng |
+| bỏ | nhãn dựng ở call site (`ToString()` của enum, ghép tiền tố với tên vật); logic game so chuỗi nhãn | `ToString()` lệch chữ với event khác gửi cùng vật, chuỗi ghép không grep được; nhãn đổi theo spec thì logic so chuỗi hỏng im lặng. Logic so giá trị enum; nhãn ghép thì mỗi giá trị một member, hoặc tách hai tham số |
 | bỏ | tham số dạng số trên wire mặc định | lớp nối của dự án chọn `sendsNumbersAsText`; một chỗ quyết cho cả dự án |
 | bỏ | đồng hồ riêng cho từng event có thời lượng | hai đồng hồ trừ nền khác nhau cho ra hai số không so được |
 | bỏ | một `OpenContext` chung trong `AnalyticsService` | lối mở màn này đè ngữ cảnh màn kia; mỗi màn một instance do dự án giữ |
@@ -2651,6 +2653,6 @@ namespace Horcrux.Runtime.Abstractions.Analytics
 | bỏ | cache kết quả `TryResolve` trên phần UI | chạy một lần mỗi cú bấm; cache sai khi phần UI đổi cha hay màn đổi tab |
 | sau | Editor audit dùng chung quét mọi prefab màn tìm phần được track không ra ngữ cảnh | khi dự án thứ hai cần; giờ test EditMode của dự án gọi thẳng `TryResolve`, cùng hàm runtime dùng |
 | sau | mọi event chờ user id | đổi mặc định `Delivery` của event dự án; pipeline đã hỗ trợ |
-| sau | một nguồn spec cho mỗi dự án: mỗi hàng *(event, action) → khoá → bên gửi (game, SDK)*; từ đó sinh test khoá qua `AnalyticsRecorderSink` cho hàng game gửi và file `--expect` của DeviceProbe `timeline` cho mọi hàng — so theo cặp (event, action), mọi event đủ khoá và không mang khoá spec không khai, không dừng ở "có ít nhất một event khớp" | khi dự án có từ ba file `.expect` viết tay: bảng chép tay ở ba chỗ (spec, test, `.expect`) bắt đầu lệch nhau và sót cặp |
-| sau | event sổ nhận–dùng tài nguyên (`in` ở cửa ghi ví kèm số dư sau, `out` ở chỗ dùng có ngữ cảnh ván, lượt miễn phí ghi nhận rồi trừ) | luật của ví, không của cửa ghi analytics: thuộc `Horcrux_SpendGate_Plan.md` |
+| sau | một nguồn spec cho mỗi dự án: mỗi hàng *(event, action) → khoá → bên gửi (game, SDK)*, hàng game kèm mọi chỗ Track (file:dòng, nhãn gửi), kể cả đường cheat, khôi phục, để thấy cặp không ai gửi và chỗ gửi lệch nhãn; từ đó sinh test khoá qua `AnalyticsRecorderSink` cho hàng game gửi và file `--expect` của DeviceProbe `timeline` cho mọi hàng — so theo cặp (event, action), mọi event đủ khoá và không mang khoá spec không khai, không dừng ở "có ít nhất một event khớp" | khi dự án có từ ba file `.expect` viết tay: bảng chép tay ở ba chỗ (spec, test, `.expect`) bắt đầu lệch nhau và sót cặp |
+| sau | event sổ nhận–dùng tài nguyên (`in` ở cửa ghi ví kèm số dư sau, `out` ở chỗ dùng có ngữ cảnh ván, lượt miễn phí ghi nhận rồi trừ) | luật của ví, không của cửa ghi analytics: thuộc `Horcrux_SpendGate_Plan.md`. Phép kiểm sổ liền mạch (mỗi tài nguyên: số dư sau của event trước ± lượng = số dư sau của event này) chạy trên dòng `AnalyticsRecorderSink` và `timeline`, đi cùng công cụ so spec ở hàng trên |
 | sau | bật echo trên build phát hành từ cheat | khi QA kiểm tracking trên build phát hành; pipeline đã có `EchoesToLog` |
