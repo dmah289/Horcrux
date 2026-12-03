@@ -19,7 +19,7 @@ Kiểm (từ gốc dự án): `bash "Assets/Horcrux/Editor/CompileCheck/Tools~/v
 | save nạp lại thay cả object `Value` | đọc entry mỗi lần gọi, không giữ object cũ | thấy tập vừa nạp |
 | app chết trước lượt autosave kế | dấu vừa ghi mất | giới thiệu lại một lần |
 | đổi tên giá trị enum | tên cũ trong save không khớp | tính năng đó giới thiệu lại một lần |
-| `Key` entry trống trên asset collection | collection `LogError` `has an empty key`, entry không lưu | Console đỏ lúc boot; giới thiệu lại mỗi lần mở app |
+| `Key` entry trống trên asset collection | collection `LogError` `has an empty key`, bỏ entry khỏi lượt nạp: `Value` null, `TryPickPending` ném | Console đỏ lúc boot và mỗi lần caller hỏi; không màn giới thiệu nào |
 
 ## Flow
 
@@ -79,8 +79,9 @@ namespace Horcrux.Runtime.Abstractions.Persistence
     {
         [Splitter("Feature Intro")]
         [SerializeField, MarkedPersistence]
-        // Name is the asset's YAML key: renaming drops the filled Key and introductions show again on every launch.
-        private PersistenceDataEntry<FeatureIntroProgress> featureIntroProgress;
+        // Not private: the entry scan reads fields off the derived type, and reflection skips a base class's privates.
+        // Name is the asset's YAML key: renaming drops the filled Key, the entry is rejected and Value stays null.
+        protected internal PersistenceDataEntry<FeatureIntroProgress> featureIntroProgress;
 
         public PersistenceDataEntry<FeatureIntroProgress> FeatureIntroProgress => featureIntroProgress;
     }
@@ -159,9 +160,10 @@ namespace Horcrux.Runtime.Abstractions.FeatureIntro
 | test | `Tests/EditMode/FeatureIntroductionTests.cs` của dự án dời sang Horcrux `Tests/EditMode/`, namespace `Horcrux.Tests`, comment tiếng Anh |
 | `docs/Runtime/FeatureIntro/FeatureIntro.md`, `.html` | tạo từ phần cơ chế của `Bridge/BlockerIntro.md`, tên trung tính: thứ tự ưu tiên là giá trị enum · id lưu là tên giá trị · mốc gọi `MarkIntroduced` thuộc caller · độ bền theo autosave · "Trước khi chạy": `Key` entry trên asset collection |
 | `Bridge/BlockerIntro.md` | bỏ dòng bản tạm, trỏ `docs/Runtime/FeatureIntro/` |
-| grep | `CategoryJam` trong `Runtime/Abstractions/Foundations/FeatureIntro/` ra 0 · `FeatureIntro/Core` trong `.cs`, `.md` của dự án ra 0 |
+| `Structure.md` | dòng cây `FeatureIntro/` và hàng `FeatureIntro/Core/` ở bảng nợ: xoá |
+| grep | `CategoryJam` trong `Runtime/Abstractions/Foundations/FeatureIntro/` ra 0 · `FeatureIntro/` trong `.cs`, `.md` dưới `Assets/_CategoryJam/` ra 0 |
 | Plan này | xoá cùng `.meta` |
-| chơi thử | theo Kịch bản: xoá save, vào level đầu có blocker → popup một lần · mở lại app ở level đó → không popup; hỏng: popup lặp sau khi mở lại app, Console đỏ `has an empty key` |
+| chơi thử | theo Kịch bản: xoá save, vào level đầu có blocker → popup một lần · mở lại app ở level đó → không popup; hỏng: popup lặp sau khi mở lại app, không popup nào kèm Console đỏ `has an empty key` hay `NullReferenceException` |
 
 ## Không làm · Mở rộng sau
 
