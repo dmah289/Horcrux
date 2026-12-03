@@ -5,7 +5,7 @@ description: Dùng sau mỗi task sửa code C# trong project Unity, trước kh
 
 # compile-check — một lệnh kiểm sau mỗi task
 
-Công cụ: `verify.sh` — lệnh, cờ, tên csproj, cách đọc
+Công cụ: `verify.sh`; `define_check.py` cho nhánh của nền tảng khác — lệnh, cờ, tên csproj, cách đọc
 từng dòng kết quả ở `docs/Editor/CompileCheck.md`.
 
 ## Luật
@@ -18,6 +18,9 @@ từng dòng kết quả ở `docs/Editor/CompileCheck.md`.
 - **Fail mới là của task, fail có sẵn thì không.** Báo cáo tách hai nhóm theo nhãn tool gắn; fail có sẵn báo một dòng, không
   sửa trong task, không chạy lại để đổi kết quả. Mốc không ở bản trước task (vừa pull, task trước dở) thì chạy một lần trước
   khi sửa hay merge.
+- **Verify chỉ biên dịch nhánh của target đang mở:** task sửa code bọc define của nền tảng khác (`#if UNITY_IOS` khi
+  target là Android) thì kiểm thêm nhánh đó bằng `define_check.py`, dán dòng nó in cạnh dòng verify; không chạy được là
+  nhánh đó chưa kiểm.
 - **Editor mở thì recompile là phép kiểm biên dịch;** lỗi build ngay sau khi thêm, dời, pull file là lỗi tạm (csproj chưa
   có file) — recompile mới là sự thật.
 - **Không đổi cây làm việc (pull, checkout, merge) khi tool đang chạy:** Editor nạp file giữa lượt, kết quả không thuộc bản
