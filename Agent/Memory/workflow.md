@@ -19,3 +19,8 @@
 `2026-12` · vấp 2 · đã đo · đúng với spec khai tham số theo từng action của cùng tên event
 **Thấy:** QA báo event thiếu khoá X hay thiếu một action; sửa theo câu chữ báo cáo thì sửa nhầm chỗ, hoặc hứa sửa thứ game không chạm được. **Vì:** một dòng báo cáo gộp nhiều gốc: bộ kiểm của QA đòi hợp tham số mọi action cho cả event trong khi spec không khai X cho action đó · spec đòi giá trị chưa tồn tại lúc event xảy ra (vị trí hiển thị lúc tải trước quảng cáo) · event do SDK bên thứ ba gửi thẳng (`data-integrity` memory) · code thiếu thật.
 **Làm:** trước khi sửa, đếm theo nhóm (DeviceProbe › Kiểm event analytics — phần đếm đã nâng thành `timeline --keys`), build cũ có thiếu không, grep tên event và action ở cả `Assets` lẫn package cache để biết ai gửi; mỗi lỗi một dòng *nguyên nhân · bằng chứng (file:dòng, giờ log) · loại: code thiếu / spec đòi thứ không có / SDK ngoài tầm · ai quyết*. Chỉ loại code thiếu sửa ngay; loại khác trả QA một dòng kèm đề xuất sửa spec hay báo nhà SDK, ghi vào dấu hiệu hỏng của tài liệu module.
+
+### Test EditMode `Assert.AreSame` hai Object Unity đỏ dù cùng một asset
+`2026-12` · vấp 1 · đã đo · đúng với object lấy lại qua property của engine (`renderer.sharedMaterial`) sau khi tạo asset
+**Thấy:** `AreSame(source, renderer.sharedMaterial)` đỏ, thông báo in hai tên giống nhau; `GetInstanceID()` hai bên bằng nhau. **Vì:** engine có thể trả wrapper C# khác cho cùng object native; `AreSame` so tham chiếu C#.
+**Làm:** so Object Unity bằng `AreEqual` trên `GetInstanceID()` (hoặc `==` của Unity), không `AreSame`.

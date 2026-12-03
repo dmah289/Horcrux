@@ -14,8 +14,13 @@ trước khi thêm UIParticle.
 ```
 <node UI> [RectTransform, UIParticle]          scale, Position Mode, Auto Scaling Mode
 └── offset [Transform]                         dời gốc hiệu ứng về chỗ cần trên màn
+    ├── <hệ hạt của dự án>                     bù thứ gói thiếu (vd. lõi sáng khi texture gói rỗng giữa); đứng trước thì vẽ sau lưng
     └── <prefab VFX gốc>                       không sửa; khác biệt đặt bằng override trên instance
 ```
+
+UIParticle lưu danh sách hệ hạt (`m_Particles`) trên asset; `OnEnable` dùng nguyên danh sách đã lưu khi nó không rỗng. Thêm,
+bớt, đổi thứ tự hệ hạt con thì gọi `RefreshParticles()` (hoặc nút Refresh ở inspector) rồi mới lưu prefab — không thì hệ mới
+không vẽ, im lặng. Thứ tự trong danh sách là thứ tự vẽ.
 
 | Ô | Chọn | Vì |
 |---|---|---|
@@ -44,6 +49,7 @@ thiết kế thì màn rộng hơn (tablet) để trống hai bên dù cỡ hạ
 | Bắt đầu, phát lại từ đầu | `StartEmission()` rồi `Play()` (mô phỏng lại từ giây 0) | |
 | Thôi phát, hạt đang bay rơi nốt | `StopEmission()` | `Stop()`: dừng phát **và** đặt `isPaused`, hạt đang bay đứng hình giữa màn |
 | Đóng băng tạm rồi chạy tiếp | `Pause()`, rồi `Resume()` | `Play()` để chạy tiếp: nó phát lại từ đầu |
+| Cả hiệu ứng chậm, nhanh hơn, giữ dáng | ô `Time Scale Multiplier` (`timeScaleMultiplier`, < 1 là chậm): UIParticle nhân deltaTime mô phỏng của mọi hệ con với nó, vẫn theo Unscaled Time | `Simulation Speed` trên prefab gói: sửa đồ của gói, và chưa kiểm có ăn khi UIParticle tự mô phỏng |
 
 Hạt bay nốt rồi mới tắt object: chờ hết `startLifetime` lớn nhất sau `StopEmission()`, hoặc tắt sau khi lớp phủ khác đã che.
 
@@ -52,7 +58,7 @@ Hạt bay nốt rồi mới tắt object: chờ hết `startLifetime` lớn nh�
 | Triệu chứng | Nguyên nhân · cách tránh |
 |---|---|
 | Hạt hiện thành ô vuông đặc (đỏ, hồng) qua UIParticle, trong Scene view vẫn đúng | emitter dùng material mặc định (`Particles/Standard Unlit`) hay shader cần dữ liệu camera · gán material hạt có texture và shader hợp canvas; prefab VFX gốc giữ nguyên, đổi bằng override trên instance |
-| Hạt qua UIParticle không hiện, hoặc hiện thành ô vuông đen, dù hệ hạt có hạt (`particleCount` > 0; `isPlaying` false, `isPaused` true là bình thường vì UIParticle tự mô phỏng) | material dùng `Particles/Standard Unlit` (hay gặp ở gói store). Đã đo: bật soft particle thì không hiện, tắt thì ô vuông đen · tạo bản material ở dự án cùng texture, cùng phép blend, shader `Mobile/Particles/*` (`_SrcBlend` 5, `_DstBlend` 1 là additive → `Mobile/Particles/Additive`); gán bằng override trên instance, không sửa material của gói |
+| Hạt qua UIParticle không hiện, hoặc hiện thành ô vuông đen, dù hệ hạt có hạt (`particleCount` > 0; `isPlaying` false, `isPaused` true là bình thường vì UIParticle tự mô phỏng) | material dùng `Particles/Standard Unlit` (hay gặp ở gói store). Đã đo: bật soft particle thì không hiện, tắt thì ô vuông đen · tạo bản material ở dự án cùng texture, cùng phép blend, shader `Mobile/Particles/*` (`_SrcBlend` 5, `_DstBlend` 1 là additive → `Mobile/Particles/Additive`); gán bằng override trên instance, không sửa material của gói — `docs/Editor/ParticleCanvasMaterials.md` làm việc này |
 | Hạt lệch chỗ hay lệch cỡ so với demo dù khung tĩnh đã khớp | thiếu `scale` hoặc offset theo khung của tác giả · đo tâm, cỡ hiệu ứng trên demo, quy về unit rồi đặt |
 | Kiểm bằng ảnh chụp canvas ngoài Play ra đúng mà trong game sai | ảnh chụp đổi canvas sang chế độ render khác · kiểm trong Play ở chế độ render của game (`workflow` › Nghiệm thu) |
 | Shape Box phủ rộng mà hạt như đứng yên | đã ghi ở `ui-reskin` › tra cứu › Hành vi UGUI, prefab, sprite cần biết |

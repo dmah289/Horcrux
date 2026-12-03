@@ -166,7 +166,7 @@ trong shader: sửa shader thì sửa theo, test `FitRadialGlow_RecoversRendered
 
 ## Ví dụ eval
 
-Eval của MCP biên dịch C# 6: viết đủ namespace, `UnityEngine.Object` thay `Object`, không hàm cục bộ, không `out var`.
+Eval của MCP: viết đủ namespace, `UnityEngine.Object` thay `Object`; type `internal` không gọi được.
 
 ```csharp
 var art = "Assets/MyGame/Arts/UI/Popup/";

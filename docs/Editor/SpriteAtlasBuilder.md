@@ -98,7 +98,7 @@ Texture mà RawImage, material, sprite asset TMP giữ thẳng là texture ngu�
 bundle của bên giữ chép texture nguồn. `off` của skin cũ gỡ bằng `HiddenArt` (`docs/Editor/UIReskin.md`).
 
 ```csharp
-// eval C# 6: mỗi màn một đơn vị, thứ mở chồng lên (popup) là đơn vị riêng
+// eval: mỗi màn một đơn vị, thứ mở chồng lên (popup) là đơn vị riêng
 return Horcrux.Editor.SpriteAtlasBuilder.AtlasAudit.Usage(false, "Assets/Game/Scenes/Menu.unity",
     "Assets/Game/UI/PopupShop.prefab", "Assets/Game/UI/PopupSetting.prefab")
     + Horcrux.Editor.SpriteAtlasBuilder.AtlasAudit.Atlases("Assets/Game/Arts/UI");

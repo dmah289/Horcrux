@@ -32,6 +32,11 @@
   `uniqueID` sorting layer là `uint` mà YAML renderer ghi có dấu: gán qua `uintValue` (`intValue` âm thành 0), so hai phía
   quy về một kiểu · đổi kiểu field `[SerializeField]` tham chiếu lúc prefab dùng nó đang mở thì recompile nạp ref ra null
   và lần lưu kế ghi null xuống đĩa: đóng prefab trước, đổi xong kiểm ref trên đĩa.
+- **Xoá asset thì hỏi "ai trỏ tới" bằng index có sẵn**, không viết vòng grep GUID: eval
+  `Horcrux.Editor.Common.AssetReferenceIndex.GetReferencers(guid)` cho mỗi GUID trong thư mục (bỏ chỗ trỏ từ chính thư mục đó;
+  index lệch sau thao tác ngoài Unity thì `Rebuild()` trước). Index chỉ thấy hard dependency: `AssetReference` soát thêm bằng
+  `docs/Editor/UsageFinder.md` tab Addressable, tên hay đường dẫn nạp bằng chuỗi (`Resources.Load`, address) grep trong code.
+  Xoá qua Editor (`AssetDatabase.DeleteAsset`) để `.meta`, cả `.meta` của thư mục, đi cùng.
 - **Lệnh dựng lỗi giữa chừng mà asset chưa lưu** thì mở lại để bỏ phần dở rồi dựng từ đầu, không vá tiếp trên trạng thái
   không ai biết.
 - **Sửa text YAML khi developer cũng đang làm:** kiểm asset có đang mở, đang bẩn trong Editor (Editor lưu sau sẽ đè); neo
@@ -47,10 +52,12 @@
 
 ## Eval và Play qua công cụ
 
-> **Nền tảng** — eval của MCP, CLI biên dịch C# 6 (CodeDom) ở assembly riêng: không hàm cục bộ, không `out var`, không
-> pattern matching; type `internal` không gọi được; mọi type viết đủ namespace; `Object` mơ hồ giữa `System` và
-> `UnityEngine` — luôn viết `UnityEngine.Object`. Component vắng trả object giả-null: `?.`, `??` bỏ qua phép so null của
-> Unity, dùng `TryGetComponent` hoặc `x != null`.
+> **Nền tảng** — `script_eval`, `eval_file` của MCP biên dịch bằng Roslyn ở assembly riêng (đo 2026-12, Unity 6000.0 +
+> `com.unity.pipeline`): hàm cục bộ, `out var`, pattern matching, tuple dùng được; thân eval không phải hàm async — `await`
+> thẳng thì lỗi, chờ bằng hàm cục bộ `async UniTaskVoid` hoặc bằng lượt eval sau. Type `internal` (của dự án hay package)
+> không gọi được; mọi type viết đủ namespace; `Object` mơ hồ giữa `System` và `UnityEngine` — luôn viết
+> `UnityEngine.Object`. Component vắng trả object giả-null: `?.`, `??` bỏ qua phép so null của Unity, dùng
+> `TryGetComponent` hoặc `x != null`.
 
 > **Nền tảng** — Editor mất focus thì frame Play đứng: bật `Application.runInBackground` trong Play (`PlayFrom` của Probe
 > tự bật). Scene đang mở có thay đổi chưa lưu thì vào Play hay chạy test bật hộp thoại hỏi lưu: Editor đứng, CLI chỉ thấy
@@ -68,7 +75,8 @@ trông như đường dẫn POSIX).
 Nhập cả gói là đè bản đang chạy bằng bản lệch. Gói của hoạ sĩ, của store hay đóng kèm runtime, plugin và mẫu mà dự án đã có bản khác; nhập đè không lỗi nào báo. Đọc phụ
 thuộc từ prefab, scene đích trước, so phần còn lại với file dự án đang có, rồi mới tick. Tool:
 `docs/Editor/UnityPackageAudit.md` (soát gói) · `docs/Editor/PrefabYaml.md` (chép giá trị, giữ fileID) ·
-`docs/Editor/SpineJson.md` (tóm anim, event của skeleton hoạ sĩ giao).
+`docs/Editor/SpineJson.md` (tóm anim, event của skeleton hoạ sĩ giao) · `docs/Editor/ParticleCanvasMaterials.md` (material hạt
+của gói cho canvas, khi dự án dùng UIParticle).
 
 **Prefab hoạ sĩ xuất lại có thể đổi hết fileID nội bộ dù giữ guid** (đã đo: gói hiệu ứng giao lần hai, 0/12 fileID trùng bản
 đang dùng). Prefab dự án lồng nó giữ override (Loop, Play On Awake) và ô `[SerializeField]` trỏ object con theo fileID nguồn:
