@@ -12,6 +12,9 @@ Kiểm: `bash "<horcrux>/Editor/CompileCheck/Tools~/verify.sh" --csproj com.horc
 | nhiều event trong một frame | xếp hàng theo thứ tự Track | một lần flush gửi hết, đúng thứ tự |
 | tên, key sai hợp đồng: ký tự ngoài `[A-Za-z0-9_]`, không mở bằng chữ, tiền tố `firebase_` `google_` `ga_`, dài quá 40 | từ chối cả event | không gì lên dashboard; `LogError` nói luật nào |
 | tham số sai hợp đồng: quá 25, key trùng, text null hay dài quá 100, số NaN/vô cực | từ chối cả event, không cắt cụt | như trên |
+| nhãn (nơi nhận, nguồn) ghi bằng enum của dự án | ghi tên member, bỏ `_` đầu (`_in` → `in`) | mọi chỗ gửi một kịch bản dùng một member, không lệch thành hai chữ |
+| nhãn là số ép sang enum, không phải member đã khai | từ chối cả event | `LogError` nêu giá trị và kiểu enum |
+| event nhiều action (nhận, dùng, mở khoá), spec khai khoá riêng mỗi action | mỗi action một struct cùng `Name`, khoá bắt buộc nằm ở constructor | action thiếu khoá thì không biên dịch; test so nguyên dòng nên khoá cố ý không có cũng được kiểm |
 | `WriteParameters` ném giữa chừng | bỏ nháp, slot không bị chiếm | `LogError` + exception; event sau không hỏng |
 | state nguồn đổi sau Track, trước flush | bản ghi đã chụp | dashboard có giá trị lúc xảy ra |
 | Track, `SetUserId` từ thread khác (callback SDK) | từ chối | `LogError`; callback phải về main thread trước |
@@ -95,7 +98,7 @@ Bản mẫu Python, 20 000 lượt ngẫu nhiên (ba loại delivery, ném khi d
 
 ```
 test ──Track(in evt)──► AnalyticsPipeline+ ──WriteParameters──► IAnalyticsEvent+ (struct của caller)
-                             │                    └─► AnalyticsWriter+ ─► AnalyticsContract+
+                             │                    └─► AnalyticsWriter+ ─► AnalyticsContract+ · AnalyticsLabels+
                              │                              └─► AnalyticsParameter+ · AnalyticsLimits+
 test ──Flush()────────► AnalyticsPipeline ──Send(name, span)──► IAnalyticsSink+ ◄── AnalyticsRecorderSink+
 ```
@@ -371,6 +374,23 @@ namespace Horcrux.Runtime.Abstractions.Analytics
             buffer[start + Count++] = new AnalyticsParameter(key, value);
         }
 
+        /// <summary>
+        /// Label from a project enum. The enum is the one declaration of what a scenario sends, so two call sites of one
+        /// scenario cannot drift into two values. Sends the member name without its leading '_'.
+        /// </summary>
+        public void Write<TLabel>(string key, TLabel label) where TLabel : struct, Enum
+        {
+            string text = AnalyticsLabels<TLabel>.NameOf(label);
+            if (text != null)
+            {
+                Write(key, text);
+                return;
+            }
+
+            if (CanAccept(key))
+                Violation = $"'{key}' is {label}, not a declared {typeof(TLabel).Name} member";
+        }
+
         internal void Begin(AnalyticsParameter[] buffer, int start, in AnalyticsLimits limits)
         {
             this.buffer = buffer;
@@ -408,6 +428,40 @@ namespace Horcrux.Runtime.Abstractions.Analytics
             }
 
             return true;
+        }
+    }
+}
+```
+
+`Runtime/Abstractions/Foundations/Analytics/AnalyticsLabels.cs`:
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+namespace Horcrux.Runtime.Abstractions.Analytics
+{
+    /// <summary>Wire text of every member of one label enum, built on first use so later writes allocate nothing.</summary>
+    internal static class AnalyticsLabels<TLabel> where TLabel : struct, Enum
+    {
+        private static readonly Dictionary<TLabel, string> texts = Build();
+
+        /// <summary>Null when <paramref name="label"/> is not a declared member (a cast from a number).</summary>
+        public static string NameOf(TLabel label) => texts.TryGetValue(label, out string text) ? text : null;
+
+        private static Dictionary<TLabel, string> Build()
+        {
+            string[] names = Enum.GetNames(typeof(TLabel));
+            var values = (TLabel[])Enum.GetValues(typeof(TLabel));
+            var map = new Dictionary<TLabel, string>(names.Length);
+            for (int i = 0; i < names.Length; i++)
+            {
+                // A leading '_' lets the enum declare a value a C# name cannot start with or spell: _1, _in.
+                string name = names[i];
+                map.TryAdd(values[i], name[0] == '_' ? name.Substring(1) : name);
+            }
+
+            return map;
         }
     }
 }
@@ -623,6 +677,8 @@ namespace Horcrux.Runtime.Implementations.Analytics
 |---|---|
 | event `e1` ghi `a="x"`, `n=3L`, `r=0.5`; Flush | một dòng `e1\|a=x\|n=3\|r=0.5` |
 | `e1`, `e2`; Flush | hai dòng, `e1` trước |
+| enum `Label { _in, Popup }`; event ghi `p` = `Label._in`, `q` = `Label.Popup`; Flush | một dòng `e1\|p=in\|q=Popup` |
+| event ghi `p` = `(Label)7` | 0 dòng, `LogError` nêu `7` không phải member của `Label` |
 | tên `1e`, `e-1`, `firebase_e`, 41 ký tự, rỗng — mỗi ca một lần | 0 dòng, `LogError` mỗi ca |
 | key trùng · 26 tham số · text null · text 101 ký tự · `double.NaN` | 0 dòng, `LogError`, `PendingCount` 0 |
 | `WriteParameters` ghi `a` rồi ném; rồi `e2` ghi `b` | `LogError` + exception; một dòng `e2\|b=…`, không có `a` |
@@ -634,6 +690,7 @@ namespace Horcrux.Runtime.Implementations.Analytics
 | sink gọi Track bên trong `Send`; Flush hai lần | event mới ở lần Flush thứ hai |
 | Track từ `Task.Run` | 0 dòng, `LogError` |
 | 1 000 lượt Track + Flush event 3 tham số, đo `GC.GetAllocatedBytesForCurrentThread` | 0 byte; đối chứng thêm `new object()` vào vòng đo ra > 0 |
+| như trên, event thêm một nhãn `Label`; một lượt Track trước vòng đo (dựng bảng tên) | 0 byte |
 
 ---
 
@@ -2162,11 +2219,19 @@ namespace Horcrux.Runtime.Abstractions.Analytics
             return Begin(hasRequest ? requested : whenNotRequested);
         }
 
-        /// <summary>Screen closed. Opening again before Close replaces the opening in progress.</summary>
-        public void Close()
+        /// <summary>
+        /// Screen closed. True only for the first Close of an opening: its end event goes out once, with
+        /// <paramref name="closed"/>. Inside OnDisable, activeSelf is already false and cannot tell.
+        /// </summary>
+        public bool Close(out TContext closed)
         {
+            closed = Current;
+            if (!IsOpen)
+                return false;
+
             IsOpen = false;
             Current = default;
+            return true;
         }
 
         private TContext Begin(TContext context)
@@ -2186,13 +2251,15 @@ namespace Horcrux.Runtime.Abstractions.Analytics
 | Input | Kỳ vọng |
 |---|---|
 | `Request(A)`, `Open(Fallback)` | trả `A`; `Current` = `Last` = `A`; `IsOpen` |
-| như trên, `Close()`, `Open(Fallback)` | trả `Fallback`: yêu cầu chỉ dùng một lần |
+| như trên, `Close(out _)`, `Open(Fallback)` | trả `Fallback`: yêu cầu chỉ dùng một lần |
 | `Open(Fallback)` không có yêu cầu | trả `Fallback` |
 | `Request(A)`, `Request(B)`, `Open(Fallback)` | trả `B` |
 | `Request(A)`, `DiscardRequest()`, `Open(Fallback)` | trả `Fallback` |
 | `Request(A)`, `Open()` | trả `A`, không log |
-| `Request(A)`, `Open()`, `Close()`, `Open()` | lần hai `LogError`, trả `None`; `IsOpen`; `Last` vẫn `A` |
-| `Request(A)`, `Open()`, `Close()` | `IsOpen` false; `Current` = `None`; `Last` = `A` |
+| `Request(A)`, `Open()`, `Close(out _)`, `Open()` | lần hai `LogError`, trả `None`; `IsOpen`; `Last` vẫn `A` |
+| `Request(A)`, `Open()`, `Close(out c)` | trả true, `c` = `A`; `IsOpen` false; `Current` = `None`; `Last` = `A` |
+| như trên, `Close(out c)` lần hai | trả false, `c` = `None` |
+| `Close(out c)` chưa từng `Open` | trả false, `c` = `None` |
 | `Open(A)`, `Open(B)` không `Close` | `Current` = `Last` = `B` |
 
 ---
@@ -2202,7 +2269,7 @@ namespace Horcrux.Runtime.Abstractions.Analytics
 | Chỗ | Đổi |
 |---|---|
 | dự án | không ở Plan này: event, placement, chống gian lận, adapter Zego là việc riêng sau khi developer gõ xong. Riêng ngữ cảnh mở màn: `Event_IAP_TRACK` bỏ ba biến static (`requestedPlacement`, `lastShopPlacement`, `openShop`), giữ một `OpenContext<PLACEMENT>`; asmdef `Core` tham chiếu `com.horcrux.runtime`; test snapshot `IapTrack_*` của dự án phải xanh nguyên |
-| `docs/Runtime/Analytics/Analytics.md` + `.html` | mới, từ code: hợp đồng ở cửa ghi, ba loại delivery, cửa sổ mất và trùng, đồng hồ phiên, *Trước khi chạy* gộp hai Editor setup trên |
+| `docs/Runtime/Analytics/Analytics.md` + `.html` | mới, từ code: hợp đồng ở cửa ghi, ba loại delivery, cửa sổ mất và trùng, đồng hồ phiên, *Trước khi chạy* gộp hai Editor setup trên; cách khai event của dự án: nhãn bằng enum, event nhiều action mỗi action một struct, bảng *(event, action) → khoá* ghi cả khoá cố ý không có để trả lời QA |
 | `Plans/SystemPlan.md` › bảng hệ, hàng 12 · bảng *Hệ đã có plan chi tiết*, hàng §12 | trỏ sang `docs/Runtime/Analytics/Analytics.md`, ghi các điểm lệch có chủ ý so với §12 (một sink, không filter "một lần trong đời") |
 | Plan này | xoá cùng `.meta`; grep con trỏ chết trong `Assets/Horcrux` |
 
@@ -2220,6 +2287,8 @@ namespace Horcrux.Runtime.Abstractions.Analytics
 | bỏ | event bù mang thời điểm gốc | Firebase gắn thời điểm lúc `LogEvent`; cần thì dự án thêm tham số thời điểm vào event đó |
 | bỏ | user property chụp theo từng event | Firebase giữ property ở cấp user; property đổi giữa hai flush áp cho cả hàng chờ |
 | bỏ | hàng lệnh SDK (FIFO) cho user id, property | chỉ giá trị cuối có nghĩa: giữ ý muốn đang chờ, gửi một lần ở flush |
+| bỏ | một struct cho mọi action của event, trường nullable | action lặng lẽ thiếu khoá hay mang khoá của action khác; QA báo thiếu khoá mà không ai biết action nào đúng spec |
+| bỏ | nhãn enum đổi sang kiểu chữ khác (snake_case), hay thuộc tính đặt chữ riêng | tên member là giá trị gửi đi, không có bản thứ hai; chữ không viết được thành tên thì `Write(string)` với một hằng |
 | bỏ | tham số dạng số trên wire mặc định | lớp nối của dự án chọn `sendsNumbersAsText`; một chỗ quyết cho cả dự án |
 | bỏ | đồng hồ riêng cho từng event có thời lượng | hai đồng hồ trừ nền khác nhau cho ra hai số không so được |
 | bỏ | một `OpenContext` chung trong `AnalyticsService` | lối mở màn này đè ngữ cảnh màn kia; mỗi màn một instance do dự án giữ |
@@ -2227,5 +2296,6 @@ namespace Horcrux.Runtime.Abstractions.Analytics
 | bỏ | yêu cầu tự hết hạn theo thời gian | độ trễ từ lối mở tới show tuỳ màn; xoá ở `Open` và `DiscardRequest` đã đủ |
 | bỏ | `Close` theo token của từng lần mở | chưa có ca hai lần mở cùng màn chồng nhau; mở lại trước `Close` thay lần đang mở |
 | sau | mọi event chờ user id | đổi mặc định `Delivery` của event dự án; pipeline đã hỗ trợ |
-| sau | công cụ so spec (sheet) với event trong code, skill `analytics-spec` | khi hệ đã dựng và dự án đầu tiên chuyển xong |
+| sau | công cụ so spec (sheet) với event trong code, skill `analytics-spec`: so theo cặp (event, action), mọi event phát ra đủ khoá và không mang khoá spec không khai — không dừng ở "có ít nhất một event khớp" | khi hệ đã dựng và dự án đầu tiên chuyển xong |
+| sau | event sổ nhận–dùng tài nguyên (`in` ở cửa ghi ví kèm số dư sau, `out` ở chỗ dùng có ngữ cảnh ván, lượt miễn phí ghi nhận rồi trừ) | luật của ví, không của cửa ghi analytics: thuộc `Horcrux_SpendGate_Plan.md` |
 | sau | đăng ký recorder trong Editor để QA đọc event không cần DebugView | khi QA cần; recorder đã là một `IAnalyticsSink` |
