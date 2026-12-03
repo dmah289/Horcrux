@@ -21,8 +21,14 @@ namespace Horcrux.Editor.IosBuild
         public void OnPostprocessBuild(BuildReport report)
         {
             if (report.summary.platform != BuildTarget.iOS) return;
+            Apply(report.summary.outputPath);
+        }
 
-            var plistPath = Path.Combine(report.summary.outputPath, "Info.plist");
+        // Tách khỏi BuildReport để xcode_dryrun.py chạy được ngoài Unity, trên bản sao project Xcode mẫu.
+        internal static void Apply(string xcodeProjectPath)
+        {
+            // Info.plist ở gốc là của target app (INFOPLIST_FILE = Info.plist); UnityFramework/Info.plist là của framework.
+            var plistPath = Path.Combine(xcodeProjectPath, "Info.plist");
             var plist = new PlistDocument();
             plist.ReadFromFile(plistPath);
             plist.root.SetBoolean(NonExemptEncryptionKey, false);

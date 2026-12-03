@@ -13,7 +13,7 @@ dùng được làm điều kiện commit.
 | Đầu vào | csproj ở gốc project do Unity sinh (gitignore) · Editor đang mở project (`unity status` ra `ready`) · tên assembly test EditMode |
 | Ranh giới | tool chỉ **chạy và tóm tắt**; sửa lỗi là việc đọc code sau đó. Không chạy PlayMode: PlayMode cần Play và chiếm Editor, developer chạy trong Test Runner |
 | Chỗ đặt | `Editor/CompileCheck/Tools~/verify.sh`: thư mục đuôi `~` Unity không import. Không có C# |
-| Công cụ anh em | `affected_tests.py` — chọn test bị chạm, verify.sh gọi (mục Chọn test) · `plan_check.py` — kiểm code của Plan trước khi giao (mục cuối file này); hỏi builder qua `verify.sh --print-builder` |
+| Công cụ anh em | `affected_tests.py` — chọn test bị chạm, verify.sh gọi (mục Chọn test) · `plan_check.py` — kiểm code của Plan trước khi giao (mục cùng tên) · `define_check.py` — biên dịch khối bọc define nền tảng không thuộc target đang mở (mục cùng tên); hỏi builder qua `verify.sh --print-builder` |
 
 **Cố ý KHÔNG làm**
 
@@ -209,3 +209,39 @@ ký tự trong khối của Plan → `LỆCH` đúng dòng, mã 1 · mẫu gọi
 → báo không có `<Compile Include>`, mã 1 · mẫu khai type trùng bản tạm thêm bằng `--sample` → `CS0101`; cùng mẫu qua
 `--replace` → build ok — chứng minh bản tạm đã rút khỏi build · Plan không có khối C# → `FAIL khối` · sau mọi lượt không
 còn `PlanCheck.*.csproj` ở gốc.
+
+---
+
+## `define_check.py` — biên dịch như khi target là nền tảng khác
+
+Unity chỉ đặt define của target đang mở, nên khối `#if UNITY_IOS` không được `verify.sh` kiểm khi target là Android, và
+ngược lại; đổi target để kiểm thì phải import lại cả project. Tool đọc csproj Unity sinh cho assembly, bỏ define của nền
+tảng di động hiện tại, thêm bộ define của nền tảng đích và DLL module của nó trong `PlaybackEngines/`, rồi biên dịch bằng
+`NetCoreRuntime/dotnet.exe` + `DotNetSdkRoslyn/csc.dll` đi kèm bản Unity. Không cần Editor, MSBuild hay dotnet SDK; mỗi
+assembly khoảng 1 s. Mã thoát 1 khi một assembly lỗi.
+
+```bash
+python -X utf8 -I "<horcrux>/Editor/CompileCheck/Tools~/define_check.py" --platform ios|android \
+  --csproj <A.csproj,B.csproj> [--define SYMBOL ...] [--project <gốc>]
+```
+
+| Cờ | Nghĩa |
+|---|---|
+| `--platform` | nền tảng đích: `ios` thêm `UNITY_IOS`, `UNITY_IPHONE`, `PLATFORM_IOS` và `iOSSupport/UnityEditor.*.dll`; `android` thêm `UNITY_ANDROID`, `UNITY_ANDROID_API`, `PLATFORM_ANDROID` và `AndroidPlayer/UnityEditor.*.dll` |
+| `--csproj` | csproj ở gốc project (lặp cờ hoặc phẩy); assembly chứa file có khối bọc define nền tảng |
+| `--define` | scripting define chỉ nền tảng đích có (Player Settings của iOS khác Android) |
+
+Đọc kết quả: `define_check <asm> [ios]: OK (n file, s)` · `LỖI k` kèm từng dòng `error CS…` (tối đa 40) · `chưa cài module
+iOSSupport` khi máy thiếu Build Support của nền tảng đó.
+
+**Giới hạn**
+
+| Không kiểm | Vì |
+|---|---|
+| define phụ của nền tảng (`ENABLE_*`, `PLATFORM_SUPPORTS_*`) | chỉ tên nền tảng được đổi; code rẽ nhánh theo define phụ thì thêm bằng `--define` |
+| type bọc define nền tảng ở **assembly khác** | assembly tham chiếu lấy từ `Library/ScriptAssemblies/`, Unity biên dịch theo target hiện tại. Kiểm cả chuỗi thì liệt kê mọi assembly có khối bọc vào `--csproj`; lỗi `CS0246` trỏ type của assembly khác là dấu hiệu này |
+| code native (Swift, Objective-C, Java) | chỉ C#; native kiểm khi build Xcode hay Gradle |
+
+**Nghiệm thu** (Unity 6000.0.73f1): năm assembly của một dự án, target Android → `OK` cả năm dưới `--platform ios` · thêm vào
+bản chép csproj một file `#if UNITY_IOS` gọi hàm không có của `PlistDocument` → `--platform ios` ra `LỖI 1 … CS1061`, mã 1;
+`--platform android` ra `OK` — chứng minh define được đổi thật.
