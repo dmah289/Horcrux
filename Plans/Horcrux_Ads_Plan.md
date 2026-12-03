@@ -18,6 +18,7 @@ Kiểm: `bash "<horcrux>/Editor/CompileCheck/Tools~/verify.sh" --csproj com.horc
 | caller huỷ token sau khi quảng cáo đã hiện | lượt chiếu chạy tới lúc đóng; cờ, đồng hồ, thưởng vẫn đúng | caller nhận `OperationCanceledException` |
 | popup tự huỷ lúc đóng mà chờ interstitial bằng token của chính nó | như trên | `await` ném, `UniTaskVoid` nuốt, màn kế không nạp — token phải thuộc chủ bước **sau** lượt chiếu |
 | `onEarned` ném · listener sự kiện ném | `LogException` | kết quả không đổi |
+| SDK báo thưởng, dự án cần ghi event thưởng (tracking) | bắn `RewardEarned` kèm placement của lượt và mạng quảng cáo vendor đọc lúc hiển thị, ngay trước `onEarned` | listener dự án ghi event mà không nghe SDK; cùng luật một lần như `onEarned` |
 | Zego compare (`compare_with_inter_when_show_rewarded_permission` = `"1"`) chiếu interstitial thay rewarded | vendor nghe đóng của cả Interstitial | lượt chốt bình thường |
 | chuyển cảnh đã qua mốc, interstitial sẵn, đủ giãn cách | chiếu; đóng thì đặt mốc | `await` xong khi quảng cáo đóng |
 | interstitial đầu phiên, kể cả mở lại app | chưa có mốc đóng | hiện được ngay |
@@ -48,7 +49,8 @@ luật banner (dự án) ───ShowBanner · HideBanner · BannerHeightPixels
                                │                                 ├─ Zego IRemoveAdsStatus (dự án đăng ký)
                                │                                 ├─ MaxSdkCallbacks Rewarded|Interstitial (lượt rewarded)
                                │                                 └─ MaxSdkCallbacks.OnSdkInitializedEvent → BannerAvailable · MaxSdkUtils (chiều cao)
-                               └─ event RewardedNotAvailable(placement) ──► listener dự án ──► thông báo "không có quảng cáo"
+                               ├─ event RewardedNotAvailable(placement) ──► listener dự án ──► thông báo "không có quảng cáo"
+                               └─ event RewardEarned(placement, mạng quảng cáo) ──► listener dự án ──► event tracking
 luật banner (dự án) : IBottomInsetProvider ──► BottomInset (Horcrux Layout) ──► panel safe area HUD · ViewportCamera
 dự án ──► Zego IAdService.Init() trước fetch remote config        prefab Zego.Advertisement.MaxDefault ở scene đầu
 ```
@@ -62,7 +64,7 @@ ShowRewardedAsync(placement, onEarned, ct)
   ApplyBanner (ẩn) · vendor.ShowRewardedAsync(placement, OnReward)        kiểm sẵn sàng và Show cùng frame
       false (hiển thị lỗi) ──► RewardedNotAvailable ──► NotAvailable
       true  (đã đóng)      ──► đặt mốc giãn cách · chưa thưởng thì đợi ≤ 0,5 s thật ──► Earned | Skipped
-  OnReward: chỉ khi đang chiếu rewarded và chưa thưởng ──► onEarned
+  OnReward: chỉ khi đang chiếu rewarded và chưa thưởng ──► RewardEarned ──► onEarned
   finally: gỡ cờ · ApplyBanner
 
 ShowInterstitialAsync(placement, minIntervalSeconds, ct)
@@ -264,12 +266,13 @@ namespace Horcrux.Runtime.Implementations.Ads
         }
 
         // Real clock: popups may run while timeScale = 0.
+        // UnityEngine. in full: inside Horcrux.Runtime.Implementations, bare Time is Horcrux's Time namespace.
         private async UniTask<bool> WaitRealtimeAsync(Func<AdService, bool> condition, float seconds, CancellationToken ct)
         {
-            float deadline = Time.realtimeSinceStartup + seconds;
+            float deadline = UnityEngine.Time.realtimeSinceStartup + seconds;
             while (!condition(this))
             {
-                if (Time.realtimeSinceStartup >= deadline)
+                if (UnityEngine.Time.realtimeSinceStartup >= deadline)
                     return false;
 
                 await UniTask.Yield(PlayerLoopTiming.Update, ct);
@@ -549,10 +552,10 @@ test ──ShowRewardedAsync──► AdService: rewarded đóng → đặt mố
 
         private bool HasIntervalPassed(float minIntervalSeconds) =>
             !_lastFullscreenClosedAt.HasValue ||
-            Time.realtimeSinceStartup - _lastFullscreenClosedAt.Value >= minIntervalSeconds;
+            UnityEngine.Time.realtimeSinceStartup - _lastFullscreenClosedAt.Value >= minIntervalSeconds;
 
         // Real clock: ads run while the app nearly stalls, and Time.time stops at timeScale 0.
-        private void MarkFullscreenClosed() => _lastFullscreenClosedAt = Time.realtimeSinceStartup;
+        private void MarkFullscreenClosed() => _lastFullscreenClosedAt = UnityEngine.Time.realtimeSinceStartup;
 ```
 
 `AdService.cs` › region `Properties` › enum `FullscreenAd` — thêm dưới `Rewarded`:
@@ -978,6 +981,166 @@ namespace Horcrux.Vendors.Zego
 
 ---
 
+## GĐ6 — xong thì listener của dự án ghi mỗi lần thưởng kèm placement và mạng quảng cáo, không nghe SDK
+
+```
+AdService.OnReward ──RewardEarned+(RewardEarnedInfo+)──► listener dự án (tracking) · listener của test
+                   └──► onEarned của caller
+       ▲ placement: _rewardedPlacement+ của lượt · mạng: IAdVendor.RewardedAdNetwork+
+ZegoAdVendor.RewardedAdNetwork+ ◄── MaxSdkCallbacks.Rewarded|Interstitial.OnAdDisplayedEvent (adInfo.NetworkName)
+```
+
+`Runtime/Abstractions/Foundations/Ads/RewardEarnedInfo.cs` — file mới:
+
+```csharp
+namespace Horcrux.Runtime.Abstractions.Ads
+{
+    /// <summary>One granted reward: the placement the caller passed, and the ad network that served the ad.</summary>
+    public readonly struct RewardEarnedInfo
+    {
+        public readonly string Placement;
+        /// <summary>Null when the SDK did not report it.</summary>
+        public readonly string AdNetwork;
+
+        public RewardEarnedInfo(string placement, string adNetwork)
+        {
+            Placement = placement;
+            AdNetwork = adNetwork;
+        }
+    }
+}
+```
+
+`IAdVendor.cs` › dưới `HideBanner` — thêm:
+
+```csharp
+        void HideBanner();
+
+        /// <summary>
+        /// Ad network that served the rewarded ad of the current show, null until the SDK reports it. Read when the reward
+        /// arrives, which may be just after the close.
+        /// </summary>
+        string RewardedAdNetwork { get; }
+```
+
+`IAdService.cs` › dưới `RewardedNotAvailable` — thêm:
+
+```csharp
+        event Action<string> RewardedNotAvailable;
+
+        /// <summary>
+        /// Raised when the SDK grants a rewarded ad's reward, right before that call's onEarned, with what only the service
+        /// knows about the show. For listeners that record every reward (tracking); the grant itself stays in onEarned.
+        /// </summary>
+        event Action<RewardEarnedInfo> RewardEarned;
+```
+
+`AdService.cs` › region `Properties` — thêm dưới `_onEarned`:
+
+```csharp
+        private Action _onEarned;
+        private string _rewardedPlacement;
+```
+
+`AdService.cs` › ngay trên region `API`, dưới `RewardedNotAvailable` — thêm:
+
+```csharp
+        public event Action<string> RewardedNotAvailable;
+
+        public event Action<RewardEarnedInfo> RewardEarned;
+```
+
+`AdService.cs` › `RunRewardedAsync` — thêm hai chỗ, đầu lượt và trong `finally`:
+
+```csharp
+            _onEarned = onEarned;
+            _rewardedPlacement = placement;
+```
+
+```csharp
+                _onEarned = null;
+                _rewardedPlacement = null;
+```
+
+`AdService.cs` › `OnReward` — đoạn cũ → đoạn mới:
+
+```csharp
+            _isEarned = true;
+            try
+            {
+                _onEarned?.Invoke();
+```
+→
+```csharp
+            _isEarned = true;
+            // Own try: a throwing listener must not cost the player the reward.
+            try
+            {
+                RewardEarned?.Invoke(new RewardEarnedInfo(_rewardedPlacement, _vendor.RewardedAdNetwork));
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+            }
+
+            try
+            {
+                _onEarned?.Invoke();
+```
+
+`ZegoAdVendor.cs` › region `Properties` — thêm dưới `BannerAvailable`:
+
+```csharp
+        public event Action BannerAvailable;
+
+        public string RewardedAdNetwork { get; private set; }
+```
+
+`ZegoAdVendor.cs` › `ShowRewardedAsync` — thêm dưới dòng tạo `_rewardedClosed`:
+
+```csharp
+            _rewardedClosed = new UniTaskCompletionSource<bool>();
+            // Cleared here, not in finally: a reward arriving just after the close still reads this show's network.
+            RewardedAdNetwork = null;
+```
+
+`ZegoAdVendor.cs` › `SubscribeRewardedClose`, `UnsubscribeRewardedClose` — thêm cuối mỗi hàm:
+
+```csharp
+            MaxSdkCallbacks.Interstitial.OnAdDisplayFailedEvent += OnRewardedDisplayFailed;
+            // Zego's reward callback carries no ad info: the network comes from MAX's display of this show.
+            MaxSdkCallbacks.Rewarded.OnAdDisplayedEvent += OnRewardedDisplayed;
+            MaxSdkCallbacks.Interstitial.OnAdDisplayedEvent += OnRewardedDisplayed;
+```
+
+```csharp
+            MaxSdkCallbacks.Interstitial.OnAdDisplayFailedEvent -= OnRewardedDisplayFailed;
+            MaxSdkCallbacks.Rewarded.OnAdDisplayedEvent -= OnRewardedDisplayed;
+            MaxSdkCallbacks.Interstitial.OnAdDisplayedEvent -= OnRewardedDisplayed;
+```
+
+`ZegoAdVendor.cs` › region `Class Methods` — thêm dưới `OnRewardedDisplayFailed`:
+
+```csharp
+            _rewardedClosed?.TrySetResult(false);
+
+        private void OnRewardedDisplayed(string adUnitId, MaxSdkBase.AdInfo adInfo) => RewardedAdNetwork = adInfo?.NetworkName;
+```
+
+`Tests/PlayMode/AdServiceTests.cs` (agent; vendor giả thêm `RewardedAdNetwork` gán được):
+
+| Input | Kỳ vọng |
+|---|---|
+| sẵn · vendor `RewardedAdNetwork = "net"` · thưởng → đóng | `RewardEarned` 1 lần, `Placement` của lời gọi, `AdNetwork` `"net"`; bắn trước `onEarned` |
+| sẵn · đóng → 0,2 s sau thưởng | `RewardEarned` 1 lần, đúng placement |
+| vendor gọi `onReward` hai lần · thưởng tới sau khi đã chốt `Skipped` | `RewardEarned` 1 lần · 0 lần — cùng luật với `onEarned` |
+| hai lượt liền, placement `a` rồi `b` | mỗi sự kiện mang placement của lượt mình |
+| `RewardEarned` listener ném | `LogException`; `onEarned` vẫn chạy; kết quả `Earned` |
+| vendor `RewardedAdNetwork = null` | sự kiện bắn, `AdNetwork` null |
+| không listener nào | `Earned`, không ném |
+
+---
+
 ## Chuyển dự án (agent)
 
 | Chỗ | Đổi |
@@ -997,10 +1160,11 @@ namespace Horcrux.Vendors.Zego
 | `PersistentData.RemoveAds` | `Service.TryGet<Core.IAdService>(out var ads)` → `IAdService.TryGet(out var ads)` |
 | `Assets/_Modules/Sdk/Ads/AdNotAvailableToast.cs` | tạo, `MonoBehaviour<IAdService>`: đăng ký `RewardedNotAvailable` ở `OnEnable`, gỡ ở `OnDisable`; có sự kiện thì `INotificationService.TryGet(out var n)` → `n.ShowNotification("Ad not available")`, thiếu service thì `LogError` |
 | `Service.unity` (developer) | GameObject chứa `NotificationManager` › Add Component › `AdNotAvailableToast`, lưu scene — thiếu: hết quảng cáo mà không chữ báo |
-| `Assets/_Core/Ads/IAdService.cs`, `Assets/_Modules/Sdk/Ads/ZegoAdService.cs` | xoá; không asset nào gắn, không cần giữ GUID |
+| `Assets/_Core/Ads/IAdService.cs`, `Assets/_Modules/Sdk/Ads/ZegoAdService.cs` | xoá; không asset nào gắn, không cần giữ GUID. **Trước khi xoá:** `ad_track` `reward_earned` mà `ZegoAdService.OnRewardReceived` đang bắn chuyển sang listener `RewardEarned` ở hàng dưới; xoá mà không chuyển thì event mất im lặng |
+| `Assets/_Modules/Tracking/` — listener `RewardEarned` (tên developer chốt) | tạo, cùng khuôn `AdNotAvailableToast`: `MonoBehaviour<IAdService>`, đăng ký ở `OnEnable`, gỡ ở `OnDisable`; mỗi sự kiện `Event_AD_TRACK.CreateRewardEarned(info.Placement, info.AdNetwork, level).Track()`, level đọc như `ZegoAdService.LevelAtReward` hiện tại · `Service.unity` (developer): Add Component lên cùng GameObject với `AdNotAvailableToast` — thiếu: không còn `reward_earned` nào, không lỗi |
 | `Assets/_Modules/Sdk/Ads/Ads.md` | rút còn phần dự án: bảng placement rewarded → mốc → `onEarned` → sau khi đóng; bảng kịch bản interstitial → chỗ chèn → mốc level của tập user; banner theo màn, Shop, dải đáy; chỗ gọi `Init`; vị trí listener; cơ chế trỏ `docs/Runtime/AdsSystem/AdsSystem.md` |
 | Plan này | xoá cùng `.meta` |
-| chơi thử | build quảng cáo thật hoặc test, chạy bảng Kịch bản: Free ở popup thêm mạng, hồi sinh, Get x2 popup thắng, nút quảng cáo mở box · thắng, Retry ở tập Ads qua `inter_lv`, `inter_retry_lv`, thắng liền < `inter_cd` · level ≥ `banner_level`, mở Shop, mua remove ads giữa level · tắt mạng · Console lúc boot không lỗi InitArgs về `IAdVendor`; hỏng: popup kẹt, thưởng hai lần hay lúc quảng cáo còn che màn, interstitial ngay sau rewarded, kẹt màn sau popup thắng, banner đè quảng cáo hay booster bar |
+| chơi thử | build quảng cáo thật hoặc test, chạy bảng Kịch bản: Free ở popup thêm mạng, hồi sinh, Get x2 popup thắng, nút quảng cáo mở box · thắng, Retry ở tập Ads qua `inter_lv`, `inter_retry_lv`, thắng liền < `inter_cd` · level ≥ `banner_level`, mở Shop, mua remove ads giữa level · tắt mạng · Console lúc boot không lỗi InitArgs về `IAdVendor` · DeviceProbe `timeline --expect docs/tools/tracking_probe/ad_track.expect`: mỗi lượt xem hết một `reward_earned` đúng placement, đóng sớm thì không; hỏng: popup kẹt, thưởng hai lần hay lúc quảng cáo còn che màn, interstitial ngay sau rewarded, kẹt màn sau popup thắng, banner đè quảng cáo hay booster bar |
 
 ## Không làm · Mở rộng sau
 
@@ -1030,6 +1194,8 @@ namespace Horcrux.Vendors.Zego
 | bỏ | `versionDefines` kiểm cả `com.applovin.mediation.ads` | `MaxSdk.Scripts` là dependency của `com.zego.advertisement.max`, kiểm một package đủ |
 | bỏ | gọi Zego `Init` qua `Bootstrap` của Horcrux | `BootstrapService` chạy sau fetch remote config; MAX phải khởi tạo trước để có thêm thời gian tải quảng cáo |
 | bỏ | sửa lỗi Zego ở chế độ compare: interstitial hiển thị lỗi vẫn gọi `onReceive`, lõi chạy `onEarned` rồi trả `NotAvailable` | lỗi của Zego; key mặc định `"0"` — bật key thì báo đội Zego, hoặc chấp nhận cấp nhầm ở ca này |
+| bỏ | dự án nghe callback SDK (MAX) để lấy mạng quảng cáo cho event thưởng | tracking của dự án buộc vào SDK, đổi vendor là sửa tracking; vendor đã nghe MAX cho lượt chiếu |
+| bỏ | `onEarned` nhận `RewardEarnedInfo` | đổi chữ ký mọi caller; caller cấp thưởng không cần mạng quảng cáo, người cần là listener tracking |
 | bỏ | `IRemoveAdsService`, IAP trong Horcrux | chưa có caller; remove ads lúc này đọc từ SDK qua vendor |
 | bỏ | giới hạn số lần xem rewarded, số interstitial mỗi phiên | chưa có yêu cầu |
 | bỏ | màn "Ad break" đếm ngược trước interstitial · tắt tiếng game khi quảng cáo chạy · cheat bỏ qua quảng cáo | chưa có yêu cầu |

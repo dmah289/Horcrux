@@ -34,7 +34,7 @@
 **Thấy:** event out phát trong hàm trừ kho mang nhãn chung ("use") mà không có level, lần chơi, bước; lượt dùng miễn phí (tut, hồi sinh) đi đường riêng không chạm kho nên có lượt dùng mà sổ không ghi, hoặc `balance_after` của hai event liền nhau không khớp `value`. **Vì:** hàm kho chỉ biết số, không biết ván; lượt miễn phí không qua cửa ghi.
 **Làm:** in phát ở cửa ghi kho (mọi nguồn cộng qua đó, `balance_after` đọc sau khi ghi); out phát ở chỗ dùng có ngữ cảnh ván, kho thôi phát chiều trừ để không trùng; lượt miễn phí ghi in quà rồi trừ như lượt thường, kho không đổi mà sổ liền mạch (đổi dữ liệu ghi ra nên hỏi developer trước). Khảo sát bằng bảng mọi chỗ số dư đổi (`workflow` memory), mỗi dòng ghi rõ gửi in, out hay cố ý không gửi.
 
-### QA báo event thiếu tham số mà log chỉ thiếu ở một action
-`2026-12` · vấp 1 · đã đo · đúng với spec khai tham số riêng cho từng action của cùng tên event
-**Thấy:** QA báo event thiếu khoá X; trên log máy, mọi dòng thiếu X cùng một `action_name`, và spec không khai X cho action đó. **Vì:** bộ kiểm của QA đòi hợp tham số của mọi action cho cả event; DeviceProbe `timeline --expect` chỉ chứng minh *có ít nhất một* event khớp, không chứng minh *mọi* event đủ khoá.
-**Làm:** trước khi sửa code, tách log theo (event, `action_name`), đếm dòng thiếu X ở từng nhóm, đối chiếu cột action trên spec, xem build cũ có thiếu không; trả QA một dòng "action A theo spec chỉ có …" và ghi vào mục dấu hiệu hỏng của tài liệu module.
+### Event của spec giao cho SDK bên thứ ba gửi
+`2026-12` · vấp 1 · đã đo · đúng với SDK quảng cáo, attribution tự gửi event analytics bằng lời gọi Firebase của chính nó
+**Thấy:** chốt "event X để SDK lo" rồi QA báo thiếu một action, tên khoá khác spec, khoá spec đòi không có; event đó không qua filter, chống gian lận, kiểm hợp đồng của cửa ghi game. **Vì:** SDK gửi bộ action, tên khoá cố định của nó, có chỗ gọi thẳng `FirebaseAnalytics.LogEvent`; quyết định ghi theo tên event nên action SDK không có rơi khỏi cả hai bên.
+**Làm:** lúc chốt, dựng bảng *action của spec → SDK có gửi không (file:dòng trong package cache) → khoá lệch*; action SDK không có thì game tự gửi cùng tên event, khoá theo spec, tài liệu module ghi chủ từng action; khoá SDK gửi lệch chỉ sửa được ở nhà SDK hoặc nhúng package — nêu cho developer, vá ở cổng game theo tên nội bộ của SDK thì nâng gói là vỡ im lặng.

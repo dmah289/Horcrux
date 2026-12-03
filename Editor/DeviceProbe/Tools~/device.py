@@ -881,10 +881,30 @@ def read_expect(path):
     return out
 
 
+def print_key_coverage(rows, keys, by):
+    """Mỗi nhóm (tên event, giá trị các khoá `by`): số event, mỗi khoá cần soát có giá trị ở bao nhiêu event, rỗng bao nhiêu.
+    `--expect` chỉ chứng minh có ít nhất một event khớp; thiếu khoá ở một action lẫn trong event cùng tên chỉ lộ ở đây."""
+    groups = {}
+    for r in rows:
+        groups.setdefault(" ".join([r[3]] + [r[4].get(b, "-") for b in by]), []).append(r[4])
+    width = max((len(g) for g in groups), default=0)
+    for g, ps in sorted(groups.items()):
+        cells = []
+        for k in keys:
+            filled = sum(1 for p in ps if p.get(k))
+            empty = sum(1 for p in ps if p.get(k) == "")
+            cells.append(f"{k} {filled}/{len(ps)}" + (f" (rỗng {empty})" if empty else ""))
+        print(f"{g:<{width}}  ×{len(ps):<3} " + " · ".join(cells))
+
+
 def cmd_timeline(a):
     rows, marks = read_timeline(open(a.log, encoding="utf-8", errors="replace").read().splitlines())
     keep = lambda r: (a.all or r[2] == "app") and (not a.since or r[1] >= a.since) and (not a.until or r[1] <= a.until)
     rows = [r for r in rows if keep(r)]
+    if a.keys:
+        rows = [r for r in rows if not a.name or re.search(a.name, r[3])]
+        print_key_coverage(rows, [k for k in a.keys.split(",") if k], [b for b in a.by.split(",") if b])
+        return
     if a.expect:
         cases = read_expect(a.expect)
         missing = 0
@@ -968,6 +988,8 @@ def main():
     s.add_argument("--tail", type=int, default=0, help="chỉ n dòng cuối"); s.add_argument("--width", type=int, default=400)
     s.add_argument("--all", action="store_true", help="kể cả event Firebase tự log (origin auto)")
     s.add_argument("--expect", help="file kịch bản `<event> k=v …` mỗi dòng: báo dòng nào có, dòng nào thiếu event")
+    s.add_argument("--keys", help="khoá cần soát, cách nhau bằng dấu phẩy: mỗi nhóm event đếm số event có khoá, rỗng")
+    s.add_argument("--by", default="action_name", help="khoá tách nhóm cho --keys, cách nhau bằng dấu phẩy")
     s = sub.add_parser("adb", help="chạy adb với đường dẫn và máy đã chọn"); s.add_argument("args", nargs=argparse.REMAINDER)
     a = p.parse_args()
 

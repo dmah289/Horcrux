@@ -75,6 +75,7 @@ $D events --seconds 1800 --log ev.log       # chạy nền khi kiểm từng nú
 $D adb shell log -t DeviceProbe "bấm Shop"  # mốc vào chính logcat, `timeline` in xen giữa các event
 $D timeline ev.log --tail 5                 # event app vừa gửi, đủ tham số, theo giờ máy (đọc được khi `events` đang ghi)
 $D timeline ev.log --expect ui.expect       # mỗi dòng kịch bản `<event> k=v …` có event khớp chưa
+$D timeline ev.log --name '^ad_' --keys placement,precision --by action_name,ad_format  # mỗi nhóm: bao nhiêu event có khoá
 $D res-ab --size 720x1600 --seconds 25 --yes  # FPS ở độ phân giải gốc rồi độ phân giải nhỏ, luôn trả lại
 $D adb shell dumpsys gfxinfo <pkg>          # adb thô với đúng đường dẫn và máy
 ```
@@ -90,7 +91,7 @@ $D adb shell dumpsys gfxinfo <pkg>          # adb thô với đúng đường d�
 | `res-ab` | không có `--yes` thì chỉ in lời nhắc: đổi độ phân giải toàn máy, phải hỏi developer trước |
 | `apk-has` | kéo `base.apk` về thư mục tạm, tìm chuỗi (UTF-8, UTF-16) trong `assets/bin/Data/Managed/` (metadata IL2CPP, dll Mono), xoá file tạm |
 | `stop` | `am force-stop`, giữ dữ liệu app |
-| `timeline` | đọc logcat của `events --log`, chạy không cần máy; bỏ tham số Firebase tự gắn (`ga_*`); `--name` regex tên, `--since`/`--until` giờ máy, `--all` kể cả event origin auto. `--expect`: file mỗi dòng `<event> k=v …` (`k=*` là chỉ cần có khoá), in `ok <giờ> ×n` hoặc `THIẾU` từng dòng, thoát mã 1 khi thiếu |
+| `timeline` | đọc logcat của `events --log`, chạy không cần máy; bỏ tham số Firebase tự gắn (`ga_*`); `--name` regex tên, `--since`/`--until` giờ máy, `--all` kể cả event origin auto. `--expect`: file mỗi dòng `<event> k=v …` (`k=*` là chỉ cần có khoá), in `ok <giờ> ×n` hoặc `THIẾU` từng dòng, thoát mã 1 khi thiếu. `--keys k1,k2`: tách event theo tên và các khoá `--by` (mặc định `action_name`), mỗi nhóm in `k có/tổng`, khoá có mà giá trị rỗng in riêng `(rỗng n)` |
 | `events` | in nguồn cài (`installerPackageName`), bật `debug.firebase.analytics.app` và `log.tag.FA`/`FA-SVC` VERBOSE, mở lại app, ghi logcat trong `--seconds` hoặc suốt `--script`, trả cờ trong `finally`; in số event theo tên kèm giá trị `--params`, user property, callback doanh thu (`--revenue`, mặc định AppLovin MAX Unity) và dòng so với `--impression`; `--log` giữ logcat thô; không `--script` thì dừng sớm bằng `mark <log> <chữ> --stop`; cờ còn bật sẵn từ lần ghi bị kill thì trả về mặc định thay vì giá trị rò |
 
 ## Chơi qua kịch bản nhanh và giống người chơi
@@ -125,7 +126,10 @@ Dùng khi báo cáo analytics lệch với hành vi game (event thiếu tham s�
    chạy nền, sau mỗi thao tác `timeline --tail` xem event vừa gửi, cuối buổi `timeline --expect` liệt kê dòng còn thiếu.
    Báo "đạt" theo kết quả `--expect`, không theo mẫu vài dòng: dòng cần trạng thái khó tới (popup hiếm, thiếu tiền, khay
    đầy) là dòng hay bị bỏ sót nhất, nên dựng trạng thái bằng cheat ngay từ đầu.
-4. Nguồn cài khác store mà game có anti-cheat theo nguồn cài: cổng analytics của game có thể chặn event của chính nó trong
+4. QA báo "event X thiếu khoá K": `timeline --name X --keys K` trước khi đọc code. `--expect` chỉ chứng minh có ít nhất một
+   event khớp; thiếu ở một action, một format, hay khoá có mà rỗng chỉ lộ khi đếm theo nhóm. Đối chiếu từng nhóm thiếu với
+   cột action trên spec và với nơi bắn event (game hay SDK tự gửi thẳng).
+5. Nguồn cài khác store mà game có anti-cheat theo nguồn cài: cổng analytics của game có thể chặn event của chính nó trong
    khi SDK quảng cáo vẫn gửi doanh thu thẳng.
 
 ## Bẫy
@@ -148,4 +152,5 @@ Dùng khi báo cáo analytics lệch với hành vi game (event thiếu tham s�
 | Dừng `fps`, `events` nền bằng `kill` | trên Windows `kill` của Git Bash dừng hẳn Python, bước trả cài đặt không chạy: máy giữ màn sáng mãi khi cắm USB, cờ Firebase để VERBOSE và debug. Dừng bằng `mark <log> <chữ> --stop`; lỡ kill thì `adb shell svc power stayon false`. Máy dùng chung nhiều phiên thì cài đặt rò từ phiên khác thành giá trị "cũ" được trả lại: `events` tự trả cờ Firebase về mặc định, `stay_on_while_plugged_in` khác 0 lúc bắt đầu thì hỏi developer |
 | Shell ghi cài đặt hệ thống bị từ chối (Xiaomi: `settings put global` cần `WRITE_SECURE_SETTINGS`) | đổi rồi trả bằng lệnh dịch vụ (`svc power stayon`), không bằng `settings put`; lỗi về stderr nên đọc lại giá trị sau khi trả |
 | Gỡ app cài lại mà save cũ vẫn còn | Android Auto Backup khôi phục dữ liệu app ngay lúc cài, kể cả APK cài tay, khi manifest không đặt `allowBackup="false"`; hạ bản thì Android bỏ khôi phục ("Restore version higher") và app ra save sạch. `info` › dữ liệu in kết cục khôi phục của chính lần cài đang có. Cần save sạch thì `adb shell pm clear <pkg>` (hay Xoá dữ liệu trong cài đặt app) |
+| Quảng cáo toàn màn dạng playable không có nút đóng | chờ hết giờ quảng cáo, `key BACK`, rồi `shot` tìm nút X mới hiện để `tap`; kịch bản `play` có quảng cáo thì chừa `wait` dài và `shot` sau đó, vì nội dung quảng cáo đổi mỗi lần |
 | Gọi `adb` từ PATH | máy dev hay không có; dùng `device.py adb …` để lấy đúng adb của bản Unity |
