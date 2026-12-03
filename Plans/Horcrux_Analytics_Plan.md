@@ -48,6 +48,11 @@ Kiểm: `bash "<horcrux>/Editor/CompileCheck/Tools~/verify.sh" --csproj com.horc
 | màn chỉ mở qua lối mở mà không lối nào đặt | `Open()` không có yêu cầu | `LogError`; event mang ngữ cảnh rỗng, không mang của lần trước |
 | lối mở đặt mà màn không mở (đã mở sẵn, bị chặn) | lối mở gọi `DiscardRequest` | lần mở sau không mang ngữ cảnh cũ |
 | event sau show (bấm, kết quả về sau khi màn đóng) | đọc `Current` lúc màn mở, `Last` sau khi đóng | mang ngữ cảnh của đúng lần mở đó |
+| phần UI dùng lại (nút đóng, nút mở cửa hàng) lồng trong nhiều màn | `UiContext.TryResolve` lấy `IUiContextSource` gần nhất phía trên | event mang ngữ cảnh của màn đang chứa, không của màn gắn đầu tiên |
+| màn có popup con, cả hai khai ngữ cảnh | nguồn gần nhất thắng | phần UI trong popup con mang ngữ cảnh popup con |
+| màn đổi ngữ cảnh theo trạng thái (tab) | `Context` đọc trạng thái lúc gọi | event mang tab đang đứng lúc bấm |
+| cú bấm làm đổi tab, đóng màn | phản hồi click, gồm analytics, chạy trước handler | event mang màn lúc bấm, không màn sau handler |
+| phần UI không nằm dưới màn nào khai ngữ cảnh | `TryResolve` trả false, `default` | caller `LogError`; test prefab của dự án đỏ trước khi lên máy |
 
 ## Flow
 
@@ -65,6 +70,7 @@ AnalyticsService  (Implementations/Foundations/Analytics, DontDestroyOnLoad)
                                                               └─► BasePersistenceDataCollection.FlushAll
 boot: AnalyticsJournalBootStep.InitializeAsync ─► AttachJournal ─► Load ─► RestoreRecord ─► đầu hàng
 lối mở, màn (dự án) ──Request · Open · Close──► OpenContext<T> ──Current · Last──► tham số event
+phần UI (dự án) ──UiContext.TryResolve──► IUiContextSource<T> trên màn chứa ──Context──► tham số event
 
 IAnalyticsSink ◄── FirebaseAnalyticsSink (Vendors/Firebase/Analytics) ◄── lớp con [Service] ở dự án
                ◄── AnalyticsRecorderSink (test)
@@ -2264,11 +2270,91 @@ namespace Horcrux.Runtime.Abstractions.Analytics
 
 ---
 
+## GĐ8 — xong thì phần UI dùng lại ở nhiều màn gửi ngữ cảnh (placement) của màn đang chứa nó, đọc lúc bấm
+
+```
+màn (dự án) ──implements──► IUiContextSource<T>+ (Abstractions/Foundations/Analytics), trên gốc màn; Context đọc trạng thái (tab)
+phần UI được track (dự án) ──UiContext.TryResolve+──► IUiContextSource<T> gần nhất phía trên ──Context──► tham số event
+cú bấm: phản hồi click (gồm analytics) ─► rồi mới handler (đổi tab, đóng màn)
+test prefab (dự án) ──UiContext.TryResolve, cùng hàm──► mọi phần được track trong mỗi prefab màn: false là đỏ
+```
+
+Ngữ cảnh là thuộc tính của màn chứa, không của nút: ô khai trên phần dùng chung (nút đóng, nút mở cửa hàng) theo prefab lồng
+mang giá trị của màn gắn đầu tiên tới mọi màn. Màn khai một lần trên gốc; phần UI tìm lên cha lúc gửi. Kiểu ngữ cảnh (enum,
+chuỗi) là từ vựng của dự án. Ô ghi đè trên phần UI, nếu dự án cần, kiểm ở caller trước `TryResolve`. Gửi trước handler của cú
+bấm, vì handler đổi tab, đóng màn thì đọc ra màn mới. Khác GĐ6: `OpenContext` trả *màn này mở từ đâu*, GĐ này trả *phần UI
+này nằm ở màn nào*.
+
+**Phần được gọi** — `Runtime/Abstractions/Foundations/Analytics/IUiContextSource.cs`:
+
+```csharp
+namespace Horcrux.Runtime.Abstractions.Analytics
+{
+    /// <summary>
+    /// Context (placement) of every tracked element inside one screen, declared once on that screen's root. A screen
+    /// whose context follows its state (the selected tab) reads that state here, so the value is the one at send time.
+    /// </summary>
+    public interface IUiContextSource<TContext>
+    {
+        TContext Context { get; }
+    }
+}
+```
+
+`Runtime/Abstractions/Foundations/Analytics/UiContext.cs`:
+
+```csharp
+using UnityEngine;
+
+namespace Horcrux.Runtime.Abstractions.Analytics
+{
+    /// <summary>
+    /// Context of a UI element, taken from the nearest screen above it. Parts reused across screens (close button,
+    /// shop button) carry no context of their own, so each screen reports its own. Call it before the click handler
+    /// runs: the handler may switch tab or close the screen.
+    /// </summary>
+    public static class UiContext
+    {
+        /// <summary>
+        /// Context of the nearest <see cref="IUiContextSource{TContext}"/> on <paramref name="element"/> or a parent,
+        /// inactive ones included so an audit reaches hidden elements. False, with <c>default</c>, when none exists.
+        /// </summary>
+        public static bool TryResolve<TContext>(Component element, out TContext context)
+        {
+            IUiContextSource<TContext> source = element.GetComponentInParent<IUiContextSource<TContext>>(true);
+            if (source == null)
+            {
+                context = default;
+                return false;
+            }
+
+            context = source.Context;
+            return true;
+        }
+    }
+}
+```
+
+`Tests/EditMode/UiContextTests.cs` (agent), nguồn thử là MonoBehaviour `IUiContextSource<string>` có `Context` chỉnh tay:
+
+| Input | Kỳ vọng |
+|---|---|
+| màn (nguồn `"a"`) › khung › nút | true, `"a"` |
+| màn (`"a"`) › popup con (`"b"`) › nút | true, `"b"`: nguồn gần nhất thắng |
+| nguồn nằm trên chính nút | true, nguồn của nút |
+| màn (`"a"`) đang tắt › nút | true, `"a"` |
+| nút không dưới nguồn nào | false, `null` |
+| nguồn `string`, gọi `TryResolve<int>` | false, `0`: kiểu ngữ cảnh khác không lẫn |
+| `TryResolve` ra `"a"`, đổi `Context` sang `"b"`, gọi lại | `"b"`: đọc lúc gọi, không chụp lúc gắn |
+
+---
+
 ## Chuyển dự án (agent)
 
 | Chỗ | Đổi |
 |---|---|
 | dự án | không ở Plan này: event, placement, chống gian lận, adapter Zego là việc riêng sau khi developer gõ xong. Riêng ngữ cảnh mở màn: `Event_IAP_TRACK` bỏ ba biến static (`requestedPlacement`, `lastShopPlacement`, `openShop`), giữ một `OpenContext<PLACEMENT>`; asmdef `Core` tham chiếu `com.horcrux.runtime`; test snapshot `IapTrack_*` của dự án phải xanh nguyên |
+| dự án — ngữ cảnh UI (`ui_track`) | `UiTrackPlacement`, `UiTrackPlacementByTab` giữ nguyên component (GUID trên prefab không đổi), đổi sang `IUiContextSource<string>` (`Placement` thành `Context`); xoá `IUiTrackPlacement` cùng `.meta`; `UiClickTracking.ResolvePlacement` giữ ô ghi đè của nút, rỗng thì `UiContext.TryResolve`; asmdef chứa `UiClickTracking` tham chiếu `com.horcrux.runtime`. Nghiệm thu: grep `IUiTrackPlacement` ra 0 dòng; `UiTrackPopupPrefabTests` xanh nguyên, bỏ nguồn khỏi một màn thì đỏ |
 | `docs/Runtime/Analytics/Analytics.md` + `.html` | mới, từ code: hợp đồng ở cửa ghi, ba loại delivery, cửa sổ mất và trùng, đồng hồ phiên, *Trước khi chạy* gộp hai Editor setup trên; cách khai event của dự án: nhãn bằng enum, event nhiều action mỗi action một struct, bảng *(event, action) → khoá* ghi cả khoá cố ý không có để trả lời QA |
 | `Plans/SystemPlan.md` › bảng hệ, hàng 12 · bảng *Hệ đã có plan chi tiết*, hàng §12 | trỏ sang `docs/Runtime/Analytics/Analytics.md`, ghi các điểm lệch có chủ ý so với §12 (một sink, không filter "một lần trong đời") |
 | Plan này | xoá cùng `.meta`; grep con trỏ chết trong `Assets/Horcrux` |
@@ -2295,6 +2381,11 @@ namespace Horcrux.Runtime.Abstractions.Analytics
 | bỏ | `OpenContext` tự ghi ngữ cảnh vào event | event là kiểu của dự án; dự án đặt trường từ `Current` lúc dựng event |
 | bỏ | yêu cầu tự hết hạn theo thời gian | độ trễ từ lối mở tới show tuỳ màn; xoá ở `Open` và `DiscardRequest` đã đủ |
 | bỏ | `Close` theo token của từng lần mở | chưa có ca hai lần mở cùng màn chồng nhau; mở lại trước `Close` thay lần đang mở |
+| bỏ | placement khai thành ô trên từng nút (§10 cũ) | phần dùng chung theo prefab lồng mang một giá trị tới mọi màn; ô chỉ còn để ghi đè |
+| bỏ | pipeline hay nút tự tìm ngữ cảnh rồi ghi vào event | event là kiểu của dự án; dự án đặt trường từ `TryResolve` lúc dựng event |
+| bỏ | gộp `IUiContextSource` với `OpenContext` | hai câu hỏi khác: phần UI nằm ở màn nào, màn mở từ lối nào; một màn có thể cần cả hai |
+| bỏ | cache kết quả `TryResolve` trên phần UI | chạy một lần mỗi cú bấm; cache sai khi phần UI đổi cha hay màn đổi tab |
+| sau | Editor audit dùng chung quét mọi prefab màn tìm phần được track không ra ngữ cảnh | khi dự án thứ hai cần; giờ test EditMode của dự án gọi thẳng `TryResolve`, cùng hàm runtime dùng |
 | sau | mọi event chờ user id | đổi mặc định `Delivery` của event dự án; pipeline đã hỗ trợ |
 | sau | công cụ so spec (sheet) với event trong code, skill `analytics-spec`: so theo cặp (event, action), mọi event phát ra đủ khoá và không mang khoá spec không khai — không dừng ở "có ít nhất một event khớp" | khi hệ đã dựng và dự án đầu tiên chuyển xong |
 | sau | event sổ nhận–dùng tài nguyên (`in` ở cửa ghi ví kèm số dư sau, `out` ở chỗ dùng có ngữ cảnh ván, lượt miễn phí ghi nhận rồi trừ) | luật của ví, không của cửa ghi analytics: thuộc `Horcrux_SpendGate_Plan.md` |

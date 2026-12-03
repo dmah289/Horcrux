@@ -182,7 +182,7 @@ Các hệ dưới đây đã được viết plan tự chứa, có code dán-đ�
 | §23 Combo | `Plans/Horcrux_ComboTracker_Plan.md` | `ComboTracker` thuần nhận `Func<int, float> windowSeconds`, đồng hồ `Tween.Delay`, một event `Changed(count, window)`; meter là `ProgressBar` có sẵn; phản hồi nhiều kênh gọi cạnh nhau trong một hàm của dự án. 1 file | struct núm cửa sổ trên Inspector, `Multiplier(count)`, bậc, multi-track, kỷ lục, telemetry |
 | 4b Time | `docs/Runtime/TimeSystem/TimeSystem.md` | `ITimeService.UtcNowUnix` không lùi (mốc lớn nhất từng thấy, field `protected internal` trong `BasePersistenceDataCollection`). 2 file + 1 field | **toàn bộ server time** (contract `IServerTimeProvider` + `offsetSeconds` + `IsServerTimeTrusted` + `ResyncAsync` + gate cấp thưởng — thiết kế ở §4b ngay dưới), `Countdown`, `TimeFormatter`, nhịp qua Ticker |
 | 14c Reward | `docs/Runtime/RewardSystem/RewardSystem.md` | `RewardData{TypeId, Amount}` + `IRewardHandler` (1 member) + `IRewardService.Register(typeId, handler)/Grant` sync. 2 file | `GrantAsync` + fly, claim popup, `IRewardIconProvider`, 14a Currency, 14b Lives |
-| §12 Analytics | `Plans/Horcrux_Analytics_Plan.md` | một cửa ghi `AnalyticsPipeline` (kiểm hợp đồng ở Track, chụp giá trị, flush cuối frame và lúc về nền) · `IAnalyticsSink` một backend, bộ chuyển `Vendors/Firebase/Analytics` · event chờ user id · event `Durable` ghi journal trong save, ít nhất một lần · `SessionClock` trừ nền và lúc tạm dừng. Lệch có chủ ý so với mục 12: một sink, không filter "một lần trong đời". 18 file + 1 vendor | fan-out nhiều sink, mọi event chờ user id, công cụ so spec với code, recorder cho QA trong Editor |
+| §12 Analytics | `Plans/Horcrux_Analytics_Plan.md` | một cửa ghi `AnalyticsPipeline` (kiểm hợp đồng ở Track, chụp giá trị, flush cuối frame và lúc về nền) · `IAnalyticsSink` một backend, bộ chuyển `Vendors/Firebase/Analytics` · event chờ user id · event `Durable` ghi journal trong save, ít nhất một lần · `SessionClock` trừ nền và lúc tạm dừng · ngữ cảnh mở màn dùng một lần (`OpenContext<T>`) · ngữ cảnh của phần UI lấy từ màn chứa (`IUiContextSource<T>`, `UiContext.TryResolve`). Lệch có chủ ý so với mục 12: một sink, không filter "một lần trong đời". 18 file + 1 vendor | fan-out nhiều sink, mọi event chờ user id, công cụ so spec với code, recorder cho QA trong Editor |
 | §13 Ads | `Plans/Horcrux_Ads_Plan.md` | `IAdService` một service cho rewarded, interstitial và banner (chung cờ chiếu, đồng hồ giãn cách; banner là ý muốn qua một cửa đối chiếu) · `IAdVendor` cổng SDK · bộ chuyển `Vendors/Zego`. Luật kịch bản (mốc level, màn nào có banner, dải đáy) ở game. 6 file | IAP, `IRemoveAdsService`, compare chọn interstitial khi rewarded chưa sẵn, thu dải đáy khi banner tải lỗi |
 | 20 LiveOps | `docs/Runtime/LiveOpsHost/LiveOpsHost.md` | `LiveOpsModuleState` 3 trạng thái · `WeeklySchedule.Resolve` thuần · `LiveOpsModuleBase` (một thân `Refresh` cho init + tick) · `LiveOpsHost` chờ save, tick 1 Hz, `LiveOpsSecondTick`. 8 file. Module đầu: Collection (`Assets/LiveOps/Collection/Collection_Plan.md`) | `IOptionalService`, tick thích ứng, `EActivationTiming`, `#define` per module, asset preload, lịch chu kỳ N ngày, cheat-time |
 
@@ -990,7 +990,8 @@ public class InteractiveButton : MonoBehaviour,
 //   ButtonScaleFeedback     : IButtonPressFeedback     — tween scale, unscaled
 //   ButtonSfxFeedback       : IButtonClickFeedback     — §8
 //   ButtonHapticFeedback    : IButtonClickFeedback     — §9
-//   ButtonAnalyticsFeedback : IButtonClickFeedback     — §12, [SerializeField] placement/name
+//   ButtonAnalyticsFeedback : IButtonClickFeedback     — §12: tên nút là ô [SerializeField] hay code đặt từ dữ liệu
+//                                                        (SKU); placement từ màn chứa (UiContext.TryResolve), ô chỉ ghi đè
 // Biến thể nút: ButtonOpenUrl · ButtonCloseView · ButtonToggle · ButtonTab (§17)
 ```
 
@@ -1019,6 +1020,8 @@ OnPointerClick:
 | Cooldown ở **nút**, `IsBusy` ở container (§7) | Hai lớp phòng thủ ở hai tầng: nút chặn theo thời gian, container chặn theo trạng thái | — |
 | Mọi feedback dùng `IOptionalService` | Nút phải chạy trong scene chưa có audio/haptic/analytics (prefab preview, test) | Thiếu service thì im lặng — cố ý |
 | Tween ở `unscaledTime` (`useUnscaledTime: true` của PrimeTween) | Nút trong popup pause phải còn phản hồi | — |
+| Feedback click, gồm analytics, chạy **trước** `OnClicked`/`Clicked` | Handler đổi tab, đóng màn; event gửi sau đọc ra màn mới thay vì màn lúc bấm | Feedback không biết kết quả của handler; event cần kết quả thì gửi từ handler |
+| Placement của nút analytics lấy từ **màn chứa** (`IUiContextSource` trên gốc màn), không khai trên từng nút | Nút đóng, nút mở cửa hàng nằm trong prefab lồng ở nhiều màn; ô trên nút mang giá trị màn gắn đầu tiên tới mọi màn | Mỗi màn thêm một component; quên thì `LogError` lúc bấm, test prefab của dự án bắt trước |
 
 **Cạm bẫy**
 - Tween scale mà **không** lưu `originalScale` lúc `Awake` → sai nếu prefab có scale ≠ 1.
