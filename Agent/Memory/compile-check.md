@@ -1,5 +1,10 @@
 # compile-check — kinh nghiệm
 
+### File cấu hình dự án đổi sau verify mà task không chạm
+`2026-12` · vấp 1 · đã đo · đúng với package có script `[InitializeOnLoad]` tự thêm define (Nice Vibrations, Odin Validator, nhiều SDK)
+**Thấy:** sau `verify.sh`, `ProjectSettings.asset` đổi một dòng define của nền không phải target đang mở; task không chạm cấu hình. **Vì:** recompile nạp lại domain; script `[InitializeOnLoad]` ghi define vào `EditorUserBuildSettings.selectedBuildTargetGroup` (nền đang chọn ở cửa sổ Build), không phải target đang build; nền vừa được chọn thì define đó chưa từng commit.
+**Làm:** commit theo pathspec, không mang file đó; báo developer script nào, nền nào, mtime khớp lượt verify. Revert vô ích vì lần nạp sau ghi lại: developer chọn commit define hay chọn lại nền.
+
 ### Cần chạy test mà Editor không mở project
 `2026-10` · vấp 1 · đã đo · đúng với Editor không mở project đó
 **Thấy:** cần kết quả test PlayMode hay EditMode nhưng không có Editor nào mở project, CLI và MCP không có gì để nối. **Vì:** test runner chạy trong Editor; Editor đang mở thì khoá project (`Temp/UnityLockfile`), nên chạy batchmode song song sẽ hỏng.

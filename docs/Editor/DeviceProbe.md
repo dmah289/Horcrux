@@ -91,8 +91,8 @@ $D adb shell dumpsys gfxinfo <pkg>          # adb thô với đúng đường d�
 | `res-ab` | không có `--yes` thì chỉ in lời nhắc: đổi độ phân giải toàn máy, phải hỏi developer trước |
 | `apk-has` | kéo `base.apk` về thư mục tạm, tìm chuỗi (UTF-8, UTF-16) trong `assets/bin/Data/Managed/` (metadata IL2CPP, dll Mono), xoá file tạm |
 | `stop` | `am force-stop`, giữ dữ liệu app |
-| `timeline` | đọc logcat của `events --log`, chạy không cần máy; bỏ tham số Firebase tự gắn (`ga_*`); `--name` regex tên, `--since`/`--until` giờ máy, `--all` kể cả event origin auto. `--expect`: file mỗi dòng `<event> k=v …` (`k=*` là chỉ cần có khoá), in `ok <giờ> ×n` hoặc `THIẾU` từng dòng, thoát mã 1 khi thiếu. `--keys k1,k2`: tách event theo tên và các khoá `--by` (mặc định `action_name`), mỗi nhóm in `k có/tổng`, khoá có mà giá trị rỗng in riêng `(rỗng n)` |
-| `events` | in nguồn cài (`installerPackageName`), bật `debug.firebase.analytics.app` và `log.tag.FA`/`FA-SVC` VERBOSE, mở lại app, ghi logcat trong `--seconds` hoặc suốt `--script`, trả cờ trong `finally`; in số event theo tên kèm giá trị `--params`, user property, callback doanh thu (`--revenue`, mặc định AppLovin MAX Unity) và dòng so với `--impression`; `--log` giữ logcat thô; không `--script` thì dừng sớm bằng `mark <log> <chữ> --stop`; cờ còn bật sẵn từ lần ghi bị kill thì trả về mặc định thay vì giá trị rò |
+| `timeline` | đọc logcat của `events --log`, chạy không cần máy; bỏ tham số Firebase tự gắn (`ga_*`); `--name` regex tên, `--since`/`--until` giờ máy, `--all` kể cả event origin auto. `--expect`: file mỗi dòng `<event> k=v …` (`k=*` là chỉ cần có khoá), in `ok <giờ> ×n` hoặc `THIẾU` từng dòng, thoát mã 1 khi thiếu. `--keys k1,k2`: tách event theo tên và các khoá `--by` (mặc định `action_name`), mỗi nhóm in `k có/tổng`, khoá có mà giá trị rỗng in riêng `(rỗng n)`. Mọi chế độ in trước khối `FIREBASE BỎ DỮ LIỆU` khi có event mang `firebase_error`: mỗi nhóm event, mã (dịch theo bảng Analytics error codes), khoá sai (`error_value`), độ dài thật (`error_length`), giờ lần đầu |
+| `events` | in nguồn cài (`installerPackageName`), bật `debug.firebase.analytics.app` và `log.tag.FA`/`FA-SVC` VERBOSE, mở lại app, ghi logcat trong `--seconds` hoặc suốt `--script`, trả cờ trong `finally`; in số event theo tên kèm giá trị `--params`, user property, callback doanh thu (`--revenue`, mặc định AppLovin MAX Unity) và dòng so với `--impression`, cuối cùng khối `FIREBASE BỎ DỮ LIỆU` như `timeline`; `--log` giữ logcat thô; không `--script` thì dừng sớm bằng `mark <log> <chữ> --stop`; cờ còn bật sẵn từ lần ghi bị kill thì trả về mặc định thay vì giá trị rò |
 
 ## Chơi qua kịch bản nhanh và giống người chơi
 
@@ -128,7 +128,9 @@ Dùng khi báo cáo analytics lệch với hành vi game (event thiếu tham s�
    đầy) là dòng hay bị bỏ sót nhất, nên dựng trạng thái bằng cheat ngay từ đầu.
 4. QA báo "event X thiếu khoá K": `timeline --name X --keys K` trước khi đọc code. `--expect` chỉ chứng minh có ít nhất một
    event khớp; thiếu ở một action, một format, hay khoá có mà rỗng chỉ lộ khi đếm theo nhóm. Đối chiếu từng nhóm thiếu với
-   cột action trên spec và với nơi bắn event (game hay SDK tự gửi thẳng).
+   cột action trên spec và với nơi bắn event (game hay SDK tự gửi thẳng). Khoá có trong code mà mất trên máy, có khối
+   `FIREBASE BỎ DỮ LIỆU`: Firebase đã bỏ nó vì vi phạm giới hạn (tên 40, 25 tham số, chuỗi 100 ký tự); `dài n` là độ dài giá
+   trị nguồn gửi, tìm nguồn ra chuỗi dài đó thay vì cắt cụt.
 5. Nguồn cài khác store mà game có anti-cheat theo nguồn cài: cổng analytics của game có thể chặn event của chính nó trong
    khi SDK quảng cáo vẫn gửi doanh thu thẳng.
 

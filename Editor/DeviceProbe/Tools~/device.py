@@ -724,6 +724,41 @@ def bundle_params(body):
     return out
 
 
+# Firebase vi phạm giới hạn (tên 40, 25 tham số, chuỗi 100 ký tự…) không ném: bỏ phần sai, gắn mã lỗi vào chính event.
+# Mã theo trang "Analytics error codes" của Firebase; error_value là tên khoá sai, error_length là độ dài giá trị thật.
+FA_ERROR_CODES = {"2": "tên event sai, event bị bỏ", "3": "tên tham số sai, tham số bị bỏ",
+                  "4": "giá trị tham số quá dài, tham số bị bỏ", "5": "quá 25 tham số, phần thừa bị bỏ",
+                  "6": "tên user property sai", "7": "giá trị user property quá dài", "8": "quá 500 loại event",
+                  "9": "quá 25 user property", "10": "quá hạn conversion event trong ngày"}
+FA_ERROR = re.compile(r"(?:\bfirebase_error|\b_err)(?:\(_err\))?=(\d+)")
+FA_ERROR_VALUE = re.compile(r"(?:\berror_value|\bfirebase_error_value|\b_ev)(?:\(_ev\))?=([^,}]*)")
+FA_ERROR_LENGTH = re.compile(r"(?:\berror_length|\bfirebase_error_length|\b_el)(?:\(_el\))?=(\d+)")
+
+
+def fa_error(body):
+    """(mã, khoá sai, độ dài) khi Firebase đã gắn lỗi vào event; None khi event sạch. Đọc trên Bundle thô vì mã `_err`
+    thuộc nhóm tham số Firebase tự gắn mà timeline lọc đi."""
+    m = FA_ERROR.search(body)
+    if not m:
+        return None
+    v, n = FA_ERROR_VALUE.search(body), FA_ERROR_LENGTH.search(body)
+    return m.group(1), v.group(1).strip() if v else "", n.group(1) if n else ""
+
+
+def print_fa_errors(found):
+    """found: list (giờ, tên event, (mã, khoá, độ dài)). Gom theo event, mã, khoá; in một dòng mỗi nhóm."""
+    if not found:
+        return
+    groups = {}
+    for when, name, (code, key, length) in found:
+        groups.setdefault((name, code, key, length), []).append(when)
+    print(f"FIREBASE BỎ DỮ LIỆU: {len(found)} event mang firebase_error")
+    for (name, code, key, length), whens in groups.items():
+        what = FA_ERROR_CODES.get(code, "mã lạ, tra trang Analytics error codes")
+        print(f"  ×{len(whens):<3} {name} firebase_error={code} ({what})" + (f" · khoá {key}" if key else "")
+              + (f" · dài {length}" if length else "") + f" · lần đầu {whens[0]}")
+
+
 def read_events(lines, params, revenue):
     """Đếm event Firebase, user property và callback doanh thu của SDK quảng cáo trong logcat.
     Cùng một event có thể in ở cả FA lẫn FA-SVC: mỗi loại chỉ lấy từ tag in nhiều nhất để không đếm đôi."""
@@ -838,6 +873,7 @@ def cmd_events(a):
         print(f"  {n:4}  {name}")
     impressions = sum(1 for o, n, _ in events if n == a.impression)
     print(f"so: callback doanh thu {sum(paid.values())} · {a.impression} Firebase {impressions}")
+    print_fa_errors([(r[1], r[3], r[5]) for r in read_timeline(lines)[0] if r[5]])
 
 
 # Tham số Firebase tự gắn, không phải của game.
@@ -848,7 +884,7 @@ MARK_TAG = re.compile(r"\s[VDIWEF] DeviceProbe\s*:\s?(.*)")
 
 
 def read_timeline(lines):
-    """Event Firebase theo thứ tự thời gian (giờ, origin, tên, đủ tham số) và mốc tag DeviceProbe.
+    """Event Firebase theo thứ tự thời gian (giờ, origin, tên, đủ tham số, lỗi Firebase gắn vào) và mốc tag DeviceProbe.
     Cùng event in ở cả FA lẫn FA-SVC: lấy tag in nhiều nhất như `read_events`."""
     rows = {"FA": [], "FA-SVC": []}
     marks = []
@@ -861,7 +897,7 @@ def read_timeline(lines):
         e = FA_EVENT.search(l) if t else None
         if e:
             p = {k: v for k, v in bundle_params(e.group(3)).items() if not FA_NOISE.match(k)}
-            rows[t.group(1)].append((i, l[6:18], e.group(1), strip_code(e.group(2)), p))
+            rows[t.group(1)].append((i, l[6:18], e.group(1), strip_code(e.group(2)), p, fa_error(e.group(3))))
     tag = max(rows, key=lambda k: len(rows[k]))
     return rows[tag], marks
 
@@ -901,6 +937,7 @@ def cmd_timeline(a):
     rows, marks = read_timeline(open(a.log, encoding="utf-8", errors="replace").read().splitlines())
     keep = lambda r: (a.all or r[2] == "app") and (not a.since or r[1] >= a.since) and (not a.until or r[1] <= a.until)
     rows = [r for r in rows if keep(r)]
+    print_fa_errors([(r[1], r[3], r[5]) for r in rows if r[5] and (not a.name or re.search(a.name, r[3]))])
     if a.keys:
         rows = [r for r in rows if not a.name or re.search(a.name, r[3])]
         print_key_coverage(rows, [k for k in a.keys.split(",") if k], [b for b in a.by.split(",") if b])
