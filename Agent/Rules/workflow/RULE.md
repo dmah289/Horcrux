@@ -18,6 +18,14 @@ Bước 1 và 2 **xen kẽ**: khảo sát nhanh trước để không hỏi đi�
 Thiết kế chỉ khi kịch bản đã chốt; bước sau lộ chỗ mơ hồ thì quay lại bước 1. Việc nhỏ vẫn đi đủ sáu bước, mỗi bước có thể
 chỉ là một câu.
 
+## Chia phiên
+
+Context lớn dần làm mọi lượt sau đắt hơn; phiên mới trắng kèm brief cắt được phần đó, nhưng trả lại sàn cố định và phần
+nạp lại. Tách khi **brief ngắn gói được thứ phần sau cần**, không theo ngưỡng cứng. **Ở Thiết kế:** việc có phần độc lập —
+không cần kết quả của nhau, không chạm cùng file, không cùng chiếm Editor — thì đề xuất mỗi phần một phiên. **Ở mỗi cổng
+ra:** phiên đã dài mà phần còn lại còn nhiều lượt, cần ít thứ trong context, thì đề xuất phiên mới; không cắt giữa bước.
+Đề xuất, developer quyết. Đo, dấu hiệu, brief: tra cứu › Phiên mới.
+
 ## Dừng và hỏi
 
 Dừng, hỏi, chờ trả lời khi:
@@ -126,4 +134,5 @@ khỏi quyết định riêng, kèm vì sao — có thì ghi theo `lessons`. Tó
 | viết test, đo, hướng dẫn developer tự làm, Play qua công cụ, vét cạn, cheat để kiểm, test trên asset nội dung | Nghiệm thu |
 | viết cheat, lệnh debug, panel cho QA | Cheat |
 | giao việc cho subagent, chạy Plan bằng subagent, soát chéo | Subagent |
+| chia việc sang phiên mới, phiên đã dài, viết brief bàn giao phiên | Phiên mới |
 | chạy script Python, lệnh shell bị harness từ chối | Công cụ |

@@ -29,10 +29,11 @@ Mỗi lần gọi model gửi lại cả context, nên thứ đã nạp bị tr�
    mục đó trước khi làm, không đọc cả file.
 4. Không đọc thứ hàng không gọi. Việc giữa chừng lộ ra chạm miền mới thì đọc rule miền đó lúc ấy, trước bước chạm.
 5. File luật đã đọc trong phiên không đọc lại, trừ khi file đổi hoặc sau compact.
-6. **Ngân sách:** một phiên một việc, việc mới không cần ngữ cảnh đang có thì đề xuất phiên mới · file lớn không phải
-   luật thì grep rồi đọc đoạn · kết quả tool đọc bản tóm, không đổ log, JSON, diff thô; ảnh thu nhỏ, cắt đúng vùng · một
-   lần đo là một lệnh chạy cả kịch bản, đi từng bước qua MCP chỉ khi còn dò cần nhìn gì · lệnh quá một phút chạy nền ·
-   không chạy song song hai lệnh cùng chiếm Editor.
+6. **Ngân sách:** một phiên một việc — việc mới không cần ngữ cảnh đang có, phần độc lập của việc lớn, phần còn lại khi
+   phiên đã dài mà brief ngắn gói được thì đề xuất phiên mới (`workflow` › Chia phiên) · file lớn không phải luật thì grep
+   rồi đọc đoạn · kết quả tool đọc bản tóm, không đổ log, JSON, diff thô; ảnh thu nhỏ, cắt đúng vùng · một lần đo là một
+   lệnh chạy cả kịch bản, đi từng bước qua MCP chỉ khi còn dò cần nhìn gì · lệnh quá một phút chạy nền · không chạy song
+   song hai lệnh cùng chiếm Editor.
 
 ## Tầng ràng buộc và ký hiệu
 

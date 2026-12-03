@@ -138,6 +138,32 @@ chạm, tiêu chí nghiệm thu; thiếu thì báo về, không tự đi đọc 
   agent làm đã tin kết luận, đọc lại chỉ thấy điều xác nhận nó. Subagent soát nhận **vật** (diff, ảnh, file, tiêu chí),
   không nhận kết luận; agent làm phân xử từng phát hiện bằng bằng chứng, nêu cả phát hiện bác bỏ.
 
+## Phiên mới
+
+> **Nền tảng** — mỗi lượt gọi model gửi lại cả context; cache rút giá đọc lại, không rút số token phải xử lý. Phiên mới có
+> **sàn** (system prompt, schema tool, file hướng dẫn) cộng phần **nạp lại** (luật theo bảng chỉ dẫn, brief, code cần đọc).
+> Phiên *fork* mang nguyên hội thoại, sàn của nó là context lúc fork — không giảm gì; chỉ phiên trắng kèm brief mới giảm.
+> Compact giữ context dưới trần nhưng làm rơi chi tiết và buộc đọc lại nền.
+
+Đo phiên đang chạy: `Agent/Tools~/context_audit.py sessions --last 1` (sàn, context lượt cuối, đỉnh). Số đo 25 phiên
+Claude Code (2026-12, `context_audit.py split --last 25`): sàn ~84k token · 87% token context nằm ở lượt trên 150k · mô
+phỏng tách khi vượt 150–180k giảm ~26% nếu nạp lại ~25k, hoà vốn nếu ~50k · tách máy móc theo ngưỡng khi nạp lại đắt thì
+phiên mới vượt ngưỡng ngay, tốn gấp nhiều lần. Nên tiêu chí là brief ngắn, không phải ngưỡng. Harness, sàn hay cách làm
+đổi thì đo lại bằng lệnh đó trước khi sửa mục này.
+
+- **Dấu hiệu phiên đã dài:** đã compact · context lượt cuối từ khoảng gấp đôi sàn · phần lớn context là log, số đo, file của
+  phần đã xong.
+- **Chỗ nối tốt:** sau khi chốt kịch bản hay Plan · sau mỗi giai đoạn Plan đã commit · sau Nghiệm thu, trước việc kế tiếp.
+- **Không tách:** brief phải kể lại phần lớn điều vừa tìm ra · phần còn lại vài lượt là xong · đang dò lỗi, giả thuyết và
+  dấu vết nằm trong context.
+- **Brief tự chứa như giai đoạn Plan** (cùng chuẩn prompt Subagent): kịch bản, phạm vi đã chốt · quyết định kèm lý do,
+  phương án đã loại · nhánh, commit, file đã chạm · việc còn lại, tiêu chí nghiệm thu, chỗ dừng hỏi. Trỏ đường dẫn, không
+  chép code; phiên mới tự đọc luật theo bảng chỉ dẫn và khảo sát lại code nó sửa.
+- **Trước khi rời phiên:** commit hoặc nêu rõ trạng thái working tree · chưng cất bài học (Bàn giao) — phiên mới không thấy
+  hội thoại.
+- **Cách đề xuất:** harness có công cụ mở phiên thì đề xuất qua đó, một phần một phiên; không có thì đưa brief trong một
+  khối để developer dán. Phiên song song cùng checkout chỉ chạm file phần mình, commit bằng pathspec (Git).
+
 ## Công cụ
 
 > **Nền tảng** — Python trên Windows: console mặc định cp1252 nên in tiếng Việt ném lỗi encode giữa lượt; `-I` bỏ qua

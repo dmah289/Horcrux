@@ -3,21 +3,27 @@
     python -X utf8 -I context_audit.py plan
     python -X utf8 -I context_audit.py sessions [--last N] [--transcripts <dir>]
     python -X utf8 -I context_audit.py files    [--last N] [--transcripts <dir>]
+    python -X utf8 -I context_audit.py split    [--last N] [--transcripts <dir>]
     python -X utf8 -I context_audit.py hooks    [--days N]
     python -X utf8 -I context_audit.py digest   [--session <id | file.jsonl>] [--width 160]
 
 plan      mỗi hàng bảng chỉ dẫn: nền (mọi phiên đọc) + Bắt buộc, và khi chạm hết cột Thêm khi chạm. Hàng việc tạo, sửa
           cộng hàng mọi việc tạo, sửa; cột chạm hết cộng thêm hàng ghi bài học. Hàng trỏ một mục (`tên` › Mục)
           tính trọn file: cận trên.
-sessions  mỗi phiên: KB và token luật đã đọc so với đỉnh context · file nền chưa đọc trọn trước lần sửa file đầu ·
-          số lần compact và nền có được đọc lại sau đó không · KB subagent tự đọc luật (`workflow` › tra cứu › Subagent: orchestrator
-          bơm ngữ cảnh, subagent không tự đi đọc).
+sessions  mỗi phiên: KB và token luật đã đọc · context lượt đầu (sàn: system prompt, tool, file hướng dẫn), lượt cuối,
+          đỉnh — `--last 1` cho phiên đang chạy biết đã đủ dài để tách chưa (`workflow` › tra cứu › Phiên mới) · file
+          nền chưa đọc trọn trước lần sửa file đầu · số lần compact và nền có được đọc lại sau đó không · KB subagent tự
+          đọc luật (`workflow` › tra cứu › Subagent: orchestrator bơm ngữ cảnh, subagent không tự đi đọc).
 files     mỗi file luật, skill, memory: số phiên đọc, tổng KB. Nặng mà ít phiên cần → ứng viên tách sang tra cứu; không
           phiên nào đọc → bảng chỉ dẫn trỏ hụt, hoặc file thừa.
+split     tách phiên có đáng không, trên N phiên gần nhất: tổng token context mọi lượt, phần nằm ở lượt trên 150k, sàn
+          trung vị; rồi phát lại mỗi phiên như thể mở phiên trắng khi context vượt ngưỡng (về sàn + phần nạp lại, cộng
+          vài lượt đọc lại) — số trong `workflow` › tra cứu › Phiên mới đo bằng lệnh này. Phát lại giữ nguyên phần
+          context mỗi lượt thêm vào, bỏ cú tụt do compact: cận dưới của giá tách, vì phiên mới còn phải khảo sát lại.
 hooks     số lần hook chặn theo luật, từ `Library/HorcruxVerify/hook-log.jsonl` (`agent_hooks.py` ghi).
 digest    một phiên (mặc định phiên ghi gần nhất, kể cả phần trước compact) cho bước quét cuối chat (`workflow` › Bàn
-          giao): lời developer · lỗi công cụ gộp theo dấu hiệu, lặp trước (ứng viên memory) · script viết ngoài dự án và
-          `eval_file` (ứng viên công cụ).
+          giao): lời developer · lỗi công cụ gộp theo dấu hiệu, lặp trước (ứng viên memory) · script viết ngoài dự án,
+          heredoc trong lệnh shell từ 8 dòng, `eval_file` (ứng viên công cụ).
 
 Token = byte ÷ tỉ lệ byte/token đo trên chính transcript: lượt chỉ đọc một file .md ≥ 8 KB, lấy phần context tăng ở lượt
 sau so với byte kết quả. Dưới 3 mẫu thì dùng 2.3 (tài liệu tiếng Việt của Horcrux, 2026-11). Ước lượng, lệch cỡ ±10%.
@@ -166,7 +172,7 @@ def total_in(u):
 def parse(path):
     """Một transcript → các sự kiện theo thứ tự: ('read', key, bytes, trọn?), ('edit',), ('compact',); kèm tiêu đề,
     ngày, đỉnh context, và mẫu hiệu chỉnh token."""
-    events, title, date, peak = [], "", "", 0
+    events, title, date, peak, first, last = [], "", "", 0, 0, 0
     msgs, pending, results = [], {}, {}
     order = []  # (kiểu, id) theo thứ tự xuất hiện; read chờ tool_result để biết byte
     with path.open(encoding="utf-8") as f:
@@ -186,7 +192,9 @@ def parse(path):
                 date = date or d.get("timestamp", "")[:10]
                 m = d["message"]
                 u = m.get("usage") or {}
-                peak = max(peak, total_in(u))
+                if total_in(u):
+                    peak, last = max(peak, total_in(u)), total_in(u)
+                    first = first or last
                 if msgs and msgs[-1]["id"] == m.get("id"):
                     msgs[-1]["content"] += m.get("content", [])
                 else:
@@ -232,7 +240,8 @@ def parse(path):
         delta = total_in(b["usage"]) - total_in(a["usage"]) - out
         if n >= 8000 and delta > 0:
             samples.append(n / delta)
-    return {"title": title, "date": date, "peak": peak, "events": events, "samples": samples}
+    return {"title": title, "date": date, "peak": peak, "first": first, "last": last, "events": events, "samples": samples,
+            "ctx": [total_in(m["usage"]) for m in msgs if total_in(m["usage"])]}
 
 
 def calibrate(files):
@@ -277,7 +286,8 @@ def cmd_sessions(args):
         a = audit(info, base_keys)
         sub = subagent_reads(f)
         title = (info["title"] or f.stem[:8])[:40]
-        share = f" / đỉnh context {info['peak'] / 1000:.0f}k" if info["peak"] else ""
+        share = (f" / context sàn {info['first'] / 1000:.0f}k · cuối {info['last'] / 1000:.0f}k · đỉnh {info['peak'] / 1000:.0f}k"
+                 if info["peak"] else "")
         if a["missing"] is None:
             base = "không sửa file"
         else:
@@ -307,6 +317,40 @@ def cmd_files(args):
     for key in sorted(existing | set(sessions), key=lambda k: (-sessions[k], k)):
         p = key_path(key, project)
         print(f"{key:42} {kb(size(p)):>11} {sessions[key]:>9} {kb(total[key]):>10}" + ("" if p.exists() else "  (đã xoá)"))
+    return 0
+
+
+SPLIT_AT = (130_000, 150_000, 180_000, 220_000)  # ngưỡng context mở phiên mới
+RELOAD = ((25_000, 5), (50_000, 10))  # (token nạp lại: luật, brief, code; số lượt context đó trả thêm khi đọc lại)
+
+
+def cmd_split(args):
+    project = project_dir()
+    sessions = [c for c in (parse(f)["ctx"] for f in transcript_files(args.transcripts, project, args.last)) if len(c) > 1]
+    if not sessions:
+        print("không có transcript ở", transcript_dir(project))
+        return 1
+    real = sum(map(sum, sessions))
+    floor = statistics.median(c[0] for c in sessions)
+    high = sum(x for c in sessions for x in c if x > 150_000)
+    print(f"{len(sessions)} phiên · {sum(map(len, sessions))} lượt · {real / 1e6:.0f}M token context · "
+          f"{100 * high / real:.0f}% ở lượt trên 150k · sàn trung vị {floor / 1000:.0f}k")
+    for at in SPLIT_AT:
+        for reload, turns in RELOAD:
+            total = splits = 0
+            for ctx in sessions:
+                c = ctx[0]
+                total += c
+                for a, b in zip(ctx, ctx[1:]):
+                    grow = max(b - a, 0)
+                    if c + grow > at:
+                        splits += 1
+                        c = floor + reload
+                        total += turns * c
+                    c += grow
+                    total += c
+            print(f"  tách ở {at // 1000}k, nạp lại {reload // 1000}k qua {turns} lượt: {splits:>3} lần · "
+                  f"{total / 1e6:.0f}M → {100 * (total / real - 1):+.0f}%")
     return 0
 
 
@@ -341,6 +385,8 @@ PY_RAISED = re.compile(r"^(?:[\w.]+\.)?\w*(?:Error|Exception|Interrupt)\b:?")
 ERROR_WORD = re.compile(r"error|exception|fail|not found|no such|cannot|denied|traceback", re.I)
 NOT_SPEECH = ("<system-reminder>", "<local-command", "<command-", "Caveat:", "Base directory for this skill",
               "Tool loaded.", "This session is being continued")
+HEREDOC = re.compile(r"""(?:\bcat\s*>\s*["']?(?P<file>[^"'\s]+)["']?\s*)?<<-?\s*["']?\w+["']?[^\n]*\n(?P<body>.*)""", re.S)
+HEREDOC_LINES = 8  # dưới mức này là lệnh nhỏ gõ tại chỗ, không phải script đáng thành công cụ
 NOISE = [(re.compile(r"[A-Za-z]:[\\/][^\s'\"]*|/[\w.~-]+(?:/[\w.~%-]+)+"), "<path>"),
          (re.compile(r"\b[0-9a-f]{8,}\b"), "<hex>"),
          (re.compile(r"\d+(?:\.\d+)?"), "#")]
@@ -420,6 +466,11 @@ def cmd_digest(args):
                     scripts.append((idx, "Write", target, first[0] if first else ""))
                 elif "eval_file" in c.get("name", ""):
                     scripts.append((idx, "eval_file", target, ""))
+                elif c.get("name") in ("Bash", "PowerShell"):
+                    m = HEREDOC.search(inp.get("command", ""))
+                    body = [ln for ln in (m["body"].splitlines() if m else []) if ln.strip()]
+                    if len(body) >= HEREDOC_LINES:
+                        scripts.append((idx, "heredoc", m["file"] or f"(chạy thẳng) {body[0].strip()[:60]}", body[0].strip()))
             elif kind == "tool_result":
                 err = error_of(result_text(c))
                 if err is not None:
@@ -434,7 +485,7 @@ def cmd_digest(args):
     for (tool, _), (n, first, sample) in sorted(errors.items(), key=lambda kv: (-kv[1][0], kv[1][1])):
         print(f"  ×{n} {tool} #{first}: {sample[:args.width]}")
     seen = set()
-    print("\nscript tạm (viết ngoài dự án, eval_file):")
+    print("\nscript tạm (viết ngoài dự án, heredoc, eval_file):")
     for i, how, target, first in scripts:
         if (how, target) in seen:
             continue
@@ -447,7 +498,7 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("plan", "sessions", "files"):
+    for name in ("plan", "sessions", "files", "split"):
         p = sub.add_parser(name)
         p.add_argument("--last", type=int, default=10)
         p.add_argument("--transcripts")
@@ -457,7 +508,7 @@ def main():
     p.add_argument("--transcripts")
     p.add_argument("--width", type=int, default=160)
     args = ap.parse_args()
-    return {"plan": cmd_plan, "sessions": cmd_sessions, "files": cmd_files, "hooks": cmd_hooks,
+    return {"plan": cmd_plan, "sessions": cmd_sessions, "files": cmd_files, "split": cmd_split, "hooks": cmd_hooks,
             "digest": cmd_digest}[args.cmd](args)
 
 

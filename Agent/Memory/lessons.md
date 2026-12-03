@@ -14,3 +14,8 @@
 `2026-11` · vấp 1 · đã đo · đúng với file hướng dẫn agent của dự án (`CLAUDE.md`) có câu trỏ thẳng tới rule của một loại việc
 **Thấy:** eval "ghi bài học" đỏ hai lượt: agent đọc `horcrux.md` rồi nhảy sang rule của việc đó, chỉ grep memory nền thay vì đọc trọn; bản trước, khi câu đó trỏ vào `horcrux.md`, thì xanh. **Vì:** câu "làm việc X theo file Y" trong file hướng dẫn được đọc như lối tắt bỏ qua luật đọc.
 **Làm:** câu trỏ tới rule của một loại việc ghi rõ là sau luật đọc đầu phiên, cả ở file hướng dẫn, hàng bảng chỉ dẫn và đầu mục rule đó; sửa luật đọc hay con trỏ thì chạy lại `agent_evals.py` ca chạm nó, so với mốc bản trước.
+
+### Sửa luật thêm hành vi mới, ca hành vi của rule đó đều xanh
+`2026-12` · vấp 1 · đã đo · đúng với `agent_evals.py run --rule <tên>` khi chưa ca nào hỏi đúng tình huống luật mới tả
+**Thấy:** thêm luật đề xuất tách phiên vào `workflow`, ba ca của `workflow` xanh (~2,2M token), nhưng không ca nào đưa agent vào việc có phần độc lập hay phiên dài. **Vì:** ca có sẵn chỉ canh hành vi cũ; xanh chứng minh luật mới không làm hỏng, không chứng minh agent làm theo nó.
+**Làm:** báo tách hai ý *không hỏng hành vi cũ* · *hành vi mới chưa kiểm*; hành vi mới đáng giữ lâu thì đề xuất một ca trong `evals.json` kèm giá token, viết regex chấm từ câu trả lời mong đợi rồi chạy cả đỏ lẫn xanh (bản luật trước, bản sau) trước khi tin nó (`lessons` › Trần và đo).
