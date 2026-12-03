@@ -29,3 +29,8 @@
 `2026-12` · vấp 1 · suy luận · đúng với chuỗi bước độc lập chạy tuần tự sau một mốc (vào màn, xong level: popup, hướng dẫn, quà)
 **Thấy:** Plan chèn `await A` trước `B` có sẵn; compile, test sạch, review mới thấy A ném thì B bị bỏ, mà B là bước trả lại trạng thái một bước chuẩn bị trước đó đang giữ (màn đã đổi chờ B dựng lại). **Vì:** `await` tuần tự biến hai bước độc lập thành phụ thuộc lỗi; B chưa từng có bước đứng trước có thể ném.
 **Làm:** chèn bước vào chuỗi có sẵn thì hỏi *bước này ném thì bước sau còn chạy không, có phải chạy không*; bước độc lập bọc `try/catch` loại `OperationCanceledException` (huỷ vẫn lan), `LogException` rồi đi tiếp (tiêu chí *cô lập được lỗi* đầu `async-presentation`).
+
+### Trình diễn báo trước kết màn không chạy, hoặc chạy sai lúc, ở vài đường thắng
+`2026-12` · vấp 1 · suy luận · đúng với hiệu ứng bắt đầu trước event thắng chốt (dọn HUD, dạo nhạc, slow-mo)
+**Thấy:** yêu cầu nói "khi món cuối được nhặt"; bộ đếm trên HUD mang đúng chữ đó nhưng không đếm món rời màn bằng đường phụ (booster dọn hộ), còn thắng bằng cheat thì nhảy thẳng tới event chốt — gắn vào bộ đếm thì hiệu ứng trễ hoặc không chạy. **Vì:** bộ đếm hiển thị và điều kiện thắng là hai thứ khác nhau; đường tắt (cheat, bỏ qua, khôi phục) thường chỉ phát event chốt.
+**Làm:** phát event báo trước ngay tại chỗ logic xác định thắng chắc (nơi đặt cờ kết thúc), không suy từ bộ đếm UI; trình diễn nghe cả event báo trước lẫn event chốt, cờ chạy một lần mỗi level, về trạng thái nghỉ ở event vào level. Khảo sát liệt kê mọi đường gọi tới thắng trước khi chọn mốc.

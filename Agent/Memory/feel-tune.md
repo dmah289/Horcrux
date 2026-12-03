@@ -1,10 +1,5 @@
 # feel-tune — kinh nghiệm
 
-### Lệnh tới Editor trả 504 "waiting for another command to finish"
-`2026-11` · vấp 1 · đã đo · đúng với Editor dùng chung với session khác
-**Thấy:** lệnh trả 504 "waiting for another command to finish"; lượt Play kẹt giữa chừng, `playmode stop` không chạy. **Vì:** hàng lệnh của Editor đang bị session khác giữ.
-**Làm:** trước `playrun.sh` xem `git status` có ai đang sửa, `editor status` có `compiling` không; PlayerPrefs trả hỏng thì chạy lệnh trả tay `playrun.sh` in ra.
-
 ### Play ra lỗi thiếu service, event đăng ký trùng sau một eval mở scene
 `2026-10` · vấp 1 · đã đo · đúng với service toàn cục nằm ở scene do scene khởi động nạp
 **Thấy:** Play báo thiếu service — code không đổi gì. **Vì:** eval `OpenScene` để lại scene khác scene khởi động; Play từ đó bỏ qua bước nạp scene chứa service.

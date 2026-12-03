@@ -46,8 +46,14 @@ python -X utf8 -I "<horcrux>/Editor/PrefabYaml/Tools~/prefab_yaml.py" graft  <ds
 python -X utf8 -I "<horcrux>/Editor/PrefabYaml/Tools~/prefab_yaml.py" remove <prefab> <object>
 python -X utf8 -I "<horcrux>/Editor/PrefabYaml/Tools~/prefab_yaml.py" copy   <dst> <src> --class <!u!> [--class …]
 python -X utf8 -I "<horcrux>/Editor/PrefabYaml/Tools~/prefab_yaml.py" overrides <prefab|scene>... [--base HEAD]
+python -X utf8 -I "<horcrux>/Editor/PrefabYaml/Tools~/prefab_yaml.py" path   <prefab|scene> <object>...
 python -X utf8 -I "<horcrux>/Editor/PrefabYaml/Tools~/prefab_yaml.py" selftest
 ```
+
+`path` in đường dẫn Hierarchy (dạng `Transform.Find` nhận, tính từ root) của mọi object mang đúng tên — tên trùng thì in
+đủ, để chọn. Không cần Editor: dùng khi lệnh tới Editor đang chờ hàng (504), hay để có đường dẫn trước khi viết eval nối ô.
+Gốc prefab lồng gọi theo `m_Name` override, đuôi `[prefab]`; object bên trong prefab lồng không có trong file — tra ở prefab
+nguồn. Tên Unity bọc nháy (`'*SafeArea*'`) được bỏ nháy. Mã thoát 2 khi có tên không thấy.
 
 `copy` chép body của component lớp `--class` (vd `198` ParticleSystem) từ `src` sang `dst`, ghép theo tên GameObject và thứ
 tự trong lớp; fileID nội bộ trong body (`m_GameObject`, component khác cùng cây) đổi sang bản `dst`, ref không ghép được thì
@@ -109,3 +115,5 @@ Lớp `!u!` hay gặp: `1` GameObject · `4` Transform · `224` RectTransform ·
 object chỉ có ở `src` được báo, ref nội bộ không ghép được thì ném. Đối chứng: bỏ bước đổi fileID thì hai phép kiểm báo `SAI`.
 Với `overrides`: đổi thứ tự khối không báo, đổi và thêm theo khoá, override bỏ đi báo mất. Ca thật: một commit lưu prefab qua
 Editor mà diff dòng báo mất `m_Sprite` — `overrides --base <commit>~1` báo 0 mất, chỉ thêm hai field vừa đặt.
+Với `path`: tên bọc nháy, gốc prefab lồng theo `m_Name`, khớp nguyên tên. Ca thật: scene UI có `'*SafeArea*'` và nút là
+prefab lồng — `path` in đúng đường dẫn mà eval `Transform.Find` sau đó tìm thấy.

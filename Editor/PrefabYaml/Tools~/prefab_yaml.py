@@ -6,6 +6,7 @@ CLI:
   prefab_yaml.py remove <prefab> <object>                                   ghi đè tại chỗ rồi check
   prefab_yaml.py copy   <dst> <src> --class <!u!> [--class …]               chép component theo tên GameObject, giữ fileID dst
   prefab_yaml.py overrides <prefab|scene>... [--base HEAD]                   override của PrefabInstance mất, đổi, thêm so với mốc git
+  prefab_yaml.py path   <prefab|scene> <object>...                          đường dẫn Hierarchy của mọi object mang tên đó
   prefab_yaml.py selftest
 
 <object> là tên GameObject (duy nhất trong prefab) hoặc tên PrefabInstance lồng (m_Name override).
@@ -20,6 +21,16 @@ import sys
 
 HEADER = re.compile(r'^--- !u!(\d+) &(-?\d+)( stripped)?$', re.M)
 TRANSFORM_CLASSES = ('4', '224')  # Transform, RectTransform
+
+
+def yaml_scalar(raw):
+    """Giá trị vô hướng như Unity ghi: tên bắt đầu bằng ký tự đặc biệt (`*`, `[`) được bọc nháy."""
+    raw = raw.strip()
+    if len(raw) >= 2 and raw[0] == raw[-1] == "'":
+        return raw[1:-1].replace("''", "'")
+    if len(raw) >= 2 and raw[0] == raw[-1] == '"':
+        return raw[1:-1].replace('\\"', '"').replace('\\\\', '\\')
+    return raw
 
 
 class Doc:
@@ -93,6 +104,34 @@ class Prefab:
     def component_of(self, go, cls):
         """Component đầu tiên lớp `cls` (số !u!, vd '212' SpriteRenderer, '114' MonoBehaviour) của GameObject."""
         return next(self.by[c] for c in re.findall(r'component: \{fileID: (-?\d+)\}', go.body) if self.by[c].cls == cls)
+
+    def name_of(self, tr):
+        """Tên hiện ở Hierarchy của transform; transform stripped lấy m_Name override của instance (không có thì guid prefab)."""
+        if not tr.stripped:
+            go = self.by[re.search(r'm_GameObject: \{fileID: (-?\d+)\}', tr.body).group(1)]
+            return yaml_scalar(re.search(r'^  m_Name: (.*)$', go.body, re.M).group(1))
+        pi = self.by[re.search(r'm_PrefabInstance: \{fileID: (-?\d+)\}', tr.body).group(1)]
+        m = re.search(r'propertyPath: m_Name\n\s+value: (.*)\n', pi.body)
+        name = yaml_scalar(m.group(1)) if m else '<prefab ' + re.search(r'm_SourcePrefab: \{[^}]*guid: (\w{8})', pi.body).group(1) + '>'
+        # instance có nhiều doc stripped khi file thêm object dưới con của nó; tên con nằm ở prefab nguồn, không có ở đây
+        roots = [d for d in self.docs if d.stripped and d.cls in TRANSFORM_CLASSES and f'm_PrefabInstance: {{fileID: {pi.fid}}}' in d.body]
+        return name if len(roots) == 1 else f'{name}/?&{tr.fid}'
+
+    def path_of(self, tr):
+        names = []
+        while tr is not None:
+            names.append(self.name_of(tr))
+            tr = self.parent_of(tr)
+        return '/'.join(reversed(names))
+
+    def transforms_matching(self, name):
+        """Mọi transform có tên `name`: của GameObject, và transform gốc của PrefabInstance lồng đặt m_Name bằng `name`."""
+        hits = [d for d in self.docs if d.cls in TRANSFORM_CLASSES and not d.stripped and self.name_of(d) == name]
+        for pi in self.docs:
+            m = pi.cls == '1001' and re.search(r'propertyPath: m_Name\n\s+value: (.*)\n', pi.body)
+            if m and yaml_scalar(m.group(1)) == name:
+                hits.append(self.stripped_of(pi))
+        return hits
 
     def children(self, tr):
         m = re.search(r'  m_Children:\n((?:  - \{fileID: -?\d+\}\n)*)', tr.body)
@@ -349,6 +388,20 @@ def selftest():
     expect([k[2] for k, _, _ in changed] == ['tracking'] and [k[2] for k, _ in added] == ['placement'], 'đổi, thêm theo khoá')
     lost, _, _ = override_changes(new, old)
     expect([k for k, _ in lost] == [('Btn &50', '{fileID: 4, guid: abcdef1234, type: 3}', 'placement')], f'override bỏ đi báo mất ({lost})')
+
+    def node(go, tr, name, father, kids=()):
+        children = ''.join(f'\n  - {{fileID: {k}}}' for k in kids) or ' []'
+        return (f'--- !u!1 &{go}\nGameObject:\n  m_Component:\n  - component: {{fileID: {tr}}}\n  m_Name: {name}\n'
+                f'--- !u!224 &{tr}\nRectTransform:\n  m_GameObject: {{fileID: {go}}}\n  m_Children:{children}\n  m_Father: {{fileID: {father}}}\n')
+    scene = Prefab('%YAML 1.1\n' + node(1, 2, 'Canvas', 0, [4]) + node(3, 4, "'*Safe''s*'", 2, [6, 51]) + node(5, 6, 'txtLevel', 4)
+                   + '--- !u!1001 &50\nPrefabInstance:\n  m_Modification:\n    m_TransformParent: {fileID: 4}\n    m_Modifications:\n'
+                     '    - target: {fileID: 9, guid: abcdef1234, type: 3}\n      propertyPath: m_Name\n      value: btnPause\n'
+                     '  m_SourcePrefab: {fileID: 100100000, guid: abcdef1234, type: 3}\n'
+                     '--- !u!224 &51 stripped\nRectTransform:\n  m_CorrespondingSourceObject: {fileID: 9, guid: abcdef1234, type: 3}\n'
+                     '  m_PrefabInstance: {fileID: 50}\n')
+    paths = [scene.path_of(t) for n in ('txtLevel', 'btnPause') for t in scene.transforms_matching(n)]
+    expect(paths == ["Canvas/*Safe's*/txtLevel", "Canvas/*Safe's*/btnPause"], f'path: tên bỏ nháy, gốc prefab lồng theo m_Name ({paths})')
+    expect(scene.transforms_matching('Safe') == [], 'path: tên khớp nguyên, không khớp một phần')
     print('selftest: ' + ('mọi phép kiểm khớp' if not fails else f'{len(fails)} phép kiểm sai'))
     return 1 if fails else 0
 
@@ -374,12 +427,26 @@ def main(argv):
     o = sub.add_parser('overrides')
     o.add_argument('files', nargs='+')
     o.add_argument('--base', default='HEAD', help='mốc git để so; mặc định HEAD')
+    pa = sub.add_parser('path')
+    pa.add_argument('file')
+    pa.add_argument('names', nargs='+')
     sub.add_parser('selftest')
     a = ap.parse_args(argv)
 
     try:
         if a.cmd == 'selftest':
             return selftest()
+        if a.cmd == 'path':
+            p = Prefab.load(a.file)
+            found = True
+            for name in a.names:
+                hits = p.transforms_matching(name)
+                found &= bool(hits)
+                for tr in hits or []:
+                    print(p.path_of(tr) + (' [prefab]' if tr.stripped else ''))
+                if not hits:
+                    print(f'{name}: không có (object nằm trong prefab lồng thì tra ở prefab nguồn)', file=sys.stderr)
+            return 0 if found else 2
         if a.cmd == 'overrides':
             return 0 if all([overrides(f, a.base) for f in a.files]) else 1
         if a.cmd == 'check':

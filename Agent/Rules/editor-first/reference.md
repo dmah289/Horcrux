@@ -63,9 +63,19 @@
 > tự bật). Scene đang mở có thay đổi chưa lưu thì vào Play hay chạy test bật hộp thoại hỏi lưu: Editor đứng, CLI chỉ thấy
 > timeout.
 
+> **Nền tảng** — lệnh tới Editor qua pipeline (MCP, CLI) xếp một hàng: lệnh chờ quá 60 s sau lệnh khác (verify, Play, eval
+> dài, session khác dùng chung Editor) trả 504 *"did not start … waiting for another command to finish"* và **không chạy** —
+> gửi lại không trùng tác dụng (đo 2026-11, 2026-12).
+
+**Sổ tay** — gặp 504 thì tìm ai giữ hàng (lệnh nền của chính mình, `editor status` có `compiling`, `git status` có session
+khác đang sửa) rồi chờ; câu hỏi YAML trả lời được thì đọc tĩnh, không chờ — đường dẫn Hierarchy: `docs/Editor/PrefabYaml.md`
+› `path`. Lượt Play kẹt giữa chừng làm PlayerPrefs hỏng thì chạy lệnh trả tay `playrun.sh` in ra.
+
 **Sổ tay** — type `internal` của dự án: `System.Type.GetType("Ns.Type, TênAssembly")` rồi `AddComponent(type)`; field
-`[SerializeField]` gán qua `SerializedObject.FindProperty(...)` · sửa prefab qua helper Horcrux (`docs/Editor/UIReskin.md`
-› `PrefabEdit`); tự mở thì `UnloadPrefabContents` huỷ cây vừa sửa — giá trị cần trả dựng thành chuỗi trước khi dỡ; lỗi ở
+`[SerializeField]` gán qua `SerializedObject.FindProperty(...)` · nối ô trong scene (ngoài Play): `Horcrux.Editor.Utilities.SceneEdit`
+— `Edit(path, scene => …)` mở additive nếu chưa mở, lưu, đóng, ném khi scene đang mở có thay đổi chưa lưu; `Find(scene,
+"Root/Con")` nhận đường dẫn `prefab_yaml.py path` in; soát bằng `Read` (scene chưa mở thì đọc bản trên đĩa) ở lượt eval sau,
+rồi `git diff` chỉ còn khối vừa thêm · sửa prefab qua helper Horcrux (`docs/Editor/UIReskin.md` › `PrefabEdit`); tự mở thì `UnloadPrefabContents` huỷ cây vừa sửa — giá trị cần trả dựng thành chuỗi trước khi dỡ; lỗi ở
 dòng `return` sau khi đã lưu thì soát file trên đĩa trước khi chạy lại · script dài viết file `.cs`, chạy `eval_file` để
 sửa một chỗ rồi chạy lại; gọi từ Git Bash thì `MSYS_NO_PATHCONV=1` và đường dẫn Windows từ `cygpath -w` (MSYS đổi đối số
 trông như đường dẫn POSIX).

@@ -26,6 +26,6 @@
 **Làm:** sau lượt Play qua công cụ, `Resources.UnloadAsset` rồi `AssetDatabase.ImportAsset(path, ForceUpdate)` asset đó trước khi chạy test; fail còn lại sau khi nạp lại mới là dữ liệu trên đĩa (`compile-check` › Luật). Lượt mốc trước chạy trên bản bộ nhớ thì fail của dữ liệu đĩa mang nhãn `(mới)` tới khi test qua, hook chặn báo xong theo: báo kèm bằng chứng git (asset không đổi từ mốc), để developer sửa dữ liệu; không xoá mốc để lách.
 
 ### Hook chặn báo xong vì `.cs` sửa sau verify, trong khi verify đang chạy nền
-`2026-12` · vấp 1 · đã đo · đúng với `verify.sh` chạy nền và hook Stop đọc mốc lượt verify chạy tới cuối gần nhất
+`2026-12` · vấp 2 · đã đo · đúng với `verify.sh` chạy nền và hook Stop đọc mốc lượt verify chạy tới cuối gần nhất
 **Thấy:** kết thúc lượt lúc lượt verify nền chưa xong thì hook báo có file `.cs` sửa sau lần verify cuối. **Vì:** mốc chỉ ghi khi verify chạy tới cuối; lượt đang chạy chưa để lại gì.
-**Làm:** chờ lượt đang chạy (Monitor tới dòng `verify:`) rồi báo kèm dòng kết quả; không chạy lượt thứ hai cùng chiếm Editor.
+**Làm:** chờ lượt đang chạy (Monitor tới dòng `verify:`) rồi báo kèm dòng kết quả; không chạy lượt thứ hai cùng chiếm Editor. Đã đề xuất nâng ① sửa gốc (chờ developer duyệt): `verify.sh` ghi `Library/HorcruxVerify/running` (pid, giờ bắt đầu) lúc vào và xoá lúc ra; hook Stop thấy file đó còn sống thì báo "verify đang chạy nền, chờ dòng `verify:`" thay vì báo `.cs` sửa sau verify. Nâng xong thì xoá khối.
