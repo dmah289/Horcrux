@@ -97,6 +97,14 @@ if [ $PRINT_BUILDER -eq 1 ]; then
   exit 0
 fi
 
+# Dấu lượt đang chạy cho hook Stop: verify chạy nền thì file .cs sửa trước giờ bắt đầu sẽ có mốc khi lượt xong, hook không
+# ép agent trả lời giữa lúc chờ. Dòng: <pid> <giờ bắt đầu epoch>; pid Windows khi có (/proc/$$/winpid của Git Bash) để
+# Python kiểm tiến trình còn sống. Xoá khi thoát, kể cả FAIL hay bị ngắt.
+RUNNING="$PROJECT/Library/HorcruxVerify/running"
+mkdir -p "$PROJECT/Library/HorcruxVerify"
+echo "$(cat "/proc/$$/winpid" 2>/dev/null || echo $$) $(date +%s)" > "$RUNNING"
+trap 'rm -f "$RUNNING"' EXIT
+
 # Trạng thái Editor đang mở project (cột state của `unity status`: ready hay trạng thái bận); rỗng khi không Editor nào mở.
 editor_state() {
   local out line

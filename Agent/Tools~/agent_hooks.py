@@ -20,9 +20,11 @@ Không tham số thì là hook: đọc JSON trên stdin, rẽ theo `hook_event_n
     Stop                         không cho dừng khi có `.cs` agent sửa sau lần `verify.sh` xanh cuối (OK, hoặc chỉ còn fail có sẵn)
                                  (`Library/HorcruxVerify/last-ok`); lần chặn thứ hai trong cùng lượt dừng thì để qua.
                                  Bỏ qua file trong thư mục đuôi `~` và file ngoài gốc dự án (script đo ở thư mục tạm).
+                                 Lượt `verify.sh` đang chạy (`Library/HorcruxVerify/running`, pid còn sống) bắt đầu sau
+                                 mọi file đó thì để qua: lượt xong sẽ báo agent và ghi mốc.
 
 Mỗi lần chặn hay nhắc ghi một dòng vào `Library/HorcruxVerify/hook-log.jsonl` (luật: git-add-all, git-commit-all,
-commit-no-pathspec, agent-check, bash-backslash, dev-only, verify-stale, eol-churn, install-drift, compact-reread); `context_audit.py
+commit-no-pathspec, agent-check, bash-backslash, dev-only, verify-stale, verify-running, eol-churn, install-drift, compact-reread); `context_audit.py
 hooks` đếm.
 
 Hook hỏng (ngoại lệ) thì im lặng để qua: một hook lỗi không được chặn việc của developer.
@@ -344,6 +346,37 @@ def in_project(data, path):
         return False
 
 
+def alive(pid):
+    """Tiến trình còn chạy. Windows không dùng os.kill(pid, 0): ở đó nó gọi TerminateProcess."""
+    if os.name == "nt":
+        import ctypes
+        kernel = ctypes.windll.kernel32
+        handle = kernel.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return False
+        code = ctypes.c_ulong()
+        ok = kernel.GetExitCodeProcess(handle, ctypes.byref(code))
+        kernel.CloseHandle(handle)
+        return bool(ok) and code.value == 259  # STILL_ACTIVE
+    try:
+        os.kill(pid, 0)
+        return True
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+
+def running_verify(data):
+    """Giờ bắt đầu (epoch) của lượt verify.sh đang chạy, None khi không có. Dấu do verify.sh ghi và xoá khi thoát; tiến
+    trình chết không kịp xoá (kill -9) thì kiểm pid. Quá 3 giờ coi là dấu cũ: pid có thể đã bị tiến trình khác dùng lại."""
+    try:
+        pid, started = (int(x) for x in (state_dir(data) / "running").read_text(encoding="utf-8").split()[:2])
+    except (OSError, ValueError):
+        return None
+    return started if time.time() - started < 3 * 3600 and alive(pid) else None
+
+
 def stop(data):
     if data.get("stop_hook_active"):
         return
@@ -356,13 +389,24 @@ def stop(data):
     ok_time = max((m.stat().st_mtime for m in marks if m.exists()), default=0)
     stale = [p for p in log.read_text(encoding="utf-8").splitlines()
              if compiled(p) and in_project(data, p) and os.path.exists(p) and os.path.getmtime(p) > ok_time]
+    note = ""
+    started = running_verify(data) if stale else None
+    if started is not None:
+        # Lượt đang chạy nền phủ file sửa trước giờ nó bắt đầu; xong thì báo agent và ghi mốc. Chặn lúc này chỉ ép agent
+        # trả lời giữa lúc chờ (2026-12: bốn lần). Cùng giây với giờ bắt đầu thì chưa chắc phủ: vẫn chặn.
+        uncovered = [p for p in stale if os.path.getmtime(p) >= started]
+        if not uncovered:
+            log_event(data, "verify-running", " ".join(stale))
+            return
+        stale = uncovered
+        note = " verify.sh đang chạy nền nhưng bắt đầu trước lần sửa này, nên không phủ: chờ lượt đó xong rồi chạy lại."
     if stale:
         log_event(data, "verify-stale", " ".join(stale))
         names = ", ".join(pathlib.Path(p).name for p in stale[:5]) + (" …" if len(stale) > 5 else "")
         print(json.dumps({"decision": "block", "reason":
                           f"Có {len(stale)} file .cs sửa sau lần verify.sh cuối ({names}). Chạy compile-check "
                           "(`verify.sh` theo lệnh của dự án) và dán dòng kết quả vào báo cáo; không chạy được "
-                          "(Editor đóng, thiếu builder) thì nói rõ là chưa kiểm."}, ensure_ascii=False))
+                          "(Editor đóng, thiếu builder) thì nói rõ là chưa kiểm." + note}, ensure_ascii=False))
 
 
 # ---------- cài vào dự án ----------
