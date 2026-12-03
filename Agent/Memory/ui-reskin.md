@@ -9,3 +9,8 @@
 `2026-12` · vấp 1 · đã đo · đúng với popup mở qua service, container do boot đăng ký
 **Thấy:** vào Play qua công cụ nhiều lần mà service mở popup chưa đăng ký (lỗi khởi tạo hàng loạt, màn loading kẹt); lần mở được thì màn loading của scene khởi động vẫn đè lên popup. **Vì:** đường mở popup đi qua cả chuỗi boot, hỏng ở khâu nào cũng không tới popup; canvas loading vẽ trên cùng.
 **Làm:** chỉ cần nhìn hình, hiệu ứng thì không chờ boot: trong Play `Instantiate` prefab vào canvas Overlay tạm (`sortingOrder` cao, Canvas Scaler giống canvas game), gán data, gọi hàm vào màn của popup (qua reflection nếu không public), chụp rồi huỷ canvas. Kiểm luồng mở thật (thứ tự, chờ đóng) thì vẫn đi đường boot.
+
+### Hỏi font có glyph không thì ký tự nào cũng "có"
+`2026-12` · vấp 1 · đã đo · đúng với font động của UI Text cũ (`Font.dynamic`)
+**Thấy:** cần mũi tên, dấu đặc biệt trên chữ; `Font.HasCharacter` trả `true` cho cả chữ Hán trên font Latin. **Vì:** font động trả lời theo cả font dự phòng của hệ điều hành trên máy Editor; máy người chơi có thể không có font đó, glyph thành ô trống.
+**Làm:** không dùng `HasCharacter` làm phép kiểm glyph; icon (mũi tên, dấu) vẽ bằng sprite, ví dụ sprite dựng sẵn `UI/Skin/DropdownArrow.psd` (`AssetDatabase.GetBuiltinExtraResource<Sprite>`), xoay để đổi hướng.
