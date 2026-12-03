@@ -1,6 +1,6 @@
 # Plan — Analytics: một cửa ghi từ event tới SDK, giữ đủ ACID
 
-Nguồn: hệ tracking của category-jam (`Assets/_Modules/Tracking/`, kịch bản đã chạy trên máy thật); Plan này chỉ dựng Horcrux, chuyển dự án là việc riêng.
+Nguồn: hệ tracking của category-jam (`Assets/_Modules/Tracking/`, kịch bản đã chạy trên máy thật); GĐ1–GĐ6 là pipeline, GĐ7–GĐ8 là hai tiện ích ngữ cảnh độc lập, gõ thứ tự nào cũng được.
 **Phụ thuộc:** `Horcrux_AppBackgroundEdge_Plan.md` gõ trước (GĐ2 dùng `AppBackgroundEdge`); không chung file với Plan nào.
 Kiểm: `bash "<horcrux>/Editor/CompileCheck/Tools~/verify.sh" --csproj com.horcrux.runtime.csproj,com.horcrux.firebase.analytics.csproj,Horcrux.EditModeTests.csproj --tests Horcrux.EditModeTests`; hàng *(PlayMode)* chạy trong Test Runner.
 
@@ -15,8 +15,7 @@ Kiểm: `bash "<horcrux>/Editor/CompileCheck/Tools~/verify.sh" --csproj com.horc
 | nhãn (nơi nhận, nguồn) ghi bằng enum của dự án | ghi tên member, bỏ `_` đầu (`_in` → `in`) | mọi chỗ gửi một kịch bản dùng một member, không lệch thành hai chữ |
 | nhãn là số ép sang enum, không phải member đã khai | từ chối cả event | `LogError` nêu giá trị và kiểu enum |
 | event nhiều action (nhận, dùng, mở khoá), spec khai khoá riêng mỗi action | mỗi action một struct cùng `Name`, khoá bắt buộc nằm ở constructor | action thiếu khoá thì không biên dịch; test so nguyên dòng nên khoá cố ý không có cũng được kiểm |
-| SDK bên thứ ba tự gửi event lên cùng backend (doanh thu quảng cáo, vòng đời quảng cáo) | không qua cửa ghi: không filter, không kiểm hợp đồng, không recorder, không echo | tên, khoá theo SDK; lệch spec chỉ sửa ở SDK. Tài liệu tracking của dự án giữ bảng *event → SDK gửi → file* để QA báo thiếu khoá biết ngay không phải code game |
-| một tên event hai bên gửi: SDK gửi vài action, game gửi action SDK không có | struct của game chỉ khai action game sở hữu, cùng `Name` | tài liệu tracking của dự án ghi mỗi action ai gửi; sửa khoá của action nào thì biết sửa ở game hay chờ SDK |
+| SDK bên thứ ba tự gửi event lên cùng backend (doanh thu, vòng đời quảng cáo), có khi cùng tên với event game gửi | không qua cửa ghi: không filter, hợp đồng, recorder, echo; struct của game chỉ khai action game sở hữu | tên, khoá theo SDK, lệch spec chỉ sửa ở SDK; bảng spec của dự án ghi mỗi (event, action) ai gửi, nên QA báo thiếu khoá thì biết sửa ở game hay chờ SDK |
 | `WriteParameters` ném giữa chừng | bỏ nháp, slot không bị chiếm | `LogError` + exception; event sau không hỏng |
 | state nguồn đổi sau Track, trước flush | bản ghi đã chụp | dashboard có giá trị lúc xảy ra |
 | Track, `SetUserId` từ thread khác (callback SDK) | từ chối | `LogError`; callback phải về main thread trước |
@@ -1410,7 +1409,7 @@ namespace Horcrux.Runtime.Abstractions.Analytics
 Đoạn mới:
 
 ```csharp
-        /// <summary>Applies to event names and user property names.</summary>
+        /// <summary>Applies to event names, parameter keys and user property names.</summary>
         public readonly string[] ReservedPrefixes;
         public readonly int MaxUserIdLength;
         public readonly int MaxUserPropertyNameLength;
@@ -1520,6 +1519,7 @@ Track(Durable) ──Commit+──► MarkJournalDirty+ ──► SaveJournalIfD
 Flush ──Send ─ Release+ (Durable) ──► MarkJournalDirty (hoãn) ──► finally: SaveJournalIfDirty
 boot ──► AnalyticsJournalBootStep+ ──AttachJournal+──► Load ─ RestoreRecord+ ─ MoveToFront+ ─ Save
 AnalyticsJournalBootStep+ ──Save──► BasePersistenceDataCollection.analyticsJournal+ ─ FlushAll
+Track · RestoreRecord ──CheckEventName+──► AnalyticsContract.CheckName · CheckReserved
 ```
 
 **Caller** — `IAnalyticsEvent.cs` › `AnalyticsDelivery`, thêm dưới `None`:
@@ -1760,6 +1760,19 @@ namespace Horcrux.Runtime.Abstractions.Persistence
 › `Track`, đoạn cũ:
 
 ```csharp
+            string nameError = AnalyticsContract.CheckName(name, limits.MaxNameLength, limits.ReservedPrefixes)
+                ?? AnalyticsContract.CheckReserved(name, limits.ReservedEventNames);
+```
+
+Đoạn mới:
+
+```csharp
+            string nameError = CheckEventName(name);
+```
+
+› `Track`, đoạn cũ:
+
+```csharp
             if (regularCount == regularCapacity)
             {
                 droppedFullCount++;
@@ -1876,6 +1889,11 @@ namespace Horcrux.Runtime.Abstractions.Persistence
 › thêm dưới `IsHeldForUserId`:
 
 ```csharp
+        // Track and the journal restore share one check: a record saved by an older build meets today's names.
+        private string CheckEventName(string name)
+            => AnalyticsContract.CheckName(name, limits.MaxNameLength, limits.ReservedPrefixes)
+                ?? AnalyticsContract.CheckReserved(name, limits.ReservedEventNames);
+
         private void Commit(int slot, string name, AnalyticsDelivery delivery)
         {
             freeCount--;
@@ -1895,7 +1913,7 @@ namespace Horcrux.Runtime.Abstractions.Persistence
 
         private void RestoreRecord(AnalyticsJournalRecord saved)
         {
-            string error = AnalyticsContract.CheckName(saved.Name, limits.MaxNameLength, limits.ReservedPrefixes);
+            string error = CheckEventName(saved.Name);
             if (error == null && durableCount == durableCapacity)
                 error = $"durable quota full ({durableCapacity})";
 
@@ -2120,7 +2138,7 @@ Test dùng journal giả trong RAM (đếm lượt `Save`, giữ danh sách cu�
 | sink `Unavailable`, Track `e`, `d`; Flush | 0 dòng; journal vẫn [`d`]; `PendingCount` 1 |
 | durable capacity 1, Track `d1`, `d2` | `LogError` "Durable quota full (1) — 'd2' dropped." |
 | Track `d` trước attach | `Save` 0 lượt; sau attach journal = [`d`] |
-| journal [tên `1x`, `Integer` = "abc", hợp lệ `d`]; attach | 2 `LogError`; journal sau attach = [`d`] |
+| journal [tên `1x`, tên `session_start`, `Integer` = "abc", hợp lệ `d`]; attach | 3 `LogError`; journal sau attach = [`d`] |
 | sink ném ở `Send` của `d`; Flush | `LogError`; journal rỗng (không gửi lại vòng vô tận) |
 | attach lần hai | `LogError` "already attached" |
 | qua `BasePersistenceDataCollection` thật: Track `d`, dựng collection mới từ PlayerPrefs, `Initialize`, bước journal mới `Load` | trả [`d`] với đủ tham số, kiểu, giá trị |
@@ -2253,119 +2271,7 @@ namespace Horcrux.Runtime.Utilities.Common
 
 ---
 
-## GĐ6 — xong thì event của một màn mang ngữ cảnh của đúng lần mở đó; lối mở không để lại giá trị cho lần sau
-
-```
-lối mở (dự án) ──Request+ · DiscardRequest+──► OpenContext<T>+ (Abstractions/Foundations/Analytics)
-màn (dự án) ──Open()+ · Open(mặc định)+ · Close+──► OpenContext<T>
-event của màn (dự án) ──Current+ · Last+──► tham số lúc dựng event, trước Track
-```
-
-Mỗi màn một instance, kiểu ngữ cảnh (enum, struct) là từ vựng của dự án. Màn chỉ mở qua lối mở gọi `Open()`; màn tự mở
-được (tab, tự bật) gọi `Open(mặc định)`.
-
-**Phần được gọi** — `Runtime/Abstractions/Foundations/Analytics/OpenContext.cs`:
-
-```csharp
-using UnityEngine;
-
-namespace Horcrux.Runtime.Abstractions.Analytics
-{
-    /// <summary>
-    /// Context (placement, source) of one opening of a screen, for that screen's events. An entry point requests it
-    /// before opening; the screen consumes the request once, so a later opening never inherits it. Main thread only.
-    /// </summary>
-    public sealed class OpenContext<TContext> where TContext : struct
-    {
-        private TContext requested;
-        private bool hasRequest;
-
-        public bool IsOpen { get; private set; }
-
-        /// <summary>Context of the opening in progress; default while closed.</summary>
-        public TContext Current { get; private set; }
-
-        /// <summary>Context of the latest opening, kept after Close for results that arrive after the screen closed.</summary>
-        public TContext Last { get; private set; }
-
-        /// <summary>Entry point, before it opens the screen. A second request before Open replaces the first.</summary>
-        public void Request(TContext context)
-        {
-            requested = context;
-            hasRequest = true;
-        }
-
-        /// <summary>Entry point requested but the screen did not open (already open, blocked).</summary>
-        public void DiscardRequest()
-        {
-            hasRequest = false;
-        }
-
-        /// <summary>Screen that only opens through entry points: a missing request is a wiring bug.</summary>
-        public TContext Open()
-        {
-            if (hasRequest)
-                return Begin(requested);
-
-            // An empty context shows on the dashboard as a hole; the previous opening's would look valid.
-            Debug.LogError($"[OpenContext<{typeof(TContext).Name}>]: opened without Request — an entry point does not set its context.");
-            IsOpen = true;
-            Current = default;
-            return default;
-        }
-
-        /// <summary>Screen that also opens by itself (tab, auto-open): no request means <paramref name="whenNotRequested"/>.</summary>
-        public TContext Open(TContext whenNotRequested)
-        {
-            return Begin(hasRequest ? requested : whenNotRequested);
-        }
-
-        /// <summary>
-        /// Screen closed. True only for the first Close of an opening: its end event goes out once, with
-        /// <paramref name="closed"/>. Inside OnDisable, activeSelf is already false and cannot tell.
-        /// </summary>
-        public bool Close(out TContext closed)
-        {
-            closed = Current;
-            if (!IsOpen)
-                return false;
-
-            IsOpen = false;
-            Current = default;
-            return true;
-        }
-
-        private TContext Begin(TContext context)
-        {
-            hasRequest = false;
-            IsOpen = true;
-            Current = context;
-            Last = context;
-            return context;
-        }
-    }
-}
-```
-
-`Tests/EditMode/OpenContextTests.cs` (agent), ngữ cảnh là enum `{ None, A, B, Fallback }`:
-
-| Input | Kỳ vọng |
-|---|---|
-| `Request(A)`, `Open(Fallback)` | trả `A`; `Current` = `Last` = `A`; `IsOpen` |
-| như trên, `Close(out _)`, `Open(Fallback)` | trả `Fallback`: yêu cầu chỉ dùng một lần |
-| `Open(Fallback)` không có yêu cầu | trả `Fallback` |
-| `Request(A)`, `Request(B)`, `Open(Fallback)` | trả `B` |
-| `Request(A)`, `DiscardRequest()`, `Open(Fallback)` | trả `Fallback` |
-| `Request(A)`, `Open()` | trả `A`, không log |
-| `Request(A)`, `Open()`, `Close(out _)`, `Open()` | lần hai `LogError`, trả `None`; `IsOpen`; `Last` vẫn `A` |
-| `Request(A)`, `Open()`, `Close(out c)` | trả true, `c` = `A`; `IsOpen` false; `Current` = `None`; `Last` = `A` |
-| như trên, `Close(out c)` lần hai | trả false, `c` = `None` |
-| `Close(out c)` chưa từng `Open` | trả false, `c` = `None` |
-| `Open(A)`, `Open(B)` không `Close` | `Current` = `Last` = `B` |
-
----
-
-## GĐ7 — xong thì build debug in mỗi event gửi đi hay bị bỏ im lặng ra log, cùng dòng với recorder
+## GĐ6 — xong thì build debug in mỗi event gửi đi hay bị bỏ im lặng ra log, cùng dòng với recorder
 
 ```
 AnalyticsService ──echoToLog+ && Debug.isDebugBuild──► AnalyticsPipeline.EchoesToLog+
@@ -2375,9 +2281,6 @@ AnalyticsPipeline ─ Send ─► IAnalyticsSink
 AnalyticsPipeline.EchoSent ─┬─► AnalyticsLine+ (Implementations/Foundations/Analytics)
 AnalyticsRecorderSink.Send ─┘
 ```
-
-Event vi phạm hợp đồng đã có `LogError` nêu tên; echo chỉ thêm ba ngả bỏ chưa nêu tên event. Dòng log và dòng recorder
-chung một hàm, nên dòng đọc từ logcat so thẳng được với kỳ vọng của test.
 
 **Host** — `AnalyticsService.cs` › field, thêm dưới `durableCapacity`:
 
@@ -2529,6 +2432,115 @@ namespace Horcrux.Runtime.Implementations.Analytics
 
 ---
 
+## GĐ7 — xong thì event của một màn mang ngữ cảnh của đúng lần mở đó; lối mở không để lại giá trị cho lần sau
+
+```
+lối mở (dự án) ──Request+ · DiscardRequest+──► OpenContext<T>+ (Abstractions/Foundations/Analytics)
+màn (dự án) ──Open()+ · Open(mặc định)+ · Close+──► OpenContext<T>
+event của màn (dự án) ──Current+ · Last+──► tham số lúc dựng event, trước Track
+```
+
+**Phần được gọi** — `Runtime/Abstractions/Foundations/Analytics/OpenContext.cs`:
+
+```csharp
+using UnityEngine;
+
+namespace Horcrux.Runtime.Abstractions.Analytics
+{
+    /// <summary>
+    /// Context (placement, source) of one opening of a screen, for that screen's events. An entry point requests it
+    /// before opening; the screen consumes the request once, so a later opening never inherits it. Main thread only.
+    /// </summary>
+    public sealed class OpenContext<TContext> where TContext : struct
+    {
+        private TContext requested;
+        private bool hasRequest;
+
+        public bool IsOpen { get; private set; }
+
+        /// <summary>Context of the opening in progress; default while closed.</summary>
+        public TContext Current { get; private set; }
+
+        /// <summary>Context of the latest opening, kept after Close for results that arrive after the screen closed.</summary>
+        public TContext Last { get; private set; }
+
+        /// <summary>Entry point, before it opens the screen. A second request before Open replaces the first.</summary>
+        public void Request(TContext context)
+        {
+            requested = context;
+            hasRequest = true;
+        }
+
+        /// <summary>Entry point requested but the screen did not open (already open, blocked).</summary>
+        public void DiscardRequest()
+        {
+            hasRequest = false;
+        }
+
+        /// <summary>Screen that only opens through entry points: a missing request is a wiring bug.</summary>
+        public TContext Open()
+        {
+            if (hasRequest)
+                return Begin(requested);
+
+            // An empty context shows on the dashboard as a hole; the previous opening's would look valid.
+            Debug.LogError($"[OpenContext<{typeof(TContext).Name}>]: opened without Request — an entry point does not set its context.");
+            IsOpen = true;
+            Current = default;
+            return default;
+        }
+
+        /// <summary>Screen that also opens by itself (tab, auto-open): no request means <paramref name="whenNotRequested"/>.</summary>
+        public TContext Open(TContext whenNotRequested)
+        {
+            return Begin(hasRequest ? requested : whenNotRequested);
+        }
+
+        /// <summary>
+        /// Screen closed. True only for the first Close of an opening: its end event goes out once, with
+        /// <paramref name="closed"/>. Inside OnDisable, activeSelf is already false and cannot tell.
+        /// </summary>
+        public bool Close(out TContext closed)
+        {
+            closed = Current;
+            if (!IsOpen)
+                return false;
+
+            IsOpen = false;
+            Current = default;
+            return true;
+        }
+
+        private TContext Begin(TContext context)
+        {
+            hasRequest = false;
+            IsOpen = true;
+            Current = context;
+            Last = context;
+            return context;
+        }
+    }
+}
+```
+
+`Tests/EditMode/Analytics/OpenContextTests.cs` (agent), ngữ cảnh là enum `{ None, A, B, Fallback }`:
+
+| Input | Kỳ vọng |
+|---|---|
+| `Request(A)`, `Open(Fallback)` | trả `A`; `Current` = `Last` = `A`; `IsOpen` |
+| như trên, `Close(out _)`, `Open(Fallback)` | trả `Fallback`: yêu cầu chỉ dùng một lần |
+| `Open(Fallback)` không có yêu cầu | trả `Fallback` |
+| `Request(A)`, `Request(B)`, `Open(Fallback)` | trả `B` |
+| `Request(A)`, `DiscardRequest()`, `Open(Fallback)` | trả `Fallback` |
+| `Request(A)`, `Open()` | trả `A`, không log |
+| `Request(A)`, `Open()`, `Close(out _)`, `Open()` | lần hai `LogError`, trả `None`; `IsOpen`; `Last` vẫn `A` |
+| `Request(A)`, `Open()`, `Close(out c)` | trả true, `c` = `A`; `IsOpen` false; `Current` = `None`; `Last` = `A` |
+| như trên, `Close(out c)` lần hai | trả false, `c` = `None` |
+| `Close(out c)` chưa từng `Open` | trả false, `c` = `None` |
+| `Open(A)`, `Open(B)` không `Close` | `Current` = `Last` = `B` |
+
+---
+
 ## GĐ8 — xong thì phần UI dùng lại ở nhiều màn gửi ngữ cảnh (placement) của màn đang chứa nó, đọc lúc bấm
 
 ```
@@ -2537,12 +2549,6 @@ phần UI được track (dự án) ──UiContext.TryResolve+──► IUiCont
 cú bấm: phản hồi click (gồm analytics) ─► rồi mới handler (đổi tab, đóng màn)
 test prefab (dự án) ──UiContext.TryResolve, cùng hàm──► mọi phần được track trong mỗi prefab màn: false là đỏ
 ```
-
-Ngữ cảnh là thuộc tính của màn chứa, không của nút: ô khai trên phần dùng chung (nút đóng, nút mở cửa hàng) theo prefab lồng
-mang giá trị của màn gắn đầu tiên tới mọi màn. Màn khai một lần trên gốc; phần UI tìm lên cha lúc gửi. Kiểu ngữ cảnh (enum,
-chuỗi) là từ vựng của dự án. Ô ghi đè trên phần UI, nếu dự án cần, kiểm ở caller trước `TryResolve`. Gửi trước handler của cú
-bấm, vì handler đổi tab, đóng màn thì đọc ra màn mới. Khác GĐ6: `OpenContext` trả *màn này mở từ đâu*, GĐ này trả *phần UI
-này nằm ở màn nào*.
 
 **Phần được gọi** — `Runtime/Abstractions/Foundations/Analytics/IUiContextSource.cs`:
 
@@ -2594,7 +2600,7 @@ namespace Horcrux.Runtime.Abstractions.Analytics
 }
 ```
 
-`Tests/EditMode/UiContextTests.cs` (agent), nguồn thử là MonoBehaviour `IUiContextSource<string>` có `Context` chỉnh tay:
+`Tests/EditMode/Analytics/UiContextTests.cs` (agent), nguồn thử là MonoBehaviour `IUiContextSource<string>` có `Context` chỉnh tay:
 
 | Input | Kỳ vọng |
 |---|---|
@@ -2612,13 +2618,14 @@ namespace Horcrux.Runtime.Abstractions.Analytics
 
 | Chỗ | Đổi |
 |---|---|
-| dự án | không ở Plan này: event, placement, chống gian lận, adapter Zego là việc riêng sau khi developer gõ xong. Riêng ngữ cảnh mở màn: `Event_IAP_TRACK` bỏ ba biến static (`requestedPlacement`, `lastShopPlacement`, `openShop`), giữ một `OpenContext<PLACEMENT>`, end của shop gửi khi `Close` trả true với placement là `closed`; asmdef `Core` tham chiếu `com.horcrux.runtime`; test snapshot `IapTrack_*` của dự án phải xanh nguyên |
+| dự án — các event còn lại, placement, chống gian lận, adapter Zego | việc riêng sau khi developer gõ xong, không ở Plan này |
+| dự án — ngữ cảnh mở màn (`iap_track`) | `Event_IAP_TRACK` bỏ ba biến static (`requestedPlacement`, `lastShopPlacement`, `openShop`), giữ một `OpenContext<PLACEMENT>`, end của shop gửi khi `Close` trả true với placement là `closed`; asmdef `Core` tham chiếu `com.horcrux.runtime`; test snapshot `IapTrack_*` xanh nguyên |
 | dự án — user id, `audience_track` | nguồn adid (`FirebaseService.SetUserIdFromAdjustAsync`) bỏ hạn chờ riêng và cổng `RegisterOnUserIdSettled`: có adid lúc nào gọi `IAnalyticsService.SetUserId` lúc đó · `UserSegmentTrackingBridge` bỏ hàng giữ và khoá `audience_start_pending`: `start` khai `Durable \| AwaitUserId`, `switch` khai `AwaitUserId`, Track ngay trong handler `UserSegmentChanged` — phân tập nằm trong `BasePersistenceDataCollection` nên journal xuống đĩa cùng lượt với tập vừa xếp · `AnalyticsJournalBootStep` xếp ngay sau bước save, trước `user_segmentation_host`, không thì `start` lúc boot nằm RAM chờ gắn journal và mất khi app chết · kịch bản 5a, 5b, dấu hiệu hỏng của `Assets/_Modules/Tracking/AudienceTrack.md` phải còn đúng |
 | dự án — ngữ cảnh UI (`ui_track`) | `UiTrackPlacement`, `UiTrackPlacementByTab` giữ nguyên component (GUID trên prefab không đổi), đổi sang `IUiContextSource<string>` (`Placement` thành `Context`); xoá `IUiTrackPlacement` cùng `.meta`; `UiClickTracking.ResolvePlacement` giữ ô ghi đè của nút, rỗng thì `UiContext.TryResolve`; asmdef chứa `UiClickTracking` tham chiếu `com.horcrux.runtime`. Nghiệm thu: grep `IUiTrackPlacement` ra 0 dòng; `UiTrackPopupPrefabTests` xanh nguyên, bỏ nguồn khỏi một màn thì đỏ |
-| `docs/Runtime/Analytics/Analytics.md` + `.html` | mới, từ code: hợp đồng ở cửa ghi, ba loại delivery, cửa sổ mất và trùng, đồng hồ phiên, *Trước khi chạy* gộp hai Editor setup trên; cách khai event của dự án: nhãn bằng enum, event nhiều action mỗi action một struct, bảng *(event, action) → khoá* ghi cả khoá cố ý không có để trả lời QA; mục *Event không qua cửa ghi*: SDK nào tự gửi event lên cùng backend, dự án giữ bảng *event, action → bên gửi (game, SDK) → file* trong tài liệu tracking của mình |
+| `docs/Runtime/Analytics/Analytics.md` + `.html` | mới, từ code: hợp đồng ở cửa ghi, ba loại delivery, cửa sổ mất và trùng, đồng hồ phiên, hai tiện ích ngữ cảnh, *Trước khi chạy* gộp hai Editor setup trên; cách khai event của dự án (nhãn bằng enum, mỗi action một struct); bảng spec dự án giữ trong tài liệu tracking của mình: mỗi hàng *(event, action) → khoá, gồm khoá cố ý không có → bên gửi (game kèm file, hay SDK)*, để QA báo thiếu khoá thì trả lời từ bảng |
 | chơi thử trên máy | theo bảng Kịch bản với DeviceProbe: `events --log` chạy nền, cuối buổi `timeline --expect` với file `.expect` của dự án và `timeline --name <event> --keys <khoá>` cho event nhiều action; số `ad_impression` so với số lượt quảng cáo đã hiện — event SDK gửi thẳng không qua recorder nên chỉ kiểm được ở đây |
 | `Editor/DeviceProbe/Tools~/device.py` `timeline` + `docs/Editor/DeviceProbe.md` | đọc thêm dòng `[Analytics]: sent` của tag Unity như một nguồn event, so được với `--expect`; nghiệm thu trên log của build debug đầu tiên chạy bản này |
-| `Plans/SystemPlan.md` › bảng hệ, hàng 12 · bảng *Hệ đã có plan chi tiết*, hàng §12 | trỏ sang `docs/Runtime/Analytics/Analytics.md`, ghi các điểm lệch có chủ ý so với §12 (một sink, không filter "một lần trong đời") |
+| `Plans/SystemPlan.md` › bảng hệ, hàng 12 · bảng *Hệ đã có plan chi tiết*, hàng §12 | trỏ sang `docs/Runtime/Analytics/Analytics.md`, ghi các điểm lệch có chủ ý so với §12 (một sink, cờ "một lần trong đời" nằm ở save của dự án, không ở filter) |
 | Plan này | xoá cùng `.meta`; grep con trỏ chết trong `Assets/Horcrux` |
 
 ## Không làm · Mở rộng sau
@@ -2626,7 +2633,7 @@ namespace Horcrux.Runtime.Abstractions.Analytics
 | | Phương án | Vì sao |
 |---|---|---|
 | bỏ | fan-out nhiều sink (§12 cũ) | mỗi dự án đang có một backend phân tích; Adjust doanh thu đi đường riêng. Thêm sau là một sink gộp, pipeline không đổi |
-| bỏ | filter, cờ "một lần trong đời" trong Horcrux | cờ phải nằm trong save cạnh sự thật của dự án; đặt cờ rồi Track `Durable` trong cùng đoạn đồng bộ đã cho đủ nguyên tử |
+| bỏ | cờ "một lần trong đời" do filter của Horcrux giữ (§12 cũ) | cờ phải nằm trong save cạnh sự thật của dự án; đặt cờ rồi Track `Durable` trong cùng đoạn đồng bộ đã cho đủ nguyên tử |
 | bỏ | filter đọc tham số (bỏ event có nguồn cheat của user thật) | nơi phát biết nguồn và bỏ được ở đó; filter đọc tham số phải chạy sau `WriteParameters`, hợp đồng nặng thêm cho một ca |
 | bỏ | `Log(string, Dictionary)` hay nhận `IAnalyticsEvent` không generic | cấp phát và boxing ở chỗ gọi dày nhất; typo tên chỉ lộ trên dashboard |
 | bỏ | cắt cụt text dài, sửa hộ tên sai | dashboard có hàng mà sai nghĩa; từ chối cả event kèm `LogError` thì lộ ngay lúc chơi thử |
@@ -2653,6 +2660,6 @@ namespace Horcrux.Runtime.Abstractions.Analytics
 | bỏ | cache kết quả `TryResolve` trên phần UI | chạy một lần mỗi cú bấm; cache sai khi phần UI đổi cha hay màn đổi tab |
 | sau | Editor audit dùng chung quét mọi prefab màn tìm phần được track không ra ngữ cảnh | khi dự án thứ hai cần; giờ test EditMode của dự án gọi thẳng `TryResolve`, cùng hàm runtime dùng |
 | sau | mọi event chờ user id | đổi mặc định `Delivery` của event dự án; pipeline đã hỗ trợ |
-| sau | một nguồn spec cho mỗi dự án: mỗi hàng *(event, action) → khoá → bên gửi (game, SDK)*, hàng game kèm mọi chỗ Track (file:dòng, nhãn gửi), kể cả đường cheat, khôi phục, để thấy cặp không ai gửi và chỗ gửi lệch nhãn; từ đó sinh test khoá qua `AnalyticsRecorderSink` cho hàng game gửi và file `--expect` của DeviceProbe `timeline` cho mọi hàng — so theo cặp (event, action), mọi event đủ khoá và không mang khoá spec không khai, không dừng ở "có ít nhất một event khớp" | khi dự án có từ ba file `.expect` viết tay: bảng chép tay ở ba chỗ (spec, test, `.expect`) bắt đầu lệch nhau và sót cặp |
-| sau | event sổ nhận–dùng tài nguyên (`in` ở cửa ghi ví kèm số dư sau, `out` ở chỗ dùng có ngữ cảnh ván, lượt miễn phí ghi nhận rồi trừ) | luật của ví, không của cửa ghi analytics: thuộc `Horcrux_SpendGate_Plan.md`. Phép kiểm sổ liền mạch (mỗi tài nguyên: số dư sau của event trước ± lượng = số dư sau của event này) chạy trên dòng `AnalyticsRecorderSink` và `timeline`, đi cùng công cụ so spec ở hàng trên |
+| sau | công cụ so spec với code: bảng spec của dự án, hàng game kèm mọi chỗ Track (file:dòng, nhãn, cả đường cheat, khôi phục), sinh test khoá qua `AnalyticsRecorderSink` và file `--expect` cho DeviceProbe `timeline`; so theo cặp (event, action): đủ khoá, không thừa khoá, thấy cặp không ai gửi và chỗ gửi lệch nhãn | khi dự án có từ ba file `.expect` viết tay: ba bản chép tay (spec, test, `.expect`) bắt đầu lệch nhau và sót cặp |
+| sau | event sổ nhận–dùng tài nguyên: `in` ở cửa ghi ví kèm số dư sau, `out` ở chỗ dùng có ngữ cảnh ván, lượt miễn phí ghi nhận rồi trừ; phép kiểm sổ liền mạch (số dư sau của event trước ± lượng = số dư sau của event này) chạy trên dòng recorder và `timeline` | luật của ví, không của cửa ghi analytics: thêm vào `Horcrux_SpendGate_Plan.md` khi làm ví |
 | sau | bật echo trên build phát hành từ cheat | khi QA kiểm tracking trên build phát hành; pipeline đã có `EchoesToLog` |
