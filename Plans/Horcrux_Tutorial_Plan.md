@@ -24,7 +24,7 @@ Kiểm (từ gốc dự án): `bash "Assets/Horcrux/Editor/CompileCheck/Tools~/v
 | cả hai phía không vừa | kẹp hộp vào vùng, mũi tên đi theo hộp | mũi tên dính hộp, đầu có thể đè đích (đổi so với bản tạm: mũi tên đứng ở mép đích) |
 | đích sát mép trái | kẹp mũi tên cách mép `arrowCornerInset` | mũi tên không rơi vào góc bo hộp |
 | hộp rộng hơn vùng | đặt giữa vùng | tràn đều hai bên (đổi so với bản tạm: sát trái, tràn phải) |
-| key `tutorial_progress` trống trên asset collection | tiến độ không lưu, không log | lượt dạy Level 1 lặp lại mỗi lần mở app |
+| key `tutorial_progress` trống trên asset collection | collection `LogError` `has an empty key` lúc boot, bỏ entry: `Value` null, `PlayAsync` ném `NullReferenceException` ở `IsCompleted` | không lượt dạy nào chạy; lỗi trong Console |
 
 ## Flow
 
@@ -108,8 +108,9 @@ namespace Horcrux.Runtime.Abstractions.Persistence
     {
         [Splitter("Tutorial")]
         [SerializeField, MarkedPersistence]
-        // Name is the asset's YAML key: renaming drops the filled Key and progress silently stops saving.
-        private PersistenceDataEntry<TutorialProgress> tutorialProgress;
+        // Not private: the entry scan reads fields off the derived type, and reflection skips a base class's privates.
+        // Name is the asset's YAML key: renaming drops the filled Key, the entry is rejected and Value stays null.
+        protected internal PersistenceDataEntry<TutorialProgress> tutorialProgress;
 
         public PersistenceDataEntry<TutorialProgress> TutorialProgress => tutorialProgress;
     }
