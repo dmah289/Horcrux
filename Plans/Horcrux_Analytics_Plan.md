@@ -15,6 +15,8 @@ Kiểm: `bash "<horcrux>/Editor/CompileCheck/Tools~/verify.sh" --csproj com.horc
 | nhãn (nơi nhận, nguồn) ghi bằng enum của dự án | ghi tên member, bỏ `_` đầu (`_in` → `in`) | mọi chỗ gửi một kịch bản dùng một member, không lệch thành hai chữ |
 | nhãn là số ép sang enum, không phải member đã khai | từ chối cả event | `LogError` nêu giá trị và kiểu enum |
 | event nhiều action (nhận, dùng, mở khoá), spec khai khoá riêng mỗi action | mỗi action một struct cùng `Name`, khoá bắt buộc nằm ở constructor | action thiếu khoá thì không biên dịch; test so nguyên dòng nên khoá cố ý không có cũng được kiểm |
+| SDK bên thứ ba tự gửi event lên cùng backend (doanh thu quảng cáo, vòng đời quảng cáo) | không qua cửa ghi: không filter, không kiểm hợp đồng, không recorder, không echo | tên, khoá theo SDK; lệch spec chỉ sửa ở SDK. Tài liệu tracking của dự án giữ bảng *event → SDK gửi → file* để QA báo thiếu khoá biết ngay không phải code game |
+| một tên event hai bên gửi: SDK gửi vài action, game gửi action SDK không có | struct của game chỉ khai action game sở hữu, cùng `Name` | tài liệu tracking của dự án ghi mỗi action ai gửi; sửa khoá của action nào thì biết sửa ở game hay chờ SDK |
 | `WriteParameters` ném giữa chừng | bỏ nháp, slot không bị chiếm | `LogError` + exception; event sau không hỏng |
 | state nguồn đổi sau Track, trước flush | bản ghi đã chụp | dashboard có giá trị lúc xảy ra |
 | Track, `SetUserId` từ thread khác (callback SDK) | từ chối | `LogError`; callback phải về main thread trước |
@@ -24,18 +26,23 @@ Kiểm: `bash "<horcrux>/Editor/CompileCheck/Tools~/verify.sh" --csproj com.horc
 | sink ném khi gửi một event | bỏ event đó | `LogError`; event còn lại vẫn đi |
 | sink gọi Track ngay trong lúc gửi | xếp sau lượt đang chạy | đi ở flush sau |
 | scene thiếu `AnalyticsService` | — | `LogError` mỗi Track, kèm tên event |
-| filter của dự án chặn tên | bỏ ở Track | không gì lên dashboard, không log |
+| filter của dự án chặn tên | bỏ ở Track | không gì lên dashboard; lần chặn đầu mỗi phiên một `LogWarning` nêu filter và tên, mọi build; build debug thêm `dropped <tên> — filter` mỗi event |
+| build debug (Editor, development build) gửi event tới sink | log một dòng `[Analytics]: sent` cùng dạng dòng recorder | đọc event trên máy từ logcat, không cần DebugView; build phát hành không log |
 | app xuống nền | flush ngay, đồng hồ phiên dừng | event đã Track tới SDK trước khi OS có thể giết app |
 | app chết trước flush cuối frame | event thường trong RAM mất | mất tối đa một frame event thường |
 | event `AwaitUserId` khi chưa có user id | giữ trong hàng | đi sau dòng user id; event khác không bị chặn |
-| user id không tới sau 10 s thời gian thực | hết chờ | event đang giữ đi không kèm user id |
+| chuỗi event có thứ tự (bắt đầu rồi chuyển) mà chỉ event đầu `AwaitUserId` | event sau không bị giữ | event sau tới trước event đầu: event cùng chuỗi cùng có hoặc cùng không có `AwaitUserId` |
+| user id không tới sau `userIdWaitSeconds` (hiện 10 s) thời gian thực | hết chờ | event đang giữ đi không kèm user id |
+| user id tới sau khi hết chờ | gửi ở flush kế | event từ đó mang user id; nguồn id của dự án không tự đếm hạn, có id lúc nào gọi `SetUserId` lúc đó |
 | `SetUserId` null, rỗng, dài quá 256 | từ chối | `LogError`; event giữ tiếp tục chờ |
+| tên event hay user property sink giữ riêng (`session_start`, `user_id`) | từ chối | `LogError`; sink vốn bỏ im lặng; user id đi qua `SetUserId` |
 | `SetUserProperty` | gửi ở flush kế, trước mọi event trong hàng | mọi event của flush đó mang property mới, kể cả event Track trước lời gọi |
 | event `Durable` | ghi đĩa trước khi Track trả về | sống qua app chết |
 | dự án đặt cờ "đã gửi" trong save rồi Track `Durable` trong cùng đoạn đồng bộ | một lượt ghi đĩa mang cả cờ lẫn event | không có cờ bật mà event mất |
 | app chết sau khi giao SDK, trước khi journal xoá bản ghi | phiên sau gửi lại | trùng tối đa các event Durable của flush cuối — ít nhất một lần |
 | phiên sau mở | nạp journal, xếp bản ghi lên đầu hàng | event bù đi trước event phiên mới, mang thời điểm gửi lại |
 | Track `Durable` trước khi journal gắn | ở RAM, ghi đĩa lúc gắn | chết trước lúc gắn thì mất |
+| event một lần `Durable \| AwaitUserId`, app chết trước khi có user id | journal giữ bản ghi kèm cả hai cờ | phiên sau nạp lên đầu hàng, giữ tới user id của phiên đó hoặc hết chờ, rồi mới gửi |
 | hàng Durable đầy (16) | bỏ event mới nhất | `LogError` kèm tên event |
 | journal của build cũ trái hợp đồng hiện tại | bỏ bản ghi đó | `LogError` mỗi bản ghi; bản ghi khác vẫn về |
 | bước journal chạy trước khi save nạp xong | không gắn | `LogError` chỉ ra Order |
@@ -48,6 +55,7 @@ Kiểm: `bash "<horcrux>/Editor/CompileCheck/Tools~/verify.sh" --csproj com.horc
 | màn chỉ mở qua lối mở mà không lối nào đặt | `Open()` không có yêu cầu | `LogError`; event mang ngữ cảnh rỗng, không mang của lần trước |
 | lối mở đặt mà màn không mở (đã mở sẵn, bị chặn) | lối mở gọi `DiscardRequest` | lần mở sau không mang ngữ cảnh cũ |
 | event sau show (bấm, kết quả về sau khi màn đóng) | đọc `Current` lúc màn mở, `Last` sau khi đóng | mang ngữ cảnh của đúng lần mở đó |
+| màn gửi end lúc đóng (vd. từ `OnDisable`) khi `Close` trả true | `Close` trả true một lần cho mỗi lần mở, kèm ngữ cảnh lần đó | end đi đúng một lần, cùng ngữ cảnh với show; đóng khi chưa mở không gửi gì |
 | phần UI dùng lại (nút đóng, nút mở cửa hàng) lồng trong nhiều màn | `UiContext.TryResolve` lấy `IUiContextSource` gần nhất phía trên | event mang ngữ cảnh của màn đang chứa, không của màn gắn đầu tiên |
 | màn có popup con, cả hai khai ngữ cảnh | nguồn gần nhất thắng | phần UI trong popup con mang ngữ cảnh popup con |
 | màn đổi ngữ cảnh theo trạng thái (tab) | `Context` đọc trạng thái lúc gọi | event mang tab đang đứng lúc bấm |
@@ -63,9 +71,10 @@ AnalyticsService  (Implementations/Foundations/Analytics, DontDestroyOnLoad)
  ├─ Track(in evt) ─► AnalyticsPipeline.Track ─ filter ─ CheckName ─ quota ─ WriteParameters(AnalyticsWriter) ─ Commit
  │                                             (AnalyticsContract)                                  │ Durable
  ├─ ScheduleFlush ─ LastPostLateUpdate ─► Flush ─ SendUserState ─ Send(slot) ─► IAnalyticsSink      ▼
+ │        build debug: Send, bỏ ở filter · hàng đầy · sink hỏng ─► Debug.Log (AnalyticsLine)
  ├─ OnApplicationPause/Focus ─► AppBackgroundEdge ─► Clock.SetInBackground · Flush     IAnalyticsJournal.Save
  ├─ SetUserId / SetUserProperty ─► pipeline (chờ) ─► Flush                                          │
- ├─ EndUserIdWaitAsync (10 s realtime) ─► EndUserIdWait                                             ▼
+ ├─ EndUserIdWaitAsync (userIdWaitSeconds, realtime) ─► EndUserIdWait                               ▼
  └─ Clock ─► SessionClock (Utilities/Common)              AnalyticsJournalBootStep (Implementations/Composites)
                                                               └─► BasePersistenceDataCollection.FlushAll
 boot: AnalyticsJournalBootStep.InitializeAsync ─► AttachJournal ─► Load ─► RestoreRecord ─► đầu hàng
@@ -78,7 +87,7 @@ IAnalyticsSink ◄── FirebaseAnalyticsSink (Vendors/Firebase/Analytics) ◄�
 
 ## Thuật toán
 
-`AnalyticsPipeline` cấp phát một lần lúc dựng; Track và Flush không cấp phát ở event thường.
+`AnalyticsPipeline` cấp phát một lần lúc dựng; Track và Flush không cấp phát ở event thường khi echo tắt (build phát hành).
 
 ```
 slot i  : records[i] {Name, Delivery, ParameterCount}  +  parameters[i·25 … i·25+24]
@@ -873,6 +882,7 @@ namespace Horcrux.Runtime.Abstractions.Analytics
 
 ```csharp
         private bool hasReportedUnavailable;
+        private bool hasReportedFiltered;
         private IAnalyticsFilter filter;
 ```
 
@@ -894,7 +904,28 @@ namespace Horcrux.Runtime.Abstractions.Analytics
                 return;
 
             if (filter != null && !filter.IsAllowed(name))
+            {
+                ReportFiltered(name);
                 return;
+            }
+```
+
+› Class Methods, thêm dưới `ReportDroppedFull`:
+
+```csharp
+            droppedFullCount = 0;
+        }
+
+        private void ReportFiltered(string name)
+        {
+            // Without a trace, a build whose filter blocks everything (a cheat flag on a QA device) reads as a game
+            // that tracks nothing. One line per session keeps a blocked player's log readable.
+            if (hasReportedFiltered)
+                return;
+
+            hasReportedFiltered = true;
+            Debug.LogWarning($"[Analytics]: {filter.GetType().Name} blocked '{name}'; later blocks this session are not logged.");
+        }
 ```
 
 **Sink khởi tạo bất đồng bộ** — `IAnalyticsSink.cs`, thêm `using`:
@@ -1078,7 +1109,7 @@ Editor setup (làm khi chuyển dự án):
 
 | Input | Kỳ vọng |
 |---|---|
-| filter chặn `e1`; Track `e1`, `e2`; Flush | một dòng `e2`, không log |
+| filter chặn `e1`; Track `e1` hai lần, `e2`; Flush | một dòng `e2`; đúng một `LogWarning`, nêu tên type filter và `e1` |
 | `SetFilter(null)`; Track `e1`; Flush | một dòng `e1` |
 | *(PlayMode)* Track 3 event trong một frame | 0 dòng trước `yield return null`, 3 dòng sau |
 | *(PlayMode)* recorder `Pending`, Track 1, chờ 2 frame; đổi `Ready`, Track 1 | 0 dòng, rồi 2 dòng ở frame kế |
@@ -1091,9 +1122,10 @@ Editor setup (làm khi chuyển dự án):
 
 ```
 dự án ──SetUserId+ / SetUserProperty+──► AnalyticsService ──► AnalyticsPipeline (pendingUserId+, pendingUserProperties+)
-AnalyticsService ──EndUserIdWaitAsync+ (10 s)──► EndUserIdWait+
+AnalyticsService ──EndUserIdWaitAsync+ (userIdWaitSeconds)──► EndUserIdWait+
 Flush ──SendUserState+──► IAnalyticsSink.SetUserId+ / SetUserProperty+ ──► rồi event; slot IsHeldForUserId+ ở lại hàng
 IAnalyticsEvent.Delivery+ ──► AnalyticsDelivery+ { AwaitUserId }
+Track · SetUserProperty ──► AnalyticsContract.CheckReserved+ ◄── AnalyticsLimits.ReservedEventNames+ · ReservedUserPropertyNames+
 ```
 
 **Caller** — `IAnalyticsEvent.cs`, thay cả file:
@@ -1107,7 +1139,10 @@ namespace Horcrux.Runtime.Abstractions.Analytics
     public enum AnalyticsDelivery
     {
         None = 0,
-        /// <summary>Held until the user id reaches the sink, or the wait for it ends.</summary>
+        /// <summary>
+        /// Held until the user id reaches the sink, or the wait for it ends. Events not held overtake held ones, so
+        /// every event of one ordered sequence (start, then switch) carries this flag, or none does.
+        /// </summary>
         AwaitUserId = 1 << 1,
     }
 
@@ -1238,7 +1273,8 @@ namespace Horcrux.Runtime.Abstractions.Analytics
             if (!IsOnOwnerThread(name))
                 return;
 
-            string error = AnalyticsContract.CheckName(name, limits.MaxUserPropertyNameLength, limits.ReservedPrefixes);
+            string error = AnalyticsContract.CheckName(name, limits.MaxUserPropertyNameLength, limits.ReservedPrefixes)
+                ?? AnalyticsContract.CheckReserved(name, limits.ReservedUserPropertyNames);
             if (error == null && value != null && value.Length > limits.MaxUserPropertyValueLength)
                 error = $"'{name}' value is longer than {limits.MaxUserPropertyValueLength}";
 
@@ -1256,6 +1292,19 @@ namespace Horcrux.Runtime.Abstractions.Analytics
         {
             isUserIdWaitOver = true;
         }
+```
+
+› `Track`, đoạn cũ:
+
+```csharp
+            string nameError = AnalyticsContract.CheckName(name, limits.MaxNameLength, limits.ReservedPrefixes);
+```
+
+Đoạn mới:
+
+```csharp
+            string nameError = AnalyticsContract.CheckName(name, limits.MaxNameLength, limits.ReservedPrefixes)
+                ?? AnalyticsContract.CheckReserved(name, limits.ReservedEventNames);
 ```
 
 › `Track`, đoạn cũ:
@@ -1328,6 +1377,22 @@ namespace Horcrux.Runtime.Abstractions.Analytics
         }
 ```
 
+**Hợp đồng** — `AnalyticsContract.cs`, thêm dưới `CheckName`:
+
+```csharp
+        /// <summary>Whole names the sink keeps for itself; it drops a record using one without an error.</summary>
+        public static string CheckReserved(string name, string[] reservedNames)
+        {
+            for (int i = 0; i < reservedNames.Length; i++)
+            {
+                if (string.Equals(name, reservedNames[i], StringComparison.Ordinal))
+                    return $"'{name}' is a name the sink reserves";
+            }
+
+            return null;
+        }
+```
+
 **Sink** — `AnalyticsLimits.cs`, đoạn cũ:
 
 ```csharp
@@ -1350,9 +1415,12 @@ namespace Horcrux.Runtime.Abstractions.Analytics
         public readonly int MaxUserIdLength;
         public readonly int MaxUserPropertyNameLength;
         public readonly int MaxUserPropertyValueLength;
+        public readonly string[] ReservedEventNames;
+        public readonly string[] ReservedUserPropertyNames;
 
         public AnalyticsLimits(int maxNameLength, int maxParameterCount, int maxTextLength, string[] reservedPrefixes,
-            int maxUserIdLength, int maxUserPropertyNameLength, int maxUserPropertyValueLength)
+            int maxUserIdLength, int maxUserPropertyNameLength, int maxUserPropertyValueLength,
+            string[] reservedEventNames, string[] reservedUserPropertyNames)
         {
             MaxNameLength = maxNameLength;
             MaxParameterCount = maxParameterCount;
@@ -1361,6 +1429,8 @@ namespace Horcrux.Runtime.Abstractions.Analytics
             MaxUserIdLength = maxUserIdLength;
             MaxUserPropertyNameLength = maxUserPropertyNameLength;
             MaxUserPropertyValueLength = maxUserPropertyValueLength;
+            ReservedEventNames = reservedEventNames;
+            ReservedUserPropertyNames = reservedUserPropertyNames;
         }
 ```
 
@@ -1384,16 +1454,36 @@ namespace Horcrux.Runtime.Abstractions.Analytics
         public void SetUserProperty(string name, string value) => lines.Add($"user_property|{name}={value}");
 ```
 
-`FirebaseAnalyticsSink.cs` › `FirebaseLimits`, đoạn cũ:
+`FirebaseAnalyticsSink.cs` › `FirebaseLimits`, đoạn cũ. Hai danh sách chép từ tài liệu Firebase (reserved event names,
+reserved user property names); lúc gõ đối chiếu bản tài liệu của SDK đang dùng:
 
 ```csharp
+        public static readonly AnalyticsLimits FirebaseLimits =
             new(40, 25, 100, new[] { "firebase_", "google_", "ga_" });
 ```
 
 Đoạn mới:
 
 ```csharp
-            new(40, 25, 100, new[] { "firebase_", "google_", "ga_" }, 256, 24, 36);
+        // Static fields initialise in text order: both lists stay above FirebaseLimits, or it captures null.
+        private static readonly string[] ReservedEventNames =
+        {
+            "ad_activeview", "ad_click", "ad_exposure", "ad_query", "ad_reward", "adunit_exposure", "app_background",
+            "app_clear_data", "app_exception", "app_remove", "app_store_refund", "app_store_subscription_cancel",
+            "app_store_subscription_convert", "app_store_subscription_renew", "app_uninstall", "app_update",
+            "app_upgrade", "dynamic_link_app_open", "dynamic_link_app_update", "dynamic_link_first_open", "error",
+            "first_open", "first_visit", "in_app_purchase", "notification_dismiss", "notification_foreground",
+            "notification_open", "notification_receive", "os_update", "session_start", "session_start_with_rollout",
+            "user_engagement",
+        };
+
+        // user_id is the user id column on every event; it is set through SetUserId, never as a property.
+        private static readonly string[] ReservedUserPropertyNames =
+            { "first_open_time", "first_visit_time", "first_open_after_install", "last_deep_link_referrer", "user_id" };
+
+        public static readonly AnalyticsLimits FirebaseLimits =
+            new(40, 25, 100, new[] { "firebase_", "google_", "ga_" }, 256, 24, 36,
+                ReservedEventNames, ReservedUserPropertyNames);
 ```
 
 › thêm trên `ToFirebase`:
@@ -1411,11 +1501,14 @@ Event của test thêm `public AnalyticsDelivery Delivery => AnalyticsDelivery.N
 | Track `w` (`AwaitUserId`), `e`; Flush | một dòng `e`; `PendingCount` 1 |
 | tiếp: `SetUserId("u1")`; Flush | `user_id=u1` rồi `w` |
 | Track `w`; `EndUserIdWait()`; Flush | dòng `w`, không có `user_id` |
+| tiếp: `SetUserId("u1")`; Track `e`; Flush | `user_id=u1` rồi `e` |
 | `w1`, `e`, `w2`; Flush; `SetUserId`; Flush | `e`, rồi `user_id=…`, `w1`, `w2` |
 | `SetUserId(null)`, `""`, 257 ký tự | `LogError` mỗi ca; `w` vẫn giữ |
 | Track `e`; `SetUserProperty("p", "v")`; Flush | `user_property\|p=v` trước `e` |
 | `SetUserProperty("p", null)`; Flush | `user_property\|p=` |
 | `SetUserProperty("firebase_p", "v")` · tên 25 ký tự · value 37 ký tự | `LogError`, không dòng nào |
+| `SetUserProperty("user_id", "u")` · Track event tên `session_start` | `LogError` mỗi ca, không dòng nào |
+| Track event tên `session_start_x` | một dòng: chỉ tên trùng nguyên mới bị từ chối |
 | *(PlayMode)* `userIdWaitSeconds` 0.1, Track `w`, chờ 0.2 s realtime | dòng `w` |
 
 ---
@@ -2022,6 +2115,8 @@ Test dùng journal giả trong RAM (đếm lượt `Save`, giữ danh sách cu�
 | tiếp: sink `Ready`, Flush | dòng `d`; `Save` thêm đúng 1 lượt, journal rỗng |
 | Track `d1`, `d2`, `d3`; Flush | `Save` 3 lượt lúc Track + 1 lượt cuối Flush |
 | journal [`d`]; pipeline mới, Track `e`, attach; Flush | `d` trước `e` |
+| attach; Track `dw` (`Durable \| AwaitUserId`); pipeline mới nạp journal đó, attach; Flush | 0 dòng; `PendingCount` 1; journal vẫn [`dw`] |
+| tiếp: `SetUserId("u1")`; Flush | `user_id=u1` rồi `dw`; journal rỗng |
 | sink `Unavailable`, Track `e`, `d`; Flush | 0 dòng; journal vẫn [`d`]; `PendingCount` 1 |
 | durable capacity 1, Track `d1`, `d2` | `LogError` "Durable quota full (1) — 'd2' dropped." |
 | Track `d` trước attach | `Save` 0 lượt; sau attach journal = [`d`] |
@@ -2270,6 +2365,170 @@ namespace Horcrux.Runtime.Abstractions.Analytics
 
 ---
 
+## GĐ7 — xong thì build debug in mỗi event gửi đi hay bị bỏ im lặng ra log, cùng dòng với recorder
+
+```
+AnalyticsService ──echoToLog+ && Debug.isDebugBuild──► AnalyticsPipeline.EchoesToLog+
+AnalyticsPipeline ─ Send ─► IAnalyticsSink
+                  ├─ EchoSent+ ──────────────────────► Debug.Log "[Analytics]: sent name|key=value|…"
+                  └─ EchoDropped+ (filter · queue full · sink unavailable) ─► Debug.Log "[Analytics]: dropped name — lý do"
+AnalyticsPipeline.EchoSent ─┬─► AnalyticsLine+ (Implementations/Foundations/Analytics)
+AnalyticsRecorderSink.Send ─┘
+```
+
+Event vi phạm hợp đồng đã có `LogError` nêu tên; echo chỉ thêm ba ngả bỏ chưa nêu tên event. Dòng log và dòng recorder
+chung một hàm, nên dòng đọc từ logcat so thẳng được với kỳ vọng của test.
+
+**Host** — `AnalyticsService.cs` › field, thêm dưới `durableCapacity`:
+
+```csharp
+        [SerializeField, Tooltip("Development builds and Editor: log every event sent or dropped, as 'name|key=value|…'.")]
+        private bool echoToLog = true;
+```
+
+› `Init`, thêm dưới dòng dựng pipeline:
+
+```csharp
+            pipeline = new AnalyticsPipeline(sink, queueCapacity, durableCapacity);
+            // Release builds neither pay for the text nor put event content in the device log.
+            pipeline.EchoesToLog = echoToLog && Debug.isDebugBuild;
+```
+
+**Cửa ghi** — `AnalyticsPipeline.cs`, thêm `using System.Text;` dưới `using System.Collections.Generic;`. Field, thêm dưới
+`pendingUserProperties`:
+
+```csharp
+        private readonly List<KeyValuePair<string, string>> pendingUserProperties = new();
+        private readonly StringBuilder echoLine = new();
+```
+
+› API, thêm dưới `PendingCount`:
+
+```csharp
+        public int PendingCount => queueCount;
+
+        /// <summary>Logs every event sent, or dropped without an error, as the recorder's line. Allocates per event.</summary>
+        public bool EchoesToLog { get; set; }
+```
+
+› `Track`, nhánh filter chặn, thêm dưới `ReportFiltered(name);`:
+
+```csharp
+            if (filter != null && !filter.IsAllowed(name))
+            {
+                ReportFiltered(name);
+                EchoDropped(name, "filter");
+                return;
+            }
+```
+
+› `Track`, nhánh hàng thường đầy, thêm dưới `droppedFullCount++;`:
+
+```csharp
+                droppedFullCount++;
+                EchoDropped(name, "queue full");
+```
+
+› `Send`, đoạn cũ:
+
+```csharp
+                sink.Send(record.Name, new ReadOnlySpan<AnalyticsParameter>(parameters,
+                    slot * limits.MaxParameterCount, record.ParameterCount));
+```
+
+đoạn mới — echo sau `Send` trong `try`, nên sink ném thì không có dòng `sent`:
+
+```csharp
+                var sent = new ReadOnlySpan<AnalyticsParameter>(parameters, slot * limits.MaxParameterCount,
+                    record.ParameterCount);
+                sink.Send(record.Name, sent);
+                EchoSent(record.Name, sent);
+```
+
+› `DropRegularRecords`, thêm trên `Release(slot);` trong vòng lặp:
+
+```csharp
+                EchoDropped(records[slot].Name, "sink unavailable");
+                Release(slot);
+```
+
+› Class Methods, thêm trên `ReportDroppedFull`:
+
+```csharp
+        private void EchoSent(string name, ReadOnlySpan<AnalyticsParameter> parameters)
+        {
+            if (!EchoesToLog)
+                return;
+
+            echoLine.Clear().Append("[Analytics]: sent ");
+            Debug.Log(AnalyticsLine.Append(echoLine, name, parameters).ToString());
+        }
+
+        private void EchoDropped(string name, string reason)
+        {
+            // Contract breaches already log an error; these drops are otherwise silent or only counted.
+            if (EchoesToLog)
+                Debug.Log($"[Analytics]: dropped {name} — {reason}");
+        }
+```
+
+`AnalyticsRecorderSink.cs` › `Send`, đoạn cũ:
+
+```csharp
+            builder.Clear().Append(name);
+            for (int i = 0; i < parameters.Length; i++)
+                builder.Append('|').Append(parameters[i].Key).Append('=').Append(parameters[i].FormatValue());
+
+            lines.Add(builder.ToString());
+```
+
+đoạn mới:
+
+```csharp
+            lines.Add(AnalyticsLine.Append(builder.Clear(), name, parameters).ToString());
+```
+
+**Phần được gọi** — `Runtime/Implementations/Foundations/Analytics/AnalyticsLine.cs`:
+
+```csharp
+using System;
+using System.Text;
+using Horcrux.Runtime.Abstractions.Analytics;
+
+namespace Horcrux.Runtime.Implementations.Analytics
+{
+    /// <summary>
+    /// Text of one event, "name|key=value|…". The recorder and the log echo both write it, so a line read from a device
+    /// log compares with a test's expected line.
+    /// </summary>
+    internal static class AnalyticsLine
+    {
+        public static StringBuilder Append(StringBuilder builder, string name, ReadOnlySpan<AnalyticsParameter> parameters)
+        {
+            builder.Append(name);
+            for (int i = 0; i < parameters.Length; i++)
+                builder.Append('|').Append(parameters[i].Key).Append('=').Append(parameters[i].FormatValue());
+
+            return builder;
+        }
+    }
+}
+```
+
+`Tests/EditMode/Analytics/AnalyticsPipelineTests.cs` thêm; case GĐ1 giữ nguyên vì `EchoesToLog` mặc định false:
+
+| Input | Kỳ vọng |
+|---|---|
+| `EchoesToLog` true; `e1` ghi `a="x"`; Flush | log `[Analytics]: sent e1\|a=x`; recorder có dòng `e1\|a=x` |
+| `EchoesToLog` true; filter chặn `e1`; Track hai lần | `LogWarning` của GĐ2 một lần; log `[Analytics]: dropped e1 — filter` mỗi lần; 0 dòng |
+| `EchoesToLog` true; hàng thường đầy; Track `e2`; Flush | log `[Analytics]: dropped e2 — queue full`, rồi `LogWarning` kèm số như GĐ1 |
+| `EchoesToLog` true; sink `Unavailable`; Track `e1`; Flush | log `[Analytics]: dropped e1 — sink unavailable` |
+| `EchoesToLog` true; `WriteParameters` ném | `LogError` như GĐ1, không dòng `dropped` |
+| `EchoesToLog` true; sink ném trong `Send` | `LogError`, không dòng `sent` |
+| `EchoesToLog` false; Track `e1`, Flush | không log (`LogAssert.NoUnexpectedReceived`) |
+
+---
+
 ## GĐ8 — xong thì phần UI dùng lại ở nhiều màn gửi ngữ cảnh (placement) của màn đang chứa nó, đọc lúc bấm
 
 ```
@@ -2353,9 +2612,12 @@ namespace Horcrux.Runtime.Abstractions.Analytics
 
 | Chỗ | Đổi |
 |---|---|
-| dự án | không ở Plan này: event, placement, chống gian lận, adapter Zego là việc riêng sau khi developer gõ xong. Riêng ngữ cảnh mở màn: `Event_IAP_TRACK` bỏ ba biến static (`requestedPlacement`, `lastShopPlacement`, `openShop`), giữ một `OpenContext<PLACEMENT>`; asmdef `Core` tham chiếu `com.horcrux.runtime`; test snapshot `IapTrack_*` của dự án phải xanh nguyên |
+| dự án | không ở Plan này: event, placement, chống gian lận, adapter Zego là việc riêng sau khi developer gõ xong. Riêng ngữ cảnh mở màn: `Event_IAP_TRACK` bỏ ba biến static (`requestedPlacement`, `lastShopPlacement`, `openShop`), giữ một `OpenContext<PLACEMENT>`, end của shop gửi khi `Close` trả true với placement là `closed`; asmdef `Core` tham chiếu `com.horcrux.runtime`; test snapshot `IapTrack_*` của dự án phải xanh nguyên |
+| dự án — user id, `audience_track` | nguồn adid (`FirebaseService.SetUserIdFromAdjustAsync`) bỏ hạn chờ riêng và cổng `RegisterOnUserIdSettled`: có adid lúc nào gọi `IAnalyticsService.SetUserId` lúc đó · `UserSegmentTrackingBridge` bỏ hàng giữ và khoá `audience_start_pending`: `start` khai `Durable \| AwaitUserId`, `switch` khai `AwaitUserId`, Track ngay trong handler `UserSegmentChanged` — phân tập nằm trong `BasePersistenceDataCollection` nên journal xuống đĩa cùng lượt với tập vừa xếp · `AnalyticsJournalBootStep` xếp ngay sau bước save, trước `user_segmentation_host`, không thì `start` lúc boot nằm RAM chờ gắn journal và mất khi app chết · kịch bản 5a, 5b, dấu hiệu hỏng của `Assets/_Modules/Tracking/AudienceTrack.md` phải còn đúng |
 | dự án — ngữ cảnh UI (`ui_track`) | `UiTrackPlacement`, `UiTrackPlacementByTab` giữ nguyên component (GUID trên prefab không đổi), đổi sang `IUiContextSource<string>` (`Placement` thành `Context`); xoá `IUiTrackPlacement` cùng `.meta`; `UiClickTracking.ResolvePlacement` giữ ô ghi đè của nút, rỗng thì `UiContext.TryResolve`; asmdef chứa `UiClickTracking` tham chiếu `com.horcrux.runtime`. Nghiệm thu: grep `IUiTrackPlacement` ra 0 dòng; `UiTrackPopupPrefabTests` xanh nguyên, bỏ nguồn khỏi một màn thì đỏ |
-| `docs/Runtime/Analytics/Analytics.md` + `.html` | mới, từ code: hợp đồng ở cửa ghi, ba loại delivery, cửa sổ mất và trùng, đồng hồ phiên, *Trước khi chạy* gộp hai Editor setup trên; cách khai event của dự án: nhãn bằng enum, event nhiều action mỗi action một struct, bảng *(event, action) → khoá* ghi cả khoá cố ý không có để trả lời QA |
+| `docs/Runtime/Analytics/Analytics.md` + `.html` | mới, từ code: hợp đồng ở cửa ghi, ba loại delivery, cửa sổ mất và trùng, đồng hồ phiên, *Trước khi chạy* gộp hai Editor setup trên; cách khai event của dự án: nhãn bằng enum, event nhiều action mỗi action một struct, bảng *(event, action) → khoá* ghi cả khoá cố ý không có để trả lời QA; mục *Event không qua cửa ghi*: SDK nào tự gửi event lên cùng backend, dự án giữ bảng *event, action → bên gửi (game, SDK) → file* trong tài liệu tracking của mình |
+| chơi thử trên máy | theo bảng Kịch bản với DeviceProbe: `events --log` chạy nền, cuối buổi `timeline --expect` với file `.expect` của dự án và `timeline --name <event> --keys <khoá>` cho event nhiều action; số `ad_impression` so với số lượt quảng cáo đã hiện — event SDK gửi thẳng không qua recorder nên chỉ kiểm được ở đây |
+| `Editor/DeviceProbe/Tools~/device.py` `timeline` + `docs/Editor/DeviceProbe.md` | đọc thêm dòng `[Analytics]: sent` của tag Unity như một nguồn event, so được với `--expect`; nghiệm thu trên log của build debug đầu tiên chạy bản này |
 | `Plans/SystemPlan.md` › bảng hệ, hàng 12 · bảng *Hệ đã có plan chi tiết*, hàng §12 | trỏ sang `docs/Runtime/Analytics/Analytics.md`, ghi các điểm lệch có chủ ý so với §12 (một sink, không filter "một lần trong đời") |
 | Plan này | xoá cùng `.meta`; grep con trỏ chết trong `Assets/Horcrux` |
 
@@ -2373,6 +2635,8 @@ namespace Horcrux.Runtime.Abstractions.Analytics
 | bỏ | event bù mang thời điểm gốc | Firebase gắn thời điểm lúc `LogEvent`; cần thì dự án thêm tham số thời điểm vào event đó |
 | bỏ | user property chụp theo từng event | Firebase giữ property ở cấp user; property đổi giữa hai flush áp cho cả hàng chờ |
 | bỏ | hàng lệnh SDK (FIFO) cho user id, property | chỉ giá trị cuối có nghĩa: giữ ý muốn đang chờ, gửi một lần ở flush |
+| bỏ | giữ mọi event Track sau một event đang chờ user id | thứ tự tuyệt đối nhưng chặn cả luồng event lúc boot tới hết hạn chờ; event cùng chuỗi khai cùng `AwaitUserId` là đủ |
+| bỏ | `SetUserId(null)` khi hết chờ | null xoá user id tới hết phiên; hết chờ chỉ thả event đang giữ, id về muộn vẫn gửi |
 | bỏ | một struct cho mọi action của event, trường nullable | action lặng lẽ thiếu khoá hay mang khoá của action khác; QA báo thiếu khoá mà không ai biết action nào đúng spec |
 | bỏ | nhãn enum đổi sang kiểu chữ khác (snake_case), hay thuộc tính đặt chữ riêng | tên member là giá trị gửi đi, không có bản thứ hai; chữ không viết được thành tên thì `Write(string)` với một hằng |
 | bỏ | tham số dạng số trên wire mặc định | lớp nối của dự án chọn `sendsNumbersAsText`; một chỗ quyết cho cả dự án |
@@ -2387,6 +2651,6 @@ namespace Horcrux.Runtime.Abstractions.Analytics
 | bỏ | cache kết quả `TryResolve` trên phần UI | chạy một lần mỗi cú bấm; cache sai khi phần UI đổi cha hay màn đổi tab |
 | sau | Editor audit dùng chung quét mọi prefab màn tìm phần được track không ra ngữ cảnh | khi dự án thứ hai cần; giờ test EditMode của dự án gọi thẳng `TryResolve`, cùng hàm runtime dùng |
 | sau | mọi event chờ user id | đổi mặc định `Delivery` của event dự án; pipeline đã hỗ trợ |
-| sau | công cụ so spec (sheet) với event trong code, skill `analytics-spec`: so theo cặp (event, action), mọi event phát ra đủ khoá và không mang khoá spec không khai — không dừng ở "có ít nhất một event khớp" | khi hệ đã dựng và dự án đầu tiên chuyển xong |
+| sau | một nguồn spec cho mỗi dự án: mỗi hàng *(event, action) → khoá → bên gửi (game, SDK)*; từ đó sinh test khoá qua `AnalyticsRecorderSink` cho hàng game gửi và file `--expect` của DeviceProbe `timeline` cho mọi hàng — so theo cặp (event, action), mọi event đủ khoá và không mang khoá spec không khai, không dừng ở "có ít nhất một event khớp" | khi dự án có từ ba file `.expect` viết tay: bảng chép tay ở ba chỗ (spec, test, `.expect`) bắt đầu lệch nhau và sót cặp |
 | sau | event sổ nhận–dùng tài nguyên (`in` ở cửa ghi ví kèm số dư sau, `out` ở chỗ dùng có ngữ cảnh ván, lượt miễn phí ghi nhận rồi trừ) | luật của ví, không của cửa ghi analytics: thuộc `Horcrux_SpendGate_Plan.md` |
-| sau | đăng ký recorder trong Editor để QA đọc event không cần DebugView | khi QA cần; recorder đã là một `IAnalyticsSink` |
+| sau | bật echo trên build phát hành từ cheat | khi QA kiểm tracking trên build phát hành; pipeline đã có `EchoesToLog` |
