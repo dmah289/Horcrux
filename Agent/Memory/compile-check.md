@@ -29,3 +29,8 @@
 `2026-12` · vấp 2 · đã đo · đúng với `verify.sh` chạy nền và hook Stop đọc mốc lượt verify chạy tới cuối gần nhất
 **Thấy:** kết thúc lượt lúc lượt verify nền chưa xong thì hook báo có file `.cs` sửa sau lần verify cuối. **Vì:** mốc chỉ ghi khi verify chạy tới cuối; lượt đang chạy chưa để lại gì.
 **Làm:** chờ lượt đang chạy (Monitor tới dòng `verify:`) rồi báo kèm dòng kết quả; không chạy lượt thứ hai cùng chiếm Editor. Đã đề xuất nâng ① sửa gốc (chờ developer duyệt): `verify.sh` ghi `Library/HorcruxVerify/running` (pid, giờ bắt đầu) lúc vào và xoá lúc ra; hook Stop thấy file đó còn sống thì báo "verify đang chạy nền, chờ dòng `verify:`" thay vì báo `.cs` sửa sau verify. Nâng xong thì xoá khối.
+
+### Code bọc `#if UNITY_IOS` (hay define nền tảng khác) mà verify xanh không chứng minh nó compile
+`2026-12` · vấp 1 · đã đo · đúng với target đang mở khác nền tảng của define
+**Thấy:** thêm script post-process iOS bọc `#if UNITY_IOS`; recompile và test xanh trên target Android. **Vì:** Unity chỉ đặt define của target đang chọn, nên khối đó không được biên dịch; đổi target để kiểm thì phải import lại cả project.
+**Làm:** biên dịch riêng file bằng `csc` của Roslyn: `-define:<DEFINE> -t:library -nostdlib -noconfig`, `-r:` tới `NetStandard/ref/2.1.0/netstandard.dll`, `Managed/UnityEngine/UnityEngine.CoreModule.dll`, `UnityEditor.CoreModule.dll` trong `Editor/Data` của bản Unity, cộng DLL của module nền tảng (`PlaybackEngines/iOSSupport/UnityEditor.iOS.Extensions.Xcode.dll`); `exit=0` mới là đã kiểm. Báo cáo ghi rõ đã kiểm theo đường này.
