@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Text;
@@ -86,6 +87,37 @@ namespace Horcrux.Editor.Probe
             ExecuteEvents.ExecuteHierarchy(target, data, ExecuteEvents.pointerUpHandler);
             ExecuteEvents.ExecuteHierarchy(target, data, ExecuteEvents.pointerClickHandler);
         }
+
+        /// <summary>
+        /// Chạm thật vào tâm khung của target thì ai nhận: raycast mọi raycaster của EventSystem tại tâm ScreenBox, lấy hit trên
+        /// cùng và handler click gần nhất từ hit lên cha, so với handler Click(target) tới. Click và Button.onClick.Invoke bỏ qua
+        /// raycast nên vẫn xanh khi lớp phủ (bàn phím PIN, màn hướng dẫn, nền trong suốt) che nút. Trả "ok: …" hay "CHẶN: …".
+        /// Gọi trong Play, sau khi layout chạy; không có EventSystem thì ném InvalidOperationException.
+        /// </summary>
+        public static string ClickReceiver(GameObject target)
+        {
+            var events = EventSystem.current;
+            if (events == null)
+                throw new InvalidOperationException("ClickReceiver: no EventSystem in the scene");
+
+            var box = ScreenBox.Of(target);
+            // ScreenBox gốc trên trái; EventSystem gốc dưới trái
+            var point = new Vector2((box.Left + box.Right) / 2f, Screen.height - (box.Top + box.Bottom) / 2f);
+            var hits = new List<RaycastResult>();
+            events.RaycastAll(new PointerEventData(events) { position = point }, hits);
+
+            var expected = ExecuteEvents.GetEventHandler<IPointerClickHandler>(target);
+            var at = $"({point.x:F0},{point.y:F0})";
+            if (hits.Count == 0)
+                return $"CHẶN: {target.name} tại {at} không trúng gì, Click(target) tới {Name(expected)}";
+            var hit = hits[0].gameObject;
+            var handler = ExecuteEvents.GetEventHandler<IPointerClickHandler>(hit);
+            return handler != null && handler == expected
+                ? $"ok: {target.name} tại {at} trúng {hit.name} → {handler.name}"
+                : $"CHẶN: {target.name} tại {at} trúng {hit.name} → {Name(handler)}, Click(target) tới {Name(expected)}";
+        }
+
+        private static string Name(GameObject go) => go != null ? go.name : "không handler";
 
         /// <summary>Đọc field theo tên, kể cả private khai trên base: GetField(NonPublic) không thấy private của base.</summary>
         public static T Field<T>(object target, string fieldName) => (T)FindField(target.GetType(), fieldName).GetValue(target);
