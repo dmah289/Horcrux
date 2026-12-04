@@ -10,6 +10,7 @@ Hệ ở ngoài kho chỉ có một cửa vào là skill `Agent/Skills/role-lear
 
 ```
 README.html                     trang cho developer: hệ chạy thế nào; README, role-learn đổi thì sửa theo
+Market.md                       game tham khảo khi nghiên cứu thị trường, developer chọn
 General/<Dòng>/                 tri thức của cả dòng game, không gọi tên dự án nào
   Description/Description.md    tổng quan dòng + mục lục
   Description/Description.html  dựng tự động, không sửa tay
@@ -60,6 +61,7 @@ Tên cố định ở mọi dự án và dòng, dùng làm tên file; cột Icon
 - `Ràng buộc từ` có khi quyết định bị vai trò khác ép. **Quyết định liên bộ phận nằm ở vai trò ra quyết định**; vai trò bị
   ràng buộc ghi một khối ngắn trỏ sang.
 - Gặp lại cùng tình huống thì tăng `gặp n` và bổ sung `Áp khi`, không viết khối thứ hai.
+- Nguồn `thị trường`: điều thấy ở game trong `Market.md`, ghi tên game trong *Vì*.
 
 ## `Questions.md`
 
