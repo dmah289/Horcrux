@@ -119,3 +119,4 @@ không gọi tên được lượt kiểm nào bắt nó → guard.
 | guard, default của field, DTO, `null` trong asset, cấu hình ngoài lúc boot, view vẽ ô lỗi | Guard |
 | viết cửa ghi, sự kiện, bộ đếm, định danh chia sẻ với asset, vật world kề canvas; thứ tự từ cấu hình, mặc định của enum, nguồn ngẫu nhiên; mua, trả, thưởng, đếm tiến độ, lệnh gửi hệ ngoài (SDK, service) | Bất biến |
 | đặt tên member, GameObject, namespace; đổi tên file, asset, khoá | Naming |
+| viết cheat, lệnh debug, panel cho QA | Cheat |

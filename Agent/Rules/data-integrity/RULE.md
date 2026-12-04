@@ -5,7 +5,7 @@ description: Dùng khi viết, sửa hay thiết kế hệ ghi dữ liệu sốn
 
 # data-integrity — dữ liệu ghi ra giữ đủ ACID
 
-Rule này không có `reference.md`. Chỗ đặt cửa ghi, đặt cọc, lệnh tới hệ ngoài: `code-design` › Bất biến.
+Chỗ đặt cửa ghi, đặt cọc, lệnh tới hệ ngoài: `code-design` › Bất biến.
 
 Dữ liệu ghi ra (save, event gửi bên phân tích, giao dịch tiền tệ, lệnh chờ SDK hay server) sống lâu hơn code sinh ra nó
 và hỏng **im lặng**: sai chỉ lộ trên dashboard, trong save người chơi, sau phát hành. Hệ loại này giữ đủ bốn tính chất;
@@ -53,3 +53,9 @@ thì ghi vào Không làm kèm giá.
 | Consistency | mỗi luật hợp đồng một case → bản ghi bị từ chối nguyên vẹn, có `LogError` |
 | Isolation | đổi state sau mốc ghi, trước lúc gửi → bản ghi giữ giá trị lúc ghi |
 | Durability | "phiên sau" dựng bằng cách nạp lại từ kho qua đúng đường boot, không `new` state trong test (`workflow` › tra cứu › Nghiệm thu) |
+
+## Tra cứu — `data-integrity/reference.md`
+
+| Chạm | Mục |
+|---|---|
+| event gửi bên phân tích, spec tracking, báo cáo QA về event, user id, remote config chọn nhóm, mã giao dịch IAP | Tracking |

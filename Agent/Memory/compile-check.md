@@ -34,3 +34,8 @@
 `2026-12` · vấp 2 · đã đo · đúng với `verify.sh` gọi qua pipe (`| tail`, `| grep`)
 **Thấy:** một lượt verify 613 s (thường ~35 s), developer hỏi hai lần vì sao lâu; output chỉ còn 12 dòng cuối, `verify: FAIL tests` mà dòng gây FAIL (lượt `test run` đầu trả "socket hang up") đã bị `tail` cắt. Lần đầu ghi ở `docs/Editor/CompileCheck.md` › Đã sai một lần. **Vì:** pipe giữ mọi dòng tới khi lệnh xong; chạy tiền cảnh nên lượt chờ chặn cả lượt trả lời; tool đã in bản gọn nên cắt chỉ làm mất thông tin. Lượt test gửi lại sau "socket hang up" chờ hạn đủ `--timeout` (600 s), không qua hạn đầu 150 s như lượt đầu (suy luận từ `run_filter`, chưa tái hiện).
 **Làm:** chạy `verify.sh` nền, không pipe, đọc dòng `verify:` và các dòng `tests …` từ file output; lượt chờ quá một phút thì nói developer đang chờ gì. Đang đề xuất ② máy canh: hook PreToolUse chặn `verify.sh … |`.
+
+### Test EditMode `Assert.AreSame` hai Object Unity đỏ dù cùng một asset
+`2026-12` · vấp 1 · đã đo · đúng với object lấy lại qua property của engine (`renderer.sharedMaterial`) sau khi tạo asset
+**Thấy:** `AreSame(source, renderer.sharedMaterial)` đỏ, thông báo in hai tên giống nhau; `GetInstanceID()` hai bên bằng nhau. **Vì:** engine có thể trả wrapper C# khác cho cùng object native; `AreSame` so tham chiếu C#.
+**Làm:** so Object Unity bằng `AreEqual` trên `GetInstanceID()` (hoặc `==` của Unity), không `AreSame`.

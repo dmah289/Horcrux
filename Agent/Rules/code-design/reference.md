@@ -162,3 +162,42 @@ Bốn bất biến chuyên biệt, cùng gốc "một trạng thái = một cử
 **Sổ tay** — phạm vi đổi tên chọn theo **kiểu**, không theo tên; quét **mọi** định danh cũ trên **mọi** YAML (kể cả
 `propertyPath`, `m_MethodName`); đổi bằng luật máy móc thì áp lên cây gốc rồi so từng blob, file đổi ngoài tập kỳ vọng là
 lỗi.
+
+## Cheat
+
+**Khi nào chính đáng:** kịch bản không tới được bằng đường người chơi trong thời gian hợp lý — thời gian (hết chu kỳ) ·
+khối lượng (đủ điểm mốc cuối) · trạng thái đầu (save mới). Mỗi nút là một dòng phải giữ đúng mãi.
+
+- **Hàng đọc** chỉ cho thứ màn hình không hiện, qua API sẵn có, không bọc thứ đã public. **Lệnh riêng** chỉ khi phải chạm
+  `private`, gọi đúng lệnh thật của hệ.
+- **Lệnh thật có cổng** (khoá, cửa sổ thời gian) mà đường thật đóng cổng trước khi QA kịp bấm thì cheat là lệnh riêng vượt
+  cổng, đặt trong hệ.
+- **Cheat đổi môi trường** để kiểm một kịch bản: lần theo kịch bản tới chỗ nó chạm hệ được đổi trước khi làm nút; cổng chặn
+  im lặng dọc đường (anti-cheat, consent, cờ tắt) ghi vào kịch bản QA.
+- **Lệnh thật nằm sau ranh `internal` của SDK bên thứ ba** thì mở công cụ debug của chính SDK: reflection hay ghi lại khoá
+  lưu của SDK câm im lặng ở bản SDK sau.
+- **Lệnh rời trạng thái giữa chừng đi đường người chơi rời nó;** màn con còn mở lúc chuyển màn bị đóng theo nhánh huỷ của
+  chính nó — đếm hệ quả nhánh đó tự làm trước khi gọi thêm. Cheat **rời** trạng thái không thu giá của nó (mạng, vé,
+  lượt) kể cả khi đường thật thu; cheat **giả lập kết cục** (thua, thắng) đi y đường thật, kể cả bước trừ.
+- **Lệnh đặt thẳng một giá trị** bỏ qua việc đường thật làm khi giá trị đi qua ngưỡng: làm cùng việc đó, không thì hệ tự
+  sửa lại ở nhịp sau.
+- **Cheat chọn cửa ghi không bắn tracking:** số cheat lẫn vào số liệu thì không lọc ra được.
+- **Ô nhập ngoài miền người chơi tới được** thì từ chối kèm log, không kẹp — QA thấy mình gõ sai.
+- **Panel có trong build chính thức, không `#if`** — QA kiểm bản người chơi cầm.
+- **Lệnh, cửa đọc `private` và suy luận thuộc hệ**, không phụ thuộc công cụ debug; lớp nối với panel thuộc dự án.
+- **Đưa về trạng thái đầu** đi qua chủ giữ state: thay bản trong RAM lẫn bản lưu, flush, rồi **thoát app** — xoá kho lưu
+  giữa phiên bị flush lúc pause/quit ghi đè, việc chỉ chạy lúc boot không chạy lại. Ở Editor thoát là dừng Play,
+  `Application.Quit` không tác dụng. Cờ của khởi tạo lười giữ "đã kiểm" tới hết tiến trình. "Như cài mới" xoá đúng danh sách
+  key, không xoá cả kho (consent, prefs của SDK).
+
+> **Nền tảng** — khi dự án dùng SRDebugger: tab Options, một category mỗi hệ, trigger `Off`; cách mở panel do dự án quyết.
+> Option chỉ đọc lại getter khi bind, `OnEnable` (mở panel, đổi tab) hoặc khi được báo, không theo frame: lệnh xong phải
+> báo các hàng đọc; hàng đổi theo đồng hồ thì tự báo theo nhịp khi `SRDebug.Instance.IsDebugPanelVisible`. Ô nhập chuỗi
+> so giá trị getter bằng **tham chiếu** (`object !=`): báo định kỳ không đè chữ đang gõ khi getter trả cùng instance; chuỗi
+> mới cùng nội dung vẫn vẽ lại ô. Panel khác mở từ một hàng mà xếp dưới panel SRDebugger thì không nhận chạm: ẩn panel SRDebugger trước.
+
+**Sổ tay** — partial `<Hệ>.Debug.cs` giữ lệnh, plain class `<Hệ>DebugOptions` giữ hàng UI (nhận hệ qua constructor,
+`Init/Dispose` ở `Awake/OnDestroy`, `internal sealed` vì SRDebugger quét mọi public member) · hàng đọc là `string`
+read-only · lệnh có tham số = property số hoặc chuỗi + method không tham số · `INotifyPropertyChanged` bắn `null` sau mỗi
+lệnh · hàng là delegate đọc hệ thì `DynamicOptionContainer` + `OptionDefinition.Create`/`FromMethod`, báo bằng
+`Property.NotifyValueChanged()`.

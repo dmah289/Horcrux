@@ -2,23 +2,13 @@
 
 ### Event bắn lúc boot của lượt cài mới thiếu user id trên bảng phân tích
 `2026-12` · vấp 1 · suy luận · đúng với user id lấy từ SDK attribution (Adjust adid) rồi đặt bằng Firebase `SetUserId`
-**Thấy:** event đầu tiên (mở app lần đầu, xếp nhóm lúc boot) không có cột `user_id`, event sau thì có. **Vì:** id của SDK attribution chỉ về sau phản hồi phiên đầu từ server (iOS: sau consent), muộn hơn boot; hết hạn chờ mà gọi `SetUserId(null)` thì còn xoá id tới hết phiên.
-**Làm:** event cần id giữ trong hàng sau **một cổng** do chính chỗ đặt user id mở (đặt xong hoặc hết hạn); hai bộ đếm riêng thì lệch, event đi trước id · hết hạn không đặt null, chờ tiếp ở nền · bản ghi chụp giá trị lúc xảy ra, không đọc lúc gửi · event chỉ một lần mà còn trong hàng thì cờ nợ lưu máy, ghi đĩa ngay để phiên sau gửi bù. Hệ dựng sẵn cơ chế này: `Plans/Horcrux_Analytics_Plan.md` › GĐ3.
-
-### Spec đòi trường `user_id` trên event Firebase
-`2026-12` · vấp 1 · đọc tài liệu · đúng với Firebase Analytics
-**Thấy:** spec tracking hay team data đòi "user_id" như tham số hay user property. **Vì:** `user_id` là tên user property Firebase giữ riêng, `SetUserProperty("user_id", …)` bị bỏ im lặng; user id đặt bằng `SetUserId`, ra BigQuery là cột `user_id` của mọi event sau lúc đặt, không phải tham số.
-**Làm:** đặt bằng `SetUserId`; ghi `Giả định (cần xác nhận)` rằng cột đó là thứ team data cần; muốn thêm tham số trùng tên vào event thì hỏi trước.
+**Thấy:** event đầu tiên (mở app lần đầu, xếp nhóm lúc boot) không có cột `user_id`, event sau thì có. **Vì:** id của SDK attribution chỉ về sau phản hồi phiên đầu từ server (iOS: sau consent), muộn hơn boot.
+**Làm:** event cần id giữ trong hàng sau **một cổng** do chính chỗ đặt user id mở (đặt xong hoặc hết hạn); hai bộ đếm riêng thì lệch, event đi trước id · hết hạn không đặt null (`data-integrity` › tra cứu › Tracking), chờ tiếp ở nền · event chỉ một lần mà còn trong hàng thì cờ nợ lưu máy, ghi đĩa ngay để phiên sau gửi bù. Hệ dựng sẵn cơ chế này: `Plans/Horcrux_Analytics_Plan.md` › GĐ3.
 
 ### Event mang ngữ cảnh (nơi mở, nguồn) của lần trước hoặc mặc định của màn đích
 `2026-12` · vấp 2 · đã đo · đúng với ngữ cảnh event giữ ở biến static do nơi mở màn đặt
-**Thấy:** event gửi placement, nguồn mở của lần mở trước; mở cùng màn từ một lối mới thì mang giá trị cũ; một property "hiện tại" xuất hiện như tham số ở event không đặt nó. **Vì:** ngữ cảnh là state sống do *một số* lối vào đặt, không lối nào xoá khi rời màn, và event đọc nó lúc gửi thay vì chụp ở lối vào (`data-integrity` › Cách đạt); màn đích gửi show muộn hơn lối mở (chờ anim, trễ) mà tự đặt mặc định thì đè giá trị lối mở vừa đặt; snapshot event bằng reflection đọc cả property static nên state chung lọt vào mọi event cùng type.
-**Làm:** grep mọi lối mở màn (nút, popup, HUD, luồng tự mở) — mỗi lối đặt *yêu cầu*, show của màn dùng một lần rồi xoá, mặc định chỉ khi không có yêu cầu; event sau show (bấm, kết quả mua về muộn) chụp ngữ cảnh từ show, không đọc static; snapshot chỉ đọc property `Public | Instance`, test snapshot kiểm vế *không có khoá* cho property static. Trên máy: mở cùng màn từ hai lối liền nhau, so tham số bằng DeviceProbe `timeline`. Đang nâng ① sửa gốc: `Plans/Horcrux_Analytics_Plan.md` › GĐ7 (`OpenContext<T>`); dự án chuyển sang bản gõ xong thì xoá khối.
-
-### Event kết thúc không gửi dù event bắt đầu có
-`2026-12` · vấp 1 · đã đo · đúng với Unity, event kết thúc gửi từ `OnDisable`
-**Thấy:** có `start`, `show` khi mở màn, đóng màn không có `end`. **Vì:** `OnDisable` do `SetActive(false)` chạy khi `activeSelf` đã là false, nên guard `if (gameObject.activeSelf)` trong đó không bao giờ đúng.
-**Làm:** không guard bằng `activeSelf`, `activeInHierarchy` trong `OnDisable`; cần biết màn đã mở thật chưa thì dùng cờ riêng bật lúc gửi event bắt đầu.
+**Thấy:** event gửi placement, nguồn mở của lần mở trước; mở cùng màn từ lối mới thì mang giá trị cũ; một property "hiện tại" lọt làm tham số ở event không đặt nó. **Vì:** ngữ cảnh là state sống do *một số* lối vào đặt, không lối nào xoá, event đọc lúc gửi thay vì chụp ở lối vào; màn đích show muộn (chờ anim) mà tự đặt mặc định thì đè giá trị lối mở; snapshot bằng reflection đọc cả property static.
+**Làm:** grep mọi lối mở màn (nút, popup, HUD, luồng tự mở): mỗi lối đặt *yêu cầu*, show dùng một lần rồi xoá, mặc định chỉ khi không có yêu cầu; event sau show chụp ngữ cảnh từ show; snapshot chỉ đọc `Public | Instance`, test kiểm vế *không có khoá*. Trên máy: mở cùng màn từ hai lối liền nhau, so tham số bằng DeviceProbe `timeline`. Đang nâng ① sửa gốc: `Plans/Horcrux_Analytics_Plan.md` › GĐ7 (`OpenContext<T>`); dự án chuyển sang bản gõ xong thì xoá khối.
 
 ### Cùng một khoá định danh mang hai giá trị ở hai event
 `2026-12` · vấp 1 · đã đo · đúng với khoá có ở nhiều event (product_id, SKU, id level)
@@ -26,15 +16,20 @@
 
 ### Phần UI dùng lại ở nhiều màn gửi cùng một ngữ cảnh ở mọi màn
 `2026-12` · vấp 1 · đã đo · đúng với ngữ cảnh (màn, placement) khai thành ô trên prefab lồng hay prefab dùng chung
-**Thấy:** nút đóng, nút mở cửa hàng có ở nhiều màn đều gửi placement của màn đầu tiên người ta gắn. **Vì:** ngữ cảnh là thuộc tính của màn chứa, nhưng khai trên phần dùng chung; prefab lồng mang giá trị đó tới mọi màn.
-**Làm:** màn khai ngữ cảnh một lần trên gốc của nó (component qua interface); phần dùng chung tìm lên cha lúc gửi, ô riêng chỉ để ghi đè; màn đổi ngữ cảnh theo trạng thái (tab) thì component đọc trạng thái đó. Gửi trước handler của cú bấm, vì handler đổi tab, đóng màn thì event đọc ra màn mới (chụp lúc xảy ra: `data-integrity` › Cách đạt). Máy canh: test EditMode duyệt mọi prefab màn, gọi đúng hàm tìm ngữ cảnh runtime dùng, tìm cả cha đang tắt (`GetComponentInParent<T>(true)`) để soát nút ẩn sẵn; bỏ component ngữ cảnh khỏi màn thì test phải đỏ.
+**Thấy:** nút đóng, nút mở cửa hàng có ở nhiều màn đều gửi placement của màn đầu tiên người ta gắn. **Vì:** ngữ cảnh thuộc màn chứa nhưng khai trên phần dùng chung; prefab lồng mang giá trị đó tới mọi màn.
+**Làm:** màn khai ngữ cảnh một lần trên gốc (component qua interface), phần dùng chung tìm lên cha lúc gửi, ô riêng chỉ để ghi đè; màn đổi ngữ cảnh theo trạng thái (tab) thì component đọc trạng thái đó. Gửi trước handler của cú bấm (handler đổi tab, đóng màn). Máy canh: test EditMode duyệt mọi prefab màn bằng đúng hàm tìm runtime dùng, `GetComponentInParent<T>(true)` để soát cả nút ẩn; bỏ component ngữ cảnh thì test phải đỏ.
 
 ### Sổ nhận–dùng tài nguyên có số dư nhảy hoặc lượt dùng thiếu ngữ cảnh ván
-`2026-12` · vấp 1 · đã đo · đúng với event in/out kèm số dư sau (booster, vật phẩm, tiền tệ)
+`2026-12` · vấp 1 · đã đo · đúng với event in/out kèm số dư sau (vật phẩm, tiền tệ)
 **Thấy:** event out phát trong hàm trừ kho mang nhãn chung ("use") mà không có level, lần chơi, bước; lượt dùng miễn phí (tut, hồi sinh) đi đường riêng không chạm kho nên có lượt dùng mà sổ không ghi, hoặc `balance_after` của hai event liền nhau không khớp `value`. **Vì:** hàm kho chỉ biết số, không biết ván; lượt miễn phí không qua cửa ghi.
-**Làm:** in phát ở cửa ghi kho (mọi nguồn cộng qua đó, `balance_after` đọc sau khi ghi); out phát ở chỗ dùng có ngữ cảnh ván, kho thôi phát chiều trừ để không trùng; lượt miễn phí ghi in quà rồi trừ như lượt thường, kho không đổi mà sổ liền mạch (đổi dữ liệu ghi ra nên hỏi developer trước). Khảo sát bằng bảng mọi chỗ số dư đổi (`workflow` memory), mỗi dòng ghi rõ gửi in, out hay cố ý không gửi.
+**Làm:** in phát ở cửa ghi kho (mọi nguồn cộng qua đó, `balance_after` đọc sau khi ghi); out phát ở chỗ dùng có ngữ cảnh ván, kho thôi phát chiều trừ để không trùng; lượt miễn phí ghi in quà rồi trừ như lượt thường, kho không đổi mà sổ liền mạch. Khảo sát bằng bảng mọi chỗ số dư đổi (`data-integrity` › tra cứu › Tracking), mỗi dòng ghi rõ gửi in, out hay cố ý không gửi.
 
-### Event của spec giao cho SDK bên thứ ba gửi
-`2026-12` · vấp 1 · đã đo · đúng với SDK quảng cáo, attribution tự gửi event analytics bằng lời gọi Firebase của chính nó
-**Thấy:** chốt "event X để SDK lo" rồi QA báo thiếu một action, tên khoá khác spec, khoá spec đòi không có; event đó không qua filter, chống gian lận, kiểm hợp đồng của cửa ghi game. **Vì:** SDK gửi bộ action, tên khoá cố định của nó, có chỗ gọi thẳng `FirebaseAnalytics.LogEvent`; quyết định ghi theo tên event nên action SDK không có rơi khỏi cả hai bên.
-**Làm:** lúc chốt, dựng bảng *action của spec → SDK có gửi không (file:dòng trong package cache) → khoá lệch*; action SDK không có thì game tự gửi cùng tên event, khoá theo spec, tài liệu module ghi chủ từng action; khoá SDK gửi lệch chỉ sửa được ở nhà SDK hoặc nhúng package — nêu cho developer, vá ở cổng game theo tên nội bộ của SDK thì nâng gói là vỡ im lặng.
+### Đổi chuỗi gửi tracking theo spec làm lệch event khác hoặc logic của game
+`2026-12` · vấp 1 · đã đo · đúng với nhãn (placement, nguồn, tên vật) dựng bằng chuỗi ở call site
+**Thấy:** một hằng vừa là placement quảng cáo vừa là placement giao dịch tiền tệ (hai event, hai hợp đồng); ví nhận ra phần thưởng thắng bằng cách so placement với một chuỗi; cùng một vật mà hai event gửi tên khác hoa thường (`ToString()` enum và hàm ánh xạ). **Vì:** chuỗi tracking vừa là nhãn gửi đi vừa là khoá so sánh, rải ở call site; đổi một bên thì compile không bắt, test snapshot của event đang sửa vẫn xanh.
+**Làm:** trước khi đổi nhãn, grep mọi chỗ đọc chuỗi đó (so sánh, `switch`, event khác); hai hợp đồng thì tách hằng; logic phải nhận ra nhãn thì bên gửi và bên so dùng chung một hằng có tên; tên vật lấy từ một hàm ánh xạ tracking duy nhất.
+
+### Nhóm thử hay tập user lẫn người chơi đang chạy bản mặc định
+`2026-11` · vấp 1 · suy luận · đúng với giá trị remote chọn nội dung hay quyết một lần rồi lưu save, Firebase Remote Config và A/B Testing
+**Thấy:** remote chọn một nội dung trong build (bộ level, bảng cấu hình) hoặc quyết một thứ lưu vào save ở phiên đầu (tập user mặc định), chạy đúng trong Editor, nhưng số liệu nhóm lẫn người chơi bản mặc định. **Vì:** build cũ thiếu nội dung mới nên rơi về mặc định mà vẫn được tính vào nhóm · phiên đầu fetch trễ thì chạy giá trị asset (`data-integrity` › tra cứu › Tracking): giá trị chỉ chọn nội dung thì áp từ phiên sau, giá trị **quyết một lần rồi lưu** thì khoá user vào bản asset mãi mãi.
+**Làm:** giá trị lưới đỡ trong asset khớp console (so bằng tool diff remote config trước build) · thứ quyết một lần mà đọc remote thì nêu ca fetch trễ phiên đầu cho developer chọn: chấp nhận, nới hạn chờ phiên đầu, hay quyết lại khi quyết định cũ đứng trên giá trị asset · experiment lọc theo phiên bản app có nội dung · kiểm nhanh bằng cheat hoặc xoá dữ liệu app (`workflow` › tra cứu › Đối chiếu).

@@ -32,5 +32,10 @@
 
 ### Trình diễn báo trước kết màn không chạy, hoặc chạy sai lúc, ở vài đường thắng
 `2026-12` · vấp 1 · suy luận · đúng với hiệu ứng bắt đầu trước event thắng chốt (dọn HUD, dạo nhạc, slow-mo)
-**Thấy:** yêu cầu nói "khi món cuối được nhặt"; bộ đếm trên HUD mang đúng chữ đó nhưng không đếm món rời màn bằng đường phụ (booster dọn hộ), còn thắng bằng cheat thì nhảy thẳng tới event chốt — gắn vào bộ đếm thì hiệu ứng trễ hoặc không chạy. **Vì:** bộ đếm hiển thị và điều kiện thắng là hai thứ khác nhau; đường tắt (cheat, bỏ qua, khôi phục) thường chỉ phát event chốt.
+**Thấy:** yêu cầu nói "khi món cuối được nhặt"; bộ đếm trên HUD mang đúng chữ đó nhưng không đếm món rời màn bằng đường phụ (vật phẩm hỗ trợ dọn hộ), còn thắng bằng cheat thì nhảy thẳng tới event chốt — gắn vào bộ đếm thì hiệu ứng trễ hoặc không chạy. **Vì:** bộ đếm hiển thị và điều kiện thắng là hai thứ khác nhau; đường tắt (cheat, bỏ qua, khôi phục) thường chỉ phát event chốt.
 **Làm:** phát event báo trước ngay tại chỗ logic xác định thắng chắc (nơi đặt cờ kết thúc), không suy từ bộ đếm UI; trình diễn nghe cả event báo trước lẫn event chốt, cờ chạy một lần mỗi level, về trạng thái nghỉ ở event vào level. Khảo sát liệt kê mọi đường gọi tới thắng trước khi chọn mốc.
+
+### Event kết thúc không gửi dù event bắt đầu có
+`2026-12` · vấp 1 · đã đo · đúng với Unity, event kết thúc gửi từ `OnDisable`
+**Thấy:** có `start`, `show` khi mở màn, đóng màn không có `end`. **Vì:** `OnDisable` do `SetActive(false)` chạy khi `activeSelf` đã là false, nên guard `if (gameObject.activeSelf)` trong đó không bao giờ đúng.
+**Làm:** không guard bằng `activeSelf`, `activeInHierarchy` trong `OnDisable`; cần biết màn đã mở thật chưa thì dùng cờ riêng bật lúc gửi event bắt đầu.

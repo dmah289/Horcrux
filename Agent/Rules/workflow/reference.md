@@ -62,23 +62,27 @@ số là đại lượng gốc**, không phải đại lượng đã bị núm k
 
 ## Nghiệm thu
 
-- **Phép kiểm phải đỏ được:** mỗi bước của thuật toán có ít nhất một case đỏ khi bỏ bước đó, chạy đối chứng một lần; case
-  đỏ oan dạy người đọc bỏ qua màu đỏ. Lỗi chập chờn thì đối chứng với bản chưa sửa trên cùng máy, nhiều lượt, báo tỉ lệ hỏng.
+- **Ca khó** — dò từng nhóm, giữ nhóm hệ có chạm: *biên dữ liệu* (rỗng, một phần tử, chạm giới hạn, trùng, ngoài dải,
+  thứ tự đảo) · *thời điểm, vòng đời* (frame đầu, object huỷ hay tắt giữa chừng, ngắt giữa tween hay `await`, đổi scene,
+  app vào nền hay bị giết) · *chồng và lặp* (hai sự kiện cùng frame, bấm liên tiếp, gọi lại sau khi xong, tái nhập) ·
+  *dữ liệu sống lâu* (cài mới, save cũ, phiên sau, remote chưa về — `data-integrity` › Kịch bản bắt buộc) · *ngẫu nhiên*
+  (nhiều seed, seed biên) · *dài hạn* (rò rỉ sau hàng nghìn vòng) · *nền tảng* (nhánh define khác — `compile-check`).
+  Ca từng làm hỏng hệ này (memory, lỗi QA báo) xếp đầu.
+- **Đối chứng:** mỗi bước của thuật toán có ít nhất một case đỏ khi bỏ bước đó, chạy đối chứng một lần; case đỏ
+  oan dạy người đọc bỏ qua màu đỏ. Lỗi chập chờn thì đối chứng với bản chưa sửa trên cùng máy, nhiều lượt, báo tỉ lệ hỏng.
 - **Số đo:** mắt developer trái số đo thì nghi chỗ đo trước.
 - **Hướng dẫn developer tự làm cũng là output phải nghiệm thu:** mỗi giá trị, thứ tự, tên ô đã dựng thử trên engine.
 - **Vét cạn** khi có đáp án xác định được và một dấu hiệu: *sức* (không gian đầu vào lớn) · *thiên kiến* (ca biên khó nghĩ
   hết) · *tầm nhìn* (chứng minh **vắng mặt**, kể cả state nội bộ sai khi màn hình đúng) · *nhất quán chéo* (nhiều bản buộc
   khớp, kể cả trước–sau refactor). Sai ở đó hỏng dữ liệu ghi ra hay thuật toán lõi thì làm luôn; còn lại đề xuất một dòng.
-  **Đổi mô hình của hệ thì chạy lại mọi dòng kịch bản đã chốt** trên dữ liệu asset thật.
-- **Cheat mở đường tới kịch bản, không mở nắp kỹ thuật** (mục Cheat); agent dùng cheat khi nó **không đổi chính thứ đang
+  Biên liệt kê theo Ca khó trước khi chạy. Luật thuần chạy qua eval không vào Play; Play chỉ còn cho wiring và
+  đường host. **Đổi mô hình của hệ thì chạy lại mọi dòng kịch bản đã chốt** trên dữ liệu asset thật.
+- **Cheat mở đường tới kịch bản, không mở nắp kỹ thuật** (`code-design` › tra cứu › Cheat); agent dùng cheat khi nó **không đổi chính thứ đang
   kiểm**, báo cáo nêu cheat nào và vì sao.
 - **Wire format** kiểm qua đúng cửa đọc–ghi hệ dùng, không gọi serializer trực tiếp — setting của serializer là một phần
   của format. **State đầu** (cài mới, save cũ) dựng qua đúng đường hệ tạo ra nó, không `new` trong test.
 - **Case khẳng định "luôn"** chọn input mà bảo đảm có hiệu lực — input ngẫu nhiên rơi vào ca biên được phép thì đỏ oan.
 - **Chỗ nhiều vật chồng nhau trên ảnh** thì định vị vật bằng toạ độ runtime của nó ở frame đó rồi mới lấy mẫu.
-- **Vét cạn — liệt kê biên trước khi chạy:** rỗng, một phần tử, chạm giới hạn, trùng, ngoài dải, thứ tự đảo, hai sự kiện cùng
-  lúc, frame đầu, object huỷ giữa chừng; rò rỉ sau hàng nghìn vòng. Luật thuần chạy qua eval không vào Play; Play chỉ còn
-  cho wiring và đường host.
 - **Điều kiện đo** (chế độ render, đơn vị, quality): số trong tài liệu mang theo đơn vị và điều kiện nó được đo; công cụ
   kiểm đổi điều kiện (chụp ở chế độ render khác) không chứng minh gì cho điều kiện kia.
 - **Play qua công cụ chạy trên save thật của developer:** sao lưu đúng các key sẽ chạm trước khi vào, trả lại và so khớp
@@ -89,45 +93,6 @@ số là đại lượng gốc**, không phải đại lượng đã bị núm k
   Khẳng định cố định dùng fixture đóng băng trong thư mục test; test cố ý chạy trên dữ liệu sống chỉ khẳng định tính chất
   đúng với mọi dữ liệu hợp lệ. Đỏ mà code không đổi thì chạy lại trên bản asset ngày viết test (lấy từ git) để tách lỗi dữ
   liệu khỏi lỗi code; golden đổi vì field thêm, bớt thì ghi lại kèm cách dựng JSON cũ khớp hash cũ.
-
-## Cheat
-
-**Khi nào chính đáng:** kịch bản không tới được bằng đường người chơi trong thời gian hợp lý — thời gian (hết chu kỳ) ·
-khối lượng (đủ điểm mốc cuối) · trạng thái đầu (save mới). Mỗi nút là một dòng phải giữ đúng mãi.
-
-- **Hàng đọc** chỉ cho thứ màn hình không hiện, qua API sẵn có, không bọc thứ đã public. **Lệnh riêng** chỉ khi phải chạm
-  `private`, gọi đúng lệnh thật của hệ.
-- **Lệnh thật có cổng** (khoá, cửa sổ thời gian) mà đường thật đóng cổng trước khi QA kịp bấm thì cheat là lệnh riêng vượt
-  cổng, đặt trong hệ.
-- **Cheat đổi môi trường** để kiểm một kịch bản: lần theo kịch bản tới chỗ nó chạm hệ được đổi trước khi làm nút; cổng chặn
-  im lặng dọc đường (anti-cheat, consent, cờ tắt) ghi vào kịch bản QA.
-- **Lệnh thật nằm sau ranh `internal` của SDK bên thứ ba** thì mở công cụ debug của chính SDK: reflection hay ghi lại khoá
-  lưu của SDK câm im lặng ở bản SDK sau.
-- **Lệnh rời trạng thái giữa chừng đi đường người chơi rời nó;** màn con còn mở lúc chuyển màn bị đóng theo nhánh huỷ của
-  chính nó — đếm hệ quả nhánh đó tự làm trước khi gọi thêm. Cheat **rời** trạng thái không thu giá của nó (mạng, vé,
-  lượt) kể cả khi đường thật thu; cheat **giả lập kết cục** (thua, thắng) đi y đường thật, kể cả bước trừ.
-- **Lệnh đặt thẳng một giá trị** bỏ qua việc đường thật làm khi giá trị đi qua ngưỡng: làm cùng việc đó, không thì hệ tự
-  sửa lại ở nhịp sau.
-- **Cheat chọn cửa ghi không bắn tracking:** số cheat lẫn vào số liệu thì không lọc ra được.
-- **Ô nhập ngoài miền người chơi tới được** thì từ chối kèm log, không kẹp — QA thấy mình gõ sai.
-- **Panel có trong build chính thức, không `#if`** — QA kiểm bản người chơi cầm.
-- **Lệnh, cửa đọc `private` và suy luận thuộc hệ**, không phụ thuộc công cụ debug; lớp nối với panel thuộc dự án.
-- **Đưa về trạng thái đầu** đi qua chủ giữ state: thay bản trong RAM lẫn bản lưu, flush, rồi **thoát app** — xoá kho lưu
-  giữa phiên bị flush lúc pause/quit ghi đè, việc chỉ chạy lúc boot không chạy lại. Ở Editor thoát là dừng Play,
-  `Application.Quit` không tác dụng. Cờ của khởi tạo lười giữ "đã kiểm" tới hết tiến trình. "Như cài mới" xoá đúng danh sách
-  key, không xoá cả kho (consent, prefs của SDK).
-
-> **Nền tảng** — khi dự án dùng SRDebugger: tab Options, một category mỗi hệ, trigger `Off`; cách mở panel do dự án quyết.
-> Option chỉ đọc lại getter khi bind, `OnEnable` (mở panel, đổi tab) hoặc khi được báo, không theo frame: lệnh xong phải
-> báo các hàng đọc; hàng đổi theo đồng hồ thì tự báo theo nhịp khi `SRDebug.Instance.IsDebugPanelVisible`. Ô nhập chuỗi
-> so giá trị getter bằng **tham chiếu** (`object !=`): báo định kỳ không đè chữ đang gõ khi getter trả cùng instance; chuỗi
-> mới cùng nội dung vẫn vẽ lại ô. Panel khác mở từ một hàng mà xếp dưới panel SRDebugger thì không nhận chạm: ẩn panel SRDebugger trước.
-
-**Sổ tay** — partial `<Hệ>.Debug.cs` giữ lệnh, plain class `<Hệ>DebugOptions` giữ hàng UI (nhận hệ qua constructor,
-`Init/Dispose` ở `Awake/OnDestroy`, `internal sealed` vì SRDebugger quét mọi public member) · hàng đọc là `string`
-read-only · lệnh có tham số = property số hoặc chuỗi + method không tham số · `INotifyPropertyChanged` bắn `null` sau mỗi
-lệnh · hàng là delegate đọc hệ thì `DynamicOptionContainer` + `OptionDefinition.Create`/`FromMethod`, báo bằng
-`Property.NotifyValueChanged()`.
 
 ## Subagent
 

@@ -9,14 +9,14 @@ description: Dùng cho mọi việc tạo, sửa — sáu bước từ hỏi rõ
 |---|---|---|
 | 1 · Hỏi rõ | phỏng vấn tới khi hết chỗ mơ hồ | **kịch bản** developer xác nhận |
 | 2 · Khảo sát | `reuse-gate` › Có sẵn chưa · đối chiếu phát hiện với developer | bảng *Đã khảo sát*; phát hiện đổi quyết định đã được hỏi |
-| 3 · Thiết kế | `reuse-gate` › Có cần không, Đặt ở đâu · bày phương án | phương án đã chốt, chỗ đặt, *Ngữ cảnh đã chốt*; đề xuất NT6, NT7 đã nêu |
+| 3 · Thiết kế | `reuse-gate` › Có cần không, Đặt ở đâu · bày phương án | phương án đã chốt, chỗ đặt, *Ngữ cảnh đã chốt*; cải tiến Horcrux đã vào phương án, đề xuất NT7 đã nêu |
 | 4 · Triển khai | làm theo kịch bản, luật miền theo bảng chỉ dẫn | mỗi thay đổi truy về một dòng kịch bản |
-| 5 · Nghiệm thu | phép kiểm theo loại tiêu chí | mỗi dòng kịch bản có bằng chứng, hoặc đã giao developer chơi thử |
+| 5 · Nghiệm thu | phép kiểm theo loại tiêu chí | mỗi dòng kịch bản có bằng chứng, hoặc đã giao developer chơi thử; ca khó chưa kiểm đã nêu |
 | 6 · Bàn giao | báo cáo, chưng cất bài học | khối Bàn giao |
 
 Bước 1 và 2 **xen kẽ**: khảo sát nhanh trước để không hỏi điều code đã trả lời; khảo sát lộ chỗ mơ hồ thì hỏi tiếp. Sang
-Thiết kế chỉ khi kịch bản đã chốt; bước sau lộ chỗ mơ hồ thì quay lại bước 1. Việc nhỏ vẫn đi đủ sáu bước, mỗi bước có thể
-chỉ là một câu.
+Thiết kế chỉ khi kịch bản đã chốt; bước sau lộ chỗ mơ hồ thì quay lại bước 1. **Qua mỗi cổng ra viết một dòng** *bước vừa
+xong · thứ mang sang*, để cả hai bên biết đang ở đâu. Việc nhỏ vẫn đi đủ sáu bước, gộp nhiều cổng vào một dòng.
 
 ## Chia phiên
 
@@ -31,17 +31,21 @@ ra:** phiên đã dài mà phần còn lại còn nhiều lượt, cần ít th�
 Dừng, hỏi, chờ trả lời khi:
 
 - kịch bản chưa chốt, hoặc cần lệch khỏi kịch bản đã chốt;
-- khe hở **lớn** hoặc **không đảo ngược được** — khe nhỏ, đảo ngược được thì `Giả định (cần xác nhận): …` rồi làm tiếp;
+- khe hở **lớn** hoặc **không đảo ngược được** (khe nhỏ: giả định theo NT1, làm tiếp);
 - thao tác **khó đảo ngược**: ghi đè hay xoá dữ liệu đã author (level, save, asset) · migration schema, wire format · thứ
   ngoài version control;
 - quyết định **thuộc developer**: phạm vi · tên, thuật ngữ · chỗ đặt dự án hay Horcrux · thứ developer đã quyết · đụng
   một trong ba ranh giới cứng (NT9);
 - hai câu trả lời chọi nhau — hỏi lại đúng chỗ va kèm một ví dụ số, không tự chọn câu thắng;
-- hai yêu cầu va nhau mà bảng Phân xử không có · hai luật, hoặc memory với luật, nói khác nhau;
+- hai yêu cầu va nhau mà bảng Phân xử không có · hai luật nói khác nhau, theo `horcrux.md` › Thứ tự khi va chạm;
 - số config chưa rõ là nháp hay mốc (Triển khai).
 
-**Đề xuất không phải chỗ dừng:** module hoá (NT7), cải tiến Horcrux (NT6), công cụ, hướng developer chưa nghĩ tới — nêu một
-dòng kèm giá rồi làm tiếp phần đã chốt; chưa duyệt thì không vào output.
+**Developer bảo đừng hỏi, làm nhanh** thì bớt số vòng, không bớt điểm dừng: khe nhỏ giả định theo NT1; gặp điểm dừng ở
+trên thì vẫn dừng trước khi lên plan hay làm, hỏi gom một lượt, mỗi câu kèm phương án đề xuất để trả lời một chữ, rồi chờ.
+Mặc định tự chọn rồi làm tiếp, chờ duyệt cả gói, không thay được câu hỏi: đoán sai phạm vi là bỏ cả phần đã làm.
+
+**Đề xuất không phải chỗ dừng** — module hoá, công cụ, hướng developer chưa nghĩ tới: nêu một dòng kèm giá rồi làm tiếp
+phần đã chốt. Vào output khi nào: Phân xử NT1 × NT7 (chờ duyệt), NT1 × NT6 (cải tiến Horcrux việc đang cần thì áp luôn).
 
 ## Hỏi rõ
 
@@ -86,6 +90,11 @@ developer** tới khi developer nói chốt: đổi đơn vị, trục, công th
 **Kiểm vừa đủ:** developer còn tự chơi thử, QA còn kiểm logic, nên agent kiểm thứ hai bước đó không thấy hoặc thấy muộn.
 Không chạy lại phép kiểm đã xanh khi phần đổi sau không chạm nó; không dựng phép kiểm cho thứ chơi thử thấy ngay.
 
+**Ca dễ phủ hết, ca khó chọn có chủ đích.** Đường chính của mỗi dòng kịch bản là chỗ người chơi gặp nhiều nhất: phủ hết,
+gom trong một phép kiểm dạng bảng cho rẻ. Lỗi thật hay nằm ở ca khó: trước khi viết phép kiểm, liệt kê chỗ hệ dễ sai
+(tra cứu › Nghiệm thu › Ca khó); ca mà sai thì hỏng dữ liệu ghi ra, thuật toán lõi hay tiến độ người chơi phải có phép
+kiểm, ca còn lại nêu ở *Chưa kiểm*. Trăm ca dễ xanh không thay được một ca khó.
+
 | Tiêu chí | Bằng chứng | Ai chạy |
 |---|---|---|
 | thuật toán tất định, công thức, parser, serialize | phép kiểm chạy được, đi qua đúng cửa hệ dùng thật | agent |
@@ -98,9 +107,16 @@ Không chạy lại phép kiểm đã xanh khi phần đổi sau không chạm n
 
 - **Đối chiếu kịch bản:** mỗi dòng kịch bản đã chốt ứng với một bằng chứng hoặc một kịch bản chơi thử đã giao; dòng không
   có gì là chưa xong.
-- **Editor-first:** grep phần thêm của diff `GetComponent|Find|AddComponent|Resources\.Load|Bind|Attach` (dấu hiệu grep
-  được của `editor-first` › Editor-first); mỗi dòng trúng nêu *thời điểm biết được* hoặc chuyển sang Editor.
-- **Phép kiểm phải đỏ được** khi bỏ bước nó canh; **số đo nằm trên đúng vật được hỏi**, ở điều kiện nơi dùng thật.
+- **Soát phần thêm của diff** theo yêu cầu không phép kiểm nào khác bắt: **NT3** — mỗi phép tính mới khai được nhịp; ở
+  nhịp mỗi frame (`Update`, `LateUpdate`, `OnGUI`, vòng lặp hot path) không cấp phát (`new` class, LINQ, closure, nối
+  chuỗi, boxing) · **NT4, NT8** — phụ thuộc chỉ một chiều dự án → Horcrux, phần thêm vào Horcrux không gọi type, từ vựng
+  dự án (`Agent/Tools~/check_agent.py all` quét tên dự án) · **NT5** — grep `GetComponent|Find|AddComponent|Resources\.Load|Bind|Attach`
+  (dấu hiệu của `editor-first` › Editor-first), mỗi dòng trúng nêu *thời điểm biết được* hoặc chuyển sang Editor.
+- **Đáp án độc lập với code đang kiểm:** giá trị mong đợi lấy từ kịch bản, tính tay hay một cách tính khác (vét cạn, bản
+  cũ đã đúng); không gọi lại hàm đang kiểm, không chép công thức của nó — cùng một cách hiểu thì sai cùng nhau mà vẫn xanh.
+- **Phép kiểm phải đỏ được** khi bỏ bước nó canh, và **tất định**: không dựa vào giờ thật, frame thật, random không seed,
+  state sót từ lượt trước, thứ tự chạy; đỏ chập chờn là lỗi phải tìm, không chạy lại tới khi xanh. **Số đo nằm trên đúng
+  vật được hỏi**, ở điều kiện nơi dùng thật.
 - **Cảm giác — dừng và giao, không dựng proxy.** Báo *"cần chơi thử"* kèm kịch bản: *vào đâu* · *làm gì* (chuỗi ngắn nhất) ·
   *nhìn gì* · *khác trước ra sao* · *dấu hiệu hỏng*. Play qua công cụ chỉ cho thứ developer **không cảm được** (trace, số
   đo, trạng thái nội bộ).
@@ -113,6 +129,7 @@ dòng trống:
 
 ```
 Kịch bản        <dòng> → <bằng chứng | cần chơi thử: …>
+Chưa kiểm       <ca khó không có bằng chứng> — vì <lý do>
 Thao tác Editor <việc developer làm tay, kể cả bước công cụ bị từ chối>
 Đề xuất         <module hoá, cải tiến Horcrux, công cụ, nâng bậc bài học> — vì <lý do>
 Đã ghi          <file> · "<tiêu đề>" (mới | vấp n → n+1)
@@ -131,8 +148,7 @@ khỏi quyết định riêng, kèm vì sao — có thì ghi theo `lessons`. Tó
 | phỏng vấn, đọc code, asset, cấu hình để đối chiếu | Đối chiếu |
 | viết đề xuất, mở đầu tài liệu, Plan; đề xuất công cụ | Thiết kế |
 | đổi đơn vị, trục, công thức của số trong asset, bảng cấu hình, remote config | Config nháp |
-| viết test, đo, hướng dẫn developer tự làm, Play qua công cụ, vét cạn, cheat để kiểm, test trên asset nội dung | Nghiệm thu |
-| viết cheat, lệnh debug, panel cho QA | Cheat |
+| chọn ca khó, viết test, đo, hướng dẫn developer tự làm, Play qua công cụ, vét cạn, cheat để kiểm, test trên asset nội dung | Nghiệm thu |
 | giao việc cho subagent, chạy Plan bằng subagent, soát chéo | Subagent |
 | chia việc sang phiên mới, phiên đã dài, viết brief bàn giao phiên | Phiên mới |
 | chạy script Python, lệnh shell bị harness từ chối | Công cụ |

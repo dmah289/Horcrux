@@ -20,31 +20,21 @@ không giúp gì. Chi tiết nằm ở ticket — changelog là mục lục tr�
 
 ## Hình dạng
 
-```
-**Changelog <A>..<B>**
-
-[New]
-- <MÃ> <Tính năng>: <cái gì khác, nói bằng thứ người chơi thấy> — test: <màn, cách vào, cheat rút đường>
-  + <một ca cần kiểm: ca biên, thứ tự, khi nào không xảy ra>
-
-[Fix] · [Change] · [Remove] — cùng dạng
-
-:warning: **Cần chú ý**
-- <việc phải làm hoặc rủi ro, kèm tên key, cheat, SDK>
-```
-
-- **Mục lớn là tag**, theo thứ tự `[New]` `[Fix]` `[Change]` `[Remove]`; tag không có dòng nào thì bỏ mục. Không chia mục
-  theo tính năng, không gắn tag ở đầu từng dòng.
-- **Trong mục, mỗi tính năng hay task một dòng chính**, không theo commit: mở bằng tên tính năng, nói nó làm gì cho người
-  chơi. **Các ca QA cần kiểm** (ca biên, thứ tự, khi nào không xảy ra) là **gạch con ngắn** dưới dòng đó, mỗi ca một gạch;
-  đủ ca để test, không kể cách làm.
-- **Mỗi dòng ~10–20 chữ, chỉ ý chính** — cả dòng Cần chú ý: không liệt kê từng trường, từng giá trị; thứ đó ở ticket
-  hoặc tài liệu.
+- **Mục lớn là tag** (`[New]` `[Fix]` `[Change]` `[Remove]`), không chia theo tính năng; tag không có dòng nào thì bỏ mục.
+- **Mỗi tính năng hay task một dòng chính**, không theo commit: mở bằng tên tính năng, nói nó làm gì cho người chơi. **Ca
+  QA cần kiểm** (ca biên, thứ tự, khi nào không xảy ra) là gạch con ngắn dưới dòng đó; đủ ca để test, không kể cách làm.
+- **Dòng ngắn, chỉ ý chính** — cả dòng Cần chú ý; từng trường, từng giá trị ở ticket hay tài liệu.
 - **Test ở đâu** viết bằng thứ thấy trên màn (màn, nút, level, cheat), không đường dẫn file; một chỗ chính là đủ.
-- **Khối changelog dán thẳng được:** đưa trong khối code markdown — chat hiển thị đã render thì copy mất gạch đầu dòng; ngoài khối, trong chat chỉ nói phạm vi: từ A tới B, commit nào bỏ, vì sao.
+- **Khối changelog dán thẳng được**; ngoài khối chỉ nói phạm vi: từ A tới B, commit nào bỏ, vì sao.
 
 ## Cần chú ý
 
 Chỉ có khi khoảng A–B có: **key Remote Config** mới, đổi tên, đổi giá trị mặc định · **cheat**, lệnh debug mới · đụng
 **ads, IAP, SDK** (code gọi, package, cấu hình). Không có thì bỏ cả mục. Soát bằng **diff**, không chỉ message — commit
 ít khi nói đã đổi key. Mỗi dòng nói việc người nhận phải làm, ví dụ key đổi tên thì console đổi cùng lần phát hành.
+
+## Tra cứu — `changelog/reference.md`
+
+| Chạm | Mục |
+|---|---|
+| dựng khối changelog: khuôn, độ dài dòng, cách đưa vào chat | Khuôn |

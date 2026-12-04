@@ -29,8 +29,7 @@ Mỗi lần gọi model gửi lại cả context, nên thứ đã nạp bị tr�
    mục đó trước khi làm, không đọc cả file.
 4. Không đọc thứ hàng không gọi. Việc giữa chừng lộ ra chạm miền mới thì đọc rule miền đó lúc ấy, trước bước chạm.
 5. File luật đã đọc trong phiên không đọc lại, trừ khi file đổi hoặc sau compact.
-6. **Ngân sách:** một phiên một việc — việc mới không cần ngữ cảnh đang có, phần độc lập của việc lớn, phần còn lại khi
-   phiên đã dài mà brief ngắn gói được thì đề xuất phiên mới (`workflow` › Chia phiên) · file lớn không phải luật thì grep
+6. **Ngân sách:** một phiên một việc, tách phiên theo `workflow` › Chia phiên · file lớn không phải luật thì grep
    rồi đọc đoạn · kết quả tool đọc bản tóm, không đổ log, JSON, diff thô; ảnh thu nhỏ, cắt đúng vùng · một lần đo là một
    lệnh chạy cả kịch bản, đi từng bước qua MCP chỉ khi còn dò cần nhìn gì · lệnh quá một phút chạy nền · không chạy song
    song hai lệnh cùng chiếm Editor.
@@ -115,6 +114,7 @@ không — có phải truyền giá trị giả hay nhận lỗi giả không?* 
 | NT5 × NT4 | module mang đi được mà wiring nằm ở asset dự án? | phơi ô `[SerializeField]` + mục *Trước khi chạy*; không code tự nối |
 | NT8 × NT2 | cắt từ vựng dự án tốn thêm lớp? | đúng một cửa cho từ vựng (NT8); điểm mở rộng khác chờ người dùng thứ hai |
 | NT1 × NT7 | module hoá thứ kịch bản không nói tới? | đề xuất một dòng ở Thiết kế hoặc Bàn giao; chưa duyệt thì không làm |
+| NT1 × NT6 | bản Horcrux chưa hợp — kịch bản đã chốt có cần cải tiến không? | cần → áp ngay theo `reuse-gate` › Đặt ở đâu, báo ở Bàn giao · đổi API công khai, hành vi dự án khác đang dùng → hỏi (NT9) · không cần → như NT1 × NT7 |
 
 ## Kỷ luật làm việc — phục vụ tám yêu cầu
 
@@ -144,7 +144,7 @@ cắt; đổi rồi không để bản cũ làm cầu. Chi tiết: `docs` › K�
 | Viết code, tài liệu, Plan, công cụ vào Horcrux | NT8 | `code-design` › Module · `docs` |
 | Tool Editor, import/export, cấu hình nội dung, setup scene và prefab; thao tác Editor qua MCP, CLI, eval | `editor-first` | `code-design` |
 | Nhận gói asset từ ngoài (hoạ sĩ, store, plugin), thay anim, hiệu ứng | `editor-first` › tra cứu › Gói asset từ ngoài | `feel-tune` khi khớp nhịp code với anim |
-| Cheat, lệnh debug cho QA | `workflow` › tra cứu › Cheat | `code-design` |
+| Cheat, lệnh debug cho QA | `code-design` (tra cứu › Cheat) | |
 | Hệ có công thức toán, vật lý | `math-physics`, `code-design` | |
 | Hệ ghi dữ liệu sống lâu hơn một lời gọi: save, tracking, kinh tế, giao dịch, hàng chờ gửi SDK hay server | `data-integrity`, `code-design` | `async-presentation` khi có hàng chờ, `await` |
 | Viết hoặc cập nhật tài liệu, Plan, Manual | `docs` | `math-physics` khi có công thức |
@@ -162,9 +162,9 @@ cắt; đổi rồi không để bản cũ làm cầu. Chi tiết: `docs` › K�
 
 1. **Yêu cầu của developer** ở mục cuối; va nhau thì hỏi.
 2. **NT1–NT11.**
-3. **Luật trong rule và skill.** Hai nơi nói khác nhau là lỗi của bộ này: làm theo bản hợp NT hơn, nêu để developer phân
-   xử, không tự sửa cả hai.
-4. **Memory** không thắng luật: bài học trái luật thì nêu để developer phân xử.
+3. **Luật trong rule và skill.** Hai nơi nói khác nhau là lỗi của bộ này: hai bản cho output khác nhau ở việc đang làm thì
+   dừng và hỏi; không thì theo bản hợp NT hơn, nêu ở Bàn giao. Không tự sửa cả hai.
+4. **Memory** không thắng luật: bài học trái luật thì theo luật, nêu ở Bàn giao để developer phân xử.
 
 ## Yêu cầu của developer
 
