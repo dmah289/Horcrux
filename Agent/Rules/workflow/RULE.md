@@ -132,7 +132,7 @@ Kịch bản        <dòng> → <bằng chứng | cần chơi thử: …>
 Chưa kiểm       <ca khó không có bằng chứng> — vì <lý do>
 Thao tác Editor <việc developer làm tay, kể cả bước công cụ bị từ chối>
 Đề xuất         <module hoá, cải tiến Horcrux, công cụ, nâng bậc bài học> — vì <lý do>
-Học             <vai trò> · <điều đáng học> — task đưa asset, thiết kế của bộ phận khác vào dự án
+Học             <nhiệm vụ> · <các vai trò chạm tới> · <điều đáng học> — task đưa asset, thiết kế của bộ phận khác vào dự án
 Đã ghi          <file> · "<tiêu đề>" (mới | vấp n → n+1)
 Về bạn          <nhận xét cho mục developer-only, nếu có>
 Không ghi       <khi phiên không có gì đáng ghi>

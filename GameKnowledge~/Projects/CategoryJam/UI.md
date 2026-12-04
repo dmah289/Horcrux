@@ -1,0 +1,25 @@
+# UI — CategoryJam
+
+### Hai màn giới thiệu cùng chen vào đầu một level — vật cản mới và công cụ mới
+`2026-12` · gặp 1 · thêm mới · nguồn: developer nói
+**Tình huống:** level vừa mở có cả blocker chưa giới thiệu lẫn booster vừa mở khoá; mỗi thứ có popup riêng. **Quyết định:** popup blocker trước, đóng xong mới tới popup booster; một level giới thiệu tối đa một blocker. **Vì:** blocker nằm trên bàn ngay khi vào — người chơi phải hiểu bàn đang khó ở đâu trước khi được trao công cụ để gỡ. **Áp khi:** hai màn giới thiệu (thứ cản người chơi, thứ giúp người chơi) cùng tới một lúc.
+
+### Màn giới thiệu chỉ để xem, không có bước tiếp theo — cách đóng
+`2026-12` · gặp 1 · thêm mới · nguồn: developer nói
+**Tình huống:** popup giới thiệu blocker không có lựa chọn, sau nó là chơi tiếp. **Quyết định:** chạm bất kỳ đâu thì đóng (chữ TAP TO CONTINUE); bàn tối phía sau chặn chạm vào tile; nút back không đóng; chỉ cú chạm mới tính là đã xem, rời level trước đó thì lần gặp sau hiện lại. **Vì:** màn chỉ để xem, chạm đâu cũng được cho nhanh nhịp; back không tính là đã xem. Popup mở khoá booster thì ngược lại, chỉ nút "Show me!" đóng, vì sau nó còn icon bay về nút và tut dùng thử. **Áp khi:** popup báo tin không có việc tiếp theo; có việc tiếp theo thì dùng nút rõ ràng.
+
+### Câu mô tả luật trên popup giới thiệu — giọng câu và ai chốt nội dung
+`2026-12` · gặp 1 · thêm mới · nguồn: bộ phận xác nhận
+**Tình huống:** popup giới thiệu vật cản có một câu nói luật. **Quyết định:** UI giữ giọng câu — mệnh lệnh ngắn, nói việc người chơi làm và hệ quả ("Push a neighboring tile up to reveal it!"); nội dung luật do game design chốt, chữ trên demo chỉ là nháp. **Ràng buộc từ:** `GameDesign` › Chữ luật trên màn giới thiệu vật cản sai với luật thật **Áp khi:** chép chữ luật từ demo vào game.
+
+### Màn giới thiệu một thứ mới trên bàn chơi — bố cục và họ popup
+`2026-12` · gặp 1 · thêm mới · nguồn: bộ phận xác nhận
+**Tình huống:** popup toàn màn lần đầu gặp blocker. **Quyết định (UI tự chọn cho game này):** tên vật cản chữ vàng–cam (style Text Title-Yellow-Orange) + "Unlocked!" · icon vẽ y hình trên bàn, giữa vầng sáng · một câu mô tả · TAP TO CONTINUE · không nút. Cùng họ với popup mở khoá booster. **Vì:** icon giống trên bàn để người chơi nhận ra ngay khi vào chơi và để nhất quán; chung họ với booster vì cả hai là thứ mới xuất hiện dần khi level càng cao; bỏ nút vì sau popup không có tương tác nào. **Áp khi:** giới thiệu một loại nội dung sẽ còn ra thêm theo tiến độ.
+
+### Nền sau popup giữa màn chơi — mờ, không đen kịt
+`2026-12` · gặp 1 · thêm mới · nguồn: bộ phận xác nhận
+**Tình huống:** popup phủ lên bàn chơi đã dựng. **Quyết định:** bàn tối nhưng vẫn thấy hình, không phủ đen kịt. **Vì:** UI: hé lộ một chút thử thách sắp tới cho người chơi. Tìm hiểu thêm (chưa xác nhận): đen kịt làm mất ngữ cảnh — popup thành màn khác chứ không phải lớp trên trận đang chơi; vầng sáng và chữ vàng sáng trên nền đen tuyệt đối gây tương phản gắt, lóa, nhoè quanh vùng sáng, mỏi mắt; lớp phủ không còn chiều sâu vì không gì tối hơn đen. **Áp khi:** popup chen giữa lúc chơi.
+
+### Vật cản mới được trình bày như phần thưởng
+`2026-12` · gặp 1 · thêm mới · nguồn: bộ phận xác nhận
+**Tình huống:** lần đầu người chơi gặp một loại blocker. **Quyết định:** gọi là "Unlocked!", tiêu đề vàng và vầng sáng như lúc mở khoá booster. **Vì:** với dòng jam, giải đố, gặp loại vật cản mới là được "thưởng" một thứ khó hơn để giải; gỡ rối được thì thoả mãn, tạo dopamine. Người chơi dòng này tìm khó khăn có thể gỡ được, không né nó. **Áp khi:** báo một luật, vật cản mới tăng độ khó cho tập người chơi thích giải đố.

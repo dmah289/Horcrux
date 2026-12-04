@@ -2,7 +2,7 @@
 
 ## Ống kính
 
-Câu hỏi người làm vai trò đó tự hỏi khi làm ra asset hay thiết kế. Phiên học chỉ đọc mục của vai trò mình; dùng câu hỏi để
+Câu hỏi người làm vai trò đó tự hỏi khi làm ra asset hay thiết kế. Phiên học chỉ đọc mục của các vai trò nhiệm vụ chạm; dùng câu hỏi để
 soi bằng chứng và để hỏi developer, không chép câu trả lời thành khối khi chưa có bằng chứng. Mọi vai trò đều hỏi thêm:
 *vai trò nào ràng buộc mình ở đây, mình ràng buộc ai?*
 
@@ -90,16 +90,16 @@ Mỗi khối nháp ghi kèm bằng chứng nó dựa vào để developer soát;
 Developer đồng ý dòng `Học` ở Bàn giao thì viết brief vào chat, đủ để phiên mới không cần lịch sử phiên cũ:
 
 ```
-Học <VaiTrò> · <Game> · <thêm mới | thay đổi>
+Học <nhiệm vụ> · <Game> · <thêm mới | thay đổi>
+Vai trò     <VaiTrò ra quyết định trước, vai trò bị ràng buộc sau>
 Mục tiêu    <điều đáng học, một câu>
 Nguồn       commit <hash> · asset <đường dẫn> · demo <đường dẫn> · spec, tài liệu module <đường dẫn>
 Developer nói  <nguyên văn lý do, quyết định developer đã nêu trong task; không có thì "chưa có">
 Hỏi thêm    <câu hỏi agent cần developer trả lời>
-Đọc         Agent/horcrux.md → skill role-learn → GameKnowledge~/README.md → Projects/<Game>/Description/Description.md → <VaiTrò>.md
+Đọc         Agent/horcrux.md → skill role-learn → GameKnowledge~/README.md → Projects/<Game>/Description/Description.md → <VaiTrò>.md của từng vai trò
 ```
 
-Yêu cầu chạm nhiều vai trò thì viết nhiều brief, mỗi vai trò một phiên; đề xuất thứ tự học: vai trò ra quyết định trước,
-vai trò bị ràng buộc sau.
+Một nhiệm vụ một brief, gồm mọi vai trò nó chạm; nhiều nhiệm vụ thì nhiều brief.
 
 ## Lên General
 
