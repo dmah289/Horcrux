@@ -3,7 +3,7 @@ Code: `Agent/Tools~/knowledge_html.py`
 # KnowledgeHtml — dựng trang và mục lục của kho GameKnowledge
 
 Đọc `Description.md`, các file vai trò và `Questions.md` của một dự án hay dòng game trong `GameKnowledge~`, rồi viết lại
-mục `## Mục lục` của `Description.md` và sinh `Description/Description.html` tự chứa. Chạy cuối mỗi phiên học (`role-learn`)
+mục `## Mục lục` của `Description.md` và sinh `Description/Description.html`. Chạy cuối mỗi phiên học (`role-learn`)
 sau khi ghi khối; model không viết HTML hay mục lục bằng tay.
 
 ## Ngữ cảnh đã chốt
@@ -11,13 +11,14 @@ sau khi ghi khối; model không viết HTML hay mục lục bằng tay.
 | Mục | Chốt |
 |---|---|
 | Người dùng | agent cuối phiên học; developer mở `.html` để đọc |
-| Đầu vào | khuôn khối, khuôn câu hỏi, bảng tên vai trò ở `GameKnowledge~/README.md` — tên vai trò đọc từ bảng đó, không chép vào script |
+| Đầu vào | khuôn khối, khuôn câu hỏi, bảng tên vai trò ở `GameKnowledge~/README.md` — tên và icon vai trò đọc từ bảng đó, không chép vào script; thiếu icon thì dùng `circle` |
+| Thư viện trên trang | font Be Vietnam Pro, icon Lucide 0.468.0, Mermaid 11.4.1 (chỉ nạp khi có ràng buộc chéo) — từ CDN, ghim phiên bản; mất mạng thì chữ, bảng vẫn đủ, sơ đồ hiện mã nguồn |
 | Đầu ra | mục `## Mục lục` của `Description.md` (từ dòng đánh dấu tới mục `##` kế tiếp) · `Description.html` |
 | Chỗ đặt | `Agent/Tools~/`: Unity không import; kho nằm trong `GameKnowledge~` vì cùng lý do |
 | Phụ thuộc | thư viện chuẩn Python; chạy được bằng `-I` |
 
-**Cố ý không làm:** trang cho từng vai trò · biểu đồ quan hệ vai trò (bảng đủ khi tham chiếu chéo còn ít) · sửa khối sai
-khuôn.
+**Cố ý không làm:** trang cho từng vai trò · sửa khối sai khuôn · ghi ngày dựng lên trang (dựng lại khi kho không đổi thì
+không ra diff).
 
 ## Lệnh
 
@@ -46,6 +47,8 @@ một chủ đề, mục lục ghi `chủ đề › khối`.
 
 ## Trang có gì
 
-Tổng quan (phần `Description.md` trước `## Mục lục`) · mỗi vai trò một phần, mỗi khối một thẻ với nhãn màu theo loại
-(*thêm mới*, *thay đổi*) và theo nguồn (*developer nói*, *bộ phận xác nhận*, *suy luận, chưa xác nhận*, *thị trường*) ·
-bảng ràng buộc chéo dựng từ trường `Ràng buộc từ` · bảng câu hỏi đang chờ.
+Mục lục bên trái (vai trò kèm icon, số khối) · đầu trang: tên, dòng game, bốn số — vai trò có khối, khối, khối *chưa xác
+nhận*, câu hỏi chờ · Tổng quan (phần `Description.md` trước `## Mục lục`) · ô tìm và nút lọc theo loại, theo nguồn ·
+mỗi vai trò một phần, mỗi khối một thẻ: viền trái màu theo loại (*thêm mới* xanh, *thay đổi* cam), nhãn màu theo nguồn,
+viền đứt khi *suy luận, chưa xác nhận* · ràng buộc chéo: sơ đồ vai trò ra quyết định → vai trò bị ràng buộc, kèm bảng ·
+bảng câu hỏi đang chờ.

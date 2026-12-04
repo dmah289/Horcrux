@@ -31,18 +31,18 @@ Projects/<Game>/                tri thức của một game, giữ từ vựng v
 
 ## Tám vai trò
 
-Tên cố định ở mọi dự án và dòng, dùng làm tên file:
+Tên cố định ở mọi dự án và dòng, dùng làm tên file; cột Icon là tên icon [Lucide](https://lucide.dev/icons) trên trang:
 
-| Tên | Gồm |
-|---|---|
-| `Gameplay2D` | art 2D trong màn chơi: vật, ô, nền, đọc được trạng thái |
-| `UI` | màn, popup, HUD, bố cục, chữ, luồng thao tác |
-| `Art3D` | model, chất liệu, ánh sáng, render 3D |
-| `VFX` | hiệu ứng hạt, shader hiệu ứng, juice |
-| `Anim` | chuyển động nhân vật, vật thể, UI theo khung hình hay xương |
-| `GameDesign` | luật chơi, độ khó, kinh tế, Level Design, LiveOps |
-| `Audio` | nhạc, âm hiệu, phản hồi âm thanh |
-| `Monetization` | quảng cáo, IAP, gói, chỗ đặt và nhịp mời mua |
+| Tên | Gồm | Icon |
+|---|---|---|
+| `Gameplay2D` | art 2D trong màn chơi: vật, ô, nền, đọc được trạng thái | `shapes` |
+| `UI` | màn, popup, HUD, bố cục, chữ, luồng thao tác | `layout-dashboard` |
+| `Art3D` | model, chất liệu, ánh sáng, render 3D | `box` |
+| `VFX` | hiệu ứng hạt, shader hiệu ứng, juice | `sparkles` |
+| `Anim` | chuyển động nhân vật, vật thể, UI theo khung hình hay xương | `move` |
+| `GameDesign` | luật chơi, độ khó, kinh tế, Level Design, LiveOps | `puzzle` |
+| `Audio` | nhạc, âm hiệu, phản hồi âm thanh | `audio-lines` |
+| `Monetization` | quảng cáo, IAP, gói, chỗ đặt và nhịp mời mua | `coins` |
 
 ## Khối tri thức
 
