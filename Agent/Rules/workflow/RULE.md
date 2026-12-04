@@ -83,7 +83,8 @@ thao tác, hoặc biết sẽ làm lại); mặc định ở Horcrux, dự án g
 
 Mỗi thay đổi truy về một dòng kịch bản; thay đổi không có dòng nào là phạm vi mới — dừng và hỏi. **Số config là nháp của
 developer** tới khi developer nói chốt: đổi đơn vị, trục, công thức thì giữ hành vi thuật toán, không tự ánh xạ giá trị cũ
-(tra cứu › Config nháp). Commit chỉ mang phần của việc mình, theo pathspec (tra cứu › Git).
+(tra cứu › Config nháp). Commit chỉ mang phần việc mình, theo pathspec; việc đã xác nhận xong thì đề xuất gộp
+commit, cả dự án và submodule (tra cứu › Git).
 
 ## Nghiệm thu
 

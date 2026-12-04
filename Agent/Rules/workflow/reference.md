@@ -27,6 +27,11 @@
 - **Session mở trong git worktree:** Editor và MCP chỉ mở trên checkout chính; worktree thiếu submodule, art chưa track,
   Library. Việc cần Editor thì hỏi ngay đầu task làm ở đâu; được làm ở checkout chính thì giữ kiểu xuống dòng của file gốc,
   không commit nếu developer chưa bảo.
+- **Gộp commit khi việc xong:** chỉ gộp commit của chính việc đó, chưa push, liền nhau, không xen commit của người hay phiên
+  khác; đã push thì gộp phải force push, hỏi riêng. Dự án và submodule gộp cùng lượt: gộp submodule trước, rồi các commit
+  trỏ con trỏ ở dự án gộp thành một commit trỏ tới commit gộp đó; để lại con trỏ cũ thì lịch sử dự án trỏ tới commit
+  submodule không nhánh nào giữ, checkout bản cũ hỏng. Không có rebase tương tác: index sạch thì `git reset --soft <commit
+  trước cụm>` rồi commit lại theo pathspec; soát `git diff <đầu cũ> <đầu mới>` rỗng trước khi báo xong.
 
 ## Đối chiếu
 
