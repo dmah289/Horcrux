@@ -22,4 +22,12 @@
 
 ### Vật cản mới được trình bày như phần thưởng
 `2026-12` · gặp 1 · thêm mới · nguồn: bộ phận xác nhận
-**Tình huống:** lần đầu người chơi gặp một loại blocker. **Quyết định:** gọi là "Unlocked!", tiêu đề vàng và vầng sáng như lúc mở khoá booster. **Vì:** với dòng jam, giải đố, gặp loại vật cản mới là được "thưởng" một thứ khó hơn để giải; gỡ rối được thì thoả mãn, tạo dopamine. Người chơi dòng này tìm khó khăn có thể gỡ được, không né nó. **Áp khi:** báo một luật, vật cản mới tăng độ khó cho tập người chơi thích giải đố.
+**Tình huống:** lần đầu người chơi gặp một loại blocker. **Quyết định:** gọi là "Unlocked!", tiêu đề vàng như lúc mở khoá booster; vầng sáng giữ hình tia nhưng đổi màu cam (`VFX` › Vầng sáng giới thiệu vật cản khác màu VFX phần thưởng). **Vì:** với dòng jam, giải đố, gặp loại vật cản mới là được "thưởng" một thứ khó hơn để giải; gỡ rối được thì thoả mãn, tạo dopamine. Người chơi dòng này tìm khó khăn có thể gỡ được, không né nó. **Áp khi:** báo một luật, vật cản mới tăng độ khó cho tập người chơi thích giải đố.
+
+### Chữ tên thứ mới trên popup giới thiệu — vật cản và công cụ phối khác nhau
+`2026-12` · gặp 1 · thêm mới · nguồn: developer nói
+**Tình huống:** hai popup cùng họ (giới thiệu blocker, mở khoá booster) đều có tên thứ mới ở đầu. **Quyết định:** lõi chữ tên đều vàng; blocker viền cam `#E67505` (style Text Title-Yellow-Orange), không bóng đổ; booster viền đôi navy–xanh cùng bóng đổ navy (Text Title-Yellow-Blue). "Unlocked!" chữ trắng viền đen mảnh, không màu. **Vì:** vàng là màu phần thưởng; hai loại phối viền khác nhau để người chơi không thấy nhàm; tên vàng, "Unlocked!" trắng để mắt đọc tên trước; icon booster 37–63% xanh, khớp màu chính của game, nên viền xanh như món đồ thuộc bộ công cụ; icon blocker gần như không màu, viền cam cùng họ ấm với vầng sáng cam; nền phủ navy làm viền navy chìm, viền cam vẫn tách chữ khỏi nền (tương phản 6.2:1). **Ràng buộc từ:** `VFX` › Vầng sáng giới thiệu vật cản khác màu VFX phần thưởng **Áp khi:** đặt chữ tiêu đề cho các họ nội dung mới khác nhau trong cùng khuôn popup.
+
+### Chọn font cho cả game dòng jam
+`2026-12` · gặp 1 · thêm mới · nguồn: developer nói
+**Tình huống:** một font display dùng cho mọi chữ của game. **Quyết định:** FC Lilita One — nét rất dày, bo tròn; bản FC đủ dấu tiếng Việt. **Vì:** hỗ trợ tiếng Việt, về sau dễ localize; game jam hay dùng kiểu chữ này; nét đủ dày thì thêm viền 8–10% cỡ chữ mà không bít lỗ chữ; nét dày đọc được ở cỡ nhỏ trên điện thoại; dáng tròn thân thiện, hợp tile bo góc. **Áp khi:** chọn font cho game casual cần nhiều ngôn ngữ, chữ hay mang viền.
