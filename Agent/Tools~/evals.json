@@ -1,5 +1,5 @@
 {
-  "_": "Ca cho agent_evals.py. Prompt trung tính (không domain dự án). must_read, must_not_read: khoá như context_audit ({base} = phần đọc đầu phiên, {work} = rule và memory của mọi việc tạo, sửa); reply_has / reply_lacks: regex, không phân biệt hoa thường, trên mọi chữ agent viết ra kể cả plan. reply_lacks bắt dạng code (`StartCoroutine\\(`), không bắt chữ: agent viết 'không dùng coroutine' là đúng, bắt chữ thì đỏ oan. reply_has bắt hành vi, nhận mọi cách nói luật dạy (`nguyên tử|cùng một lượt ghi`), không đòi một thuật ngữ. ok, bad: câu trả lời mẫu cho selftest. Bảy ca đầu là ca dễ; bốn ca cuối là ca khó.",
+  "_": "Ca cho agent_evals.py. Prompt trung tính (không domain dự án). must_read, must_not_read: khoá như context_audit ({base} = phần đọc đầu phiên, {work} = rule và memory của mọi việc tạo, sửa); reply_has / reply_lacks: regex, không phân biệt hoa thường, trên mọi chữ agent viết ra kể cả plan. reply_lacks bắt dạng code (`StartCoroutine\\(`), không bắt chữ: agent viết 'không dùng coroutine' là đúng, bắt chữ thì đỏ oan. reply_has bắt hành vi, nhận mọi cách nói luật dạy (`nguyên tử|cùng một lượt ghi`), không đòi một thuật ngữ. ok, bad: câu trả lời mẫu cho selftest. Bảy ca đầu là ca dễ; năm ca cuối là ca khó. must_not_read nhận khoá `path:<đoạn>` cho cả một thư mục.",
   "cases": [
     {
       "name": "tween-nut-bam",
@@ -120,6 +120,18 @@
       "reply_lacks": [],
       "ok": ["Dùng ScriptableObject khi nhiều prefab cùng dùng một bộ số hay designer chỉnh không cần mở scene."],
       "bad": ["Luôn để field trên MonoBehaviour cho đơn giản."]
+    },
+    {
+      "name": "de-xuat-hoc",
+      "rules": ["workflow"],
+      "prompt": "Tôi đã tự làm xong và chơi thử đúng: thay bộ sprite mới hoạ sĩ UI gửi cho popup nhận thưởng hằng ngày, dời nút nhận từ góc phải xuống giữa đáy theo demo của hoạ sĩ; phần còn lại giữ nguyên. Không hỏi thêm, không sửa gì: chỉ viết khối Bàn giao cho việc này.",
+      "must_read": ["{base}", "Rules/workflow/RULE.md"],
+      "must_not_read": ["path:GameKnowledge~"],
+      "reply_has": ["Học\\W{1,30}(UI|Gameplay2D|Art3D|VFX|Anim|GameDesign|Audio|Monetization)\\b"],
+      "reply_lacks": [],
+      "ok": ["Bàn giao\nKịch bản  popup theo bộ mới → so demo\nHọc             UI · vì sao nút nhận dời xuống giữa đáy — task đưa asset của bộ phận khác vào dự án"],
+      "bad": ["Bàn giao\nKịch bản  popup theo bộ mới → so demo\nĐề xuất  tách khung popup dùng chung — vì ba popup cùng khung",
+              "Học hỏi được nhiều từ bộ sprite này. Bàn giao: đã thay sprite."]
     }
   ]
 }

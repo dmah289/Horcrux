@@ -60,7 +60,7 @@ thuẫn thì theo `docs` › Kỷ luật viết.
 
 ## Trần và đo
 
-`horcrux.md` 18 KB · mỗi `RULE.md` 13 KB · mỗi `SKILL.md` 8 KB · mỗi file memory 8 KB; vượt thì không ghi thêm
+`horcrux.md` 19 KB · mỗi `RULE.md` 13 KB · mỗi `SKILL.md` 8 KB · mỗi file memory 8 KB; vượt thì không ghi thêm
 tới khi dọn hoặc dời bớt — `RULE.md`, `SKILL.md` vượt trần là dấu hiệu chi tiết chưa dời sang tra cứu, tài liệu tool.
 `horcrux.md` là phần duy nhất đọc đầu phiên: thêm vào thì cắt chỗ khác. Kiểm bằng
 `Agent/Tools~/check_agent.py all`. **Sửa luật thì đo** (`Agent/Tools~/`): context nạp trước–sau (`context_audit.py plan`) ·

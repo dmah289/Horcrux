@@ -132,6 +132,7 @@ Kịch bản        <dòng> → <bằng chứng | cần chơi thử: …>
 Chưa kiểm       <ca khó không có bằng chứng> — vì <lý do>
 Thao tác Editor <việc developer làm tay, kể cả bước công cụ bị từ chối>
 Đề xuất         <module hoá, cải tiến Horcrux, công cụ, nâng bậc bài học> — vì <lý do>
+Học             <vai trò> · <điều đáng học> — task đưa asset, thiết kế của bộ phận khác vào dự án
 Đã ghi          <file> · "<tiêu đề>" (mới | vấp n → n+1)
 Về bạn          <nhận xét cho mục developer-only, nếu có>
 Không ghi       <khi phiên không có gì đáng ghi>
@@ -139,6 +140,7 @@ Không ghi       <khi phiên không có gì đáng ghi>
 
 **Chưng cất là bắt buộc, không đợi nhắc:** tìm tư tưởng, bài học dùng chung từ thứ developer yêu cầu, sửa, đồng ý — tách
 khỏi quyết định riêng, kèm vì sao — có thì ghi theo `lessons`. Tóm phiên để quét: `Agent/Tools~/context_audit.py digest`.
+Dòng Học chỉ đề xuất, không đọc `GameKnowledge~`; đồng ý thì brief theo `role-learn` › tra cứu › Brief.
 
 ## Tra cứu — `workflow/reference.md`
 

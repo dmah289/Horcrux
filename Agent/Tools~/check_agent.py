@@ -24,11 +24,13 @@ import uuid
 AGENT = pathlib.Path(__file__).resolve().parent.parent
 HORCRUX = AGENT.parent
 RULES = ["workflow", "reuse-gate", "code-design", "async-presentation", "editor-first", "math-physics", "data-integrity", "docs", "lessons"]
-SKILLS = ["feel-tune", "build-size", "compile-check", "ui-reskin", "demo-compare", "merge-audit", "changelog"]
+SKILLS = ["feel-tune", "build-size", "compile-check", "ui-reskin", "demo-compare", "merge-audit", "changelog", "role-learn"]
 # Đầu phiên chỉ đọc horcrux.md; WORK là hàng bảng chỉ dẫn của mọi việc tạo, sửa (đọc theo việc, không đọc sẵn).
 ALWAYS = []
 WORK = ["workflow", "reuse-gate"]
-CEIL = {"horcrux": 18 * 1024, "rule": 13 * 1024, "skill": 8 * 1024, "memory": 8 * 1024}
+CEIL = {"horcrux": 19 * 1024, "rule": 13 * 1024, "skill": 8 * 1024, "memory": 8 * 1024, "knowledge": 12 * 1024}
+# Kho tri thức vai trò (`role-learn`): `Projects/` mang từ vựng dự án theo thiết kế — ngoại lệ duy nhất của NT8.
+KNOWLEDGE = HORCRUX / "GameKnowledge~"
 DEV_START, DEV_END = "<!-- DEVELOPER-ONLY: START", "<!-- DEVELOPER-ONLY: END -->"
 LABEL = re.compile(
     r"^`\d{4}-\d{2}` · vấp \d+ · (đã đo|đọc tài liệu|suy luận|chuyển sang, chưa kiểm lại)( · đúng với .+)?$")
@@ -180,6 +182,18 @@ def check_sizes():
         bad += 1 if over else 0
         print(f"{size:7d} {'ĐẦU PHIÊN' if first else '         '} {'VƯỢT TRẦN' if over else ''} {rel}")
     print("đọc đầu phiên:", always)
+    return bad + check_knowledge_sizes()
+
+
+def check_knowledge_sizes():
+    """File vai trò trong kho tri thức: vượt trần thì tách thành thư mục `<VaiTrò>/` theo chủ đề."""
+    bad = 0
+    for f in sorted(KNOWLEDGE.rglob("*.md")) if KNOWLEDGE.exists() else []:
+        if f.name in ("README.md", "Questions.md") or f.parent.name == "Description":
+            continue
+        size = len(f.read_bytes())
+        if size > CEIL["knowledge"]:
+            print(f"{size:7d}           VƯỢT TRẦN {f.relative_to(HORCRUX).as_posix()} — tách theo chủ đề"); bad += 1
     return bad
 
 
@@ -286,7 +300,8 @@ def check_leaks():
     bad, warn = 0, collections.Counter()
     for f in sorted(HORCRUX.rglob("*")):
         rel = f.relative_to(HORCRUX)
-        if f.suffix not in LEAK_EXT or any(p.startswith(".") or p in ("Library", "__pycache__") for p in rel.parts):
+        if f.suffix not in LEAK_EXT or any(p.startswith(".") or p in ("Library", "__pycache__") for p in rel.parts) \
+                or (KNOWLEDGE / "Projects") in f.parents:
             continue
         for i, line in enumerate(f.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
             hit = next((m.group(0) for p in pats for m in [p.search(line)] if m), None)

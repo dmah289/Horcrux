@@ -14,7 +14,8 @@ làm hỏng hành vi đang đúng. Ca dễ (yêu cầu sạch, một miền) can
 Phép chấm mỗi ca:
     must_read     file phải được đọc trọn (Read không offset, limit); khoá như `context_audit.py`, `{base}` là phần
                   đọc đầu phiên, `{work}` là rule và memory của hàng "mọi việc tạo, sửa".
-    must_not_read file không được mở, kể cả một đoạn — canh đọc thừa (`horcrux.md` › Nạp ngữ cảnh).
+    must_not_read file không được mở, kể cả một đoạn — canh đọc thừa (`horcrux.md` › Nạp ngữ cảnh). Khoá
+                  `path:<đoạn>`: không Read, Grep, Glob đường dẫn nào chứa đoạn đó (cả một thư mục, như kho tri thức).
     reply_has     regex phải có trong chữ agent viết ra (câu trả lời, plan); reply_lacks: không được có.
     ok, bad       câu trả lời mẫu: câu `ok` phải xanh, mỗi câu `bad` phải đỏ trên reply_has, reply_lacks. `selftest` và
                   đầu mỗi lượt `run` chấm chúng trước khi tốn token — phép chấm không đỏ được trên câu sai thì xanh của
@@ -131,7 +132,7 @@ def selftest(cases):
 
 def grade(stream, case, project, crash=""):
     """Chấm một luồng stream-json; `crash` là stderr khi claude thoát lỗi."""
-    reads, opened, text, error = set(), set(), [], None
+    reads, opened, paths, text, error = set(), set(), set(), [], None
     info = {"auth": None, "tokens": None}  # nguồn khoá ("none" = đăng nhập gói), token đã dùng
     for line in stream.splitlines():
         try:
@@ -146,6 +147,8 @@ def grade(stream, case, project, crash=""):
                     text.append(c["text"])
                 elif c.get("type") == "tool_use":
                     ti = c.get("input") or {}
+                    if c["name"] in ("Read", "Grep", "Glob"):
+                        paths.update(str(ti.get(k, "")).replace(chr(92), "/") for k in ("file_path", "path", "pattern"))
                     if c["name"] == "Read":
                         opened.add(audit.key_of(ti.get("file_path", "")))
                         if "offset" not in ti and "limit" not in ti:
@@ -169,7 +172,8 @@ def grade(stream, case, project, crash=""):
     reply = "\n".join(text)
 
     fails = [f"chưa đọc trọn {k}" for k in expand(case["must_read"], project) if k not in reads]
-    fails += [f"đọc thừa {k}" for k in expand(case.get("must_not_read", []), project) if k in opened]
+    fails += [f"đọc thừa {k}" for k in expand(case.get("must_not_read", []), project)
+              if (any(k[5:] in p for p in paths) if k.startswith("path:") else k in opened)]
     return fails + grade_reply(reply, case), info
 
 

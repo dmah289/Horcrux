@@ -98,7 +98,8 @@ Im lặng viết vào dự án thứ mang đi được là vi phạm: dời ch�
 **NT8 · Horcrux là hệ base — không mang phạm vi dự án vào.** Code, tài liệu, Plan, skill viết cho Horcrux không gọi tên
 type, từ vựng, kịch bản hay con số của dự án nào. **Framework sở hữu cơ chế, dự án sở hữu từ vựng:** thứ dự án đặt tên đi
 vào qua type parameter, tham số, hoặc lớp nối nằm ở dự án. Phép kiểm: *dự án thứ hai, khác thể loại, dùng nguyên được
-không — có phải truyền giá trị giả hay nhận lỗi giả không?* Nhu cầu chỉ một dự án có thì ở lại lớp nối.
+không — có phải truyền giá trị giả hay nhận lỗi giả không?* Nhu cầu chỉ một dự án có thì ở lại lớp nối. Ngoại lệ duy
+nhất: kho tri thức `GameKnowledge~/Projects/` (`role-learn`).
 
 ### Phân xử
 
@@ -154,6 +155,7 @@ cắt; đổi rồi không để bản cũ làm cầu. Chi tiết: `docs` › K�
 | So màn với demo, ảnh máy thật; bố cục trên máy; dựng anim, hiệu ứng theo video demo | `demo-compare` | `ui-reskin` khi sửa prefab UI · `editor-first` khi chỉnh scene, prefab · `feel-tune` khi chỉnh tween theo số đo |
 | Build nặng, giảm size | `build-size` | |
 | Viết changelog từ commit A tới B | `changelog` | |
+| Học kỹ năng, tư duy của vai trò ngoài developer; tổng hợp lên dòng game — chỉ khi developer yêu cầu | `role-learn` | |
 | Kết thúc task sửa code C#, trước khi báo xong hay commit | `compile-check` | |
 | Merge nhánh, `git pull` ra merge commit, soát merge người khác đẩy lên, dời commit sang nhánh khác | `merge-audit`, `compile-check` | `editor-first` khi ghép prefab, scene |
 | Giao việc cho subagent | `workflow` › tra cứu › Subagent | hàng của việc được giao |
