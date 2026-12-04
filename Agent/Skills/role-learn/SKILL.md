@@ -13,6 +13,9 @@ trang và mục lục: `docs/Editor/KnowledgeHtml.md`.
 - **Học lý do, không tả asset:** người chơi cần gì, ràng buộc nào, đánh đổi gì khiến vai trò đó chọn như vậy.
 - **Một phiên một nhiệm vụ đã triển khai, học mọi vai trò nó chạm:** các bộ phận điều phối với nhau trong cùng quyết
   định, tách theo vai trò là cắt mất mối nối. Sâu hơn rộng: nhiệm vụ lớn thì tách giai đoạn, mỗi giai đoạn một phiên.
+- **Đào tới từng chi tiết, kể cả thứ tưởng hiển nhiên:** mỗi thứ người chơi thấy, nghe (màu và viền chữ, vầng sáng, hạt,
+  nhịp, âm) là quyết định của một vai trò; developer không tự thấy lý do, nên agent soi hết từng lĩnh vực nhiệm vụ chạm —
+  tìm hiểu, so thị trường, phân tích — rồi mang câu *vì sao* cho developer, không bỏ qua vì trông bình thường.
 - **Nhìn bằng mắt người làm vai trò đó:** câu hỏi họ tự hỏi khi làm, không câu hỏi của người tích hợp.
 - **Quyết định thiết kế nhắm vào hành vi, tâm lý, sở thích của một tập người chơi:** khi học, hỏi quyết định đó chạm cảm
   xúc, động lực nào của tập người chơi nào; khối ghi điều đó vào *Vì*.

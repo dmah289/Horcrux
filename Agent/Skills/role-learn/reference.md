@@ -4,7 +4,9 @@
 
 Câu hỏi người làm vai trò đó tự hỏi khi làm ra asset hay thiết kế. Phiên học chỉ đọc mục của các vai trò nhiệm vụ chạm; dùng câu hỏi để
 soi bằng chứng và để hỏi developer, không chép câu trả lời thành khối khi chưa có bằng chứng. Mọi vai trò đều hỏi thêm:
-*vai trò nào ràng buộc mình ở đây, mình ràng buộc ai?*
+*vai trò nào ràng buộc mình ở đây, mình ràng buộc ai?* Trước khi nháp khối, kê mọi chi tiết thấy, nghe được của nhiệm vụ
+theo từng vai trò (chữ: màu, viền, bóng, font · hình · hiệu ứng · chuyển động · âm); chi tiết chưa có câu *vì sao* thì hỏi,
+hoặc ghi ở Bàn giao là chưa học.
 
 ### Gameplay2D
 
@@ -21,6 +23,7 @@ soi bằng chứng và để hỏi developer, không chép câu trả lời thà
 - Ngón cái chạm tới đâu; vùng an toàn, tỉ lệ màn khác nhau làm bố cục co thế nào?
 - Popup này chen vào luồng chơi ở đâu, đóng bằng cách nào, có làm người chơi mất nhịp không?
 - Chữ dài nhất, ngôn ngữ dài nhất, số lớn nhất còn vừa không?
+- Màu chữ, viền, bóng đổ chọn theo nền nào, nói cảm xúc gì; vì sao viền màu đó mà không màu khác?
 - Màn này dùng lại khuôn nào của màn khác; khác khuôn thì vì sao?
 
 ### Art3D
