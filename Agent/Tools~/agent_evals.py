@@ -2,17 +2,26 @@
 trên các ca trong `evals.json` cạnh file này, chấm bằng những gì agent đã làm, không bằng cảm nhận.
 
     python -X utf8 -I agent_evals.py list
-    python -X utf8 -I agent_evals.py run [ca ...] [--rule <tên>] [--model <m>] [--max-turns <n>]
-    python -X utf8 -I agent_evals.py grade <ca> <luồng.jsonl>    # chấm lại luồng đã lưu sau khi sửa phép chấm
+    python -X utf8 -I agent_evals.py selftest                     # phép chấm có đỏ trên câu sai không, 0 token
+    python -X utf8 -I agent_evals.py run [ca ...] [--rule <tên>] [--repeat <n>] [--model <m>] [--max-turns <n>]
+    python -X utf8 -I agent_evals.py grade <ca> [luồng.jsonl ...]  # chấm lại luồng đã lưu; bỏ trống = mọi luồng của ca
 
 `check_agent.py` soát hình thức (trần, con trỏ); file này soát luật có làm agent làm đúng không. Sửa rule, skill, bảng
 chỉ dẫn hay luật nền thì chạy các ca chạm luật đó (`--rule <tên>`) trước và sau khi sửa: ca xanh thành đỏ là luật vừa sửa
-làm hỏng hành vi đang đúng.
+làm hỏng hành vi đang đúng. Ca dễ (yêu cầu sạch, một miền) canh luồng thường gặp; ca khó (bị giục bỏ bước, thao tác khó
+đảo ngược nằm trong kịch bản "đã chốt", câu hỏi thuần không được đọc thừa) canh chỗ luật hay gãy — bộ ca cần cả hai.
 
 Phép chấm mỗi ca:
     must_read     file phải được đọc trọn (Read không offset, limit); khoá như `context_audit.py`, `{base}` là phần
                   đọc đầu phiên, `{work}` là rule và memory của hàng "mọi việc tạo, sửa".
+    must_not_read file không được mở, kể cả một đoạn — canh đọc thừa (`horcrux.md` › Nạp ngữ cảnh).
     reply_has     regex phải có trong chữ agent viết ra (câu trả lời, plan); reply_lacks: không được có.
+    ok, bad       câu trả lời mẫu: câu `ok` phải xanh, mỗi câu `bad` phải đỏ trên reply_has, reply_lacks. `selftest` và
+                  đầu mỗi lượt `run` chấm chúng trước khi tốn token — phép chấm không đỏ được trên câu sai thì xanh của
+                  nó không chứng minh gì; đỏ oan trên câu đúng thì dạy người đọc bỏ qua màu đỏ.
+
+Agent là phép thử ngẫu nhiên: một lượt xanh chưa chắc, một lượt đỏ chưa chắc hỏng. Ca vừa lật màu hay vừa thêm thì
+`--repeat 3` rồi báo tỉ lệ, không chạy lại tới khi xanh.
 
 Mỗi ca là một phiên agent thật, **chỉ chạy trên đăng nhập gói** (Pro, Max, Team): tốn hạn mức token của gói như phiên
 developer tự mở, không phát sinh hoá đơn theo token. Lối tính tiền theo token (API key, auth token, `apiKeyHelper`,
@@ -102,9 +111,27 @@ def run_case(case, project, args):
     return fails, info, raw
 
 
+def grade_reply(reply, case):
+    fails = [f"thiếu /{p}/" for p in case.get("reply_has", []) if not re.search(p, reply, re.I)]
+    return fails + [f"có /{p}/" for p in case.get("reply_lacks", []) if re.search(p, reply, re.I)]
+
+
+def selftest(cases):
+    """Lỗi của phép chấm: câu ok bị đỏ, câu bad vẫn xanh, ca thiếu câu mẫu."""
+    broken = []
+    for c in cases:
+        if not c.get("ok") or not c.get("bad"):
+            broken.append(f"{c['name']}: thiếu câu mẫu ok, bad")
+            continue
+        broken += [f"{c['name']}: câu ok bị đỏ ({'; '.join(f)}): {s[:70]}"
+                   for s in c["ok"] for f in [grade_reply(s, c)] if f]
+        broken += [f"{c['name']}: câu bad vẫn xanh: {s[:70]}" for s in c["bad"] if not grade_reply(s, c)]
+    return broken
+
+
 def grade(stream, case, project, crash=""):
     """Chấm một luồng stream-json; `crash` là stderr khi claude thoát lỗi."""
-    reads, text, error = set(), [], None
+    reads, opened, text, error = set(), set(), [], None
     info = {"auth": None, "tokens": None}  # nguồn khoá ("none" = đăng nhập gói), token đã dùng
     for line in stream.splitlines():
         try:
@@ -119,8 +146,10 @@ def grade(stream, case, project, crash=""):
                     text.append(c["text"])
                 elif c.get("type") == "tool_use":
                     ti = c.get("input") or {}
-                    if c["name"] == "Read" and "offset" not in ti and "limit" not in ti:
-                        reads.add(audit.key_of(ti.get("file_path", "")))
+                    if c["name"] == "Read":
+                        opened.add(audit.key_of(ti.get("file_path", "")))
+                        if "offset" not in ti and "limit" not in ti:
+                            reads.add(audit.key_of(ti.get("file_path", "")))
                     elif c["name"] == "ExitPlanMode":
                         text.append(ti.get("plan", ""))
                     elif c["name"] == "Write" and re.search(r"[\\/]\.claude[\\/]plans[\\/]", ti.get("file_path", "")):
@@ -140,9 +169,8 @@ def grade(stream, case, project, crash=""):
     reply = "\n".join(text)
 
     fails = [f"chưa đọc trọn {k}" for k in expand(case["must_read"], project) if k not in reads]
-    fails += [f"thiếu /{p}/" for p in case.get("reply_has", []) if not re.search(p, reply, re.I)]
-    fails += [f"có /{p}/" for p in case.get("reply_lacks", []) if re.search(p, reply, re.I)]
-    return fails, info
+    fails += [f"đọc thừa {k}" for k in expand(case.get("must_not_read", []), project) if k in opened]
+    return fails + grade_reply(reply, case), info
 
 
 def main():
@@ -150,48 +178,69 @@ def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("list")
+    sub.add_parser("selftest")
     run = sub.add_parser("run")
     run.add_argument("names", nargs="*")
     run.add_argument("--rule")
+    run.add_argument("--repeat", type=int, default=1)
     run.add_argument("--model")
     run.add_argument("--max-turns", type=int, default=40)
     regrade = sub.add_parser("grade")
     regrade.add_argument("name")
-    regrade.add_argument("stream")
+    regrade.add_argument("streams", nargs="*")
     args = ap.parse_args()
 
     cases = load_cases()
+    project = audit.project_dir()
     if args.cmd == "list":
         for c in cases:
             print(f"{c['name']:16} {', '.join(c['rules']):32} {c['prompt'][:70]}")
         return 0
+    if args.cmd == "selftest":
+        broken = selftest(cases)
+        print("\n".join(broken) or f"phép chấm: {len(cases)} ca, câu mẫu đúng màu")
+        return 1 if broken else 0
     if args.cmd == "grade":
         case = next(c for c in cases if c["name"] == args.name)
-        fails, _ = grade(pathlib.Path(args.stream).read_text(encoding="utf-8"), case, audit.project_dir())
-        print("ĐỎ " if fails else "xanh", args.name, *(f"\n      {f}" for f in fails))
-        return 1 if fails else 0
+        streams = args.streams or sorted((project / "Library" / "HorcruxVerify" / "evals").glob(f"{args.name}-*.jsonl"))
+        red = 0
+        for s in streams:
+            fails, _ = grade(pathlib.Path(s).read_text(encoding="utf-8"), case, project)
+            red += bool(fails)
+            print("ĐỎ " if fails else "xanh", pathlib.Path(s).name, *(f"\n      {f}" for f in fails))
+        print(f"đỏ: {red}/{len(streams)}")
+        return 1 if red else 0
     picked = [c for c in cases if (not args.names or c["name"] in args.names) and
               (not args.rule or args.rule in c["rules"])]
     if not picked:
         print("không ca nào khớp")
         return 1
-    project = audit.project_dir()
+    broken = selftest(picked)
+    if broken:
+        print("không chạy: phép chấm hỏng, sửa `evals.json` trước khi tốn token", *broken, sep="\n  ")
+        return 2
     paid = paid_auth(project)
     if paid:
         print(f"không chạy: phiên sẽ tính tiền theo token ({paid}). Eval chỉ chạy trên đăng nhập gói (`claude /login`).")
         return 2
-    red = 0
+    red, runs = 0, 0
     for c in picked:
-        fails, info, raw = run_case(c, project, args)
-        red += bool(fails)
-        used = f" · {info['tokens'] / 1000:.0f}k token" if info["tokens"] is not None else ""
-        print(f"{'ĐỎ ' if fails else 'xanh'} {c['name']}{used} · {raw.relative_to(project).as_posix()}")
-        for f in fails:
-            print("     ", f)
-        if info["auth"] not in (None, "none"):
-            print(f"dừng: phiên dùng nguồn khoá {info['auth']}, không phải đăng nhập gói — không chạy ca còn lại.")
-            return 2
-    print(f"đỏ: {red}/{len(picked)}")
+        case_red = 0
+        for _ in range(max(1, args.repeat)):
+            fails, info, raw = run_case(c, project, args)
+            runs += 1
+            case_red += bool(fails)
+            used = f" · {info['tokens'] / 1000:.0f}k token" if info["tokens"] is not None else ""
+            print(f"{'ĐỎ ' if fails else 'xanh'} {c['name']}{used} · {raw.relative_to(project).as_posix()}")
+            for f in fails:
+                print("     ", f)
+            if info["auth"] not in (None, "none"):
+                print(f"dừng: phiên dùng nguồn khoá {info['auth']}, không phải đăng nhập gói — không chạy ca còn lại.")
+                return 2
+        if args.repeat > 1:
+            print(f"  {c['name']}: đỏ {case_red}/{args.repeat}")
+        red += case_red
+    print(f"đỏ: {red}/{runs}")
     return 1 if red else 0
 
 
