@@ -1,6 +1,6 @@
 ---
 name: merge-audit
-description: Dùng khi merge hai nhánh của project Unity — nhất là khi một nhánh có commit dời thư mục — hoặc khi nhận merge commit người khác đã đẩy lên, kể cả `git pull` sinh merge commit. Merge theo bậc trong worktree riêng, kiểm trước và sau bằng công cụ dựng sẵn trong Horcrux, vì git không báo khi ghép nhầm file hay làm rơi dòng.
+description: Dùng khi merge hai nhánh của project Unity — nhất là khi một nhánh có commit dời thư mục — hoặc khi nhận merge commit người khác đã đẩy lên, kể cả `git pull` sinh merge commit; hoặc khi dời commit sang nhánh khác. Merge theo bậc trong worktree riêng, kiểm trước và sau bằng công cụ dựng sẵn trong Horcrux, vì git không báo khi ghép nhầm file hay làm rơi dòng.
 ---
 
 # merge-audit — merge nhánh Unity, chứng minh không mất gì
@@ -11,6 +11,7 @@ description: Dùng khi merge hai nhánh của project Unity — nhất là khi m
 | dòng nào rơi, file nào bị ghép nhầm sau merge | `merge_audit.py lines`, `assets` |
 | merge người khác đã đẩy lên có sạch không | `merge_audit.py replay` |
 | ghép khối object của prefab, scene conflict | `prefab_yaml.py graft`, `check` |
+| dời commit chưa push sang nhánh khác, bản chép có mang đúng thay đổi không | `merge_audit.py move` |
 
 Lệnh, cờ, cách đọc: `docs/Editor/MergeAudit.md`, `docs/Editor/PrefabYaml.md`.
 
@@ -33,6 +34,9 @@ Lệnh, cờ, cách đọc: `docs/Editor/MergeAudit.md`, `docs/Editor/PrefabYaml
 - **Mọi dòng công cụ báo đều được phân loại:** *chủ ý* (nêu lý do) hay *rơi* (sửa ngay). Lỗi có sẵn ở một cha thì báo,
   không sửa trong merge.
 - **Test golden đổi vì schema đổi thì chứng minh tương đương trước khi ghi mốc mới.**
+- **Dời commit sang nhánh khác là chép rồi lùi, theo thứ tự đó:** nhánh nguồn chỉ lùi khi bản chép trên đích đã chứng
+  minh mang đúng thay đổi; commit đã lên remote thì chỉ chép, vì lùi là viết lại lịch sử người khác đã kéo. Conflict
+  text hay con trỏ submodule rẽ nhánh khi chép là conflict merge, giải theo các luật ở đây.
 - **Merge đã lên remote thì sửa bằng commit mới**, không amend, không force push.
 - **Sau merge chạy `compile-check`;** lỗi do API một bên xoá mà bên kia còn gọi thì sửa theo ý định bên xoá, ghi vào báo cáo.
 

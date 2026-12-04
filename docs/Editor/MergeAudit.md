@@ -7,16 +7,17 @@ GUID, asset không đi theo `.meta`, file mới lạc vào thư mục bên kia �
 một cha thêm vẫn còn trong merge. `assets` chứng minh merge không sinh GUID trùng, `.meta` lệch, tham chiếu gãy, thư mục
 sống lại, entry Addressables mất hay con trỏ submodule lùi. `refs`, chạy trước push, chỉ ra YAML trong một khoảng commit
 trỏ GUID mà commit không mang — asset mới còn nằm ngoài git. `replay` dựng lại merge tự động của một merge commit có sẵn và chỉ ra phần người merge
-sửa tay. Git chỉ báo conflict text; ghép nhầm file, đổ thay đổi sang file khác, rơi entry, commit thiếu asset thì im lặng. Năm phép này đo
+sửa tay. `move` dời chuỗi commit chưa push sang nhánh khác: chép lên đích, chứng minh bản chép mang đúng thay đổi, rồi
+mới lùi nhánh nguồn. Git chỉ báo conflict text; ghép nhầm file, đổ thay đổi sang file khác, rơi entry, commit thiếu asset thì im lặng. Năm phép này đo
 đúng những thứ git không báo.
 
 ## Ngữ cảnh đã chốt
 
 | Mục | Chốt |
 |---|---|
-| Người dùng | agent: trước khi merge nhánh, sau mỗi lần giải conflict, và khi nhận merge commit người khác đã đẩy lên; skill `merge-audit` trỏ về đây · `refs`: trước push hay bàn giao commit có prefab, scene, asset mới (`workflow` › tra cứu › Git) |
-| Đầu vào | repo git, hai rev (`plan`), một merge commit hai cha (`lines`, `assets`), merge commit hoặc khoảng rev (`replay`), khoảng rev hay một commit (`refs`). Tất cả đọc từ object git, kể cả submodule ở đúng commit mỗi rev trỏ tới (submodule phải có commit đó cục bộ, thiếu thì cảnh báo và tham chiếu sang nó bị báo gãy); không đọc working tree, trừ `Library/PackageCache` để nhận GUID của package và `.meta` chưa track cho `refs` |
-| Ranh giới | tool **chỉ kiểm**, không merge, không sửa. Kết quả là danh sách để agent phân loại: *chủ ý* (một cha sửa hay xoá có lý do) hay *rơi* (merge làm mất) |
+| Người dùng | agent: trước khi merge nhánh, sau mỗi lần giải conflict, và khi nhận merge commit người khác đã đẩy lên; skill `merge-audit` trỏ về đây · `refs`: trước push hay bàn giao commit có prefab, scene, asset mới (`workflow` › tra cứu › Git) · `move`: commit nằm nhầm nhánh |
+| Đầu vào | repo git, hai rev (`plan`), một merge commit hai cha (`lines`, `assets`), merge commit hoặc khoảng rev (`replay`), khoảng rev hay một commit (`refs`), nhánh nguồn, đích và khoảng cần dời (`move`). Tất cả đọc từ object git, kể cả submodule ở đúng commit mỗi rev trỏ tới (submodule phải có commit đó cục bộ, thiếu thì cảnh báo và tham chiếu sang nó bị báo gãy); không đọc working tree, trừ `Library/PackageCache` để nhận GUID của package và `.meta` chưa track cho `refs` |
+| Ranh giới | tool **chỉ kiểm**, không merge, không sửa; riêng `move` ghi commit mới và dời hai nhánh, chỉ sau khi mọi bản chép đã kiểm, dừng ở conflict đầu tiên khi chưa nhánh nào đổi. Kết quả là danh sách để agent phân loại: *chủ ý* (một cha sửa hay xoá có lý do) hay *rơi* (merge làm mất) |
 | Chỗ đặt | `Editor/MergeAudit/Tools~/merge_audit.py`; cần `git` 2.40+ trên PATH (`merge-tree --write-tree -X`); thư mục đuôi `~` Unity không import. Không có C# |
 
 **Cố ý KHÔNG làm**
@@ -39,6 +40,10 @@ sửa tay. Git chỉ báo conflict text; ghép nhầm file, đổ thay đổi sa
 | `assets` chỉ đếm lỗi **mới do merge** | dự án lớn luôn có tham chiếu gãy có sẵn; lỗi có sẵn ở một cha in số đếm, `--all` mới liệt kê, mỗi dòng gắn `[cha 1]`, `[cha 2]` hay `[cả hai]` — lỗi chỉ ở cha nhánh nguồn là mới với nhánh đích dù không do merge sinh ra |
 | Tham chiếu gãy tính là có sẵn khi GUID đó đã gãy ở một cha, kể cả ở file khác | file dời giữa hai cha mang theo tham chiếu gãy cũ |
 | `refs` chỉ đếm GUID chưa gãy ở đầu khoảng | dự án có sẵn hàng chục tham chiếu gãy (asset xoá từ lâu); GUID gãy sẵn ở base không do khoảng này, kể cả khi file mới trong khoảng trỏ thêm vào nó |
+| `move` chép bằng `merge-tree --merge-base` rồi `commit-tree`, không checkout | worktree của dự án Unity nặng; chép trên object git không chạm checkout Editor đang mở, nhánh đích đang checkout ở đâu thì `merge --ff-only` ở đó |
+| `move` so dòng bỏ, dòng thêm từng file, không so patch-id | đích có sửa khác gần chỗ đó thì ngữ cảnh lệch, patch-id khác dù bản chép đúng; file ra cùng nội dung với commit gốc thì khỏi so |
+| `move` không tự giải conflict con trỏ submodule | một bên là con cháu bên kia thì git đã tự lấy bản con cháu; còn conflict là rẽ nhánh hay thiếu commit cục bộ — quyết định của người merge |
+| `move` bỏ qua con trỏ submodule khi soát worktree nguồn đang sửa | lùi nhánh chỉ đổi index của submodule, không chạm thư mục của nó; thư mục đó giữ bản mới nên `git status` báo `M` tới khi nguồn nhận lại đích |
 | `replay` mặc định dựng lại như `git merge` thường | merge commit người khác đẩy lên được tạo bằng ngưỡng rename mặc định; `--find-renames 100` khi merge đó làm theo bậc |
 
 ## Luồng dữ liệu
@@ -73,6 +78,7 @@ python -X utf8 -I "<horcrux>/Editor/MergeAudit/Tools~/merge_audit.py" lines  [<m
 python -X utf8 -I "<horcrux>/Editor/MergeAudit/Tools~/merge_audit.py" assets [<merge>] [--all] [--groups <dir>]
 python -X utf8 -I "<horcrux>/Editor/MergeAudit/Tools~/merge_audit.py" refs   [<a>..<b> | <commit>]
 python -X utf8 -I "<horcrux>/Editor/MergeAudit/Tools~/merge_audit.py" replay <merge>... | --range <a>..<b> [--find-renames 100]
+python -X utf8 -I "<horcrux>/Editor/MergeAudit/Tools~/merge_audit.py" move   <nguồn> <đích> [--range <a>..<b>] [--keep-source] [--dry-run]
 ```
 
 | Cờ | Nghĩa |
@@ -84,11 +90,13 @@ python -X utf8 -I "<horcrux>/Editor/MergeAudit/Tools~/merge_audit.py" replay <me
 | `--samples` | `lines`: số dòng mẫu in dưới mỗi file |
 | `--all` | `assets`: in cả lỗi có sẵn ở một cha |
 | `--groups` | `assets`: thư mục group Addressables, mặc định `Assets/AddressableAssetsData/AssetGroups` |
-| `--range` | `replay`: mọi merge commit trong `a..b` |
+| `--range` | `replay`: mọi merge commit trong `a..b` · `move`: chuỗi cần dời, mặc định `<nguồn>@{upstream}..<nguồn>` (commit chưa push) |
+| `--keep-source` | `move`: chỉ chép sang đích, không lùi nguồn — bắt buộc khi commit đã lên remote hay khoảng không tới đỉnh nguồn |
+| `--dry-run` | `move`: dựng và kiểm bản chép, in kết quả, không đổi nhánh |
 | `<a>..<b>`, `<commit>` | `refs`: khoảng kiểm, một commit là `commit^..commit`; mặc định `@{upstream}..HEAD` (commit chưa push) |
 | `--find-renames` | `replay`: ngưỡng rename khi dựng lại |
 
-Mã thoát: 0 sạch · 1 có phát hiện · 2 dùng sai hoặc git lỗi. Mỗi lệnh chạy dưới 5 giây trên repo vài nghìn asset.
+Mã thoát: 0 sạch · 1 có phát hiện (`move`: conflict) · 2 dùng sai hoặc git lỗi (`move`: bị chặn trước khi đổi nhánh). Mỗi lệnh chạy dưới 5 giây trên repo vài nghìn asset.
 Merge commit tạo bằng `commit-tree` hay merge thường đều đọc được; `lines` và `assets` mặc định đọc `HEAD`.
 
 ## Đọc kết quả
@@ -109,6 +117,13 @@ Merge commit tạo bằng `commit-tree` hay merge thường đều đọc đư�
 | `assets` `gỡ chủ ý theo merge ba chiều` | một cha gỡ entry, cha kia giữ như base | soát ý định: thường là chủ ý (đổi sang asset khác cùng address) |
 | `refs` `chưa track: <file>` | commit trỏ asset chỉ có trên máy này; máy khác, CI mất tham chiếu, sprite trống không lỗi | `git add` asset và `.meta` đó (kể cả `.meta` thư mục cha mới) rồi commit trước push |
 | `refs` `không có .meta chưa track mang GUID này` | asset đã xoá, đổi GUID, hoặc đã commit ở commit sau khoảng | kiểm ở khoảng tới `HEAD`; còn gãy thì gắn lại tham chiếu |
+| `move` `CONFLICT` | chép lên đích đụng thay đổi bên đích; chưa nhánh nào đổi | cherry-pick tay trong worktree riêng, giải theo skill `merge-audit` |
+| `move` `đích đổi con trỏ sang X, commit trỏ Y là con cháu` | cả hai nhánh đổi con trỏ submodule; bản chép lấy bản mới hơn | không làm gì |
+| `move` `đích đã ở X, mới hơn` | đích đã đi xa hơn con trỏ commit mang; bản chép giữ bản đích | không làm gì |
+| `move` `worktree submodule vẫn ở bản mới` | nguồn lùi con trỏ, thư mục submodule giữ nguyên | để nguyên; hết khi nguồn merge lại đích |
+| `move` mã 2 `đã lên remote`, `không phải đỉnh` | lùi nguồn sẽ viết lại lịch sử đã đẩy, hay bỏ cả commit sau khoảng | hỏi developer; chỉ chép thì `--keep-source` |
+| `move` mã 2 `đang sửa file` | worktree nguồn có file sửa dở mà các commit chạm; lùi sẽ đụng | commit hay cất file đó rồi chạy lại |
+| `move` mã 2 `bản chép lệch` | merge tự động cho file khác thay đổi của commit gốc | cherry-pick tay, đọc diff file đó |
 | `replay` `SỬA NGOÀI CONFLICT` | merge commit có thay đổi ngoài conflict | đọc diff file đó: ghép tay có chủ ý, hay sửa lén trong merge |
 
 ## Đã sai một lần
@@ -128,5 +143,10 @@ làm hỏng, 160 file mới lạc thư mục; `lines` trên merge commit liệt 
 chiếu gãy mới của một prefab tool và tách 3 entry Addressables gỡ chủ ý; trên merge nhận con trỏ submodule cũ từ commit người khác báo đúng một dòng lùi 9
 commit, ba merge sạch báo 0; `replay` trên hai merge thường ra 0 file khác, trên
 merge theo bậc ra đúng phần ghép tay. `refs` trên commit thêm một prefab popup trỏ bốn icon chưa track báo đúng 4 dòng, mã 1;
-commit sau và khoảng tới khi icon đã commit báo 0; `.meta` tạm chưa track mang một GUID đó hiện ở cột `chưa track`. Ca sai: rev không tồn tại, commit một cha, `replay` không đối số → mã 2 hoặc bỏ qua
+commit sau và khoảng tới khi icon đã commit báo 0; `.meta` tạm chưa track mang một GUID đó hiện ở cột `chưa track`. `move` trên repo giả (`Tools~/merge_audit_move_test.py`, mã 0 khi xanh), đáp án viết tay, 14/14 ca: con trỏ submodule hai bên đổi (lấy con cháu; đích mới hơn thì giữ đích), rẽ
+nhánh và conflict text dừng mã 1 không đổi nhánh, ngữ cảnh lệch vẫn chép đúng, tác giả, ngày, message giữ nguyên, worktree
+nguồn sửa dở file bị chạm chặn trước khi đổi gì (file khác thì giữ nguyên), commit đã push, khoảng có merge, khoảng không tới
+đỉnh bị chặn, khoảng mặc định theo upstream, đích checkout ở worktree khác, `--dry-run`, commit đã có trên đích, và phép so
+bản chép bị làm lệch thì chặn. Repo thật: dời 2 commit con trỏ submodule sang nhánh đã đổi con trỏ, bản chép trùng nội dung
+commit gốc. Ca sai: rev không tồn tại, commit một cha, `replay` không đối số → mã 2 hoặc bỏ qua
 có ghi chú.

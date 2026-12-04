@@ -6,6 +6,7 @@ Xem docs/Editor/MergeAudit.md.
   merge_audit.py assets [<merge>] [--repo .] [--all] [--groups <dir>] [--top 60]
   merge_audit.py refs   [<a>..<b> | <commit>] [--repo .] [--top 60]
   merge_audit.py replay <merge>... | --range <a>..<b> [--repo .] [--find-renames <n>]
+  merge_audit.py move   <source> <target> [--range <a>..<b>] [--keep-source] [--dry-run] [--repo .]
 
 <merge> mặc định HEAD, phải là commit hai cha. Mã thoát: 0 sạch · 1 có phát hiện · 2 dùng sai hoặc git lỗi.
 """
@@ -550,6 +551,197 @@ def cmd_replay(a):
     return 1 if findings else 0
 
 
+# ---------------------------------------------------------------- move
+
+def git_io(repo, *args, data=None, env=None, ok=(0,)):
+    """Như git() nhưng có stdin và biến môi trường; trả (mã, stdout)."""
+    try:
+        p = subprocess.run(["git", "-C", repo, *args], input=None if data is None else data.encode("utf-8"),
+                           capture_output=True, check=False, env={**os.environ, **(env or {})})
+    except FileNotFoundError:
+        raise Usage("không tìm thấy git trên PATH")
+    if p.returncode not in ok:
+        err = p.stderr.decode("utf-8", "replace").strip().splitlines()
+        raise Usage(f"git {' '.join(args)}: " + " ".join(err[:3]))
+    return p.returncode, p.stdout.decode("utf-8", "replace")
+
+
+def worktree_of(repo, branch):
+    """Thư mục đang checkout branch; None khi không worktree nào checkout nó."""
+    path = None
+    for line in git(repo, "worktree", "list", "--porcelain").splitlines():
+        if line.startswith("worktree "):
+            path = line[len("worktree "):]
+        elif line == f"branch refs/heads/{branch}":
+            return path
+    return None
+
+
+def dirty_paths(wt):
+    """File đã sửa hay đã stage ở worktree (không tính file chưa track); rename tính cả hai đầu."""
+    items = git(wt, "status", "--porcelain=v1", "-z", "--untracked-files=no").split("\0")
+    paths, i = set(), 0
+    while i < len(items):
+        if len(items[i]) > 3:
+            paths.add(items[i][3:])
+            if items[i][0] in "RC":
+                i += 1
+                paths.add(items[i])
+        i += 1
+    return paths
+
+
+def entry(repo, rev, path):
+    """(mode, sha) của path ở rev; None khi không có."""
+    out = git(repo, "ls-tree", rev, "--", path).strip()
+    if not out:
+        return None
+    meta = out.partition("\t")[0].split()
+    return meta[0], meta[2]
+
+
+def link_order(repo, path, a, b):
+    """So hai commit của submodule path: 'a' khi a là con cháu (hoặc bằng) b, 'b' khi ngược lại, None khi rẽ nhánh."""
+    sub = os.path.join(repo, path)
+    for x, y, res in ((b, a, "a"), (a, b, "b")):
+        rc, _, _ = git_rc(sub, "merge-base", "--is-ancestor", x, y)
+        if rc == 0:
+            return res
+        if rc != 1:
+            raise Usage(f"submodule {path} thiếu commit {x[:8]} hoặc {y[:8]}; cập nhật submodule rồi chạy lại")
+    return None
+
+
+def change_lines(repo, a, b, path):
+    """Dòng bỏ và dòng thêm của path giữa a và b, không tính ngữ cảnh: so được hai bản vá áp lên hai cây khác nhau."""
+    removed, added = [], []
+    for line in git(repo, "diff-tree", "-p", "--no-renames", "--no-color", a, b, "--", path).splitlines():
+        if line.startswith(("---", "+++")):
+            continue
+        if line.startswith("-"):
+            removed.append(line[1:])
+        elif line.startswith("+"):
+            added.append(line[1:])
+    return sorted(removed), sorted(added)
+
+
+def pick(repo, onto, c):
+    """Cherry-pick c lên onto không cần worktree. Trả (commit mới hoặc None nếu rỗng, ghi chú, conflict còn lại)."""
+    parent = parents_of(repo, c)[0]
+    rc, out = git_io(repo, "merge-tree", "--write-tree", "--name-only", "--no-messages", "-z",
+                     f"--merge-base={parent}", onto, c, ok=(0, 1))
+    parts = [p for p in out.split("\0") if p]
+    # Con trỏ submodule một bên là con cháu bên kia thì git tự lấy bản con cháu; còn conflict là rẽ nhánh hay thiếu commit.
+    tree, conflicted = parts[0], sorted(set(parts[1:]))
+    if conflicted:
+        links = set(gitlinks(repo, onto)) | set(gitlinks(repo, c))
+        return None, [], [p + (" (submodule rẽ nhánh hoặc thiếu commit cục bộ)" if p in links else "") for p in conflicted]
+    notes = []
+    if tree == git(repo, "rev-parse", f"{onto}^{{tree}}").strip():
+        return None, ["rỗng trên đích (thay đổi đã có sẵn), bỏ qua"], []
+    raw = git(repo, "cat-file", "commit", c)
+    head, _, message = raw.partition("\n\n")
+    author = next(l for l in head.splitlines() if l.startswith("author "))[len("author "):]
+    name, _, rest = author.partition(" <")
+    email, _, date = rest.partition("> ")
+    env = {"GIT_AUTHOR_NAME": name, "GIT_AUTHOR_EMAIL": email, "GIT_AUTHOR_DATE": date}
+    new = git_io(repo, "commit-tree", tree, "-p", onto, data=message, env=env)[1].strip()
+    # Bằng chứng: mỗi file c đổi, bản chép ra cùng nội dung với c, hoặc cùng dòng bỏ, dòng thêm khi đích có sửa khác
+    # trong file đó; con trỏ submodule ra bản của c, hoặc bản đích đã mới hơn.
+    for path in git(repo, "diff-tree", "--no-commit-id", "--name-only", "-r", "--no-renames", parent, c).splitlines():
+        want, got = entry(repo, c, path), entry(repo, new, path)
+        if want == got:
+            continue
+        if want and got and want[0] == got[0] == "160000" and link_order(repo, path, got[1], want[1]) == "a":
+            notes.append(f"{path}: đích đã ở {got[1][:8]}, mới hơn {want[1][:8]} của commit; giữ bản đích")
+        elif change_lines(repo, parent, c, path) != change_lines(repo, onto, new, path):
+            raise Usage(f"bản chép {new[:8]} của {c[:8]} lệch ở {path}; không đổi nhánh nào")
+    for path, (mode, sha) in ((p, entry(repo, c, p)) for p in gitlinks(repo, c)):
+        mine = entry(repo, onto, path)
+        if mine and mine[1] != sha and mine != entry(repo, parent, path) and entry(repo, new, path)[1] == sha:
+            notes.append(f"{path}: đích đổi con trỏ sang {mine[1][:8]}, commit trỏ {sha[:8]} là con cháu; lấy {sha[:8]}")
+    return new, notes, []
+
+
+def cmd_move(a):
+    repo, src, dst = a.repo, a.source, a.target
+    if src == dst:
+        raise Usage("nhánh nguồn và đích trùng nhau")
+    for b in (src, dst):
+        if git_rc(repo, "rev-parse", "--verify", "--quiet", f"refs/heads/{b}")[0]:
+            raise Usage(f"không có nhánh cục bộ {b}")
+    rng = a.range or f"{src}@{{upstream}}..{src}"
+    commits = git(repo, "rev-list", "--reverse", "--topo-order", rng).split()
+    if not commits:
+        raise Usage(f"{rng} không có commit nào")
+    if git(repo, "rev-list", "--merges", rng).strip():
+        raise Usage(f"{rng} có merge commit; chỉ dời được chuỗi commit một cha")
+    base = parents_of(repo, commits[0])[0]
+    for prev, c in zip([base] + commits, commits):
+        if parents_of(repo, c) != [prev]:
+            raise Usage(f"{rng} không phải một chuỗi thẳng (ở {c[:8]})")
+    for c in commits:
+        if git_rc(repo, "merge-base", "--is-ancestor", c, dst)[0] == 0:
+            raise Usage(f"{c[:8]} đã có trên {dst}")
+    src_tip, dst_tip = resolve(repo, src), resolve(repo, dst)
+    src_wt, dst_wt = worktree_of(repo, src), worktree_of(repo, dst)
+    if not a.keep_source:
+        if commits[-1] != src_tip:
+            raise Usage(f"commit cuối của {rng} không phải đỉnh {src}; lùi nguồn sẽ bỏ cả commit sau nó (dùng --keep-source)")
+        local = set(git(repo, "rev-list", src_tip, "--not", "--remotes").split())
+        pushed = [c[:8] for c in commits if c not in local]
+        if pushed:
+            raise Usage(f"đã lên remote: {', '.join(pushed)}; lùi nhánh nguồn là viết lại lịch sử người khác đã kéo "
+                        f"(dùng --keep-source để chỉ chép)")
+        if src_wt:
+            # Con trỏ submodule không tính: reset chỉ đổi index, không chạm thư mục submodule.
+            touched = set(git(repo, "diff", "--name-only", "--no-renames", base, src_tip).splitlines())
+            touched -= set(gitlinks(repo, base)) | set(gitlinks(repo, src_tip))
+            clash = sorted(touched & dirty_paths(src_wt))
+            if clash:
+                raise Usage(f"{src_wt} đang sửa file các commit này chạm, lùi {src} sẽ đụng: {', '.join(clash)}")
+
+    print(f"dời {len(commits)} commit {src} → {dst}" + (" (thử, không đổi nhánh)" if a.dry_run else ""))
+    onto = dst_tip
+    for c in commits:
+        new, notes, left = pick(repo, onto, c)
+        print(f"  {short(repo, c)}")
+        if left:
+            print("    CONFLICT, dừng, chưa đổi nhánh nào:")
+            print_capped(left, a.top, "      ")
+            return 1
+        for n in notes:
+            print(f"    {n}")
+        if new:
+            print(f"    → {new[:8]}")
+            onto = new
+    if a.dry_run:
+        return 0
+    if onto == dst_tip:
+        print(f"{dst}: đã có sẵn mọi thay đổi, không đổi")
+    elif dst_wt:
+        git(dst_wt, "merge", "--ff-only", onto)
+    else:
+        git(repo, "update-ref", "-m", f"merge_audit move: {len(commits)} commit từ {src}", f"refs/heads/{dst}", onto, dst_tip)
+    if onto != dst_tip:
+        print(f"{dst}: {dst_tip[:8]} → {onto[:8]}" + (f" (ff ở {dst_wt})" if dst_wt else ""))
+    if a.keep_source:
+        return 0
+    try:
+        if src_wt:
+            git(src_wt, "reset", "--keep", base)
+        else:
+            git(repo, "update-ref", "-m", f"merge_audit move: dời sang {dst}", f"refs/heads/{src}", base, src_tip)
+    except Usage as e:
+        raise Usage(f"{dst} đã nhận commit nhưng chưa lùi được {src}: {e}; lùi tay về {base[:8]}")
+    print(f"{src}: {src_tip[:8]} → {base[:8]} (bản cũ còn ở reflog)")
+    if src_wt:
+        stale = [p for p, sha in gitlinks(repo, base).items() if gitlinks(repo, src_tip).get(p) != sha]
+        for p in stale:
+            print(f"  {p}: worktree submodule vẫn ở bản mới, git status báo M tới khi {src} nhận lại {dst}")
+    return 0
+
+
 # ---------------------------------------------------------------- cli
 
 def build_parser():
@@ -584,7 +776,15 @@ def build_parser():
     r.add_argument("--find-renames", type=int, help="ngưỡng rename khi dựng lại, mặc định như git merge thường")
     r.set_defaults(run=cmd_replay)
 
-    for sp in (p, l, s, f, r):
+    m = sub.add_parser("move", help="dời chuỗi commit chưa push từ nhánh nguồn sang nhánh đích, rồi lùi nguồn")
+    m.add_argument("source")
+    m.add_argument("target")
+    m.add_argument("--range", help="khoảng a..b cần dời; mặc định <source>@{upstream}..<source> (commit chưa push)")
+    m.add_argument("--keep-source", action="store_true", help="chỉ chép sang đích, không lùi nguồn")
+    m.add_argument("--dry-run", action="store_true", help="dựng và kiểm bản chép, không đổi nhánh nào")
+    m.set_defaults(run=cmd_move)
+
+    for sp in (p, l, s, f, r, m):
         sp.add_argument("--repo", default=".")
         sp.add_argument("--top", type=int, default=40, help="số dòng tối đa mỗi mục")
     return ap

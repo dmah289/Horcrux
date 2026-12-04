@@ -155,7 +155,7 @@ cắt; đổi rồi không để bản cũ làm cầu. Chi tiết: `docs` › K�
 | Build nặng, giảm size | `build-size` | |
 | Viết changelog từ commit A tới B | `changelog` | |
 | Kết thúc task sửa code C#, trước khi báo xong hay commit | `compile-check` | |
-| Merge nhánh, `git pull` ra merge commit, soát merge người khác đẩy lên | `merge-audit`, `compile-check` | `editor-first` khi ghép prefab, scene |
+| Merge nhánh, `git pull` ra merge commit, soát merge người khác đẩy lên, dời commit sang nhánh khác | `merge-audit`, `compile-check` | `editor-first` khi ghép prefab, scene |
 | Giao việc cho subagent | `workflow` › tra cứu › Subagent | hàng của việc được giao |
 
 ## Thứ tự khi va chạm
