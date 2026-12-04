@@ -9,6 +9,7 @@ Hệ ở ngoài kho chỉ có một cửa vào là skill `Agent/Skills/role-lear
 ## Cây thư mục
 
 ```
+README.html                     trang cho developer: hệ chạy thế nào; README, role-learn đổi thì sửa theo
 General/<Dòng>/                 tri thức của cả dòng game, không gọi tên dự án nào
   Description/Description.md    tổng quan dòng + mục lục
   Description/Description.html  dựng tự động, không sửa tay

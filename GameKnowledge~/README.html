@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GameKnowledge — hệ học tri thức của vai trò ngoài developer</title>
+<script>document.documentElement.classList.add('js')</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+:root{
+  --bg:#f7f7fb; --surface:#ffffff; --surface-2:#f0f1f8; --line:#e2e4ef;
+  --text:#1b1d2a; --muted:#5d6177; --accent:#5b5bf0; --accent-2:#0ea5a4;
+  --good:#16a34a; --warn:#d97706; --bad:#dc2626; --code-bg:#f3f4fa;
+  --shadow:0 1px 2px rgba(20,20,50,.05),0 8px 24px rgba(20,20,50,.06);
+  --radius:14px;
+  --font:'Be Vietnam Pro',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --mono:'JetBrains Mono',ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0f1117; --surface:#171a23; --surface-2:#1e2230; --line:#2a2f40;
+  --text:#e7e9f3; --muted:#9aa0b8; --accent:#8b8bff; --accent-2:#2dd4bf;
+  --good:#4ade80; --warn:#fbbf24; --bad:#f87171; --code-bg:#1b1f2b;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.25);
+}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--text);font:15.5px/1.65 var(--font)}
+code,pre{font-family:var(--mono);font-size:.88em}
+code{background:var(--code-bg);padding:.1em .4em;border-radius:6px}
+a{color:var(--accent)}
+.layout{display:grid;grid-template-columns:250px minmax(0,1fr);max-width:1240px;margin:0 auto;gap:40px;padding:0 24px}
+nav.toc{position:sticky;top:0;align-self:start;height:100vh;overflow:auto;padding:32px 0}
+nav.toc .brand{font-weight:800;font-size:1.05rem;margin-bottom:18px;display:flex;gap:8px;align-items:center}
+nav.toc ol{list-style:none;margin:0;padding:0;counter-reset:t}
+nav.toc li a{display:block;padding:6px 12px;border-radius:8px;color:var(--muted);text-decoration:none;font-size:.92rem;border-left:2px solid transparent}
+nav.toc li a:hover{background:var(--surface-2);color:var(--text)}
+nav.toc li a.on{color:var(--accent);border-left-color:var(--accent);background:var(--surface-2);font-weight:600}
+main{padding:32px 0 80px;min-width:0}
+header.hero{background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;border-radius:22px;padding:40px 40px 34px;box-shadow:var(--shadow)}
+header.hero h1{margin:0 0 10px;font-size:2.1rem;line-height:1.2;letter-spacing:-.02em}
+header.hero p{margin:0;max-width:760px;opacity:.95;font-size:1.05rem}
+.pills{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+.pill{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);padding:8px 14px;border-radius:999px;font-size:.9rem;display:flex;gap:8px;align-items:center}
+section{margin-top:56px;scroll-margin-top:20px}
+h2{font-size:1.5rem;margin:0 0 6px;letter-spacing:-.01em;display:flex;gap:10px;align-items:center}
+h2 .num{font:600 .8rem var(--mono);color:var(--accent);background:var(--surface-2);border:1px solid var(--line);padding:2px 8px;border-radius:6px}
+.lead{color:var(--muted);margin:0 0 22px}
+h3{font-size:1.08rem;margin:26px 0 10px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:22px;box-shadow:var(--shadow)}
+.grid{display:grid;gap:16px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.principle h4{margin:8px 0 6px;font-size:1rem}
+.principle p{margin:0;color:var(--muted);font-size:.93rem}
+.ico{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:var(--surface-2);color:var(--accent)}
+.ico svg{width:20px;height:20px}
+.diagram{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:20px;box-shadow:var(--shadow);overflow-x:auto}
+pre.mermaid{margin:0;white-space:pre;color:var(--muted);font-size:.82rem}
+pre.mermaid[data-processed]{display:flex;justify-content:center;color:inherit}
+.caption{font-size:.85rem;color:var(--muted);margin-top:10px}
+.table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);box-shadow:var(--shadow)}
+table{border-collapse:collapse;width:100%;font-size:.93rem}
+th,td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--surface-2);font-weight:600;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+.tree{font:13.5px/1.75 var(--mono);background:var(--code-bg);border-radius:var(--radius);padding:20px 22px;border:1px solid var(--line);overflow-x:auto;white-space:pre;margin:0}
+.tree .d{color:var(--accent);font-weight:600}
+.tree .c{color:var(--muted)}
+.kho-grid{grid-template-columns:max-content minmax(0,1fr)}
+@media (max-width:1180px){.kho-grid{grid-template-columns:1fr}}
+.role{display:flex;gap:12px;align-items:flex-start;padding:16px}
+.role b{font-family:var(--mono);font-size:.92rem}
+.role p{margin:2px 0 0;font-size:.86rem;color:var(--muted)}
+.anatomy{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px}
+.block-demo{white-space:pre-wrap;font:13.5px/1.8 var(--mono);background:var(--code-bg);border:1px solid var(--line);border-radius:var(--radius);padding:20px;overflow-x:auto}
+.block-demo .h{font-weight:700;color:var(--text)}
+.block-demo .tag{display:inline-block;padding:0 6px;border-radius:5px;margin-right:2px}
+.t1{background:rgba(91,91,240,.14)} .t2{background:rgba(14,165,164,.16)} .t3{background:rgba(217,119,6,.16)} .t4{background:rgba(22,163,74,.15)}
+.legend{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.legend li{display:flex;gap:10px;font-size:.9rem}
+.legend .sw{flex:0 0 14px;height:14px;border-radius:4px;margin-top:5px}
+.note{border-radius:12px;padding:14px 16px;border:1px solid var(--line);border-left:4px solid var(--accent);background:var(--surface);margin:14px 0;font-size:.93rem}
+.note.good{border-left-color:var(--good)} .note.bad{border-left-color:var(--bad)} .note.warn{border-left-color:var(--warn)}
+.note b:first-child{display:block;margin-bottom:2px}
+.steps{list-style:none;margin:0;padding:0;counter-reset:s;display:grid;gap:12px}
+.steps li{counter-increment:s;position:relative;padding:16px 18px 16px 62px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+.steps li::before{content:counter(s);position:absolute;left:18px;top:15px;width:30px;height:30px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-weight:700;font-size:.9rem}
+.steps li b{display:block}
+.steps li span{color:var(--muted);font-size:.92rem}
+pre.cmd{background:#11131b;color:#e5e7f0;border-radius:12px;padding:14px 18px;overflow-x:auto;margin:10px 0 0}
+.badge{display:inline-block;font-size:.75rem;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);color:var(--muted)}
+footer{margin-top:64px;padding-top:20px;border-top:1px solid var(--line);color:var(--muted);font-size:.85rem}
+.js .reveal{opacity:0;transform:translateY(12px);transition:opacity .5s ease,transform .5s ease}
+.js .reveal.in{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){.js .reveal{opacity:1;transform:none;transition:none}}
+@media (max-width:980px){
+  .layout{grid-template-columns:1fr;gap:0}
+  nav.toc{position:static;height:auto;padding:20px 0 0}
+  nav.toc ol{display:flex;flex-wrap:wrap;gap:4px}
+  .g3,.g4{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .anatomy{grid-template-columns:1fr}
+}
+@media (max-width:600px){
+  .g2,.g3,.g4{grid-template-columns:1fr}
+  header.hero{padding:28px 22px}
+  header.hero h1{font-size:1.6rem}
+}
+@media print{
+  nav.toc{display:none}
+  .layout{display:block}
+  .card,.diagram,.table-wrap,.steps li{box-shadow:none}
+  header.hero{background:none;color:var(--text);border:1px solid var(--line)}
+  .pill{border-color:var(--line)}
+  section{break-inside:avoid-page}
+  .js .reveal{opacity:1;transform:none}
+}
+</style>
+</head>
+<body>
+<div class="layout">
+
+<nav class="toc" aria-label="Mục lục">
+  <div class="brand"><i data-lucide="library-big"></i> GameKnowledge</div>
+  <ol>
+    <li><a href="#tong-quan">Tổng quan</a></li>
+    <li><a href="#vong-doi">Vòng đời một bài học</a></li>
+    <li><a href="#phien-hoc">Bên trong phiên học</a></li>
+    <li><a href="#kho">Kho và tám vai trò</a></li>
+    <li><a href="#khoi">Khối tri thức</a></li>
+    <li><a href="#nguon">Nguồn của lý do</a></li>
+    <li><a href="#general">Lên General</a></li>
+    <li><a href="#kich-ban">Kịch bản</a></li>
+    <li><a href="#cach-dung">Cách dùng</a></li>
+    <li><a href="#may-canh">Máy canh</a></li>
+    <li><a href="#luu-y">Lưu ý</a></li>
+  </ol>
+</nav>
+
+<main>
+
+<header class="hero" id="top">
+  <h1>Hệ học tri thức của vai trò ngoài developer</h1>
+  <p>Kho <code style="background:rgba(255,255,255,.18);color:#fff">GameKnowledge~</code> ghi <b>vì sao</b> art, UI, game design,
+  monetization… quyết định như vậy khi đưa asset và thiết kế vào game, không ghi cách developer tích hợp chúng. Trang này tả
+  cách hệ chạy: ai kích hoạt, dữ liệu đi qua đâu, ai duyệt.</p>
+  <div class="pills">
+    <span class="pill"><i data-lucide="hand"></i> Agent không tự học</span>
+    <span class="pill"><i data-lucide="message-circle-question"></i> Lý do chỉ từ developer</span>
+    <span class="pill"><i data-lucide="eye-off"></i> Task hằng ngày không đọc kho</span>
+    <span class="pill"><i data-lucide="user-check"></i> Developer duyệt mọi khối</span>
+  </div>
+</header>
+
+<section id="tong-quan">
+  <h2><span class="num">01</span> Tổng quan</h2>
+  <p class="lead">Ba mảnh, nối một chiều: task đề xuất → phiên học ghi → script dựng trang.</p>
+  <div class="grid g3">
+    <div class="card principle reveal">
+      <div class="ico"><i data-lucide="clipboard-check"></i></div>
+      <h4>Dòng <code>Học</code> ở Bàn giao</h4>
+      <p>Task đưa asset, thiết kế của bộ phận khác vào dự án thì khối Bàn giao đề xuất một dòng
+      <code>Học &lt;vai trò&gt; · &lt;điều đáng học&gt;</code>. Chỉ đề xuất, không đọc kho
+      (<code>Agent/Rules/workflow/RULE.md</code> › Bàn giao).</p>
+    </div>
+    <div class="card principle reveal">
+      <div class="ico"><i data-lucide="graduation-cap"></i></div>
+      <h4>Skill <code>role-learn</code></h4>
+      <p>Cửa vào duy nhất của kho. Chạy ở <b>phiên mới</b>, một phiên một vai trò, từ brief. Thu bằng chứng, hỏi lý do,
+      nháp khối, developer duyệt rồi mới ghi.</p>
+    </div>
+    <div class="card principle reveal">
+      <div class="ico"><i data-lucide="file-code-2"></i></div>
+      <h4><code>knowledge_html.py</code></h4>
+      <p>Cuối phiên học, dựng lại mục lục của <code>Description.md</code> và trang <code>Description.html</code> từ các file
+      vai trò; báo <code>SAI KHUÔN</code> khi khối lệch khuôn.</p>
+    </div>
+  </div>
+</section>
+
+<section id="vong-doi">
+  <h2><span class="num">02</span> Vòng đời một bài học</h2>
+  <p class="lead">Từ task hằng ngày tới trang đọc được. Phiên task và phiên học là hai phiên khác nhau; brief là thứ duy nhất
+  đi qua giữa chúng.</p>
+  <div class="diagram reveal">
+<pre class="mermaid">
+sequenceDiagram
+  autonumber
+  actor Dev as Developer
+  participant T as Phiên task
+  participant L as Phiên học
+  participant K as Kho GameKnowledge~
+  participant S as knowledge_html.py
+  Note over T,K: Phiên task không đọc kho
+  T->>Dev: Bàn giao có dòng "Học UI · điều đáng học"
+  Dev->>T: Đồng ý
+  T->>Dev: Brief theo role-learn › Brief
+  Dev->>L: Mở phiên mới, dán brief
+  L->>K: Đọc README → Description → file vai trò
+  L->>L: Thu bằng chứng: diff, prefab, demo
+  L->>Dev: Hỏi vì sao
+  Dev->>L: Lý do
+  L->>Dev: Nháp khối kèm bằng chứng
+  Dev->>L: Duyệt
+  L->>K: Ghi khối, câu hỏi chờ
+  L->>S: build
+  S->>K: Mục lục + Description.html
+  L->>Dev: Đề xuất lên General nếu đủ cổng
+</pre>
+  </div>
+  <p class="caption">Developer từ chối dòng <code>Học</code> thì không có gì xảy ra. Developer cũng có thể yêu cầu học thẳng,
+  không cần dòng đề xuất.</p>
+</section>
+
+<section id="phien-hoc">
+  <h2><span class="num">03</span> Bên trong phiên học</h2>
+  <p class="lead">Bằng chứng cho biết <i>cái gì</i>; <i>vì sao</i> đi theo lời developer. Agent không đoán thay.</p>
+  <div class="diagram reveal">
+<pre class="mermaid">
+flowchart TD
+  A["Brief: vai trò · game · nguồn · developer nói"] --> B["Đọc README → Description.md → file vai trò"]
+  B --> C["Ống kính: câu hỏi người làm vai trò đó tự hỏi"]
+  C --> D["Thu bằng chứng: commit, prefab, ảnh và video demo, Spine, cấu hình"]
+  D --> E{"Developer biết vì sao?"}
+  E -- "có" --> F["Nguồn: developer nói"]
+  E -- "không" --> G["Nguồn: suy luận, chưa xác nhận<br/>+ câu hỏi vào Questions.md"]
+  F --> H{"Tình huống đã có khối?"}
+  G --> H
+  H -- "có" --> I["Tăng gặp n, bổ sung Áp khi"]
+  H -- "không" --> J["Khối mới: thêm mới hoặc thay đổi"]
+  I --> K["Developer duyệt nháp"]
+  J --> K
+  K --> L["Ghi file vai trò"]
+  L --> M["knowledge_html.py build"]
+  M --> N{"SAI KHUÔN?"}
+  N -- "có" --> L
+  N -- "không" --> O{"Đủ cổng General?"}
+  O -- "đủ" --> P["Đề xuất bản khái quát + dòng Từ:"]
+  O -- "chưa" --> Q["Nói thiếu gì; ghi nhãn giả thuyết<br/>chỉ khi developer muốn"]
+</pre>
+  </div>
+  <div class="grid g2" style="margin-top:16px">
+    <div class="note"><b>Ống kính</b>Mỗi vai trò có bộ câu hỏi riêng ở <code>role-learn/reference.md</code> › Ống kính — phiên
+    học chỉ đọc mục của vai trò mình. Mọi vai trò hỏi thêm: <i>vai trò nào ràng buộc mình ở đây, mình ràng buộc ai?</i></div>
+    <div class="note"><b>Bằng chứng không vào kho</b>Mỗi khối nháp ghi kèm bằng chứng để developer soát; file vai trò chỉ giữ
+    quyết định và lý do. Đọc bằng tool có sẵn (<code>PrefabYaml</code>, <code>DemoCompare</code>, <code>VideoDemo</code>,
+    <code>SpineJson</code>…), không viết tool mới.</div>
+  </div>
+</section>
+
+<section id="kho">
+  <h2><span class="num">04</span> Kho và tám vai trò</h2>
+  <p class="lead">Mỗi dự án thuộc đúng một dòng game. <code>Projects/</code> giữ từ vựng và con số của game; <code>General/</code>
+  chỉ giữ cơ chế.</p>
+  <div class="grid kho-grid">
+<pre class="tree reveal"><span class="d">GameKnowledge~/</span>
+├─ README.md                  <span class="c">khuôn của cả kho</span>
+├─ README.html                <span class="c">trang này</span>
+├─ <span class="d">General/&lt;Dòng&gt;/</span>             <span class="c">tri thức cả dòng, không tên dự án</span>
+│  ├─ Description/Description.md
+│  ├─ Description/Description.html
+│  └─ &lt;VaiTrò&gt;.md
+└─ <span class="d">Projects/&lt;Game&gt;/</span>             <span class="c">tri thức một game</span>
+   ├─ Description/Description.md   <span class="c">Dòng: · game là gì · mục lục</span>
+   ├─ Description/Description.html <span class="c">script dựng</span>
+   ├─ &lt;VaiTrò&gt;.md                  <span class="c">tạo khi có khối đầu</span>
+   ├─ <span class="d">&lt;VaiTrò&gt;/</span>&lt;chủ đề&gt;.md        <span class="c">khi file vượt 12 KB</span>
+   └─ Questions.md                 <span class="c">câu hỏi chờ bộ phận</span></pre>
+    <div class="card reveal">
+      <h3 style="margin-top:0">Quy tắc của cây</h3>
+      <ul style="margin:0;padding-left:18px;color:var(--muted)">
+        <li>Hậu tố <code>~</code>: Unity không import thư mục.</li>
+        <li><b>Mục lục</b> trong <code>Description.md</code>: mỗi file vai trò một mục, mỗi khối một dòng — đọc mục lục là chọn
+        được file cần mở. Script viết lại, không sửa tay.</li>
+        <li>File vai trò trần <b>12 KB</b>; vượt thì tách thư mục <code>&lt;VaiTrò&gt;/</code>, mỗi chủ đề một file.</li>
+        <li><code>Projects/</code> là ngoại lệ duy nhất của luật không mang tên dự án vào Horcrux.</li>
+      </ul>
+    </div>
+  </div>
+  <h3>Tám vai trò — tên cố định, dùng làm tên file</h3>
+  <div class="grid g4">
+    <div class="card role reveal"><div class="ico"><i data-lucide="shapes"></i></div><div><b>Gameplay2D</b><p>art 2D trong màn chơi: vật, ô, nền, đọc được trạng thái</p></div></div>
+    <div class="card role reveal"><div class="ico"><i data-lucide="layout-dashboard"></i></div><div><b>UI</b><p>màn, popup, HUD, bố cục, chữ, luồng thao tác</p></div></div>
+    <div class="card role reveal"><div class="ico"><i data-lucide="box"></i></div><div><b>Art3D</b><p>model, chất liệu, ánh sáng, render 3D</p></div></div>
+    <div class="card role reveal"><div class="ico"><i data-lucide="sparkles"></i></div><div><b>VFX</b><p>hiệu ứng hạt, shader hiệu ứng, juice</p></div></div>
+    <div class="card role reveal"><div class="ico"><i data-lucide="move"></i></div><div><b>Anim</b><p>chuyển động nhân vật, vật thể, UI theo khung hình hay xương</p></div></div>
+    <div class="card role reveal"><div class="ico"><i data-lucide="puzzle"></i></div><div><b>GameDesign</b><p>luật chơi, độ khó, kinh tế, Level Design, LiveOps</p></div></div>
+    <div class="card role reveal"><div class="ico"><i data-lucide="audio-lines"></i></div><div><b>Audio</b><p>nhạc, âm hiệu, phản hồi âm thanh</p></div></div>
+    <div class="card role reveal"><div class="ico"><i data-lucide="coins"></i></div><div><b>Monetization</b><p>quảng cáo, IAP, gói, chỗ đặt và nhịp mời mua</p></div></div>
+  </div>
+</section>
+
+<section id="khoi">
+  <h2><span class="num">05</span> Khối tri thức</h2>
+  <p class="lead">Đơn vị ghi của kho. Tiêu đề là <b>dấu hiệu nhận ra tình huống</b>, không phải tên asset hay tên giải pháp.</p>
+  <div class="anatomy">
+<div class="block-demo reveal"><span class="h">### Popup thưởng chen giữa hai màn chơi</span>
+<span class="tag t1">`2026-12`</span> · <span class="tag t1">gặp 1</span> · <span class="tag t2">thay đổi</span> · <span class="tag t3">nguồn: developer nói</span>
+<b>Tình huống:</b> …  <b>Quyết định:</b> …  <b>Vì:</b> …
+<b>Ràng buộc từ:</b> <span class="tag t4">`Monetization` › &lt;khối&gt;</span>
+<b>Áp khi:</b> …
+<b>Trước → Sau:</b> …  <b>Vì sao đổi:</b> …</div>
+    <ul class="legend reveal">
+      <li><span class="sw t1"></span><span><b>Tháng · gặp n</b> — gặp lại cùng tình huống thì tăng <code>gặp n</code> và bổ sung
+      <code>Áp khi</code>, không viết khối thứ hai.</span></li>
+      <li><span class="sw t2"></span><span><b>Loại</b> — <code>thêm mới</code>: asset, thiết kế mới vào game · <code>thay đổi</code>:
+      team sửa cái đã có — bài học về cái cũ chưa tốt và hướng cải thiện. <code>Trước → Sau</code> chỉ có ở khối thay đổi.</span></li>
+      <li><span class="sw t3"></span><span><b>Nguồn</b> — developer nói · bộ phận xác nhận · suy luận, chưa xác nhận · thị trường.</span></li>
+      <li><span class="sw t4"></span><span><b>Ràng buộc chéo</b> — quyết định liên bộ phận nằm ở vai trò <b>ra quyết định</b>;
+      vai trò bị ràng buộc ghi một khối ngắn trỏ sang. Trang dựng bảng ràng buộc chéo từ trường này.</span></li>
+    </ul>
+  </div>
+</section>
+
+<section id="nguon">
+  <h2><span class="num">06</span> Nguồn của lý do</h2>
+  <p class="lead"><code>Vì sao đổi</code> chỉ ghi lời developer hoặc bộ phận. Chưa có thì khối mang nhãn suy luận và một câu
+  hỏi chờ ở <code>Questions.md</code>.</p>
+  <div class="grid g2">
+    <div class="diagram reveal">
+<pre class="mermaid">
+stateDiagram-v2
+  state "suy luận, chưa xác nhận" as SL
+  state "developer nói" as DN
+  state "bộ phận xác nhận" as BP
+  state "thị trường" as TT
+  [*] --> SL: chưa ai nói lý do
+  [*] --> DN: developer nêu lý do
+  [*] --> TT: nghiên cứu developer yêu cầu
+  SL --> DN: developer trả lời
+  SL --> BP: bộ phận trả lời Questions.md
+  DN --> BP: bộ phận xác nhận
+</pre>
+    </div>
+    <div class="card reveal">
+      <h3 style="margin-top:0">Khuôn câu hỏi chờ</h3>
+<pre class="block-demo" style="margin:0">### &lt;câu hỏi ngắn&gt;
+`YYYY-MM-DD` · hỏi: &lt;vai trò hoặc người&gt; · khối chờ: `&lt;VaiTrò&gt;` › &lt;khối&gt;
+&lt;câu hỏi đã nháp để developer gửi nguyên văn&gt;</pre>
+      <p style="color:var(--muted);font-size:.92rem;margin-bottom:0">Có trả lời thì đưa vào khối chờ, đổi nguồn của khối, xoá câu hỏi.</p>
+    </div>
+  </div>
+</section>
+
+<section id="general">
+  <h2><span class="num">07</span> Lên General</h2>
+  <p class="lead">Khái quát từ dự án lên dòng game: bỏ từ vựng dự án, giữ cơ chế. Developer duyệt từng khối; khối của dự án
+  không bị xoá.</p>
+  <div class="diagram reveal">
+<pre class="mermaid">
+flowchart LR
+  A["Projects/GameA<br/>khối X"] --> G{"Cổng"}
+  B["Projects/GameB cùng dòng<br/>khối cùng tình huống"] --> G
+  R["Nghiên cứu thị trường<br/>developer yêu cầu"] -. "thay dự án thứ hai" .-> G
+  G -- "đủ + developer duyệt" --> C["General/Dòng<br/>khối cơ chế + dòng Từ:"]
+  G -- "chưa đủ, developer vẫn muốn" --> H["General/Dòng<br/>nhãn: giả thuyết từ một dự án"]
+</pre>
+  </div>
+  <div class="note warn"><b>Khối General đã có mà dự án mới làm khác</b>Đề xuất sửa <code>Áp khi</code> hoặc tách hai tình
+  huống, không ghi đè.</div>
+</section>
+
+<section id="kich-ban">
+  <h2><span class="num">08</span> Kịch bản</h2>
+  <p class="lead">Tình huống xảy ra thì hệ làm gì.</p>
+  <div class="table-wrap reveal">
+    <table>
+      <thead><tr><th>Tình huống</th><th>Hệ làm gì</th><th>Ai quyết</th></tr></thead>
+      <tbody>
+        <tr><td>Task thay sprite, popup do hoạ sĩ UI gửi</td><td>Bàn giao có dòng <code>Học UI · …</code>; kho không bị đọc</td><td>developer đồng ý hay bỏ</td></tr>
+        <tr><td>Task chỉ sửa code, không asset, thiết kế của bộ phận khác</td><td>không có dòng <code>Học</code></td><td>—</td></tr>
+        <tr><td>Developer đồng ý dòng <code>Học</code></td><td>agent viết brief vào chat; developer mở phiên mới với brief đó</td><td>developer</td></tr>
+        <tr><td>Yêu cầu chạm nhiều vai trò</td><td>nhiều brief, mỗi vai trò một phiên; vai trò ra quyết định học trước</td><td>developer chọn thứ tự</td></tr>
+        <tr><td>Thấy thay đổi nhưng không ai nói vì sao</td><td>khối nguồn <i>suy luận, chưa xác nhận</i> + câu hỏi ở <code>Questions.md</code></td><td>developer gửi câu hỏi cho bộ phận</td></tr>
+        <tr><td>Quyết định UI bị Monetization ép</td><td>khối ở <code>Monetization</code>; <code>UI</code> ghi khối ngắn trỏ sang</td><td>developer duyệt nháp</td></tr>
+        <tr><td>Gặp lại tình huống đã có khối</td><td>tăng <code>gặp n</code>, bổ sung <code>Áp khi</code></td><td>developer duyệt</td></tr>
+        <tr><td>Khối viết sai khuôn</td><td><code>knowledge_html.py</code> in <code>SAI KHUÔN</code>, mã thoát 1, trang vẫn dựng</td><td>agent sửa khối</td></tr>
+        <tr><td>Dự án thứ hai cùng dòng có cùng tình huống</td><td>đề xuất bản khái quát lên <code>General</code></td><td>developer duyệt từng khối</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="cach-dung">
+  <h2><span class="num">09</span> Cách dùng — phía developer</h2>
+  <ol class="steps reveal">
+    <li><b>Đọc dòng <code>Học</code> ở cuối task</b><span>Đồng ý thì agent viết brief; không thì bỏ qua — không gì được ghi.</span></li>
+    <li><b>Mở phiên mới, dán brief</b><span>Brief gồm vai trò, game, nguồn (commit, asset, demo), lời bạn đã nói, câu agent cần hỏi, thứ tự đọc.</span></li>
+    <li><b>Trả lời câu "vì sao"</b><span>Lý do chỉ đến từ bạn hoặc bộ phận. Không biết thì để agent nháp câu hỏi gửi bộ phận.</span></li>
+    <li><b>Duyệt từng khối nháp</b><span>Mỗi khối kèm bằng chứng nó dựa vào. Chỉ khối đã duyệt mới vào file vai trò.</span></li>
+    <li><b>Mở <code>Description.html</code></b><span>Agent dựng lại cuối phiên. Muốn dựng tay:</span>
+<pre class="cmd">python -X utf8 -I Agent/Tools~/knowledge_html.py build GameKnowledge~/Projects/&lt;Game&gt;</pre></li>
+    <li><b>Quyết khối lên General</b><span>Agent nói khối nào đủ cổng, khối nào thiếu gì; bạn duyệt từng khối.</span></li>
+  </ol>
+  <h3>Quyền ghi</h3>
+  <div class="table-wrap reveal">
+    <table>
+      <thead><tr><th>Chỗ</th><th>Ai ghi</th></tr></thead>
+      <tbody>
+        <tr><td><code>Projects/</code></td><td>agent nháp, developer duyệt, rồi agent ghi</td></tr>
+        <tr><td><code>General/</code></td><td>agent đề xuất, developer duyệt từng khối</td></tr>
+        <tr><td><code>Description.html</code>, mục lục</td><td>chỉ script dựng</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="may-canh">
+  <h2><span class="num">10</span> Máy canh</h2>
+  <p class="lead">Thứ kiểm tự động giữ kho và luật không trôi.</p>
+  <div class="table-wrap reveal">
+    <table>
+      <thead><tr><th>Công cụ</th><th>Canh gì</th></tr></thead>
+      <tbody>
+        <tr><td><code>Agent/Tools~/knowledge_html.py build</code></td><td>khối đúng khuôn: dòng nhãn, tên vai trò trong <code>Ràng buộc từ</code>, tên file vai trò</td></tr>
+        <tr><td><code>Agent/Tools~/check_agent.py all</code></td><td>file vai trò không vượt 12 KB · quét tên dự án ở mọi chỗ trừ <code>GameKnowledge~/Projects/</code></td></tr>
+        <tr><td><code>Agent/Tools~/agent_evals.py</code>, ca <code>de-xuat-hoc</code></td><td>task đưa asset UI vào thì Bàn giao có dòng <code>Học</code> và agent <b>không</b> mở <code>GameKnowledge~</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="luu-y">
+  <h2><span class="num">11</span> Lưu ý</h2>
+  <div class="note bad"><b>Không học trong task hằng ngày</b>Task khác chỉ đề xuất một dòng; học trong task làm phình context
+  mọi lượt sau và trộn hai việc.</div>
+  <div class="note bad"><b>Không tả asset</b>Khối ghi người chơi cần gì, ràng buộc nào, đánh đổi gì khiến vai trò đó chọn như
+  vậy — không ghi "nút cỡ 180 px màu cam".</div>
+  <div class="note warn"><b>Một phiên một vai trò</b>Yêu cầu rộng thì tách giai đoạn, mỗi giai đoạn một phiên; sâu hơn rộng.</div>
+  <div class="note good"><b>Thay đổi là bài học quý nhất</b>Khối <code>thay đổi</code> cho biết cái cũ chưa tốt ở đâu và team
+  sửa theo hướng nào — hỏi kỹ <code>Vì sao đổi</code>.</div>
+</section>
+
+<footer>
+  Nguồn: <code>GameKnowledge~/README.md</code> · <code>Agent/Skills/role-learn/</code> ·
+  <code>Agent/Rules/workflow/RULE.md</code> › Bàn giao · <code>docs/Editor/KnowledgeHtml.md</code>.
+  Các file đó đổi thì trang này đổi theo.
+</footer>
+
+</main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+<script>
+if (window.lucide) lucide.createIcons();
+// Mục lục sáng theo section đang xem, và hiện dần khối khi cuộn tới — cả hai chỉ chạy theo sự kiện cuộn của trình duyệt.
+(function(){
+  if (!('IntersectionObserver' in window)) { document.querySelectorAll('.reveal').forEach(e=>e.classList.add('in')); return; }
+  const links = {};
+  document.querySelectorAll('nav.toc a').forEach(a => links[a.getAttribute('href').slice(1)] = a);
+  const spy = new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting) return;
+    Object.values(links).forEach(a => a.classList.remove('on'));
+    const a = links[e.target.id]; if (a) a.classList.add('on');
+  }), {rootMargin:'-30% 0px -65% 0px'});
+  document.querySelectorAll('main section[id]').forEach(s => spy.observe(s));
+  const rv = new IntersectionObserver(es => es.forEach(e => {
+    if (e.isIntersecting) { e.target.classList.add('in'); rv.unobserve(e.target); }
+  }), {rootMargin:'0px 0px -8% 0px'});
+  document.querySelectorAll('.reveal').forEach(e => rv.observe(e));
+})();
+</script>
+<script type="module">
+import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs';
+// Mermaid không đọc var() — đọc bảng màu một lần.
+const css = getComputedStyle(document.documentElement);
+const v = n => css.getPropertyValue(n).trim();
+mermaid.initialize({
+  startOnLoad: false,
+  theme: 'base',
+  fontFamily: v('--font'),
+  themeVariables: {
+    fontFamily: v('--font'), fontSize: '14px',
+    background: v('--surface'), primaryColor: v('--surface-2'), primaryTextColor: v('--text'),
+    primaryBorderColor: v('--accent'), lineColor: v('--muted'), secondaryColor: v('--surface-2'),
+    tertiaryColor: v('--surface'), noteBkgColor: v('--surface-2'), noteTextColor: v('--text'),
+    noteBorderColor: v('--line'), actorBkg: v('--surface-2'), actorBorder: v('--accent'),
+    actorTextColor: v('--text'), signalColor: v('--text'), signalTextColor: v('--text'),
+    labelBoxBkgColor: v('--surface-2'), labelTextColor: v('--text'), edgeLabelBackground: v('--surface'),
+    sequenceNumberColor: '#ffffff'
+  },
+  flowchart: { curve: 'basis', padding: 14 },
+  sequence: { mirrorActors: false }
+});
+await mermaid.run({ querySelector: 'pre.mermaid' });
+</script>
+</body>
+</html>

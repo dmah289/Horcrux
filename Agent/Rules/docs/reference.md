@@ -26,19 +26,22 @@ liệu thì grep **tham chiếu chết** trong comment, file hướng dẫn agen
 
 **Không mang sang:** chữ ký API đầy đủ · cấu trúc file · test · thuật toán bên trong · performance · quyết định chỉ người
 sửa hệ cần. Demo chỉ khi biểu đồ và bảng không đủ. **Nghiệm thu:** người mới đọc xong dựng và dùng được hệ không mở code ·
-single file, không build · TOC khớp · đọc được trên màn hình nhỏ, khi in, tắt JavaScript, mất mạng · không tương tác thì
-không tiến trình nào chạy.
+một file `.html`, không bước build · TOC khớp · đọc được trên màn hình nhỏ, khi in · tắt JavaScript hay mất mạng thì chữ,
+bảng vẫn đủ, sơ đồ lùi về mã nguồn · không tương tác thì không tiến trình nào chạy.
 
 **Hình thức theo loại nội dung:** luồng, rẽ nhánh → flowchart · thứ tự, vòng đời → sơ đồ trạng thái hoặc timeline · so
 sánh, tình huống → kết quả → bảng · định lượng → công thức, đồ thị · giá trị liên tục → Canvas · nhiều bước → step. Số
 trong demo cũng là "bản chết" nếu không đối chiếu `.md`. Kịch bản là **kịch bản dùng**, không phải kịch bản chơi thử của
-một game. Không thư viện tô màu code. `.md` đổi ở luật, "Trước khi chạy", luồng, bẫy hay API consumer gọi thì `.html` đổi
+một game. `.md` đổi ở luật, "Trước khi chạy", luồng, bẫy hay API consumer gọi thì `.html` đổi
 theo.
 
 **Sổ tay** — quét máy: bỏ thẻ, giải entity; mọi chuỗi trong `<code>` của `.html` có trong `.md` · mọi dòng "Trước khi chạy"
 của `.md` có trong `.html` · mục lục khớp `id` section.
 
 **Trang là chương trình:**
+- **Thư viện ngoài được dùng** khi làm trang rõ, đẹp hơn mà tự viết thì tốn: sơ đồ (Mermaid), công thức (KaTeX), tô màu
+  code, font, icon. Nạp từ CDN, ghim phiên bản (`tên@x.y.z`), không bước build; nội dung nằm trong HTML, thư viện chỉ
+  trình bày — mất mạng thì sơ đồ hiện mã nguồn, font lùi về font hệ thống.
 - **Nội dung không phụ thuộc trang trí:** hiệu ứng chỉ bật khi script xác nhận chạy (class trên `<html>` ở đầu `<head>`);
   thiếu script, mạng, khi in, `prefers-reduced-motion` vẫn đủ nội dung. Công thức render một lần; lỗi thì hiện nguyên TeX.
 - **Một nguồn màu** ở `:root`; Canvas không đọc `var()` nên script đọc bảng **một lần** vào object hằng.
