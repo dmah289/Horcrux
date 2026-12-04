@@ -19,3 +19,8 @@
 `2026-12` · vấp 1 · đã đo · đúng với `agent_evals.py run --rule <tên>` khi chưa ca nào hỏi đúng tình huống luật mới tả
 **Thấy:** thêm luật đề xuất tách phiên vào `workflow`, ba ca của `workflow` xanh (~2,2M token), nhưng không ca nào đưa agent vào việc có phần độc lập hay phiên dài. **Vì:** ca có sẵn chỉ canh hành vi cũ; xanh chứng minh luật mới không làm hỏng, không chứng minh agent làm theo nó.
 **Làm:** báo tách hai ý *không hỏng hành vi cũ* · *hành vi mới chưa kiểm*; hành vi mới đáng giữ lâu thì đề xuất một ca trong `evals.json` kèm giá token, viết regex chấm từ câu trả lời mong đợi, kèm câu mẫu `ok`, `bad` để `agent_evals.py selftest` chứng minh phép chấm đỏ được, rồi chạy bản luật trước và sau trước khi tin nó (`lessons` › Trần và đo).
+
+### Skill mới chia việc theo một bảng phân loại, việc thật đầu tiên cắt ngang đơn vị đó
+`2026-12` · vấp 1 · đã đo · đúng với skill, quy trình mới cho agent chưa chạy trên việc thật nào
+**Thấy:** skill mới chọn đơn vị "một phiên một mục của bảng phân loại"; phiên chạy thử đầu tiên trên một việc đã làm thì chạm hai mục, và điều đáng ghi nhất nằm ở chỗ mục này ép mục kia; developer sửa đơn vị thành "một phiên một việc". **Vì:** đơn vị chia chọn theo phân loại dễ gọi tên lúc thiết kế, không theo cách việc thật diễn ra; bản trên giấy không có ca nào làm lộ chỗ cắt ngang.
+**Làm:** trước khi coi skill, quy trình mới là xong, chạy thử một lần trên việc thật đã có, ở phiên trắng, với đúng brief và khuôn đã thiết kế; soát xem việc thật có cắt ngang đơn vị chia (phiên, file, khối) không; lệch thì sửa skill trước lần dùng thứ hai, rồi đo theo `lessons` › Trần và đo.

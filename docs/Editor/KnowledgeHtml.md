@@ -27,6 +27,9 @@ python -X utf8 -I Agent/Tools~/knowledge_html.py build [<thư mục> ...]
 ```
 
 `<thư mục>` là `GameKnowledge~/Projects/<Game>` hoặc `GameKnowledge~/General/<Dòng>`; bỏ trống thì dựng mọi dự án và dòng.
+Sửa script thì thử trên thư mục fixture ngoài kho (scratchpad: `Description/Description.md` có dòng đánh dấu mục lục, một
+file vai trò có khối đúng và khối sai khuôn, `Questions.md`), không tạo dự án giả trong kho: sót lại là lọt vào commit và
+vào lần dựng không đối số. Sau đó dựng lại cả kho: kho không đổi thì không ra diff.
 
 ## Đọc kết quả
 

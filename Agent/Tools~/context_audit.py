@@ -5,7 +5,7 @@
     python -X utf8 -I context_audit.py files    [--last N] [--transcripts <dir>]
     python -X utf8 -I context_audit.py split    [--last N] [--transcripts <dir>]
     python -X utf8 -I context_audit.py hooks    [--days N]
-    python -X utf8 -I context_audit.py digest   [--session <id | file.jsonl>] [--width 160]
+    python -X utf8 -I context_audit.py digest   [--session <id | file.jsonl>] [--width 160] [--show <#,#>]
 
 plan      mỗi hàng bảng chỉ dẫn: nền (mọi phiên đọc) + Bắt buộc, và khi chạm hết cột Thêm khi chạm. Hàng việc tạo, sửa
           cộng hàng mọi việc tạo, sửa; cột chạm hết cộng thêm hàng ghi bài học. Hàng trỏ một mục (`tên` › Mục)
@@ -23,7 +23,9 @@ split     tách phiên có đáng không, trên N phiên gần nhất: tổng to
 hooks     số lần hook chặn theo luật, từ `Library/HorcruxVerify/hook-log.jsonl` (`agent_hooks.py` ghi).
 digest    một phiên (mặc định phiên ghi gần nhất, kể cả phần trước compact) cho bước quét cuối chat (`workflow` › Bàn
           giao): lời developer · lỗi công cụ gộp theo dấu hiệu, lặp trước (ứng viên memory) · script viết ngoài dự án,
-          heredoc trong lệnh shell từ 8 dòng, `eval_file` (ứng viên công cụ).
+          heredoc trong lệnh shell từ 8 dòng, `eval_file` (ứng viên công cụ). Bản tóm cắt theo `--width`; `--show` in
+          trọn những mục `#` cần đọc kỹ, thay vì viết script tạm lục transcript. Phiên mở từ phiên này (side session)
+          có transcript riêng: gọi lại với `--session` của nó.
 
 Token = byte ÷ tỉ lệ byte/token đo trên chính transcript: lượt chỉ đọc một file .md ≥ 8 KB, lấy phần context tăng ở lượt
 sau so với byte kết quả. Dưới 3 mẫu thì dùng 2.3 (tài liệu tiếng Việt của Horcrux, 2026-11). Ước lượng, lệch cỡ ±10%.
@@ -387,6 +389,7 @@ NOT_SPEECH = ("<system-reminder>", "<local-command", "<command-", "Caveat:", "Ba
               "Tool loaded.", "This session is being continued")
 HEREDOC = re.compile(r"""(?:\bcat\s*>\s*["']?(?P<file>[^"'\s]+)["']?\s*)?<<-?\s*["']?\w+["']?[^\n]*\n(?P<body>.*)""", re.S)
 HEREDOC_LINES = 8  # dưới mức này là lệnh nhỏ gõ tại chỗ, không phải script đáng thành công cụ
+SHOW_CHARS = 4000  # một mục --show: đủ một lời developer dài hay một script tạm, không đổ cả log
 NOISE = [(re.compile(r"[A-Za-z]:[\\/][^\s'\"]*|/[\w.~-]+(?:/[\w.~%-]+)+"), "<path>"),
          (re.compile(r"\b[0-9a-f]{8,}\b"), "<hex>"),
          (re.compile(r"\d+(?:\.\d+)?"), "#")]
@@ -436,6 +439,8 @@ def cmd_digest(args):
             print("không thấy transcript")
             return 1
     names, users, errors, scripts, compacts, idx = {}, [], {}, [], 0, 0
+    show = {int(x) for x in args.show.split(",")} if args.show else set()
+    shown = []
     for line in open(path, encoding="utf-8"):
         try:
             o = json.loads(line)
@@ -452,6 +457,11 @@ def cmd_digest(args):
                 continue
             idx += 1
             kind = c.get("type")
+            if idx in show:
+                inp = c.get("input") or {}
+                body = c.get("text") or inp.get("command") or inp.get("content") or (
+                    result_text(c) if kind == "tool_result" else json.dumps(inp, ensure_ascii=False))
+                shown.append((idx, kind, c.get("name", ""), body))
             if kind == "text" and msg.get("role") == "user" and not o.get("isMeta"):
                 text = c["text"].strip()
                 text = " ".join(text.split())
@@ -477,6 +487,10 @@ def cmd_digest(args):
                     key = (names.get(c.get("tool_use_id"), "?"), signature(err))
                     hit = errors.setdefault(key, [0, idx, err])
                     hit[0] += 1
+    if show:
+        for i, kind, name, body in shown:
+            print(f"=== #{i} {kind} {name}\n{body[:SHOW_CHARS]}\n")
+        return 0
     print(f"phiên {path.stem} · {compacts} lần compact")
     print(f"\nlời developer ({len(users)}):")
     for i, text in users:
@@ -507,6 +521,7 @@ def main():
     p.add_argument("--session", help="id phiên (đầu tên file) hay đường dẫn .jsonl; mặc định phiên ghi gần nhất")
     p.add_argument("--transcripts")
     p.add_argument("--width", type=int, default=160)
+    p.add_argument("--show", help="số # trong bản tóm, cách bằng dấu phẩy: in trọn mục đó (lời, lệnh, script, kết quả)")
     args = ap.parse_args()
     return {"plan": cmd_plan, "sessions": cmd_sessions, "files": cmd_files, "split": cmd_split, "hooks": cmd_hooks,
             "digest": cmd_digest}[args.cmd](args)

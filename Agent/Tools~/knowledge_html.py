@@ -24,6 +24,12 @@ FIELD = re.compile(r"\*\*([^*]+?):\*\*")
 CROSS = re.compile(r"`([A-Za-z0-9]+)` › ([^*]+)")
 
 
+def rel(p):
+    """Đường dẫn để báo: tính từ kho; thư mục ngoài kho (fixture thử script trong thư mục tạm) thì giữ nguyên."""
+    p = p.resolve()
+    return p.relative_to(KB).as_posix() if p.is_relative_to(KB) else p.as_posix()
+
+
 def roles():
     """{tên vai trò: icon} theo thứ tự ở bảng `## Tám vai trò` của README — một nơi định nghĩa."""
     text = (KB / "README.md").read_text(encoding="utf-8")
@@ -68,14 +74,14 @@ def load(root, known):
         for f in role_files(root, role):
             topic = f.stem if f.parent.name == role else None
             for title, lines in split_blocks(f.read_text(encoding="utf-8")):
-                b = parse_block(title, lines, f.relative_to(KB).as_posix(), errors)
+                b = parse_block(title, lines, rel(f), errors)
                 b["file"], b["topic"] = f, topic
                 blocks.append(b)
         if blocks:
             by_role[role] = blocks
     for f in root.glob("*.md"):
         if f.stem not in known and f.name != "Questions.md":
-            errors.append(f"{f.relative_to(KB).as_posix()}: không phải tên vai trò trong README")
+            errors.append(f"{rel(f)}: không phải tên vai trò trong README")
     for role, blocks in by_role.items():
         for b in blocks:
             src = b["fields"].get("Ràng buộc từ", "")
@@ -391,7 +397,7 @@ def build(root, icons):
     out = root / "Description" / "Description.html"
     out.write_text(page(root, by_role, questions, icons), encoding="utf-8", newline="\n")
     n = sum(len(b) for b in by_role.values())
-    print(f"{out.relative_to(KB).as_posix()}: {len(by_role)} vai trò, {n} khối, {len(questions)} câu hỏi")
+    print(f"{rel(out)}: {len(by_role)} vai trò, {n} khối, {len(questions)} câu hỏi")
     return errors
 
 
