@@ -94,8 +94,8 @@ Khối không có nội dung thì bỏ, không ghi "không". Tên dự án ngu�
   án, Không làm.
 
 **Sổ tay** — đồng bộ đoạn code với file thật bằng chép rồi so máy: `plan_check.py` chỉ ra khối lệch và dòng lệch đầu tiên,
-thay nguyên khối từ file mẫu, chạy lại tới 0 khối lệch. Đo văn xuôi: bỏ khối code, sơ đồ, dòng bảng, heading; phần còn lại chia
-tổng ký tự.
+thay nguyên khối từ file mẫu, chạy lại tới 0 khối lệch. Văn xuôi đo bằng chính lần chạy đó (dòng `văn xuôi`; chỉ `--plan`
+khi chưa có mẫu): bỏ khối code, sơ đồ, dòng bảng, heading; phần còn lại chia tổng ký tự.
 
 **Nghiệm thu Plan:** đủ khối theo thứ tự · văn xuôi ≤ 20% · đọc giai đoạn nào cũng trả lời được "code này ai gọi" từ sơ đồ
 · không member nào có trước giai đoạn có caller của nó · không đoạn văn quyết định ngoài comment và khối cuối · không đoạn

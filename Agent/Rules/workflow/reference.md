@@ -119,7 +119,9 @@ khối lượng (đủ điểm mốc cuối) · trạng thái đầu (save mới
 
 > **Nền tảng** — khi dự án dùng SRDebugger: tab Options, một category mỗi hệ, trigger `Off`; cách mở panel do dự án quyết.
 > Option chỉ đọc lại getter khi bind, `OnEnable` (mở panel, đổi tab) hoặc khi được báo, không theo frame: lệnh xong phải
-> báo các hàng đọc. Panel khác mở từ một hàng mà xếp dưới panel SRDebugger thì không nhận chạm: ẩn panel SRDebugger trước.
+> báo các hàng đọc; hàng đổi theo đồng hồ thì tự báo theo nhịp khi `SRDebug.Instance.IsDebugPanelVisible`. Ô nhập chuỗi
+> so giá trị getter bằng **tham chiếu** (`object !=`): báo định kỳ không đè chữ đang gõ khi getter trả cùng instance; chuỗi
+> mới cùng nội dung vẫn vẽ lại ô. Panel khác mở từ một hàng mà xếp dưới panel SRDebugger thì không nhận chạm: ẩn panel SRDebugger trước.
 
 **Sổ tay** — partial `<Hệ>.Debug.cs` giữ lệnh, plain class `<Hệ>DebugOptions` giữ hàng UI (nhận hệ qua constructor,
 `Init/Dispose` ở `Awake/OnDestroy`, `internal sealed` vì SRDebugger quét mọi public member) · hàng đọc là `string`

@@ -169,7 +169,8 @@ test thiết kế `--tests` thiếu · `--all-tests` ra cùng kết quả với 
 
 Code trong Plan là code developer gõ nguyên, nên phải qua compiler; code runtime Horcrux lại là phần developer gõ, agent không
 ghi tạm vào `Assets/`. Tool kiểm hai điều trên file mẫu agent viết ở scratchpad: **mỗi khối ` ```csharp ` của Plan nằm nguyên
-văn trong một file mẫu**, và **file mẫu build được trong assembly sẽ gọi nó**. Mã thoát 1 khi một điều hỏng.
+văn trong một file mẫu**, và **file mẫu build được trong assembly sẽ gọi nó**; kèm đo **văn xuôi** của Plan so với trần
+20% (bỏ khối fence, dòng bảng, heading, chia tổng ký tự). Mã thoát 1 khi một điều hỏng; chỉ `--plan` thì chỉ đo văn xuôi.
 
 ```bash
 python -X utf8 -I "<horcrux>/Editor/CompileCheck/Tools~/plan_check.py" --plan <Plan.md> --csproj <A.csproj> \
@@ -184,7 +185,10 @@ python -X utf8 -I "<horcrux>/Editor/CompileCheck/Tools~/plan_check.py" --plan <P
 | `--match` | chỉ so khối, không build — file thật chứa "đoạn cũ" của chỗ Plan viết cũ → mới |
 | `--csproj` | csproj ở gốc project của assembly gọi code Plan; bỏ trống thì chỉ so khối |
 
-Plan nhiều giai đoạn: mỗi giai đoạn một bộ file mẫu, một lần chạy.
+Plan nhiều giai đoạn: mỗi giai đoạn một bộ file mẫu, một lần chạy. **Plan dựa trên Plan khác chưa gõ:** chép khối file
+mới của Plan kia ra file mẫu (`awk 'NR>=a && NR<=b'` quanh khối, bỏ hai dòng fence) và thêm bằng `--sample`. Asmdef mới
+chưa có csproj thì build mẫu trong consumer (`Assembly-CSharp`): chứng minh code compile, **không** chứng minh danh sách
+reference của asmdef — báo "chưa kiểm", compile lại sau khi developer gõ.
 
 **Quyết định trái trực giác**
 
@@ -204,12 +208,14 @@ Plan nhiều giai đoạn: mỗi giai đoạn một bộ file mẫu, một lần
 | `LỆCH — dòng đầu không có trong file mẫu nào` | thiếu `--sample`/`--match`, hoặc dòng đầu của khối đã đổi |
 | `build …: --replace: csproj không có <Compile Include="…" />` | đường dẫn bên trái `--replace` không khớp dòng nào trong csproj |
 | `build … + file mẫu: LỖI` + dòng `error CS` | file mẫu không compile trong assembly đó |
+| `văn xuôi: N% (trần 20%) VƯỢT TRẦN` | lý do đang nằm ở đoạn văn: dời vào comment code, bảng, khối Không làm, hoặc cắt |
 
 **Nghiệm thu** (chạy trên một Plan có một khối file mới, consumer `Assembly-CSharp`): khớp nguyên → `plan_check: OK` · sửa một
 ký tự trong khối của Plan → `LỆCH` đúng dòng, mã 1 · mẫu gọi API không có → `error CS0117`, mã 1 · `--replace` sai đường dẫn
 → báo không có `<Compile Include>`, mã 1 · mẫu khai type trùng bản tạm thêm bằng `--sample` → `CS0101`; cùng mẫu qua
 `--replace` → build ok — chứng minh bản tạm đã rút khỏi build · Plan không có khối C# → `FAIL khối` · sau mọi lượt không
-còn `PlanCheck.*.csproj` ở gốc.
+còn `PlanCheck.*.csproj` ở gốc. Văn xuôi (2026-12): Plan 23 905 ký tự ra 13.8%, khớp đếm tay · Plan một đoạn văn dài cạnh
+một khối ngắn → 81.3%, `FAIL văn xuôi`, mã 1.
 
 ---
 

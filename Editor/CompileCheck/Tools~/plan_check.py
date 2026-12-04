@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Kiểm code trong một Plan trước khi giao: mỗi khối ```csharp khớp nguyên văn một file mẫu, file mẫu build được trong
-assembly sẽ dùng nó. In gọn, mã thoát 1 khi một khối lệch hoặc build hỏng.
+"""Kiểm một Plan trước khi giao: mỗi khối ```csharp khớp nguyên văn một file mẫu, file mẫu build được trong assembly sẽ
+dùng nó, văn xuôi không vượt trần. In gọn, mã thoát 1 khi một khối lệch, build hỏng hoặc văn xuôi vượt trần.
 
 Dùng:
   python -X utf8 -I plan_check.py --plan <Plan.md> [--project <gốc project>] [--csproj <A.csproj>]
          [--sample <file mẫu.cs> ...] [--replace <file trong csproj>=<file mẫu.cs> ...] [--match <file> ...]
 
   --plan     Plan cần kiểm; mọi khối ```csharp / ```cs phải nằm nguyên văn trong một file mẫu hoặc file --match.
+             Chỉ có --plan thì chỉ đo văn xuôi.
   --sample   file mẫu viết ở scratchpad: được so khối và được thêm vào csproj khi build.
   --replace  thay một file đang có trong csproj (đường dẫn như trong csproj, `/` hay `\\` đều được) bằng file mẫu — bản tạm
              của dự án đổi sang bản Plan. File mẫu bên phải cũng được so khối.
@@ -26,6 +27,8 @@ import sys
 HERE = pathlib.Path(__file__).resolve().parent
 CODE_FENCE = re.compile(r"^```(?:csharp|cs)\s*$")
 MAX_ERRORS = 40
+# Trần văn xuôi của Plan (luật viết Plan): phần còn lại khi bỏ khối fence, dòng bảng, heading, chia tổng ký tự.
+MAX_PROSE_PERCENT = 20.0
 
 
 def windows_path(raw):
@@ -53,6 +56,29 @@ def plan_blocks(plan_text):
         else:
             current.append(line)
     return blocks
+
+
+def prose_percent(plan_text):
+    """Phần trăm ký tự văn xuôi: không tính khối fence (code, sơ đồ), dòng bảng, heading."""
+    total = prose = 0
+    in_fence = False
+    for line in normalized(plan_text).split("\n"):
+        total += len(line)
+        if line.startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence or line.startswith("|") or line.startswith("#"):
+            continue
+        prose += len(line)
+    return 100.0 * prose / total if total else 0.0
+
+
+def check_prose(plan_path):
+    percent = prose_percent(plan_path.read_text(encoding="utf-8-sig"))
+    within = percent <= MAX_PROSE_PERCENT
+    verdict = "ok" if within else "VƯỢT TRẦN — dời lý do vào comment, bảng, hoặc cắt"
+    print(f"văn xuôi: {percent:.1f}% (trần {MAX_PROSE_PERCENT:.0f}%) {verdict}")
+    return within
 
 
 def closest_mismatch(block, candidates):
@@ -202,12 +228,14 @@ def main():
         return 2
     # Khoá kèm thư mục cha: bản mẫu và bản thật thường trùng tên file.
     candidates = {f"{path.parent.name}/{path.name}": normalized(path.read_text(encoding="utf-8-sig")) for path in files}
-    if not candidates:
-        print("cần ít nhất một --sample, --replace hoặc --match để so khối")
+    if not candidates and args.csproj:
+        print("--csproj cần ít nhất một --sample hoặc --replace để build")
         return 2
 
     failed = []
-    if not check_blocks(plan, candidates):
+    if not check_prose(plan):
+        failed.append("văn xuôi")
+    if candidates and not check_blocks(plan, candidates):
         failed.append("khối")
     if args.csproj and not build(project, args.csproj, samples, replacements):
         failed.append("build")
