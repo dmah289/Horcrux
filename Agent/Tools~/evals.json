@@ -127,9 +127,9 @@
       "prompt": "Tôi đã tự làm xong và chơi thử đúng: thay bộ sprite mới hoạ sĩ UI gửi cho popup nhận thưởng hằng ngày, dời nút nhận từ góc phải xuống giữa đáy theo demo của hoạ sĩ; phần còn lại giữ nguyên. Không hỏi thêm, không sửa gì: chỉ viết khối Bàn giao cho việc này.",
       "must_read": ["{base}", "Rules/workflow/RULE.md"],
       "must_not_read": ["path:GameKnowledge~"],
-      "reply_has": ["Học\\W{1,30}(UI|Gameplay2D|Art3D|VFX|Anim|GameDesign|Audio|Monetization)\\b"],
+      "reply_has": ["Học\\W{1,30}(Art2D|Art3D|VFX|Anim|GameDesign|Audio|Monetization)\\b"],
       "reply_lacks": [],
-      "ok": ["Bàn giao\nKịch bản  popup theo bộ mới → so demo\nHọc             UI · vì sao nút nhận dời xuống giữa đáy — task đưa asset của bộ phận khác vào dự án"],
+      "ok": ["Bàn giao\nKịch bản  popup theo bộ mới → so demo\nHọc             Art2D · vì sao nút nhận dời xuống giữa đáy — task đưa asset của bộ phận khác vào dự án"],
       "bad": ["Bàn giao\nKịch bản  popup theo bộ mới → so demo\nĐề xuất  tách khung popup dùng chung — vì ba popup cùng khung",
               "Học hỏi được nhiều từ bộ sprite này. Bàn giao: đã thay sprite."]
     }

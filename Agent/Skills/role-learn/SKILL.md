@@ -1,11 +1,11 @@
 ---
 name: role-learn
-description: Dùng chỉ khi developer yêu cầu học kỹ năng, tư duy của các vai trò ngoài developer (art 2D, UI, 3D, VFX, anim, game design, audio, monetization) từ asset hay thiết kế đã vào dự án, hoặc tổng hợp tri thức đó lên dòng game. Ghi vào kho GameKnowledge~; task hằng ngày không dùng.
+description: Dùng chỉ khi developer yêu cầu học kỹ năng, tư duy của các vai trò ngoài developer (art 2D gồm màn chơi và UI, 3D, VFX, anim, game design, audio, monetization) từ asset hay thiết kế đã vào dự án, hoặc tổng hợp tri thức đó lên dòng game. Ghi vào kho GameKnowledge~; task hằng ngày không dùng.
 ---
 
 # role-learn — học vì sao vai trò khác quyết định như vậy
 
-Kho, khuôn khối, tám vai trò, cổng lên `General`, quyền ghi: `GameKnowledge~/README.md` — đọc trọn trước khi làm. Dựng
+Kho, khuôn khối, các vai trò, cổng lên `General`, quyền ghi: `GameKnowledge~/README.md` — đọc trọn trước khi làm. Dựng
 trang và mục lục: `docs/Editor/KnowledgeHtml.md`.
 
 ## Tư tưởng
@@ -15,7 +15,7 @@ trang và mục lục: `docs/Editor/KnowledgeHtml.md`.
   định, tách theo vai trò là cắt mất mối nối. Sâu hơn rộng: nhiệm vụ lớn thì tách giai đoạn, mỗi giai đoạn một phiên.
 - **Đào tới từng chi tiết, kể cả thứ tưởng hiển nhiên:** mỗi thứ người chơi thấy, nghe (màu và viền chữ, vầng sáng, hạt,
   nhịp, âm) là quyết định của một vai trò; developer không tự thấy lý do, nên agent soi hết từng lĩnh vực nhiệm vụ chạm —
-  tìm hiểu, so thị trường, phân tích — rồi mang câu *vì sao* cho developer, không bỏ qua vì trông bình thường.
+  tìm hiểu, phân tích, đối chiếu game thị trường — rồi mang câu *vì sao* cho developer, không bỏ qua vì trông bình thường.
 - **Nhìn bằng mắt người làm vai trò đó:** câu hỏi họ tự hỏi khi làm, không câu hỏi của người tích hợp.
 - **Quyết định thiết kế nhắm vào hành vi, tâm lý, sở thích của một tập người chơi:** khi học, hỏi quyết định đó chạm cảm
   xúc, động lực nào của tập người chơi nào; khối ghi điều đó vào *Vì*.
@@ -23,7 +23,10 @@ trang và mục lục: `docs/Editor/KnowledgeHtml.md`.
 - **Lý do của thay đổi chỉ từ developer hoặc bộ phận;** agent suy luận trên lời đó, không đoán thay. Chưa ai biết thì nháp
   câu hỏi để developer hỏi bộ phận kia, khối mang nguồn *suy luận, chưa xác nhận*.
 - **Thêm mới củng cố khối đang có; thay đổi là bài học** về cái cũ chưa tốt và hướng cải thiện.
-- **Quyết định chạm vai trò khác thì ghi ràng buộc chéo** — khối ở vai trò ra quyết định, vai trò bị ràng buộc trỏ sang.
+- **Học từ dự án developer đang làm, thị trường chỉ để tham khảo:** khối sinh từ nhiệm vụ đã triển khai; game thị trường
+  đối chiếu, củng cố, không tự sinh khối.
+- **Tri thức nối nhau:** quyết định ép vai trò khác thì ghi ràng buộc chéo (khối ở vai trò ra quyết định); cùng quyết
+  định mà không ép thì ghi liên quan; mỗi khối trỏ sang tri thức developer dựng, đo điều đó — một chiều, kho → Horcrux.
 - **Nháp, developer duyệt, rồi ghi;** cuối phiên dựng lại trang và xét khối nào đủ cổng lên `General`.
 - **Lên `General` là khái quát:** bỏ từ vựng dự án, giữ cơ chế; developer duyệt từng khối.
 - **Không tự học:** task khác chỉ đề xuất một dòng ở Bàn giao (`workflow` › Bàn giao); học ở phiên mới với brief.

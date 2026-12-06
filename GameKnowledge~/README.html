@@ -129,7 +129,7 @@ footer{margin-top:64px;padding-top:20px;border-top:1px solid var(--line);color:v
     <li><a href="#tong-quan">Tổng quan</a></li>
     <li><a href="#vong-doi">Vòng đời một bài học</a></li>
     <li><a href="#phien-hoc">Bên trong phiên học</a></li>
-    <li><a href="#kho">Kho và tám vai trò</a></li>
+    <li><a href="#kho">Kho và các vai trò</a></li>
     <li><a href="#khoi">Khối tri thức</a></li>
     <li><a href="#nguon">Nguồn của lý do</a></li>
     <li><a href="#general">Lên General</a></li>
@@ -144,13 +144,15 @@ footer{margin-top:64px;padding-top:20px;border-top:1px solid var(--line);color:v
 
 <header class="hero" id="top">
   <h1>Hệ học tri thức của vai trò ngoài developer</h1>
-  <p>Kho <code style="background:rgba(255,255,255,.18);color:#fff">GameKnowledge~</code> ghi <b>vì sao</b> art, UI, game design,
-  monetization… quyết định như vậy khi đưa asset và thiết kế vào game, không ghi cách developer tích hợp chúng. Trang này tả
-  cách hệ chạy: ai kích hoạt, dữ liệu đi qua đâu, ai duyệt.</p>
+  <p>Kho <code style="background:rgba(255,255,255,.18);color:#fff">GameKnowledge~</code> ghi <b>vì sao</b> art, game design,
+  monetization… quyết định như vậy, học từ <b>dự án developer đang triển khai hằng ngày</b>; game thị trường chỉ để tham khảo.
+  Tri thức của developer — dựng, tích hợp, đo — là phần còn lại của Horcrux: khối trỏ sang, không chép. Trang này tả cách hệ
+  chạy: ai kích hoạt, dữ liệu đi qua đâu, ai duyệt.</p>
   <div class="pills">
     <span class="pill"><i data-lucide="hand"></i> Agent không tự học</span>
     <span class="pill"><i data-lucide="message-circle-question"></i> Lý do chỉ từ developer</span>
     <span class="pill"><i data-lucide="eye-off"></i> Task hằng ngày không đọc kho</span>
+    <span class="pill"><i data-lucide="link"></i> Khối nối khối, trỏ sang tri thức developer</span>
     <span class="pill"><i data-lucide="user-check"></i> Developer duyệt mọi khối</span>
   </div>
 </header>
@@ -163,7 +165,7 @@ footer{margin-top:64px;padding-top:20px;border-top:1px solid var(--line);color:v
       <div class="ico"><i data-lucide="clipboard-check"></i></div>
       <h4>Dòng <code>Học</code> ở Bàn giao</h4>
       <p>Task đưa asset, thiết kế của bộ phận khác vào dự án thì khối Bàn giao đề xuất một dòng
-      <code>Học &lt;vai trò&gt; · &lt;điều đáng học&gt;</code>. Chỉ đề xuất, không đọc kho
+      <code>Học &lt;nhiệm vụ&gt; · &lt;các vai trò chạm tới&gt; · &lt;điều đáng học&gt;</code>. Chỉ đề xuất, không đọc kho
       (<code>Agent/Rules/workflow/RULE.md</code> › Bàn giao).</p>
     </div>
     <div class="card principle reveal">
@@ -195,7 +197,7 @@ sequenceDiagram
   participant K as Kho GameKnowledge~
   participant S as knowledge_html.py
   Note over T,K: Phiên task không đọc kho
-  T->>Dev: Bàn giao có dòng "Học UI · điều đáng học"
+  T->>Dev: Bàn giao có dòng "Học nhiệm vụ · Art2D, VFX · điều đáng học"
   Dev->>T: Đồng ý
   T->>Dev: Brief theo role-learn › Brief
   Dev->>L: Mở phiên mới, dán brief
@@ -231,8 +233,9 @@ flowchart TD
   G --> H
   H -- "có" --> I["Tăng gặp n, bổ sung Áp khi"]
   H -- "không" --> J["Khối mới: thêm mới hoặc thay đổi"]
-  I --> K["Developer duyệt nháp"]
-  J --> K
+  I --> X["Nối: Ràng buộc từ · Liên quan · Hiện thực · Tham khảo"]
+  J --> X
+  X --> K["Developer duyệt nháp"]
   K --> L["Ghi file vai trò"]
   L --> M["knowledge_html.py build"]
   M --> N{"SAI KHUÔN?"}
@@ -252,14 +255,14 @@ flowchart TD
 </section>
 
 <section id="kho">
-  <h2><span class="num">04</span> Kho và tám vai trò</h2>
+  <h2><span class="num">04</span> Kho và các vai trò</h2>
   <p class="lead">Mỗi dự án thuộc đúng một dòng game. <code>Projects/</code> giữ từ vựng và con số của game; <code>General/</code>
   chỉ giữ cơ chế.</p>
   <div class="grid kho-grid">
 <pre class="tree reveal"><span class="d">GameKnowledge~/</span>
 ├─ README.md                  <span class="c">khuôn của cả kho</span>
 ├─ README.html                <span class="c">trang này</span>
-├─ Market.md                  <span class="c">game tham khảo thị trường</span>
+├─ Market.md                  <span class="c">game thị trường để tham khảo, không sinh khối</span>
 ├─ <span class="d">General/&lt;Dòng&gt;/</span>             <span class="c">tri thức cả dòng, không tên dự án</span>
 │  ├─ Description/Description.md
 │  ├─ Description/Description.html
@@ -281,10 +284,9 @@ flowchart TD
       </ul>
     </div>
   </div>
-  <h3>Tám vai trò — tên cố định, dùng làm tên file</h3>
+  <h3>Vai trò — tên cố định, dùng làm tên file</h3>
   <div class="grid g4">
-    <div class="card role reveal"><div class="ico"><i data-lucide="shapes"></i></div><div><b>Gameplay2D</b><p>art 2D trong màn chơi: vật, ô, nền, đọc được trạng thái</p></div></div>
-    <div class="card role reveal"><div class="ico"><i data-lucide="layout-dashboard"></i></div><div><b>UI</b><p>màn, popup, HUD, bố cục, chữ, luồng thao tác</p></div></div>
+    <div class="card role reveal"><div class="ico"><i data-lucide="palette"></i></div><div><b>Art2D</b><p>mọi art 2D, trong màn chơi và UI: vật, ô, nền, màn, popup, HUD, bố cục, chữ, luồng thao tác</p></div></div>
     <div class="card role reveal"><div class="ico"><i data-lucide="box"></i></div><div><b>Art3D</b><p>model, chất liệu, ánh sáng, render 3D</p></div></div>
     <div class="card role reveal"><div class="ico"><i data-lucide="sparkles"></i></div><div><b>VFX</b><p>hiệu ứng hạt, shader hiệu ứng, juice</p></div></div>
     <div class="card role reveal"><div class="ico"><i data-lucide="move"></i></div><div><b>Anim</b><p>chuyển động nhân vật, vật thể, UI theo khung hình hay xương</p></div></div>
@@ -303,15 +305,22 @@ flowchart TD
 <b>Tình huống:</b> …  <b>Quyết định:</b> …  <b>Vì:</b> …
 <b>Ràng buộc từ:</b> <span class="tag t4">`Monetization` › &lt;khối&gt;</span>
 <b>Áp khi:</b> …
-<b>Trước → Sau:</b> …  <b>Vì sao đổi:</b> …</div>
+<b>Trước → Sau:</b> …  <b>Vì sao đổi:</b> …
+<b>Liên quan:</b> <span class="tag t4">`VFX` › &lt;khối&gt;</span>  <b>Hiện thực:</b> <span class="tag t4">`ui-reskin` › &lt;mục&gt;</span>  <b>Tham khảo:</b> &lt;Game&gt; — …</div>
     <ul class="legend reveal">
       <li><span class="sw t1"></span><span><b>Tháng · gặp n</b> — gặp lại cùng tình huống thì tăng <code>gặp n</code> và bổ sung
       <code>Áp khi</code>, không viết khối thứ hai.</span></li>
       <li><span class="sw t2"></span><span><b>Loại</b> — <code>thêm mới</code>: asset, thiết kế mới vào game · <code>thay đổi</code>:
       team sửa cái đã có — bài học về cái cũ chưa tốt và hướng cải thiện. <code>Trước → Sau</code> chỉ có ở khối thay đổi.</span></li>
-      <li><span class="sw t3"></span><span><b>Nguồn</b> — developer nói · bộ phận xác nhận · suy luận, chưa xác nhận · thị trường.</span></li>
+      <li><span class="sw t3"></span><span><b>Nguồn</b> — developer nói · bộ phận xác nhận · suy luận, chưa xác nhận.</span></li>
       <li><span class="sw t4"></span><span><b>Ràng buộc chéo</b> — quyết định liên bộ phận nằm ở vai trò <b>ra quyết định</b>;
-      vai trò bị ràng buộc ghi một khối ngắn trỏ sang. Trang dựng bảng ràng buộc chéo từ trường này.</span></li>
+      vai trò bị ràng buộc ghi một khối ngắn trỏ sang.</span></li>
+      <li><span class="sw t4"></span><span><b>Liên quan</b> — cùng quyết định, cùng tình huống mà không ép nhau (chữ tên và vầng
+      sáng của cùng một màn). Trang vẽ cả hai loại cạnh trên một sơ đồ.</span></li>
+      <li><span class="sw t4"></span><span><b>Hiện thực</b> — chỗ tri thức developer dựng, đo điều này: skill, rule › mục, tài liệu
+      tool; khối dự án trỏ thêm tài liệu module của dự án. Một chiều: Horcrux không trỏ về kho.</span></li>
+      <li><span class="sw t4"></span><span><b>Tham khảo</b> — game trong <code>Market.md</code> làm giống hay khác; củng cố, đối
+      chiếu, không làm nguồn.</span></li>
     </ul>
   </div>
 </section>
@@ -327,10 +336,8 @@ stateDiagram-v2
   state "suy luận, chưa xác nhận" as SL
   state "developer nói" as DN
   state "bộ phận xác nhận" as BP
-  state "thị trường" as TT
   [*] --> SL: chưa ai nói lý do
   [*] --> DN: developer nêu lý do
-  [*] --> TT: nghiên cứu developer yêu cầu
   SL --> DN: developer trả lời
   SL --> BP: bộ phận trả lời Questions.md
   DN --> BP: bộ phận xác nhận
@@ -355,7 +362,7 @@ stateDiagram-v2
 flowchart LR
   A["Projects/GameA<br/>khối X"] --> G{"Cổng"}
   B["Projects/GameB cùng dòng<br/>khối cùng tình huống"] --> G
-  R["Nghiên cứu thị trường<br/>developer yêu cầu"] -. "thay dự án thứ hai" .-> G
+  R["Tham khảo thị trường<br/>developer yêu cầu"] -. "thay dự án thứ hai" .-> G
   G -- "đủ + developer duyệt" --> C["General/Dòng<br/>khối cơ chế + dòng Từ:"]
   G -- "chưa đủ, developer vẫn muốn" --> H["General/Dòng<br/>nhãn: giả thuyết từ một dự án"]
 </pre>
@@ -376,7 +383,7 @@ flowchart LR
         <tr><td>Developer đồng ý dòng <code>Học</code></td><td>agent viết brief vào chat; developer mở phiên mới với brief đó</td><td>developer</td></tr>
         <tr><td>Yêu cầu chạm nhiều vai trò</td><td>nhiều brief, mỗi vai trò một phiên; vai trò ra quyết định học trước</td><td>developer chọn thứ tự</td></tr>
         <tr><td>Thấy thay đổi nhưng không ai nói vì sao</td><td>khối nguồn <i>suy luận, chưa xác nhận</i> + câu hỏi ở <code>Questions.md</code></td><td>developer gửi câu hỏi cho bộ phận</td></tr>
-        <tr><td>Quyết định UI bị Monetization ép</td><td>khối ở <code>Monetization</code>; <code>UI</code> ghi khối ngắn trỏ sang</td><td>developer duyệt nháp</td></tr>
+        <tr><td>Quyết định Art2D bị Monetization ép</td><td>khối ở <code>Monetization</code>; <code>Art2D</code> ghi khối ngắn trỏ sang</td><td>developer duyệt nháp</td></tr>
         <tr><td>Gặp lại tình huống đã có khối</td><td>tăng <code>gặp n</code>, bổ sung <code>Áp khi</code></td><td>developer duyệt</td></tr>
         <tr><td>Khối viết sai khuôn</td><td><code>knowledge_html.py</code> in <code>SAI KHUÔN</code>, mã thoát 1, trang vẫn dựng</td><td>agent sửa khối</td></tr>
         <tr><td>Dự án thứ hai cùng dòng có cùng tình huống</td><td>đề xuất bản khái quát lên <code>General</code></td><td>developer duyệt từng khối</td></tr>
@@ -416,7 +423,8 @@ flowchart LR
     <table>
       <thead><tr><th>Công cụ</th><th>Canh gì</th></tr></thead>
       <tbody>
-        <tr><td><code>Agent/Tools~/knowledge_html.py build</code></td><td>khối đúng khuôn: dòng nhãn, tên vai trò trong <code>Ràng buộc từ</code>, tên file vai trò</td></tr>
+        <tr><td><code>Agent/Tools~/knowledge_html.py build</code></td><td>khối đúng khuôn: dòng nhãn, tên file vai trò; <code>Ràng buộc từ</code>, <code>Liên quan</code> trỏ đúng vai trò và
+        khối có thật; <code>Hiện thực</code> trỏ skill, rule, mục, tài liệu có thật, khối General không trỏ dự án</td></tr>
         <tr><td><code>Agent/Tools~/check_agent.py all</code></td><td>file vai trò không vượt 12 KB · quét tên dự án ở mọi chỗ trừ <code>GameKnowledge~/Projects/</code></td></tr>
         <tr><td><code>Agent/Tools~/agent_evals.py</code>, ca <code>de-xuat-hoc</code></td><td>task đưa asset UI vào thì Bàn giao có dòng <code>Học</code> và agent <b>không</b> mở <code>GameKnowledge~</code></td></tr>
       </tbody>

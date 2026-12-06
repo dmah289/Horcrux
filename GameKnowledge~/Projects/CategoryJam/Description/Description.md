@@ -10,7 +10,7 @@ người chơi gặp.
 ## Mục lục
 
 <!-- knowledge_html.py dựng mục này từ file vai trò; không sửa tay -->
-- [`UI`](../UI.md) · 8 khối
+- [`Art2D`](../Art2D.md) · 8 khối
   - Hai màn giới thiệu cùng chen vào đầu một level — vật cản mới và công cụ mới
   - Màn giới thiệu chỉ để xem, không có bước tiếp theo — cách đóng
   - Câu mô tả luật trên popup giới thiệu — giọng câu và ai chốt nội dung

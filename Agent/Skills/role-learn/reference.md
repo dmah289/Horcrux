@@ -8,7 +8,9 @@ soi bằng chứng và để hỏi developer, không chép câu trả lời thà
 theo từng vai trò (chữ: màu, viền, bóng, font · hình · hiệu ứng · chuyển động · âm); chi tiết chưa có câu *vì sao* thì hỏi,
 hoặc ghi ở Bàn giao là chưa học.
 
-### Gameplay2D
+### Art2D
+
+Trong màn chơi:
 
 - Người chơi phân biệt vật này với vật khác trong bao lâu, ở cỡ nhỏ nhất, trên nền nào, khi bị che một phần?
 - Trạng thái nào (chọn được, bị khoá, ẩn, sắp hết) phải đọc ra chỉ bằng hình, không cần chữ?
@@ -16,7 +18,7 @@ hoặc ghi ở Bàn giao là chưa học.
 - Bộ vật mở rộng thế nào khi thêm chủ đề, biến thể mà không vỡ phong cách?
 - Giới hạn kỹ thuật nào (atlas, cỡ texture, số lớp vẽ) đã định hình asset?
 
-### UI
+Trên màn, popup, HUD:
 
 - Người chơi cần làm gì trên màn này, và mắt đi theo thứ tự nào để làm được?
 - Thứ gì phải thấy ngay, thứ gì được phép chìm; nút chính khác nút phụ ở đâu?
@@ -108,5 +110,5 @@ Một nhiệm vụ một brief, gồm mọi vai trò nó chạm; nhiều nhiệm
 
 Cuối phiên, với mỗi khối vừa ghi hay vừa tăng `gặp n`: tìm khối cùng tình huống ở dự án khác cùng dòng. Đủ cổng ở
 `GameKnowledge~/README.md` › Lên `General` thì đề xuất bản khái quát kèm dòng `Từ:`; chưa đủ thì nói thiếu gì (dự án thứ hai,
-nghiên cứu thị trường) và chỉ ghi khi developer muốn, với nhãn *giả thuyết từ một dự án*. Khối `General` đang có mà dự án
+tham khảo thị trường) và chỉ ghi khi developer muốn, với nhãn *giả thuyết từ một dự án*. Khối `General` đang có mà dự án
 mới làm khác thì đề xuất sửa `Áp khi` hoặc tách hai tình huống, không ghi đè.

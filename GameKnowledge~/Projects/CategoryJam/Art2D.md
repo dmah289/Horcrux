@@ -1,12 +1,14 @@
-# UI — CategoryJam
+# Art2D — CategoryJam
 
 ### Hai màn giới thiệu cùng chen vào đầu một level — vật cản mới và công cụ mới
 `2026-12` · gặp 1 · thêm mới · nguồn: developer nói
 **Tình huống:** level vừa mở có cả blocker chưa giới thiệu lẫn booster vừa mở khoá; mỗi thứ có popup riêng. **Quyết định:** popup blocker trước, đóng xong mới tới popup booster; một level giới thiệu tối đa một blocker. **Vì:** blocker nằm trên bàn ngay khi vào — người chơi phải hiểu bàn đang khó ở đâu trước khi được trao công cụ để gỡ. **Áp khi:** hai màn giới thiệu (thứ cản người chơi, thứ giúp người chơi) cùng tới một lúc.
+**Hiện thực:** `Assets/_CategoryJam/Bridge/BlockerIntro.md`
 
 ### Màn giới thiệu chỉ để xem, không có bước tiếp theo — cách đóng
 `2026-12` · gặp 1 · thêm mới · nguồn: developer nói
 **Tình huống:** popup giới thiệu blocker không có lựa chọn, sau nó là chơi tiếp. **Quyết định:** chạm bất kỳ đâu thì đóng (chữ TAP TO CONTINUE); bàn tối phía sau chặn chạm vào tile; nút back không đóng; chỉ cú chạm mới tính là đã xem, rời level trước đó thì lần gặp sau hiện lại. **Vì:** màn chỉ để xem, chạm đâu cũng được cho nhanh nhịp; back không tính là đã xem. Popup mở khoá booster thì ngược lại, chỉ nút "Show me!" đóng, vì sau nó còn icon bay về nút và tut dùng thử. **Áp khi:** popup báo tin không có việc tiếp theo; có việc tiếp theo thì dùng nút rõ ràng.
+**Liên quan:** `Art2D` › Nền sau popup giữa màn chơi — mờ, không đen kịt **Hiện thực:** `Assets/_CategoryJam/Bridge/BlockerIntro.md`
 
 ### Câu mô tả luật trên popup giới thiệu — giọng câu và ai chốt nội dung
 `2026-12` · gặp 1 · thêm mới · nguồn: bộ phận xác nhận
@@ -15,19 +17,24 @@
 ### Màn giới thiệu một thứ mới trên bàn chơi — bố cục và họ popup
 `2026-12` · gặp 1 · thêm mới · nguồn: bộ phận xác nhận
 **Tình huống:** popup toàn màn lần đầu gặp blocker. **Quyết định (UI tự chọn cho game này):** tên vật cản chữ vàng–cam (style Text Title-Yellow-Orange) + "Unlocked!" · icon vẽ y hình trên bàn, giữa vầng sáng · một câu mô tả · TAP TO CONTINUE · không nút. Cùng họ với popup mở khoá booster. **Vì:** icon giống trên bàn để người chơi nhận ra ngay khi vào chơi và để nhất quán; chung họ với booster vì cả hai là thứ mới xuất hiện dần khi level càng cao; bỏ nút vì sau popup không có tương tác nào. **Áp khi:** giới thiệu một loại nội dung sẽ còn ra thêm theo tiến độ.
+**Liên quan:** `VFX` › Hiệu ứng màn giới thiệu nhẹ hơn hiệu ứng nhận công cụ **Hiện thực:** `ui-reskin` › Tổ chức prefab · `demo-compare` · `Assets/_CategoryJam/Bridge/BlockerIntro.md`
 
 ### Nền sau popup giữa màn chơi — mờ, không đen kịt
 `2026-12` · gặp 1 · thêm mới · nguồn: bộ phận xác nhận
 **Tình huống:** popup phủ lên bàn chơi đã dựng. **Quyết định:** bàn tối nhưng vẫn thấy hình, không phủ đen kịt. **Vì:** UI: hé lộ một chút thử thách sắp tới cho người chơi. Tìm hiểu thêm (chưa xác nhận): đen kịt làm mất ngữ cảnh — popup thành màn khác chứ không phải lớp trên trận đang chơi; vầng sáng và chữ vàng sáng trên nền đen tuyệt đối gây tương phản gắt, lóa, nhoè quanh vùng sáng, mỏi mắt; lớp phủ không còn chiều sâu vì không gì tối hơn đen. **Áp khi:** popup chen giữa lúc chơi.
+**Liên quan:** `VFX` › Vầng sáng giới thiệu vật cản khác màu VFX phần thưởng
 
 ### Vật cản mới được trình bày như phần thưởng
 `2026-12` · gặp 1 · thêm mới · nguồn: bộ phận xác nhận
-**Tình huống:** lần đầu người chơi gặp một loại blocker. **Quyết định:** gọi là "Unlocked!", tiêu đề vàng như lúc mở khoá booster; vầng sáng giữ hình tia nhưng đổi màu cam (`VFX` › Vầng sáng giới thiệu vật cản khác màu VFX phần thưởng). **Vì:** với dòng jam, giải đố, gặp loại vật cản mới là được "thưởng" một thứ khó hơn để giải; gỡ rối được thì thoả mãn, tạo dopamine. Người chơi dòng này tìm khó khăn có thể gỡ được, không né nó. **Áp khi:** báo một luật, vật cản mới tăng độ khó cho tập người chơi thích giải đố.
+**Tình huống:** lần đầu người chơi gặp một loại blocker. **Quyết định:** gọi là "Unlocked!", tiêu đề vàng như lúc mở khoá booster; vầng sáng giữ hình tia nhưng đổi màu cam. **Vì:** với dòng jam, giải đố, gặp loại vật cản mới là được "thưởng" một thứ khó hơn để giải; gỡ rối được thì thoả mãn, tạo dopamine. Người chơi dòng này tìm khó khăn có thể gỡ được, không né nó. **Áp khi:** báo một luật, vật cản mới tăng độ khó cho tập người chơi thích giải đố.
+**Liên quan:** `Art2D` › Chữ tên thứ mới trên popup giới thiệu — vật cản và công cụ phối khác nhau · `VFX` › Vầng sáng giới thiệu vật cản khác màu VFX phần thưởng
 
 ### Chữ tên thứ mới trên popup giới thiệu — vật cản và công cụ phối khác nhau
 `2026-12` · gặp 1 · thêm mới · nguồn: developer nói
 **Tình huống:** hai popup cùng họ (giới thiệu blocker, mở khoá booster) đều có tên thứ mới ở đầu. **Quyết định:** lõi chữ tên đều vàng; blocker viền cam `#E67505` (style Text Title-Yellow-Orange), không bóng đổ; booster viền đôi navy–xanh cùng bóng đổ navy (Text Title-Yellow-Blue). "Unlocked!" chữ trắng viền đen mảnh, không màu. **Vì:** vàng là màu phần thưởng; hai loại phối viền khác nhau để người chơi không thấy nhàm; tên vàng, "Unlocked!" trắng để mắt đọc tên trước; icon booster 37–63% xanh, khớp màu chính của game, nên viền xanh như món đồ thuộc bộ công cụ; icon blocker gần như không màu, viền cam cùng họ ấm với vầng sáng cam; nền phủ navy làm viền navy chìm, viền cam vẫn tách chữ khỏi nền (tương phản 6.2:1). **Ràng buộc từ:** `VFX` › Vầng sáng giới thiệu vật cản khác màu VFX phần thưởng **Áp khi:** đặt chữ tiêu đề cho các họ nội dung mới khác nhau trong cùng khuôn popup.
+**Hiện thực:** `ui-reskin` › Chữ art
 
 ### Chọn font cho cả game dòng jam
 `2026-12` · gặp 1 · thêm mới · nguồn: developer nói
 **Tình huống:** một font display dùng cho mọi chữ của game. **Quyết định:** FC Lilita One — nét rất dày, bo tròn; bản FC đủ dấu tiếng Việt. **Vì:** hỗ trợ tiếng Việt, về sau dễ localize; game jam hay dùng kiểu chữ này; nét đủ dày thì thêm viền 8–10% cỡ chữ mà không bít lỗ chữ; nét dày đọc được ở cỡ nhỏ trên điện thoại; dáng tròn thân thiện, hợp tile bo góc. **Áp khi:** chọn font cho game casual cần nhiều ngôn ngữ, chữ hay mang viền.
+**Liên quan:** `Art2D` › Chữ tên thứ mới trên popup giới thiệu — vật cản và công cụ phối khác nhau **Hiện thực:** `ui-reskin` › Chữ art

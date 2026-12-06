@@ -1,16 +1,21 @@
 # GameKnowledge — tri thức nghề của các vai trò ngoài developer
 
-Kho này ghi **vì sao** các vai trò khác (art, UI, game design…) quyết định như vậy khi làm ra asset và thiết kế, không ghi
-cách developer tích hợp chúng. Người đọc: developer (qua `Description.html`), phiên học kế tiếp, và về sau một đội agent
-phân tích, phát triển game. File này tự chứa: đọc nó là đủ để hiểu khuôn của cả kho.
+Kho này ghi **vì sao** các vai trò ngoài developer (art, game design…) quyết định như vậy khi làm ra asset và thiết kế.
+Tri thức của developer — dựng, tích hợp, đo — là phần còn lại của Horcrux (rule, skill, memory, `docs/`); kho không chép
+lại mà trỏ sang. Người đọc: developer (qua `Description.html`), phiên học kế tiếp, và về sau một đội agent phân tích, phát
+triển game. File này tự chứa: đọc nó là đủ để hiểu khuôn của cả kho.
 
-Hệ ở ngoài kho chỉ có một cửa vào là skill `Agent/Skills/role-learn/`. Task hằng ngày không đọc kho.
+- **Học từ dự án developer đang triển khai hằng ngày:** mỗi khối sinh từ một nhiệm vụ đã làm. Game thị trường
+  (`Market.md`) chỉ để tham khảo — đối chiếu, củng cố khối đã có — không tự sinh khối.
+- **Tri thức nối nhau:** trong kho, khối nối khối (`Ràng buộc từ`, `Liên quan`, `Từ`, khối chờ); ra ngoài, khối trỏ sang
+  tri thức developer (`Hiện thực`). Chiều ngược lại không có: hệ ngoài kho chỉ có một cửa vào là skill
+  `Agent/Skills/role-learn/`, task hằng ngày không đọc kho.
 
 ## Cây thư mục
 
 ```
 README.html                     trang cho developer: hệ chạy thế nào; README, role-learn đổi thì sửa theo
-Market.md                       game tham khảo khi nghiên cứu thị trường, developer chọn
+Market.md                       game thị trường để tham khảo, developer chọn; không sinh khối
 General/<Dòng>/                 tri thức của cả dòng game, không gọi tên dự án nào
   Description/Description.md    tổng quan dòng + mục lục
   Description/Description.html  dựng tự động, không sửa tay
@@ -30,14 +35,13 @@ Projects/<Game>/                tri thức của một game, giữ từ vựng v
 - `Description.html` và mục lục dựng bằng `python -X utf8 -I Agent/Tools~/knowledge_html.py build <thư mục dự án hoặc dòng>`
   (cách dùng: `docs/Editor/KnowledgeHtml.md`).
 
-## Tám vai trò
+## Vai trò
 
 Tên cố định ở mọi dự án và dòng, dùng làm tên file; cột Icon là tên icon [Lucide](https://lucide.dev/icons) trên trang:
 
 | Tên | Gồm | Icon |
 |---|---|---|
-| `Gameplay2D` | art 2D trong màn chơi: vật, ô, nền, đọc được trạng thái | `shapes` |
-| `UI` | màn, popup, HUD, bố cục, chữ, luồng thao tác | `layout-dashboard` |
+| `Art2D` | mọi art 2D, trong màn chơi và UI: vật, ô, nền, đọc được trạng thái · màn, popup, HUD, bố cục, chữ, luồng thao tác | `palette` |
 | `Art3D` | model, chất liệu, ánh sáng, render 3D | `box` |
 | `VFX` | hiệu ứng hạt, shader hiệu ứng, juice | `sparkles` |
 | `Anim` | chuyển động nhân vật, vật thể, UI theo khung hình hay xương | `move` |
@@ -49,9 +53,10 @@ Tên cố định ở mọi dự án và dòng, dùng làm tên file; cột Icon
 
 ```markdown
 ### <tình huống — dấu hiệu nhận ra>
-`YYYY-MM` · gặp <n> · <thêm mới | thay đổi> · nguồn: <developer nói | bộ phận xác nhận | suy luận, chưa xác nhận | thị trường>
+`YYYY-MM` · gặp <n> · <thêm mới | thay đổi> · nguồn: <developer nói | bộ phận xác nhận | suy luận, chưa xác nhận>
 **Tình huống:** … **Quyết định:** … **Vì:** … **Ràng buộc từ:** `<VaiTrò>` › <khối> **Áp khi:** …
 **Trước → Sau:** … **Vì sao đổi:** …
+**Liên quan:** `<VaiTrò>` › <khối> · … **Hiện thực:** `<skill | rule>` › <Mục> · `<đường dẫn tài liệu>` **Tham khảo:** <Game> — <điều thấy>
 ```
 
 - Tiêu đề là **dấu hiệu nhận ra tình huống**, không phải tên asset hay tên giải pháp.
@@ -61,7 +66,13 @@ Tên cố định ở mọi dự án và dòng, dùng làm tên file; cột Icon
 - `Ràng buộc từ` có khi quyết định bị vai trò khác ép. **Quyết định liên bộ phận nằm ở vai trò ra quyết định**; vai trò bị
   ràng buộc ghi một khối ngắn trỏ sang.
 - Gặp lại cùng tình huống thì tăng `gặp n` và bổ sung `Áp khi`, không viết khối thứ hai.
-- Nguồn `thị trường`: điều thấy ở game trong `Market.md`, ghi tên game trong *Vì*.
+- `Liên quan`: khối cùng một quyết định hay tình huống mà không ép nhau (chữ tên và vầng sáng của cùng một màn). Ghi ở
+  khối ghi sau; trang vẽ cạnh cho cả hai. Khối của nhiệm vụ chạm nhiều vai trò mà đứng một mình là dấu hiệu chưa soi hết.
+- `Hiện thực`: chỗ tri thức developer dựng, đo điều này — `` `<skill | rule>` › <Mục> `` hay đường dẫn tài liệu
+  (`docs/Editor/<Tool>.md`, tính từ gốc Horcrux); khối ở `Projects/` trỏ thêm được tài liệu module của dự án (tính từ gốc
+  dự án). Chỉ trỏ, không chép cách làm vào khối.
+- `Tham khảo`: game trong `Market.md` làm giống hay khác, kèm điều thấy; củng cố hay đối chiếu, không làm nguồn của khối.
+- Trường nối nào không có thì bỏ.
 
 ## `Questions.md`
 
@@ -75,7 +86,7 @@ Có trả lời thì đưa vào khối chờ, đổi nguồn của khối, xoá 
 
 ## Lên `General`
 
-Một khối lên `General/<Dòng>` khi có bằng chứng từ **hai dự án cùng dòng**, hoặc **một dự án cộng nghiên cứu thị trường**
+Một khối lên `General/<Dòng>` khi có bằng chứng từ **hai dự án cùng dòng**, hoặc **một dự án cộng tham khảo thị trường**
 do developer yêu cầu. Developer duyệt từng khối. Chưa đủ mà developer vẫn muốn ghi thì dòng nhãn thêm `· giả thuyết từ một
 dự án`.
 

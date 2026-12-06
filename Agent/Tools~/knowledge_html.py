@@ -14,14 +14,15 @@ import sys
 
 HORCRUX = pathlib.Path(__file__).resolve().parent.parent.parent
 KB = HORCRUX / "GameKnowledge~"
+PROJECT = HORCRUX.parent.parent  # gốc dự án chứa Horcrux; tài liệu module dự án tính từ đây
 TOC_MARK = "<!-- knowledge_html.py dựng mục này từ file vai trò; không sửa tay -->"
 KINDS = ("thêm mới", "thay đổi")
-SOURCES = ("developer nói", "bộ phận xác nhận", "suy luận, chưa xác nhận", "thị trường")
+SOURCES = ("developer nói", "bộ phận xác nhận", "suy luận, chưa xác nhận")
 LABEL = re.compile(r"^`(\d{4}-\d{2})` · gặp (\d+) · (" + "|".join(KINDS) + r") · nguồn: (" +
                    "|".join(map(re.escape, SOURCES)) + r")( · giả thuyết từ một dự án)?$")
 Q_LABEL = re.compile(r"^`(\d{4}-\d{2}-\d{2})` · hỏi: (.+?) · khối chờ: (.+)$")
 FIELD = re.compile(r"\*\*([^*]+?):\*\*")
-CROSS = re.compile(r"`([A-Za-z0-9]+)` › ([^*]+)")
+REF = re.compile(r"^`([^`]+)`(?: › (.+))?$")  # một vế của trường nối: `tên` › mục, hay `đường dẫn`
 
 
 def rel(p):
@@ -30,10 +31,32 @@ def rel(p):
     return p.relative_to(KB).as_posix() if p.is_relative_to(KB) else p.as_posix()
 
 
+def refs(text):
+    """Các vế `tên` › mục của một trường nối, cách nhau bằng ` · `."""
+    return [(m.group(1), (m.group(2) or "").strip()) for part in text.split(" · ") if (m := REF.match(part.strip()))]
+
+
+def check_dev(name, section, general):
+    """Lỗi nếu `Hiện thực` trỏ skill, rule, mục hay tài liệu không có. Trỏ một chiều: kho → Horcrux, dự án."""
+    if "/" in name:
+        if (HORCRUX / name).exists():
+            return None
+        if general:
+            return f"trỏ tài liệu ngoài Horcrux `{name}` (khối General không gọi dự án)"
+        return None if (PROJECT / name).exists() else f"trỏ tài liệu không có `{name}`"
+    files = [HORCRUX / "Agent" / k / name / f for k in ("Skills", "Rules") for f in ("SKILL.md", "RULE.md", "reference.md")]
+    files = [f for f in files if f.exists()]
+    if not files:
+        return f"trỏ skill, rule không có `{name}`"
+    if section and not any(re.search(rf"(?m)^#+ {re.escape(section)}\s*$", f.read_text(encoding="utf-8")) for f in files):
+        return f"trỏ mục không có `{name}` › {section}"
+    return None
+
+
 def roles():
-    """{tên vai trò: icon} theo thứ tự ở bảng `## Tám vai trò` của README — một nơi định nghĩa."""
+    """{tên vai trò: icon} theo thứ tự ở bảng `## Vai trò` của README — một nơi định nghĩa."""
     text = (KB / "README.md").read_text(encoding="utf-8")
-    block = re.split(r"^## ", text.split("## Tám vai trò", 1)[1], maxsplit=1, flags=re.M)[0]
+    block = re.split(r"^## ", text.split("## Vai trò", 1)[1], maxsplit=1, flags=re.M)[0]
     return {name: icon or "circle" for name, icon in
             re.findall(r"^\| `([A-Za-z0-9]+)` \|.*?(?:\| `([a-z0-9-]+)` )?\|$", block, re.M)}
 
@@ -82,12 +105,20 @@ def load(root, known):
     for f in root.glob("*.md"):
         if f.stem not in known and f.name != "Questions.md":
             errors.append(f"{rel(f)}: không phải tên vai trò trong README")
+    titles = {role: {b["title"] for b in blocks} for role, blocks in by_role.items()}
+    general = root.resolve().parent.name == "General"
     for role, blocks in by_role.items():
         for b in blocks:
-            src = b["fields"].get("Ràng buộc từ", "")
-            for other, _ in CROSS.findall(src):
-                if other not in known:
-                    errors.append(f"{role}: khối \"{b['title']}\" ràng buộc từ vai trò lạ `{other}`")
+            where = f"{role}: khối \"{b['title']}\""
+            for field in ("Ràng buộc từ", "Liên quan"):
+                for other, title in refs(b["fields"].get(field, "")):
+                    if other not in known:
+                        errors.append(f"{where} {field.lower()} vai trò lạ `{other}`")
+                    elif title not in titles.get(other, ()):
+                        errors.append(f"{where} {field.lower()} khối không có `{other}` › {title}")
+            for name, section in refs(b["fields"].get("Hiện thực", "")):
+                if err := check_dev(name, section, general):
+                    errors.append(f"{where} hiện thực {err}")
     questions = []
     qf = root / "Questions.md"
     if qf.exists():
@@ -169,18 +200,18 @@ def md_html(text):
     return "\n".join(out)
 
 
-SOURCE_CLASS = {"developer nói": "dev", "bộ phận xác nhận": "team", "suy luận, chưa xác nhận": "guess",
-                "thị trường": "market"}
-FIELD_ORDER = ("Tình huống", "Quyết định", "Vì", "Ràng buộc từ", "Áp khi", "Trước → Sau", "Vì sao đổi", "Từ")
+SOURCE_CLASS = {"developer nói": "dev", "bộ phận xác nhận": "team", "suy luận, chưa xác nhận": "guess"}
+FIELD_ORDER = ("Tình huống", "Quyết định", "Vì", "Ràng buộc từ", "Áp khi", "Trước → Sau", "Vì sao đổi", "Liên quan",
+               "Hiện thực", "Tham khảo", "Từ")
 
 CSS = """
 :root{--bg:#f7f7fb;--surface:#fff;--surface-2:#f0f1f8;--line:#e2e4ef;--text:#1b1d2a;--muted:#5d6177;
 --accent:#5b5bf0;--accent-2:#0ea5a4;--add:#16a34a;--change:#d97706;--dev:#2563eb;--team:#0891b2;--guess:#dc2626;
---market:#9333ea;--hypo:#6b7280;--code-bg:#f3f4fa;--shadow:0 1px 2px rgba(20,20,50,.05),0 8px 24px rgba(20,20,50,.06);
+--hypo:#6b7280;--code-bg:#f3f4fa;--shadow:0 1px 2px rgba(20,20,50,.05),0 8px 24px rgba(20,20,50,.06);
 --font:'Be Vietnam Pro',system-ui,-apple-system,'Segoe UI',sans-serif;--mono:'JetBrains Mono',ui-monospace,Consolas,monospace}
 @media (prefers-color-scheme:dark){:root{--bg:#0f1117;--surface:#171a23;--surface-2:#1e2230;--line:#2a2f40;
 --text:#e7e9f3;--muted:#9aa0b8;--accent:#8b8bff;--accent-2:#2dd4bf;--add:#4ade80;--change:#fbbf24;--dev:#60a5fa;
---team:#22d3ee;--guess:#f87171;--market:#c084fc;--hypo:#9ca3af;--code-bg:#1b1f2b;
+--team:#22d3ee;--guess:#f87171;--hypo:#9ca3af;--code-bg:#1b1f2b;
 --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.25)}}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
@@ -225,7 +256,7 @@ padding:16px 20px;box-shadow:var(--shadow)}
 .meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:.8rem;color:var(--muted);margin-bottom:10px}
 .tag{display:inline-block;padding:1px 9px;border-radius:999px;font-weight:600;font-size:.74rem;color:#fff}
 .add{background:var(--add)}.change-t{background:var(--change)}.dev{background:var(--dev)}.team{background:var(--team)}
-.guess{background:var(--guess)}.market{background:var(--market)}.hypo{background:var(--hypo)}
+.guess{background:var(--guess)}.hypo{background:var(--hypo)}
 .block.guess-src{border-style:dashed dashed dashed solid}
 dl{margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 14px;font-size:.93rem}
 dt{font-weight:600;color:var(--muted)}dd{margin:0}
@@ -322,14 +353,20 @@ def page(root, by_role, questions, icons):
     overview = "\n".join(l for l in overview.splitlines()
                          if not l.startswith(("# ", "Dòng:")) and l.strip() != "## Tổng quan")
     all_blocks = [b for bs in by_role.values() for b in bs]
-    cross = [(role, b["title"], o, t.strip()) for role, bs in by_role.items() for b in bs
-             for o, t in CROSS.findall(b["fields"].get("Ràng buộc từ", ""))]
+    cross = [(role, b["title"], o, t) for role, bs in by_role.items() for b in bs
+             for o, t in refs(b["fields"].get("Ràng buộc từ", ""))]
+    related = [(role, b["title"], o, t) for role, bs in by_role.items() for b in bs
+               for o, t in refs(b["fields"].get("Liên quan", ""))]
+    dev = [(role, b["title"], b["fields"]["Hiện thực"]) for role, bs in by_role.items() for b in bs
+           if b["fields"].get("Hiện thực")]
 
     nav = ['<a href="#tong-quan"><i data-lucide="book-open"></i>Tổng quan</a>']
     nav += [f'<a href="#{r}"><i data-lucide="{icons.get(r, "circle")}"></i>{r}<span class="n">{len(bs)}</span></a>'
             for r, bs in by_role.items()]
-    nav.append('<a href="#cross"><i data-lucide="git-compare-arrows"></i>Ràng buộc chéo'
-               f'<span class="n">{len(cross)}</span></a>')
+    nav.append('<a href="#links"><i data-lucide="git-compare-arrows"></i>Liên hệ giữa vai trò'
+               f'<span class="n">{len(cross) + len(related)}</span></a>')
+    nav.append('<a href="#dev"><i data-lucide="code-xml"></i>Phía developer'
+               f'<span class="n">{len(dev)}</span></a>')
     if questions:
         nav.append(f'<a href="#questions"><i data-lucide="message-circle-question"></i>Câu hỏi chờ'
                    f'<span class="n">{len(questions)}</span></a>')
@@ -355,16 +392,30 @@ def page(root, by_role, questions, icons):
     if not by_role:
         parts.append('<section><p class="empty">Chưa có khối tri thức nào.</p></section>')
 
-    parts.append('<section id="cross"><h2><span class="ico"><i data-lucide="git-compare-arrows"></i></span>Ràng buộc chéo</h2>')
-    if cross:
-        edges = "\n".join(f'  {o} -- "{mermaid_label(t)}" --> {r}' for r, bt, o, t in cross)
-        parts.append(f'<div class="diagram"><pre class="mermaid">flowchart LR\n{edges}\n</pre></div>')
-        parts.append('<div class="table-wrap"><table><tr><th>Vai trò ra quyết định</th><th>Khối</th><th>Ràng buộc</th>'
-                     "<th>Khối bị ràng buộc</th></tr>" + "".join(
-                         f"<tr><td>{o}</td><td>{inline(t)}</td><td>{r}</td><td>{inline(bt)}</td></tr>"
-                         for r, bt, o, t in cross) + "</table></div>")
+    parts.append('<section id="links"><h2><span class="ico"><i data-lucide="git-compare-arrows"></i></span>'
+                 'Liên hệ giữa vai trò</h2>')
+    if cross or related:
+        # Nét liền: vai trò ra quyết định ép vai trò kia. Nét chấm: cùng quyết định, không ép.
+        edges = [f'  {o} -- "{mermaid_label(t)}" --> {r}' for r, bt, o, t in cross]
+        edges += [f'  {r} -. "{mermaid_label(bt)}" .- {o}' for r, bt, o, t in related]
+        parts.append('<div class="diagram"><pre class="mermaid">flowchart LR\n' + "\n".join(edges) + "\n</pre></div>")
+        parts.append('<div class="table-wrap"><table><tr><th>Loại</th><th>Vai trò</th><th>Khối</th><th>Nối tới</th>'
+                     "<th>Khối</th></tr>" + "".join(
+                         f"<tr><td>ràng buộc</td><td>{o}</td><td>{inline(t)}</td><td>{r}</td><td>{inline(bt)}</td></tr>"
+                         for r, bt, o, t in cross) + "".join(
+                         f"<tr><td>liên quan</td><td>{r}</td><td>{inline(bt)}</td><td>{o}</td><td>{inline(t)}</td></tr>"
+                         for r, bt, o, t in related) + "</table></div>")
     else:
         parts.append('<p class="empty">Chưa có.</p>')
+    parts.append("</section>")
+    parts.append('<section id="dev"><h2><span class="ico"><i data-lucide="code-xml"></i></span>Phía developer</h2>')
+    if dev:
+        parts.append('<div class="table-wrap"><table><tr><th>Vai trò</th><th>Khối</th>'
+                     "<th>Tri thức developer dựng, đo điều này</th></tr>" + "".join(
+                         f"<tr><td>{r}</td><td>{inline(t)}</td><td>{inline(d)}</td></tr>" for r, t, d in dev)
+                     + "</table></div>")
+    else:
+        parts.append('<p class="empty">Chưa có khối nào trỏ sang tri thức developer.</p>')
     parts.append("</section>")
     if questions:
         parts.append('<section id="questions"><h2><span class="ico"><i data-lucide="message-circle-question"></i></span>'
@@ -382,7 +433,7 @@ def page(root, by_role, questions, icons):
     body = (f'<div class="layout"><nav class="toc" aria-label="Mục lục"><div class="brand">{html.escape(title)}</div>'
             + "".join(nav) + "</nav><main>\n" + "\n".join(parts) + "\n</main></div>\n")
     tail = f'<script src="{LUCIDE}"></script><script>{SCRIPT}</script>'
-    if cross:
+    if cross or related:
         tail += f'<script type="module">{MERMAID_INIT % MERMAID}</script>'
     return head + body + tail + "\n</body></html>\n"
 
