@@ -1,5 +1,6 @@
 """Kiểm bộ Agent/ của Horcrux: con trỏ, định nghĩa, trần kích thước, tên dự án lọt vào Horcrux (NT8), mục
-developer-only, nội dung so với mốc.
+developer-only, nội dung so với mốc, và chỗ nối với phần mở rộng dự án đã đăng ký (`SETUP.md` › Phần mở rộng): tên rule,
+skill không trùng, con trỏ và bảng chỉ dẫn của nó trúng đích, rồi lệnh kiểm riêng của nó.
 `all` còn in cảnh báo `CÓ THỂ ĐÃ NÂNG` (không tính lỗi) cho khối memory mà câu Làm phần lớn đã có ở luật, tra cứu hay tài
 liệu công cụ cùng miền — khối nâng rồi mà chưa xoá; đối chiếu tay rồi `memory drop`.
 
@@ -15,6 +16,7 @@ chối, không ghi gì, khi: `drop` mà tiêu đề còn được nhắc ở fil
 file đích đã có khối cùng tiêu đề hay sẽ vượt trần memory.
 """
 import collections
+import json
 import pathlib
 import re
 import subprocess
@@ -45,6 +47,42 @@ def headings(p):
     return [l.lstrip("#").strip() for l in read(p).splitlines() if l.startswith("#")]
 
 
+def project_root(start):
+    """Gốc dự án Unity chứa `start`: thư mục gần nhất phía trên có `ProjectSettings/` và `Assets/`, dù Horcrux nằm ở
+    `Assets/Horcrux` hay lồng trong repo khác. None khi đứng ngoài dự án."""
+    for p in start.parents:
+        if (p / "ProjectSettings").is_dir() and (p / "Assets").is_dir():
+            return p
+    return None
+
+
+PROJECT = project_root(HORCRUX)
+# Sổ đăng ký phần mở rộng của dự án, do `agent_hooks.py install --extension` ghi: {"extensions": ["<Agent/ từ gốc dự án>"]}.
+REGISTRY = ".claude/horcrux.json"
+
+
+def extensions(project=None):
+    """[(thư mục Agent/ của phần mở rộng, manifest `extension.json`; None khi thiếu hay hỏng)] theo sổ đăng ký."""
+    project = project or PROJECT
+    registry = project / REGISTRY if project else None
+    if not registry or not registry.exists():
+        return []
+    out = []
+    for rel in json.loads(read(registry)).get("extensions", []):
+        root = project / rel
+        try:
+            out.append((root, json.loads(read(root / "extension.json"))))
+        except (OSError, ValueError):
+            out.append((root, None))
+    return out
+
+
+def extension_units(root):
+    """Tên rule và skill của một phần mở rộng, đọc từ thư mục: manifest không khai lại."""
+    return (sorted(p.parent.name for p in root.glob("Rules/*/RULE.md")),
+            sorted(p.parent.name for p in root.glob("Skills/*/SKILL.md")))
+
+
 def main_file(name):
     return AGENT / "Rules" / name / "RULE.md" if name in RULES else AGENT / "Skills" / name / "SKILL.md"
 
@@ -63,20 +101,27 @@ def all_files():
     return out
 
 
+def pointer_errors(where, text):
+    """Số con trỏ `tên` › Mục trong `text` trỏ tới rule, skill của Horcrux mà hụt file hay hụt mục; in từng dòng."""
+    bad = 0
+    for i, line in enumerate(text.splitlines(), 1):
+        for m in POINTER.finditer(line):
+            name, ref, sec = m.group(1), m.group(2), m.group(3).strip("`")
+            if name not in RULES + SKILLS:
+                continue
+            target = ref_file(name) if ref else main_file(name)
+            if not target.exists():
+                print("KHÔNG CÓ FILE", where, i, m.group(0)); bad += 1; continue
+            first = sec.split(" ")[0]
+            if not any(h.startswith(sec) or h.startswith(first) for h in headings(target)):
+                print("KHÔNG CÓ MỤC", where, i, m.group(0)); bad += 1
+    return bad
+
+
 def check_pointers():
     bad = 0
     for f in all_files():
-        for i, line in enumerate(read(f).splitlines(), 1):
-            for m in POINTER.finditer(line):
-                name, ref, sec = m.group(1), m.group(2), m.group(3).strip("`")
-                if name not in RULES + SKILLS:
-                    continue
-                target = ref_file(name) if ref else main_file(name)
-                if not target.exists():
-                    print("KHÔNG CÓ FILE", f.relative_to(AGENT), i, m.group(0)); bad += 1; continue
-                first = sec.split(" ")[0]
-                if not any(h.startswith(sec) or h.startswith(first) for h in headings(target)):
-                    print("KHÔNG CÓ MỤC", f.relative_to(AGENT), i, m.group(0)); bad += 1
+        bad += pointer_errors(f.relative_to(AGENT), read(f))
     for n in RULES + SKILLS:
         ref = ref_file(n)
         text = read(main_file(n))
@@ -169,10 +214,15 @@ def check_promoted():
                 print(f"CÓ THỂ ĐÃ NÂNG Memory\\{mem.name} {i + 1} ({share:.0%} câu Làm đã có ở luật, tra cứu): {line[4:64]}")
 
 
+def text_size(f):
+    """Byte của file với xuống dòng LF: checkout CRLF (Windows, `core.autocrlf`) không được làm file vượt trần."""
+    return len(f.read_bytes().replace(b"\r\n", b"\n"))
+
+
 def check_sizes():
     bad, always = 0, 0
     for f in all_files():
-        rel, size = f.relative_to(AGENT), len(f.read_bytes())
+        rel, size = f.relative_to(AGENT), text_size(f)
         kind = "horcrux" if rel.name == "horcrux.md" else "rule" if rel.name == "RULE.md" else \
             "skill" if rel.name == "SKILL.md" else "memory" if rel.parts[0] == "Memory" else None
         first = rel.name == "horcrux.md" or (len(rel.parts) > 1 and rel.parts[1] in ALWAYS and rel.name == "RULE.md") \
@@ -191,7 +241,7 @@ def check_knowledge_sizes():
     for f in sorted(KNOWLEDGE.rglob("*.md")) if KNOWLEDGE.exists() else []:
         if f.name in ("README.md", "Questions.md") or f.parent.name == "Description":
             continue
-        size = len(f.read_bytes())
+        size = text_size(f)
         if size > CEIL["knowledge"]:
             print(f"{size:7d}           VƯỢT TRẦN {f.relative_to(HORCRUX).as_posix()} — tách theo chủ đề"); bad += 1
     return bad
@@ -255,7 +305,44 @@ def write_meta():
             print("đã sinh", meta.relative_to(AGENT))
 
 
-PROJECT = HORCRUX.parent.parent if HORCRUX.parent.name == "Assets" else None
+def routing_names(entry_text):
+    """Tên trong hai cột luật của mục `Bảng chỉ dẫn` ở file cửa vào; con trỏ `tên` › Mục tính phần tên."""
+    block = entry_text.split("## Bảng chỉ dẫn", 1)[1].split("\n## ", 1)[0] if "## Bảng chỉ dẫn" in entry_text else ""
+    names = set()
+    for line in block.splitlines():
+        cols = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cols) == 3 and not set(cols[0]) <= set("-"):
+            names |= set(re.findall(r"`([a-z0-9-]+)`", cols[1] + " " + cols[2]))
+    return names
+
+
+def check_extensions():
+    """Chỗ nối với phần mở rộng đã đăng ký. Khuôn, trần, con trỏ nội bộ của nó là việc của lệnh kiểm riêng nó khai."""
+    bad, owner = 0, {n: "Horcrux" for n in RULES + SKILLS}
+    for root, manifest in extensions():
+        entry = root / manifest.get("entry", "") if manifest else None
+        label = manifest.get("name", root.name) if manifest else root.as_posix()
+        if not entry or not entry.is_file():
+            print("PHẦN MỞ RỘNG HỎNG", label, "— thiếu extension.json hoặc file cửa vào"); bad += 1
+            continue
+        own = [n for names in extension_units(root) for n in names]
+        for n in own:
+            if n in owner:
+                print("TRÙNG TÊN", n, f"— {label} và {owner[n]}"); bad += 1
+            owner.setdefault(n, label)
+        for n in sorted(routing_names(read(entry)) - set(RULES + SKILLS) - set(own)):
+            print("BẢNG CHỈ DẪN TRỎ HỤT", f"{label}/{entry.name}", n); bad += 1
+        for f in sorted(root.rglob("*.md")):
+            rel = f.relative_to(root)
+            if not any(part.endswith("~") for part in rel.parts):
+                bad += pointer_errors(f"{label}/{rel.as_posix()}", read(f))
+        if manifest.get("check"):
+            script, *args = manifest["check"].split()
+            r = subprocess.run([sys.executable, "-X", "utf8", "-I", str(root / script), *args], capture_output=True)
+            print(f"--- {label}: {manifest['check']}")
+            print(r.stdout.decode("utf-8", "replace").rstrip())
+            bad += 1 if r.returncode else 0
+    return bad
 
 
 def squash(s):
@@ -422,7 +509,7 @@ if __name__ == "__main__":
     elif cmd == "meta":
         write_meta()
     else:
-        bad = check_pointers() + check_definitions() + check_sizes() + check_leaks()
+        bad = check_pointers() + check_definitions() + check_sizes() + check_leaks() + check_extensions()
         check_promoted()
         if "--base" in sys.argv:
             bad += check_dev_block(sys.argv[sys.argv.index("--base") + 1])

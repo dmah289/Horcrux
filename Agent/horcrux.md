@@ -160,11 +160,19 @@ cắt; đổi rồi không để bản cũ làm cầu. Chi tiết: `docs` › K�
 | Merge nhánh, `git pull` ra merge commit, soát merge người khác đẩy lên, dời commit sang nhánh khác | `merge-audit`, `compile-check` | `editor-first` khi ghép prefab, scene |
 | Giao việc cho subagent | `workflow` › tra cứu › Subagent | hàng của việc được giao |
 
+## Phần mở rộng
+
+Repo khác cắm miền riêng vào bộ này bằng `Agent/` của chính nó, đăng ký ở dự án (`SETUP.md` › Phần mở rộng); Horcrux
+không gọi tên phần mở rộng nào (NT8). **File cửa vào** của nó do `CLAUDE.md` dự án nhập nên đã ở trong context: luật
+cứng riêng, và mục `Bảng chỉ dẫn` cộng vào bảng trên — hàng cùng loại việc thì gộp. Rule, skill của nó tên không trùng
+tên ở đây; memory nó đặt cùng tên một rule, skill ở đây thì đọc kèm rule, skill ấy. Luật của nó chỉ siết thêm, không
+nới luật ở đây.
+
 ## Thứ tự khi va chạm
 
 1. **Yêu cầu của developer** ở mục cuối; va nhau thì hỏi.
 2. **NT1–NT11.**
-3. **Luật trong rule và skill.** Hai nơi nói khác nhau là lỗi của bộ này: hai bản cho output khác nhau ở việc đang làm thì
+3. **Luật trong rule và skill**, của bộ này và của phần mở rộng. Hai nơi nói khác nhau là lỗi của bộ này: hai bản cho output khác nhau ở việc đang làm thì
    dừng và hỏi; không thì theo bản hợp NT hơn, nêu ở Bàn giao. Không tự sửa cả hai.
 4. **Memory** không thắng luật: bài học trái luật thì theo luật, nêu ở Bàn giao để developer phân xử.
 

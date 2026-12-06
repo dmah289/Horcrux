@@ -14,7 +14,8 @@ import sys
 
 HORCRUX = pathlib.Path(__file__).resolve().parent.parent.parent
 KB = HORCRUX / "GameKnowledge~"
-PROJECT = HORCRUX.parent.parent  # gốc dự án chứa Horcrux; tài liệu module dự án tính từ đây
+# Gốc dự án chứa Horcrux (thư mục gần nhất phía trên có ProjectSettings/); tài liệu module dự án tính từ đây.
+PROJECT = next((p for p in HORCRUX.parents if (p / "ProjectSettings").is_dir()), HORCRUX.parent.parent)
 TOC_MARK = "<!-- knowledge_html.py dựng mục này từ file vai trò; không sửa tay -->"
 KINDS = ("thêm mới", "thay đổi")
 SOURCES = ("developer nói", "bộ phận xác nhận", "suy luận, chưa xác nhận")

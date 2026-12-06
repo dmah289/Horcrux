@@ -51,7 +51,9 @@ check_agent = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(check_agent)
 
 DEFAULT_RATIO = 2.3
-AGENT_FILE = re.compile(r"/Agent/((?:horcrux|SETUP)\.md|(?:Rules|Skills)/[\w-]+/[\w-]+\.md|Memory/[\w-]+\.md)$")
+# Neo vào tên thư mục Horcrux: `Agent/` của phần mở rộng dự án có cùng bố cục, không được tính nhầm thành file ở đây.
+AGENT_FILE = re.compile(re.escape(AGENT.parent.name)
+                        + r"/Agent/((?:horcrux|SETUP)\.md|(?:Rules|Skills)/[\w-]+/[\w-]+\.md|Memory/[\w-]+\.md)$")
 PROJECT_MEMORY = re.compile(r"/docs/agent-memory/([\w-]+)\.md$")
 SHELL_READ = re.compile(r"^\s*(cat|head|tail|sed|less|more|type|Get-Content|gc)\b")
 SHELL_PATH = re.compile(r"((?:Agent/)(?:horcrux\.md|(?:Rules|Skills)/[\w-]+/[\w-]+\.md|Memory/[\w-]+\.md)"
@@ -61,7 +63,7 @@ EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 
 def project_dir():
     env = os.environ.get("CLAUDE_PROJECT_DIR")
-    return pathlib.Path(env) if env else AGENT.parent.parent.parent  # <project>/Assets/Horcrux/Agent
+    return pathlib.Path(env) if env else check_agent.PROJECT or AGENT.parent.parent.parent
 
 
 def size(p):
@@ -211,7 +213,9 @@ def parse(path):
                         pending[c["id"]] = ("read", k, whole, ti.get("file_path", ""))
                         order.append(("tool", c["id"]))
                     elif name in ("Bash", "PowerShell") and SHELL_READ.search(ti.get("command", "")):
-                        keys = [key_of("/" + p) for p in SHELL_PATH.findall(ti.get("command", ""))]
+                        keys = [k for k in (key_of(f"/{AGENT.parent.name}/{p}" if p.startswith("Agent/") else "/" + p)
+                                            for p in SHELL_PATH.findall(ti.get("command", "")))
+                                if k and (k.startswith("proj:") or (AGENT / k).exists())]
                         if keys:
                             pending[c["id"]] = ("shell", keys, True, "")
                             order.append(("tool", c["id"]))

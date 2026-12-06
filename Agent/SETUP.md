@@ -1,6 +1,9 @@
 # Cài bộ Agent vào một dự án
 
-Làm một lần cho mỗi dự án dùng Horcrux làm submodule ở `Assets/Horcrux`.
+Làm một lần cho mỗi dự án dùng Horcrux làm submodule ở `Assets/Horcrux`. Horcrux nằm chỗ khác — lồng trong một repo
+dưới `Assets/` — thì thay `Assets/Horcrux` ở mọi đường dẫn dưới bằng chỗ đó; script tự tìm gốc dự án (thư mục gần nhất
+phía trên có `ProjectSettings/`). Một dự án chỉ chứa **một** bản Horcrux: hai bản là hai assembly `com.horcrux.editor`,
+`install` từ chối cài.
 
 ## 1. `CLAUDE.md` ở gốc dự án
 
@@ -49,7 +52,7 @@ Mỗi lần chặn hay nhắc ghi một dòng vào `Library/HorcruxVerify/hook-l
 
 File mồi skill và hook chỉ tới máy khác khi đi theo git: dự án ignore cả `.claude/` thì máy khác không có gì. Soát bằng
 `git check-ignore -v .claude/settings.json`; bị ignore thì đổi dòng `.claude/` thành `.claude/*`, `!.claude/settings.json`,
-`!.claude/skills/` (worktree, `settings.local.json` vẫn ở lại máy).
+`!.claude/skills/`, và `!.claude/horcrux.json` khi dự án có phần mở rộng (worktree, `settings.local.json` vẫn ở lại máy).
 
 ## 4. Kiểm
 
@@ -59,3 +62,37 @@ python -X utf8 -I Assets/Horcrux/Agent/Tools~/agent_hooks.py install --check
 ```
 
 Kết quả `lỗi: 0` và `lệch: 0`.
+
+## 5. Phần mở rộng
+
+Repo khác (một tool, một bộ skill miền) cắm vào bộ này bằng thư mục `Agent/` của chính nó, cùng bố cục `Rules/`,
+`Skills/`, `Memory/`, kèm `Agent/extension.json`:
+
+```json
+{
+  "name": "<tên phần mở rộng>",
+  "entry": "<file cửa vào, tính từ Agent/ của nó>",
+  "project_memory": "<thư mục memory dự án của skill nó; mặc định docs/agent-memory>",
+  "hooks": [{"event": "PreToolUse", "matcher": "Bash|PowerShell", "timeout": 30, "script": "Tools~/<script>.py"}],
+  "check": "Tools~/<script kiểm>.py all"
+}
+```
+
+| Khoá | Horcrux làm gì với nó |
+|---|---|
+| `entry` | file giữ luật cứng riêng và mục `## Bảng chỉ dẫn` ba cột như `horcrux.md`; `CLAUDE.md` dự án nhập nó bằng một dòng `@<đường dẫn>` sau đoạn hard rule ở bước 1 |
+| `hooks` | `install` thêm mỗi (sự kiện, script) một dòng lệnh riêng vào `.claude/settings.json`; script nhận JSON hook trên stdin, tự chạy, không qua `agent_hooks.py` của Horcrux |
+| `check` | `check_agent.py all` chạy lệnh này và tính mã thoát khác 0 là lỗi; hook trước commit dùng nó cho commit vào `Agent/` của repo đó. Dòng lỗi dùng cùng từ khoá với `check_agent.py` |
+| `project_memory` | file mồi skill của phần mở rộng trỏ `<thư mục>/<tên skill>.md` |
+
+Đăng ký một lần, rồi commit `.claude/horcrux.json` cùng phần `install` đổi:
+
+```bash
+python -X utf8 -I Assets/Horcrux/Agent/Tools~/agent_hooks.py install --extension <đường dẫn Agent/ của phần mở rộng>
+```
+
+Từ đó `install`, `install --check` và hook mở phiên phủ cả phần mở rộng: file mồi cho skill của nó, hook nó khai, gỡ
+dòng lệnh của script đã mất. `check_agent.py all` kiểm chỗ nối: tên rule, skill không trùng tên của Horcrux; tên trong
+`Bảng chỉ dẫn` của nó có thật; con trỏ `` `tên` › Mục `` từ file của nó sang rule, skill Horcrux trúng mục. Khuôn, trần,
+con trỏ nội bộ của phần mở rộng do lệnh `check` của nó lo. Memory nó đặt ở `Agent/Memory/<tên>.md` cùng tên một skill
+Horcrux được file mồi skill đó trỏ tới.

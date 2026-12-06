@@ -1,10 +1,14 @@
 """Hook Claude Code canh luật của bộ Agent/ bằng máy, thay vì kỷ luật của agent, và lệnh cài chúng vào dự án.
 
-    python -X utf8 -I agent_hooks.py install [--check]
+    python -X utf8 -I agent_hooks.py install [--check] [--extension <Agent/ của phần mở rộng>]
 
 `install` đưa dự án về khớp Horcrux: file mồi `.claude/skills/<việc>/SKILL.md` cho mỗi `Agent/Skills/<việc>` (tạo,
 cập nhật description, xoá file mồi của skill đã bỏ) và hook dưới đây trong `.claude/settings.json` (giữ hook khác).
-`--check` chỉ in phần lệch, mã thoát 1 khi lệch. Gốc dự án: `CLAUDE_PROJECT_DIR`, không có thì tính từ chỗ đặt Agent/.
+`--check` chỉ in phần lệch, mã thoát 1 khi lệch. Gốc dự án: `CLAUDE_PROJECT_DIR`, không có thì thư mục gần nhất phía
+trên Horcrux có `ProjectSettings/` (Horcrux ở `Assets/Horcrux` hay lồng trong repo khác đều được).
+`--extension` ghi một phần mở rộng vào `.claude/horcrux.json`; từ đó mỗi lần `install` cài cả file mồi skill và hook nó
+khai trong `extension.json`. Mỗi script hook một dòng lệnh riêng trong `settings.json`, nhận nhau theo đường dẫn script,
+nên hook của Horcrux và của phần mở rộng không ghi đè nhau. Hai bản Horcrux trong một dự án thì từ chối cài.
 
 Không tham số thì là hook: đọc JSON trên stdin, rẽ theo `hook_event_name`.
 
@@ -53,7 +57,7 @@ def project_dir(data):
     env = os.environ.get("CLAUDE_PROJECT_DIR")
     if env:
         return pathlib.Path(env)
-    return AGENT.parent.parent.parent  # <project>/Assets/Horcrux/Agent
+    return check_agent.PROJECT or AGENT.parent.parent.parent  # ngoài dự án: coi như <project>/Assets/Horcrux/Agent
 
 
 def state_dir(data):
@@ -139,8 +143,20 @@ def short_flags(args, letter):
     return any(re.fullmatch(r"-[a-zA-Z]+", a) and letter in a[1:] for a in args)
 
 
-def agent_errors(top, paths):
-    """Dòng lỗi của check_agent.py thuộc chính các file sắp commit dưới Agent/."""
+def agent_check_command(top):
+    """Lệnh kiểm bộ Agent/ của repo `top`: Horcrux thì `check_agent.py`, repo phần mở rộng thì lệnh `check` nó khai."""
+    agent = top / "Agent"
+    if (agent / "horcrux.md").exists():
+        return [str(agent / "Tools~" / "check_agent.py"), "all", "--base", "HEAD"]
+    try:
+        script, *args = json.loads((agent / "extension.json").read_text(encoding="utf-8"))["check"].split()
+    except (OSError, ValueError, KeyError):
+        return None
+    return [str(agent / script), *args]
+
+
+def agent_errors(top, paths, command):
+    """Dòng lỗi của lệnh kiểm thuộc chính các file sắp commit dưới Agent/."""
     rels = []
     for p in paths:
         try:
@@ -149,8 +165,7 @@ def agent_errors(top, paths):
             continue
     if not rels:
         return []
-    r = subprocess.run([sys.executable, "-X", "utf8", "-I", str(top / "Agent" / "Tools~" / "check_agent.py"),
-                        "all", "--base", "HEAD"], capture_output=True, cwd=top)
+    r = subprocess.run([sys.executable, "-X", "utf8", "-I", *command], capture_output=True, cwd=top)
     keys = set(rels)
     keys |= {parts[1] for parts in (rel.split("/") for rel in rels) if len(parts) > 2 and parts[0] in ("Rules", "Skills")}
     out = []
@@ -209,11 +224,12 @@ def pre_shell(data):
                         "Commit không pathspec lấy cả index, kể cả file developer đã stage. Ghi rõ phần của việc: "
                         "`git commit -m … -- <paths>` (workflow › tra cứu › Git).")
         top = git(where, "rev-parse", "--show-toplevel")
-        if top and (pathlib.Path(top) / "Agent" / "horcrux.md").exists():
-            errs = agent_errors(pathlib.Path(top), paths)
+        check = agent_check_command(pathlib.Path(top)) if top else None
+        if check:
+            errs = agent_errors(pathlib.Path(top), paths, check)
             if errs:
                 return deny(data, "agent-check", "; ".join(errs),
-                            "check_agent.py báo lỗi ở file sắp commit — sửa trước khi commit:\n" + "\n".join(errs))
+                            "Lệnh kiểm bộ Agent/ báo lỗi ở file sắp commit — sửa trước khi commit:\n" + "\n".join(errs))
 
 
 # ---------- sửa file ----------
@@ -417,7 +433,8 @@ HOOKS = [  # (sự kiện, matcher, timeout giây); mọi sự kiện gọi cùn
     ("PostToolUse", "Bash|PowerShell|Edit|Write", 10),
     ("Stop", None, 10),
 ]
-STUB_MARK = "Bản gốc nằm trong Horcrux; file này chỉ để Claude Code tìm thấy"
+STUB_TAIL = "; file này chỉ để Claude Code tìm thấy"
+STUB_MARK = "Bản gốc nằm trong Horcrux" + STUB_TAIL
 # Mỗi lần gọi model gửi lại cả context: phiên dài trung vị 200–540k token × 350–420 lần gọi là ~2/3 hạn mức (đo 2026-11,
 # 12 phiên). Compact ở cửa sổ 300k giữ context dưới đó; dự án đã tự đặt giá trị khác thì giữ.
 ENV_DEFAULTS = {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "300000"}
@@ -427,19 +444,84 @@ def agent_rel(project):
     return pathlib.Path(os.path.relpath(AGENT, project)).as_posix()
 
 
-def stub_text(project, name, desc):
-    a = agent_rel(project)
+def rel(path, project):
+    return pathlib.Path(os.path.relpath(path, project)).as_posix()
+
+
+def stub_text(name, desc, files, mark):
+    listed = ", ".join(f"`{f}`" for f in files[:-1]) + f" và\n`{files[-1]}`"
     return (f"---\nname: {name}\ndescription: {desc}\n---\n\n"
-            f"Đọc toàn bộ `{a}/Skills/{name}/SKILL.md`, `{a}/Memory/{name}.md` và\n"
-            f"`docs/agent-memory/{name}.md` (nếu có) rồi làm theo. {STUB_MARK}\nskill, không chép nội dung.\n")
+            f"Đọc toàn bộ {listed} (nếu có) rồi làm theo. {mark}\nskill, không chép nội dung.\n")
 
 
-def merge_hooks(settings, command):
+def wanted_stubs(project, exts):
+    """{tên skill: nội dung file mồi} của Horcrux và mọi phần mở rộng. Skill của Horcrux đọc kèm memory cùng tên mà
+    phần mở rộng đặt ở `Agent/Memory/` của nó; skill của phần mở rộng đọc memory dự án ở thư mục manifest khai."""
+    a, want = agent_rel(project), {}
+    for skill in sorted((AGENT / "Skills").glob("*/SKILL.md")):
+        name = skill.parent.name
+        files = [f"{a}/Skills/{name}/SKILL.md", f"{a}/Memory/{name}.md"]
+        files += [f"{rel(root, project)}/Memory/{name}.md" for root, _ in exts if (root / "Memory" / f"{name}.md").exists()]
+        want[name] = (skill, files + [f"docs/agent-memory/{name}.md"], STUB_MARK)
+    for root, manifest in exts:
+        e, memory = rel(root, project), manifest.get("project_memory", "docs/agent-memory")
+        mark = f"Bản gốc nằm trong phần mở rộng {manifest['name']}" + STUB_TAIL
+        for skill in sorted(root.glob("Skills/*/SKILL.md")):
+            name = skill.parent.name
+            files = [f"{e}/Skills/{name}/SKILL.md", f"{e}/Memory/{name}.md", f"{memory}/{name}.md"]
+            want.setdefault(name, (skill, files, mark))
+    out = {}
+    for name, (skill, files, mark) in want.items():
+        desc = re.search(r"^description: (.*)$", skill.read_text(encoding="utf-8"), re.M).group(1)
+        out[name] = stub_text(name, desc, files, mark)
+    return out
+
+
+HOOK_SCRIPT = re.compile(r"os\.environ\['CLAUDE_PROJECT_DIR'\]\+'/([^']+)'")
+
+
+def hook_command(script):
+    # Claude Code chạy hook bằng bash hoặc PowerShell tuỳ bản và máy: `$CLAUDE_PROJECT_DIR` trong PowerShell là biến
+    # rỗng, python không mở được file thì thoát mã 2, mà mã 2 là "chặn" — mọi lệnh của agent bị chặn. Đọc biến môi
+    # trường trong Python thì hai shell như nhau; thiếu file thì FileNotFoundError, mã 1, không chặn.
+    return (f"python -X utf8 -I -c \"import os,runpy;runpy.run_path("
+            f"os.environ['CLAUDE_PROJECT_DIR']+'/{script}',run_name='__main__')\"")
+
+
+def wanted_hooks(project, exts):
+    """[(sự kiện, matcher, timeout, script từ gốc dự án)]: hook của Horcrux, rồi hook mỗi phần mở rộng khai."""
+    own = f"{agent_rel(project)}/Tools~/agent_hooks.py"
+    out = [(event, matcher, timeout, own) for event, matcher, timeout in HOOKS]
+    for root, manifest in exts:
+        out += [(h["event"], h.get("matcher"), h.get("timeout", 10), f"{rel(root, project)}/{h['script']}")
+                for h in manifest.get("hooks", [])]
+    return out
+
+
+def merge_hooks(settings, wanted, project):
+    """Mỗi (sự kiện, script) đúng một dòng lệnh. Dòng lệnh cùng dạng mà script đã mất, hoặc là script đang quản mà sự
+    kiện không còn khai, thì gỡ; hook dạng khác giữ nguyên."""
     hooks = settings.setdefault("hooks", {})
-    for event, matcher, timeout in HOOKS:
+    managed = {script for _, _, _, script in wanted}
+    keep = {(event, script) for event, _, _, script in wanted}
+
+    def stays(event, hook):
+        m = HOOK_SCRIPT.search(hook.get("command", ""))
+        if not m:
+            return True
+        return (event, m.group(1)) in keep if m.group(1) in managed else (project / m.group(1)).exists()
+
+    for event, groups in list(hooks.items()):
+        for group in groups:
+            group["hooks"] = [h for h in group.get("hooks", []) if stays(event, h)]
+        hooks[event] = [g for g in groups if g.get("hooks")]
+        if not hooks[event]:
+            del hooks[event]
+    for event, matcher, timeout, script in wanted:
         groups = hooks.setdefault(event, [])
-        want = {"type": "command", "command": command, "timeout": timeout}
-        mine = [(g, h) for g in groups for h in g.get("hooks", []) if "agent_hooks.py" in h.get("command", "")]
+        want = {"type": "command", "command": hook_command(script), "timeout": timeout}
+        mine = [(g, h) for g in groups for h in g.get("hooks", [])
+                for m in [HOOK_SCRIPT.search(h.get("command", ""))] if m and m.group(1) == script]
         if not mine:
             groups.append({"matcher": matcher, "hooks": [want]} if matcher else {"hooks": [want]})
             continue
@@ -453,34 +535,48 @@ def merge_hooks(settings, command):
     return settings
 
 
-def plan(project):
-    """[(việc, đường dẫn, nội dung hoặc None khi xoá)] để dự án khớp Horcrux."""
+def registered(project, add=None):
+    """(phần mở rộng đã đăng ký kèm `add`, nội dung sổ đăng ký cần ghi hoặc None khi sổ đã đúng)."""
+    registry = project / check_agent.REGISTRY
+    old = json.loads(registry.read_text(encoding="utf-8")) if registry.exists() else {}
+    paths = list(old.get("extensions", []))
+    if add and rel(pathlib.Path(add).resolve(), project) not in paths:
+        paths.append(rel(pathlib.Path(add).resolve(), project))
+    text = None if paths == old.get("extensions", []) else json.dumps({**old, "extensions": paths}, indent=2) + "\n"
+    exts = [(project / path, json.loads((project / path / "extension.json").read_text(encoding="utf-8")))
+            for path in paths]
+    return exts, text
+
+
+def horcrux_copies(project, exts):
+    """Các bản Horcrux Unity sẽ compile trong dự án: bản này, `Assets/Horcrux`, bản lồng cạnh `Agent/` phần mở rộng.
+    Hai bản là hai assembly `com.horcrux.editor`, Unity từ chối cả hai."""
+    spots = {AGENT.parent.resolve(), (project / "Assets" / "Horcrux").resolve()}
+    spots |= {(root.parent / "Horcrux").resolve() for root, _ in exts}
+    return sorted(s for s in spots if (s / "Editor" / "com.horcrux.editor.asmdef").exists())
+
+
+def plan(project, add=None):
+    """[(việc, đường dẫn, nội dung hoặc None khi xoá)] để dự án khớp Horcrux và các phần mở rộng đã đăng ký."""
     acts = []
-    names = set()
-    for skill in sorted((AGENT / "Skills").glob("*/SKILL.md")):
-        name = skill.parent.name
-        names.add(name)
-        desc = re.search(r"^description: (.*)$", skill.read_text(encoding="utf-8"), re.M).group(1)
-        want = stub_text(project, name, desc)
+    exts, registry_text = registered(project, add)
+    if registry_text:
+        acts.append(("đăng ký", project / check_agent.REGISTRY, registry_text))
+    want = wanted_stubs(project, exts)
+    for name, text in want.items():
         stub = project / ".claude" / "skills" / name / "SKILL.md"
         if not stub.exists():
-            acts.append(("tạo", stub, want))
-        elif stub.read_text(encoding="utf-8").replace("\r\n", "\n") != want:
-            acts.append(("cập nhật", stub, want))
+            acts.append(("tạo", stub, text))
+        elif stub.read_text(encoding="utf-8").replace("\r\n", "\n") != text:
+            acts.append(("cập nhật", stub, text))
     for stub in sorted((project / ".claude" / "skills").glob("*/SKILL.md")):
-        if stub.parent.name not in names and STUB_MARK in stub.read_text(encoding="utf-8"):
+        if stub.parent.name not in want and STUB_TAIL in stub.read_text(encoding="utf-8"):
             acts.append(("xoá", stub, None))
 
     path = project / ".claude" / "settings.json"
     raw = path.read_bytes().decode("utf-8") if path.exists() else ""  # read_text nuốt \r\n, mất kiểu xuống dòng gốc
     old = json.loads(raw) if raw.strip() else {}
-    # Claude Code chạy hook bằng bash hoặc PowerShell tuỳ bản và máy: `$CLAUDE_PROJECT_DIR` trong PowerShell là biến
-    # rỗng, python không mở được file thì thoát mã 2, mà mã 2 là "chặn" — mọi lệnh của agent bị chặn. Đọc biến môi
-    # trường trong Python thì hai shell như nhau; thiếu file thì FileNotFoundError, mã 1, không chặn.
-    script = f"{agent_rel(project)}/Tools~/agent_hooks.py"
-    command = (f"python -X utf8 -I -c \"import os,runpy;runpy.run_path("
-               f"os.environ['CLAUDE_PROJECT_DIR']+'/{script}',run_name='__main__')\"")
-    new = merge_hooks(json.loads(json.dumps(old)), command)
+    new = merge_hooks(json.loads(json.dumps(old)), wanted_hooks(project, exts), project)
     env = new.setdefault("env", {})
     for key, value in ENV_DEFAULTS.items():
         env.setdefault(key, value)
@@ -490,9 +586,14 @@ def plan(project):
     return acts
 
 
-def install(check):
+def install(check, add=None):
     project = project_dir({})
-    acts = plan(project)
+    acts = plan(project, add)
+    copies = horcrux_copies(project, registered(project, add)[0])
+    if len(copies) > 1:
+        print("HAI BẢN HORCRUX trong một dự án:", ", ".join(rel(c, project) for c in copies),
+              "— giữ một bản (bản lồng thì không checkout submodule đó) rồi cài lại.")
+        return 1
     for verb, path, _ in acts:
         print(f"{verb:9} {path.relative_to(project).as_posix()}")
     if check:
@@ -542,7 +643,8 @@ def session_start(data):
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     if sys.argv[1:2] == ["install"]:
-        sys.exit(install("--check" in sys.argv))
+        add = sys.argv[sys.argv.index("--extension") + 1] if "--extension" in sys.argv else None
+        sys.exit(install("--check" in sys.argv, add))
     try:
         data = json.loads(sys.stdin.buffer.read().decode("utf-8") or "{}")
         event, tool = data.get("hook_event_name"), data.get("tool_name")
