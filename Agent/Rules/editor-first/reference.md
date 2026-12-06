@@ -50,6 +50,10 @@
 > gốc: trỏ lại chúng vào bản chép là việc phải làm, rồi soát `AssetReference` gãy
 > (`docs/Editor/AddressableReferenceAudit.md`).
 
+> **Nền tảng** — Unity không gắn `MonoBehaviour` khai trong assembly Editor: test EditMode gọi `AddComponent` với nó biên
+> dịch xanh rồi đỏ. Component giả cho test đặt trong assembly runtime có `defineConstraints: UNITY_INCLUDE_TESTS`, mỗi
+> class một file đặt theo tên class để prefab lưu được tham chiếu script.
+
 ## Eval và Play qua công cụ
 
 > **Nền tảng** — `script_eval`, `eval_file` của MCP biên dịch bằng Roslyn ở assembly riêng (đo 2026-12, Unity 6000.0 +

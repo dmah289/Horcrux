@@ -9,3 +9,8 @@
 `2026-12` · vấp 1 · suy luận · đúng với bước setup mà chỗ thiếu bị guard bỏ qua, bị caller bắt, hoặc đặt cờ trước chỗ ném
 **Thấy:** soát cuối đọc code bác bốn dòng của một mục *Trước khi chạy* và một đường menu: "key trống → lặp lại mỗi lần mở app" trong khi entry bị bỏ lúc quét, giá trị null, mỗi lần dùng ném và caller bắt — không bao giờ hiện; "thiếu ref → kẹt" trong khi popup vẫn đóng sau timeout còn container giữ cờ bận cả phiên. **Vì:** triệu chứng suy từ việc bước đó để làm gì; đường thật đi qua `continue` của guard, field không serialize để null, `catch` của caller, cờ đặt trước chỗ ném.
 **Làm:** mỗi dòng lần từ chỗ đọc thứ bị thiếu: ném ở đâu · ai bắt · trạng thái nào đã đặt và còn kẹt · người chơi thấy gì; nhãn menu chép từ `MenuItem`; không lần được thì ghi "chưa kiểm" (`workflow` › tra cứu › Nghiệm thu: hướng dẫn developer tự làm cũng là output).
+
+### Plan trích sẵn đoạn thêm vào file `Agent/` đã sát trần
+`2026-11` · vấp 1 · đã đo
+**Thấy:** một Plan đưa nguyên văn hai gạch đầu dòng cho một `SKILL.md` còn 7 byte dưới trần; làm đúng như Plan thì `check_agent all` đỏ. **Vì:** Plan viết khi chưa có kích thước từng file; trần chỉ ràng buộc lúc làm, không lúc lập kế hoạch.
+**Làm:** Plan thêm chữ vào file `Agent/` thì ghi kích thước và chỗ còn trống của từng đích (lấy từ `check_agent.py all --sizes`); đích hết chỗ thì nêu chữ đi đâu (file reference cho Sổ tay) hay cắt gì.

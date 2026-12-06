@@ -49,3 +49,8 @@
 `2026-12` · vấp 1 · đã đo · đúng với MCP `script_eval`
 **Thấy:** grep, awk trên YAML bỏ sót component ở prefab lồng và override; eval mở scene additive bị cắt ở hạn 30 s mặc định; eval nhắc tới class `internal` của dự án báo CS0122. **Vì:** YAML không chứa giá trị đã áp override; scene nặng nạp quá hạn; eval biên dịch ở assembly riêng.
 **Làm:** soát bằng eval nạp asset, `timeout: 120` khi mở scene; type internal thì lọc qua interface hay type public; soát sẽ lặp lại thì viết thành test EditMode duyệt prefab.
+
+### Eval đọc JSON ra object rỗng
+`2026-11` · vấp 1 · đã đo · đúng với `script eval` của `com.unity.pipeline` 1.0
+**Thấy:** `JsonUtility.FromJson<T>` với class `[Serializable]` khai trong script eval trả object mà mọi field là mặc định, kèm cảnh báo CS0649; dòng dùng field ném `NullReferenceException`. **Vì:** class khai trong script eval là nested type của class script, `JsonUtility` không điền.
+**Làm:** kiểu dữ liệu đọc từ JSON đặt trong assembly của tool, eval chỉ gọi hàm; đo một lần thì đọc bằng regex.
