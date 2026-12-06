@@ -8,8 +8,12 @@ triển game. File này tự chứa: đọc nó là đủ để hiểu khuôn c�
 - **Học từ dự án developer đang triển khai hằng ngày:** mỗi khối sinh từ một nhiệm vụ đã làm. Game thị trường
   (`Market.md`) chỉ để tham khảo — đối chiếu, củng cố khối đã có — không tự sinh khối.
 - **Tri thức nối nhau:** trong kho, khối nối khối (`Ràng buộc từ`, `Liên quan`, `Từ`, khối chờ); ra ngoài, khối trỏ sang
-  tri thức developer (`Hiện thực`). Chiều ngược lại không có: hệ ngoài kho chỉ có một cửa vào là skill
-  `Agent/Skills/role-learn/`, task hằng ngày không đọc kho.
+  tri thức developer (`Hiện thực`). Chiều ngược lại có hai cửa: **cửa ghi** duy nhất là skill
+  `Agent/Skills/role-learn/`, task hằng ngày không đọc kho; **cửa chỉ-đọc** cho hệ ngoài developer cho phép — nó đọc cây
+  thư mục, Mục lục của `Description.md`, tiêu đề khối, dòng nhãn, rồi mở khối nó chọn; không ghi khối, câu hỏi, mục lục
+  hay trang nào.
+- **Hợp đồng đọc:** cây thư mục, Mục lục, tiêu đề khối và dòng nhãn là thứ hệ ngoài parse. Đổi một trong bốn thì báo các
+  hệ đang đọc trong cùng lần sửa.
 
 ## Cây thư mục
 
