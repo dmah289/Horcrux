@@ -208,18 +208,42 @@ else echo "recompile: $status ($((SECONDS - step)) s)"; fi
 for i in $(seq 1 30); do "$U" status --project-path "$W" 2>&1 | grep -q "ready" && break; sleep 2; done
 
 # 3. Test EditMode: chỉ test bị chạm bởi file đổi từ lượt test trước (affected_tests.py), --all-tests thì cả assembly.
+# Hai kiểu lệnh test của Unity CLI. "summary" (cũ): --result-only, --mode EditMode, --filter_type; trả một object có
+# Summary và Results. "rows" (mới, CLI cũ báo `no parameter --filter_type`): --format json, --mode editor, --filter-type;
+# chờ tới khi xong rồi in mỗi test một dòng {fullName, status, message}. Kiểu mới được đổi về hình object cũ, nên phần
+# so tên fail bên dưới dùng chung.
+TEST_DIALECT="summary"
+test_run() {
+  if [ "$TEST_DIALECT" = "summary" ]; then
+    "$U" cmd --project-path "$W" --result-only test run --mode EditMode --filter_type "$1" --filter "$2" --timeout "$3" 2>&1
+    return
+  fi
+  "$U" cmd --project-path "$W" --format json test run --mode editor --filter-type "$1" --filter "$2" --timeout "$3" 2>&1 | python -X utf8 -I -c '
+import json, sys
+raw = sys.stdin.read()
+rows = [json.loads(line) for line in raw.splitlines() if line.startswith("{\"fullName\"")]
+if not rows:
+    sys.stdout.write(raw); sys.exit(0)
+print(json.dumps({"success": True, "Summary": {"Total": len(rows)}, "Results": [
+    {"FullName": r["fullName"], "Status": r.get("status"), "Message": r.get("message")} for r in rows]}, ensure_ascii=False))'
+}
+
 # Một lần `test run` theo bộ lọc; lệnh trả in_progress thì hỏi test status tới khi xong. Kết quả vào RAW, lỗi đã in thì trả 1.
 run_filter() {
   local label="$1" ftype="$2" filter="$3" started=$SECONDS first=$FIRST_TIMEOUT
   [ "$first" -gt "$TIMEOUT" ] && first=$TIMEOUT
   # scene đang mở có thay đổi chưa lưu thì Test Runner mở hộp thoại hỏi lưu: lệnh đứng tới timeout, Editor không trả lời CLI
-  RAW="$("$U" cmd --project-path "$W" --result-only test run --mode EditMode --filter_type "$ftype" --filter "$filter" --timeout "$first" 2>&1)"
+  RAW="$(test_run "$ftype" "$filter" "$first")"
+  # CLI mới không còn --filter_type: nhận ra ở lần gọi đầu, từ đó cả lượt dùng kiểu mới.
+  if [ "$TEST_DIALECT" = "summary" ] && echo "$RAW" | grep -q "no parameter --filter_type"; then
+    TEST_DIALECT="rows"; RAW="$(test_run "$ftype" "$filter" "$first")"
+  fi
   # Hết hạn thì CLI huỷ lượt (không trả in_progress). Lượt treo từng chờ đủ 600 s rồi chạy lại xong trong vài chục giây
   # (đo 2026-11): huỷ sớm, chạy lại một lần với hạn đầy đủ.
   if [ "$first" -lt "$TIMEOUT" ] && echo "$RAW" | grep -q "timed out"; then
     echo "tests $label: lượt đầu quá $first s, chạy lại với hạn $TIMEOUT s"
     wait_ready 60 >/dev/null; started=$SECONDS
-    RAW="$("$U" cmd --project-path "$W" --result-only test run --mode EditMode --filter_type "$ftype" --filter "$filter" --timeout "$TIMEOUT" 2>&1)"
+    RAW="$(test_run "$ftype" "$filter" "$TIMEOUT")"
   fi
   # Kết nối rớt giữa lượt ("socket hang up"): test có thể vẫn chạy trong Editor nên hỏi test status; Editor mất hẳn thì nói thẳng.
   # Editor bận (domain reload vì file đổi giữa lượt, session khác sửa code) thì chờ ready; lượt bị reload cắt thì gửi lại một lần.
@@ -232,7 +256,7 @@ run_filter() {
     if [ "$(echo "$RAW" | jfield status)" != "in_progress" ] && [ -z "$(echo "$RAW" | jfield Summary.Total)" ]; then
       echo "tests $label: lượt test bị cắt giữa chừng, chạy lại"
       started=$SECONDS
-      RAW="$("$U" cmd --project-path "$W" --result-only test run --mode EditMode --filter_type "$ftype" --filter "$filter" --timeout "$TIMEOUT" 2>&1)"
+      RAW="$(test_run "$ftype" "$filter" "$TIMEOUT")"
     fi
   fi
   while [ "$(echo "$RAW" | jfield status)" = "in_progress" ] && [ $((SECONDS - started)) -lt "$TIMEOUT" ]; do

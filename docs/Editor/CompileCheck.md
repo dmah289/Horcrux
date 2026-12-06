@@ -136,6 +136,7 @@ build (chỉ khi không Editor hay recompile LỖI) 3 s mỗi csproj khi đã bu
 | `tests: chưa có mốc lượt test trước → chạy cả assembly` | lượt đầu trên máy, hoặc `Library/HorcruxVerify/tested-at` đã xoá, hoặc commit mốc mất sau rebase | bình thường; lượt sau chỉ chạy lớp bị chạm |
 | `unity: Editor đang <state>, chờ ready` rồi `vẫn <state> sau n s` | Editor kẹt ở hộp thoại, hoặc import lâu hơn `--ready-wait` | nhìn Editor; import nặng thì tăng `--ready-wait`; dòng `cửa sổ: <tiêu đề>` in kèm liệt kê cửa sổ đang hiện của Editor |
 | `unity: Editor chưa mở project` | không Editor nào mở project này | mở Editor, hoặc `--no-unity` (không Refresh được nên csproj có thể cũ) |
+| bước test im lặng chạy lại một lần rồi mới ra kết quả | Unity CLI bản mới đổi lệnh test: `--filter-type`, `--mode editor`, `--format json` in mỗi test một dòng; bản cũ dùng `--filter_type`, `--mode EditMode`, `--result-only` | không phải lỗi: `verify.sh` gọi kiểu cũ trước, gặp `no parameter --filter_type` thì cả lượt chuyển kiểu mới và đổi kết quả về cùng một hình |
 | `unity: Editor đang mở project nhưng không trả lời CLI` kèm dòng `cửa sổ: <tiêu đề>` | có `Unity.exe` mở project nhưng `unity status` trả trống: luồng chính đang kẹt ở hộp thoại modal (vd "Missing Signature" sau khi thêm package `.tgz` không ký) | dòng `cửa sổ` không phải cửa sổ chính là hộp thoại đang chờ; developer bấm rồi chạy lại, không sửa `manifest.json` để né hộp thoại bảo mật. Danh sách lấy bằng `editor_windows.ps1` (cần PowerShell; không có thì chỉ báo `chưa mở`) |
 
 ## Đã sai một lần
