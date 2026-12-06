@@ -113,6 +113,12 @@ editor_state() {
   if [ -n "$line" ]; then echo "$line" | awk '{print $2}'
   elif echo "$out" | grep -q "ready"; then echo ready; fi
 }
+# Tiêu đề cửa sổ đang hiện của Unity.exe mở project (editor_windows.ps1); rỗng khi không tiến trình nào, hoặc máy không có PowerShell.
+# Hộp thoại modal làm Editor đứng mà `unity status` trả trống y như Editor chưa mở: chỉ danh sách cửa sổ phân biệt được.
+editor_windows() {
+  command -v powershell.exe >/dev/null 2>&1 || return 0
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$HERE/editor_windows.ps1")" -Project "$W" 2>/dev/null | tr -d '\r'
+}
 # Sau pull, merge kéo nhiều file, Editor import vài phút và báo bận; gọi lệnh lúc đó thì timeout. Chờ thay vì báo FAIL unity.
 # $1: giây vẫn chờ khi status không thấy Editor — ngay sau khi kết nối rớt giữa lượt, status trả trống vài giây dù Editor còn sống.
 wait_ready() {
@@ -169,8 +175,11 @@ fi
 
 # 2. Unity recompile: hỏi trạng thái tới khi completed hoặc up_to_date; lỗi biên dịch nằm trong errors.
 if [ $EDITOR_READY -eq 0 ]; then
-  s="$(editor_state)"
-  if [ -z "$s" ]; then echo "unity: Editor chưa mở project"; else echo "unity: Editor vẫn $s sau $READY_WAIT s (hộp thoại đang mở? import nặng thì tăng --ready-wait)"; fi
+  s="$(editor_state)"; windows="$(editor_windows)"
+  if [ -n "$s" ]; then echo "unity: Editor vẫn $s sau $READY_WAIT s (hộp thoại đang mở? import nặng thì tăng --ready-wait)"
+  elif [ -n "$windows" ]; then echo "unity: Editor đang mở project nhưng không trả lời CLI — hộp thoại chờ bấm thì developer bấm, không đi vòng"
+  else echo "unity: Editor chưa mở project"; fi
+  [ -n "$windows" ] && echo "$windows" | sed 's/^/  cửa sổ: /'
   FAIL="$FAIL unity"; finish
 fi
 step=$SECONDS

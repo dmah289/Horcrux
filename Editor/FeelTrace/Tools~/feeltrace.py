@@ -63,6 +63,8 @@ def numbers(tokens):
 
 def differs(x, y, tol):
     if isinstance(x, float) and isinstance(y, float):
+        if x != x or y != y:  # NaN: mọi phép so với NaN ra False, nên một bên NaN từng lọt qua như không chênh
+            return (x != x) != (y != y)
         return abs(x - y) > tol
     return x != y
 

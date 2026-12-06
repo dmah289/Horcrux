@@ -53,7 +53,7 @@ thư mục atlas ──► RemoveOrphanAtlases(dir, keep, settings): xoá .sprit
 | `NormalizeSpriteImporters(texturePaths, pixelsPerUnit)` | số ảnh phải reimport |
 | `WriteFolderAtlases(IReadOnlyList<FolderAtlas>)` | — |
 | `ApplyImportSpec(atlasPaths, in AtlasImportSpec)` | số atlas phải reimport |
-| `RemoveOrphanAtlases(atlasDir, keepAtlasPaths, settings)` | số atlas đã xoá |
+| `RemoveOrphanAtlases(atlasDir, keepAtlasPaths, settings)` | số atlas đã xoá; `keepAtlasPaths` so không phân biệt hoa thường (ổ Windows, macOS): đổi hoa thường tên thư mục nguồn không làm atlas đang dùng bị xoá |
 | `NaturalCompare(a, b)` | so tên file không đuôi theo cụm số |
 | `AtlasImportSpec.MobileIcons` | padding 4, 2048, ASTC_6x6, Android + iPhone |
 

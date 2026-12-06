@@ -47,8 +47,22 @@ python -X utf8 -I "<horcrux>/Editor/PrefabYaml/Tools~/prefab_yaml.py" remove <pr
 python -X utf8 -I "<horcrux>/Editor/PrefabYaml/Tools~/prefab_yaml.py" copy   <dst> <src> --class <!u!> [--class …]
 python -X utf8 -I "<horcrux>/Editor/PrefabYaml/Tools~/prefab_yaml.py" overrides <prefab|scene>... [--base HEAD]
 python -X utf8 -I "<horcrux>/Editor/PrefabYaml/Tools~/prefab_yaml.py" path   <prefab|scene> <object>...
+python -X utf8 -I "<horcrux>/Editor/PrefabYaml/Tools~/prefab_yaml.py" rects <prefab|scene> [--root-size W H]
+python -X utf8 -I "<horcrux>/Editor/PrefabYaml/Tools~/prefab_yaml.py" material <mat>...
+python -X utf8 -I "<horcrux>/Editor/PrefabYaml/Tools~/prefab_yaml.py" particles <prefab>
+python -X utf8 -I "<horcrux>/Editor/PrefabYaml/Tools~/prefab_yaml.py" clip <anim>...
 python -X utf8 -I "<horcrux>/Editor/PrefabYaml/Tools~/prefab_yaml.py" selftest
 ```
+
+`rects`, `material`, `particles`, `clip` chỉ đọc, để lấy số từ dự án mẫu thay vì đọc YAML bằng mắt (fixture ở `Tests/PrefabYaml~/`).
+Field thiếu trong YAML in `—`; mã thoát 2 khi file không đọc được hay không có doc YAML.
+
+| Lệnh | In | Giới hạn |
+|---|---|---|
+| `rects` | dòng đầu: khung và nguồn của nó (`--root-size`, không có thì `m_ReferenceResolution` đầu tiên trong file, không có nữa thì `sizeDelta` của từng gốc). Sau đó mỗi GameObject dưới mọi RectTransform gốc một dòng: cỡ px · % khung · % cha · tâm theo % khung và % cha từ góc trên trái · neo, pivot · `layout điều khiển` khi cha có LayoutGroup hay chính nó có ContentSizeFitter / AspectRatioFitter. Cỡ = cha × (anchorMax − anchorMin) + sizeDelta; Canvas gốc lấy cỡ khung | bỏ qua scale và xoay. Prefab popup không mang CanvasScaler: truyền `--root-size` bằng độ phân giải tham chiếu của canvas game. Rect do layout điều khiển giữ số cũ trong YAML (hay là 0), con của nó cũng vậy. Prefab lồng in `(nested, not resolved)` (tên theo `m_Name` override, không có thì `<prefab guid8>`); object thêm dưới instance lồng không liệt kê; Transform thường in `(Transform, không có rect)`. % của cha cỡ 0 in `—` |
+| `material` | tên Material, guid shader, mỗi `m_Floats` dạng `tên = giá trị`, mỗi `m_Colors` dạng `#rrggbbaa (r, g, b, a)` | `#rrggbbaa` kẹp kênh HDR về 0..1, số thô thì không. Dạng cũ `first:/second:` (Unity 5) in `—`; shader `{fileID: 0}` in `—` |
+| `particles` | mỗi ParticleSystem khai trong file (không `stripped`) một dòng: đường dẫn, `lengthInSec`, `looping`, sống, cỡ, tốc độ, `maxNumParticles`, rate over time, từng burst `thời điểm s×số`, guid vật liệu renderer cùng GameObject. MinMaxCurve: hằng → giá trị, hai hằng → `min–max`, đường cong → `curve×scalar` / `2 curve×scalar` | không đọc hình đường cong, shape module, màu, size over lifetime; start size 3D chỉ đọc X |
+| `clip` | mỗi AnimationClip: `m_SampleRate`, `m_StartTime–m_StopTime`, rồi từng curve của `m_FloatCurves`, `m_PositionCurves`, `m_ScaleCurves`, `m_EulerCurves`, `m_RotationCurves`: path (`(gốc)` khi rỗng), attribute (curve float), thời điểm khoá | không in giá trị, tangent; `m_PPtrCurves` (đổi sprite) và `m_EditorCurves` không đọc |
 
 `path` in đường dẫn Hierarchy (dạng `Transform.Find` nhận, tính từ root) của mọi object mang đúng tên — tên trùng thì in
 đủ, để chọn. Không cần Editor: dùng khi lệnh tới Editor đang chờ hàng (504), hay để có đường dẫn trước khi viết eval nối ô.
@@ -115,5 +129,6 @@ Lớp `!u!` hay gặp: `1` GameObject · `4` Transform · `224` RectTransform ·
 object chỉ có ở `src` được báo, ref nội bộ không ghép được thì ném. Đối chứng: bỏ bước đổi fileID thì hai phép kiểm báo `SAI`.
 Với `overrides`: đổi thứ tự khối không báo, đổi và thêm theo khoá, override bỏ đi báo mất. Ca thật: một commit lưu prefab qua
 Editor mà diff dòng báo mất `m_Sprite` — `overrides --base <commit>~1` báo 0 mất, chỉ thêm hai field vừa đặt.
+Với các lệnh đọc: `selftest` đọc fixture `Tests/PrefabYaml~/` (đường dẫn tính từ script nên chép thư mục đi vẫn chạy): popup có Canvas gốc, CanvasScaler, Canvas lồng, rect giãn, giữa và giãn ngang trên cùng, holder cỡ 0, LayoutGroup và fitter, Transform thường, instance lồng có và không có tên override; material TMP với `m_Ints`, màu HDR, shader mất, floats rỗng; hai particle system (hằng, hai hằng, một và hai đường cong, burst, field thiếu, một cái `stripped`); clip đủ các danh sách curve và `m_EditorCurves`.
 Với `path`: tên bọc nháy, gốc prefab lồng theo `m_Name`, khớp nguyên tên. Ca thật: scene UI có `'*SafeArea*'` và nút là
 prefab lồng — `path` in đúng đường dẫn mà eval `Transform.Find` sau đó tìm thấy.

@@ -1,0 +1,127 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &10
+GameObject:
+  m_Component:
+  - component: {fileID: 11}
+  - component: {fileID: 12}
+  - component: {fileID: 13}
+  m_Name: Burst
+--- !u!4 &11
+Transform:
+  m_GameObject: {fileID: 10}
+  m_Children:
+  - {fileID: 21}
+  m_Father: {fileID: 0}
+--- !u!198 &12
+ParticleSystem:
+  m_GameObject: {fileID: 10}
+  serializedVersion: 8
+  lengthInSec: 0.5
+  looping: 0
+  startDelay:
+    serializedVersion: 2
+    minMaxState: 0
+    scalar: 9
+  InitialModule:
+    serializedVersion: 3
+    enabled: 1
+    startLifetime:
+      serializedVersion: 2
+      minMaxState: 0
+      scalar: 0.25
+      minScalar: 5
+      maxCurve:
+        serializedVersion: 2
+        m_Curve:
+        - serializedVersion: 3
+          time: 0
+          value: 1
+    startSpeed:
+      serializedVersion: 2
+      minMaxState: 1
+      scalar: 3
+      minScalar: 5
+    startSize:
+      serializedVersion: 2
+      minMaxState: 3
+      scalar: 3
+      minScalar: 2
+    startSizeY:
+      serializedVersion: 2
+      minMaxState: 0
+      scalar: 7
+    maxNumParticles: 50
+  EmissionModule:
+    enabled: 1
+    serializedVersion: 4
+    rateOverTime:
+      serializedVersion: 2
+      minMaxState: 2
+      scalar: 10
+      minScalar: 1
+    m_BurstCount: 2
+    m_Bursts:
+    - serializedVersion: 2
+      time: 0.05
+      countCurve:
+        serializedVersion: 2
+        minMaxState: 0
+        scalar: 60
+        minScalar: 30
+        maxCurve:
+          m_Curve:
+          - serializedVersion: 3
+            time: 0
+            value: 1
+      cycleCount: 1
+    - serializedVersion: 2
+      time: 0.1
+      countCurve:
+        serializedVersion: 2
+        minMaxState: 3
+        scalar: 30
+        minScalar: 20
+      cycleCount: 1
+  SizeModule:
+    enabled: 0
+--- !u!199 &13
+ParticleSystemRenderer:
+  m_GameObject: {fileID: 10}
+  m_Enabled: 1
+  m_Materials:
+  - {fileID: 2100000, guid: 42f03dc01c95e44478fb8d03611190ab, type: 2}
+--- !u!1 &20
+GameObject:
+  m_Component:
+  - component: {fileID: 21}
+  - component: {fileID: 22}
+  - component: {fileID: 23}
+  m_Name: Glow
+--- !u!4 &21
+Transform:
+  m_GameObject: {fileID: 20}
+  m_Children: []
+  m_Father: {fileID: 11}
+--- !u!198 &22
+ParticleSystem:
+  m_GameObject: {fileID: 20}
+  lengthInSec: 1
+  looping: 1
+  InitialModule:
+    startLifetime:
+      minMaxState: 0
+      scalar: 2
+    startSize:
+      minMaxState: 3
+      scalar: 1
+    maxNumParticles: 10
+--- !u!199 &23
+ParticleSystemRenderer:
+  m_GameObject: {fileID: 20}
+  m_Materials:
+  - {fileID: 0}
+--- !u!198 &30 stripped
+ParticleSystem:
+  m_CorrespondingSourceObject: {fileID: 5000, guid: 3e3af559b4f04ee38e9d522a12d89af4, type: 3}
+  m_PrefabInstance: {fileID: 0}

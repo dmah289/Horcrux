@@ -159,11 +159,13 @@ namespace Horcrux.Editor.SpriteAtlasBuilder
         /// <summary>Xoá atlas trong thư mục không nằm trong <paramref name="keepAtlasPaths"/>, kèm entry Addressables của nó. Trả số đã xoá.</summary>
         public static int RemoveOrphanAtlases(string atlasDir, ICollection<string> keepAtlasPaths, AddressableAssetSettings settings)
         {
+            // Ổ đĩa Windows, macOS không phân biệt hoa thường: so ordinal thì đổi hoa thường tên thư mục nguồn làm atlas đang dùng bị xoá.
+            var keep = new HashSet<string>(keepAtlasPaths, StringComparer.OrdinalIgnoreCase);
             var orphans = new List<string>();
             foreach (var guid in AssetDatabase.FindAssets("t:SpriteAtlas", new[] { atlasDir }))
             {
                 var path = AssetDatabase.GUIDToAssetPath(guid);
-                if (path.EndsWith(".spriteatlasv2", StringComparison.OrdinalIgnoreCase) && !keepAtlasPaths.Contains(path) && !orphans.Contains(path))
+                if (path.EndsWith(".spriteatlasv2", StringComparison.OrdinalIgnoreCase) && !keep.Contains(path) && !orphans.Contains(path))
                     orphans.Add(path);
             }
 

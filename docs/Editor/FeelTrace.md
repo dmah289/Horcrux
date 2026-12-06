@@ -77,7 +77,7 @@ F1 …
 | Dòng frame | `F<n>`, n tính từ lúc level rảnh |
 | Entity | ` \|<kind><index>` khi có khoá ổn định · ` \|<kind>?` khi không; `feeltrace.py` đổi thành `<kind>#<thứ tự trong frame>` |
 | Token | mỗi giá trị sau một dấu cách. `float` ghi `F5` culture bất biến · `Vector3` là một token `x,y,z` · `bool` ghi `1`/`0` · `int` nguyên · chuỗi so khớp tuyệt đối, không chứa dấu cách hay `\|` |
-| So | `float` lệch quá dung sai (`--tol`, mặc định `2e-4`) là chênh · token khác loại hay khác số token là chênh · entity chỉ có ở một bên là chênh |
+| So | `float` lệch quá dung sai (`--tol`, mặc định `2e-4`) là chênh · token khác loại hay khác số token là chênh · entity chỉ có ở một bên là chênh · `float` NaN: một bên NaN là chênh, cả hai NaN thì không |
 
 `LOG` không vào `TRACE` nên không làm lệch diff: kịch bản dùng nó cho kiểm phụ (ví dụ đếm lượt renderer bật mà không vẽ gì).
 

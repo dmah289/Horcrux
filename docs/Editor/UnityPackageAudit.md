@@ -45,7 +45,7 @@ vào thư mục của dự án, giữ guid, không qua hộp thoại import: cá
 ```
 .unitypackage (tar.gz) ──► mỗi guid: pathname · asset · asset.meta
                            └─► tham chiếu = mọi "guid: …" trong asset YAML và trong .meta (importer trỏ asset khác)
-dự án/Assets, Packages ──► mọi .meta → guid → đường dẫn
+dự án/Assets, Packages, Library/PackageCache ──► mọi .meta → guid → đường dẫn
                            │
 gốc (--root hoặc mọi .prefab, .unity) ──► đi theo tham chiếu trong gói → tập cần cho gốc (+ thư mục cha)
                            │             tham chiếu ra ngoài gói → dự án đã có · dựng sẵn của Unity · THIẾU
@@ -104,7 +104,8 @@ không thuộc phần cần: đọc nó để lấy *event → hiệu ứng → 
 
 ## Nghiệm thu
 
-`selftest` dựng một gói và một dự án giả. Gói có prefab trỏ material, script của thư viện và một guid dựng sẵn. Material trỏ
+`selftest` dựng một gói và một dự án giả. Gói có prefab trỏ material, script của thư viện, một guid dựng sẵn và một asset của package
+cài từ registry (chỉ có ở `Library/PackageCache`, được tính là dự án đã có, không báo `THIẾU`). Material trỏ
 texture. Thư viện có một file giống, một file khác bản, một file mới, một file trùng đường dẫn khác guid. Dự án giữ texture ở chỗ
 khác. Phải đọc ra:
 - gốc kéo theo đúng prefab, material, texture, script và thư mục cha;

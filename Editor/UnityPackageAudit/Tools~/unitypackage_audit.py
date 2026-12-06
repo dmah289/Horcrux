@@ -84,10 +84,11 @@ def read_package(path):
 
 
 def index_project(root):
-    """(guid → đường dẫn tương đối, tập đường dẫn) từ mọi .meta trong Assets/ và Packages/ của dự án."""
+    """(guid → đường dẫn tương đối, tập đường dẫn) từ mọi .meta trong Assets/, Packages/ và Library/PackageCache/ (package
+    cài từ registry: shader URP, UGUI… chỉ có ở đó; thiếu nó thì tham chiếu tới package bị báo THIẾU)."""
     by_guid = {}
     paths = set()
-    for top in ('Assets', 'Packages'):
+    for top in ('Assets', 'Packages', os.path.join('Library', 'PackageCache')):
         base = os.path.join(root, top)
         for dirpath, dirnames, filenames in os.walk(base):
             dirnames[:] = [d for d in dirnames if not d.endswith('~') and not d.startswith('.')]
@@ -426,6 +427,7 @@ def selftest():
 
     g_prefab, g_mat, g_tex, g_script, g_same, g_diff, g_new, g_dir, g_lib = (guid(i) for i in range(1, 10))
     g_old, g_use, g_twin_ours, g_twin_pkg = (guid(i) for i in range(10, 14))
+    g_registry = 'ab' * 16
     builtin = '0000000000000000f000000000000000'
     # dự án: script của thư viện có sẵn, một file thư viện giống, một file khác bản, một file trùng đường dẫn khác guid
     write_project('Assets/Lib/Runtime/Comp.cs', b'class Comp {}\r\n', g_script)
@@ -433,6 +435,7 @@ def selftest():
     write_project('Assets/Lib/Runtime/Diff.cs', b'class Diff { int v = 2; }\n', g_diff)
     write_project('Assets/Lib/Readme.txt', b'cu', guid(99))
     write_project('Assets/MyFX/glow.png', b'\x89PNG....', g_tex)
+    write_project('Library/PackageCache/com.vendor.fx@1.0.0/Shaders/Lit.shader', b'Shader "Lit" {}', g_registry)
     # prefab đang dùng mà hoạ sĩ xuất lại đổi hết fileID; prefab dự án lồng nó giữ override trỏ fileID 11 và m_SourcePrefab
     write_project('Assets/MyFX/Old.prefab', b'%YAML 1.1\n--- !u!1 &10\n  m_Name: Old\n--- !u!198 &11\n  looping: 1\n', g_old)
     write_project('Assets/Game/Use.prefab', ('%%YAML 1.1\n--- !u!1001 &1\n    - target: {fileID: 11, guid: %s, type: 3}\n'
@@ -441,7 +444,7 @@ def selftest():
 
     pkg = [
         (g_dir, 'Assets/FX', None),
-        (g_prefab, 'Assets/FX/Win.prefab', yaml(g_mat, g_script, builtin)),
+        (g_prefab, 'Assets/FX/Win.prefab', yaml(g_mat, g_script, builtin, g_registry)),
         (g_mat, 'Assets/FX/Glow.mat', yaml(g_tex)),
         (g_tex, 'Assets/FX/glow.png', b'\x89PNG....'),
         (g_script, 'Assets/Lib/Runtime/Comp.cs', b'class Comp {}\n'),
@@ -483,6 +486,7 @@ def selftest():
     check(st['Assets/Lib/Examples/Demo.cs'] == 'mới', 'file chưa có là mới (%s)' % st['Assets/Lib/Examples/Demo.cs'])
     check(st['Assets/Lib/Readme.txt'] == 'trùng đường dẫn khác guid', 'cùng đường dẫn khác guid (%s)' % st['Assets/Lib/Readme.txt'])
     check(r['builtin'] == {builtin} and not r['missing'], 'guid dựng sẵn không tính là thiếu')
+    check(g_registry in r['in_project'], 'asset của package trong Library/PackageCache là dự án đã có')
     tex = r['status'][g_tex]
     check(tex == ('giống', 'Assets/MyFX/glow.png'), 'file đã dời chỗ trong dự án vẫn so nội dung, báo chỗ mới (%s)' % (tex,))
     check(any('khác bản' in l and 'Diff.cs' in l for l in lines), 'cảnh báo file khác bản ngoài gốc')
