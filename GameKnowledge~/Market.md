@@ -15,3 +15,4 @@ khối, cổng lên `General`) bắt đầu từ đây; game ngoài danh sách c
 | Gecko Out — Rollic Games | |
 | Pixel Flow! — Loom Games A.Ş. | |
 | Sorting & Arranging Goods — FALCON GAMES | |
+| Hungry Bees™ — Falcon Games | HUD dạt khỏi màn khi đã chắc nhặt hết mảnh voxel. Visual tươi, hài hoà. Hành vi con ong mô phỏng thật mà cường điệu: tìm thấy voxel đúng màu thì đáp xuống mảnh gần đó rồi bò tới, không bay thẳng vào gắp — như ong đậu cánh hoa rồi mới bò tới nhuỵ; chỗ đông ong thì con chưa gắp được đậu trên mặt tổ rồi mới bay lại gắp. Làm game là mô phỏng thực tế được cường điệu hoá |
