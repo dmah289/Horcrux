@@ -37,6 +37,8 @@ chỉ còn phần chưa commit.
 python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" list Agent/Rules/workflow/RULE.md Plans/A.md
 python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" commit -m @msg.txt \
     --hunks Agent/Rules/workflow/RULE.md:2,5-6 --whole docs/Editor/New.md --whole Plans/Old.md
+python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" commit -m @msg.txt --ids Plans/pool.jsonl:entry-a,entry-b
+python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" selftest
 ```
 
 | Tham số | Nghĩa |
@@ -46,8 +48,9 @@ python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" comm
 | `--hunks <path>:<n,n-m>` | các hunk đã chọn của file đó, theo số của `list` chạy trên cùng working tree |
 | `--whole <path>` | cả file: thêm, sửa, **xoá** (path không còn trên đĩa), hoặc con trỏ submodule (lấy `HEAD` của submodule) |
 | `--patch <file>` | hunk sửa tay, khi hai người sửa hai dòng liền nhau hay cùng một dòng: chép hunk từ `git diff -U0 HEAD -- <path>` (giữ dòng `diff --git`, `---`, `+++`), chỉ giữ dòng của mình, sửa số đếm trong header `@@`; số dòng phía mới tool tự đánh lại; áp như `--hunks` |
+| `--ids <path>:<id,id,...>` | file JSONL nhiều session cùng ghi thêm dòng, mỗi dòng một object có `"id"`: lấy file của `HEAD`, thay dòng có id đã kê bằng dòng ở working tree, chèn id mới sau id gần nhất phía trên mà `HEAD` có, dòng khác giữ như `HEAD`; id phải có đúng một dòng ở working tree, file phải có ở `HEAD`, mỗi file một `--ids` |
 
-Kết quả in `git log --stat` của commit mới. Cảnh báo khi `HEAD` detached (đưa nhánh lên commit bằng `git branch -f <nhánh> HEAD`)
+`selftest` chạy ca kiểm của chính tool trong repo tạm. Kết quả in `git log --stat` của commit mới. Cảnh báo khi `HEAD` detached (đưa nhánh lên commit bằng `git branch -f <nhánh> HEAD`)
 và khi một path có phần đã stage riêng (index giữ nguyên, `git status` thấy chênh với `HEAD` mới).
 
 ## Bẫy

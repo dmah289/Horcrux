@@ -8,16 +8,17 @@ một cha thêm vẫn còn trong merge. `assets` chứng minh merge không sinh 
 sống lại, entry Addressables mất hay con trỏ submodule lùi. `refs`, chạy trước push, chỉ ra YAML trong một khoảng commit
 trỏ GUID mà commit không mang — asset mới còn nằm ngoài git. `replay` dựng lại merge tự động của một merge commit có sẵn và chỉ ra phần người merge
 sửa tay. `move` dời chuỗi commit chưa push sang nhánh khác: chép lên đích, chứng minh bản chép mang đúng thay đổi, rồi
-mới lùi nhánh nguồn. Git chỉ báo conflict text; ghép nhầm file, đổ thay đổi sang file khác, rơi entry, commit thiếu asset thì im lặng. Năm phép này đo
+mới lùi nhánh nguồn. `squash` gộp commit chưa push của dự án và mọi submodule, giữ lại commit mà ref khác hay commit
+repo cha còn trỏ tới. Git chỉ báo conflict text; ghép nhầm file, đổ thay đổi sang file khác, rơi entry, commit thiếu asset thì im lặng. Năm phép này đo
 đúng những thứ git không báo.
 
 ## Ngữ cảnh đã chốt
 
 | Mục | Chốt |
 |---|---|
-| Người dùng | agent: trước khi merge nhánh, sau mỗi lần giải conflict, và khi nhận merge commit người khác đã đẩy lên; skill `merge-audit` trỏ về đây · `refs`: trước push hay bàn giao commit có prefab, scene, asset mới (`workflow` › tra cứu › Git) · `move`: commit nằm nhầm nhánh |
+| Người dùng | agent: trước khi merge nhánh, sau mỗi lần giải conflict, và khi nhận merge commit người khác đã đẩy lên; skill `merge-audit` trỏ về đây · `refs`: trước push hay bàn giao commit có prefab, scene, asset mới (`workflow` › tra cứu › Git) · `move`: commit nằm nhầm nhánh · `squash`: việc xong, gộp commit trước push (`workflow` › tra cứu › Git) |
 | Đầu vào | repo git, hai rev (`plan`), một merge commit hai cha (`lines`, `assets`), merge commit hoặc khoảng rev (`replay`), khoảng rev hay một commit (`refs`), nhánh nguồn, đích và khoảng cần dời (`move`). Tất cả đọc từ object git, kể cả submodule ở đúng commit mỗi rev trỏ tới (submodule phải có commit đó cục bộ, thiếu thì cảnh báo và tham chiếu sang nó bị báo gãy); không đọc working tree, trừ `Library/PackageCache` để nhận GUID của package và `.meta` chưa track cho `refs` |
-| Ranh giới | tool **chỉ kiểm**, không merge, không sửa; riêng `move` ghi commit mới và dời hai nhánh, chỉ sau khi mọi bản chép đã kiểm, dừng ở conflict đầu tiên khi chưa nhánh nào đổi. Kết quả là danh sách để agent phân loại: *chủ ý* (một cha sửa hay xoá có lý do) hay *rơi* (merge làm mất) |
+| Ranh giới | tool **chỉ kiểm**, không merge, không sửa; riêng `move` và `squash` ghi commit mới và dời nhánh; `squash` không chạm index, cây làm việc (trừ entry con trỏ submodule), `move` chỉ sau khi mọi bản chép đã kiểm, dừng ở conflict đầu tiên khi chưa nhánh nào đổi. Kết quả là danh sách để agent phân loại: *chủ ý* (một cha sửa hay xoá có lý do) hay *rơi* (merge làm mất) |
 | Chỗ đặt | `Editor/MergeAudit/Tools~/merge_audit.py`; cần `git` 2.40+ trên PATH (`merge-tree --write-tree -X`); thư mục đuôi `~` Unity không import. Không có C# |
 
 **Cố ý KHÔNG làm**
@@ -68,6 +69,16 @@ assets merge
 
 refs a..b
   gãy(b) − GUID gãy(a) → mới · GUID đó có trong .meta chưa track (ls-files --others --exclude-standard) → đường dẫn cần commit
+
+squash (từ trên xuống: tìm phần phải giữ)
+  mỗi repo: nhánh đang checkout, @{upstream}..HEAD thẳng, không merge
+  mốc giữ = commit mới nhất trong khoảng là merge-base với: mọi ref khác (nhánh, remote, tag, stash), HEAD worktree tách
+            rời, commit submodule mà commit sống sót của repo cha trỏ tới (log --all --raw -- <path>, trừ phần cha sẽ gộp),
+            con trỏ ở đỉnh cha khi submodule đã đi khác nó
+squash (từ dưới lên: ghi)
+  submodule trước → commit-tree <cây đỉnh cũ> -p <mốc giữ> → update-ref nhánh
+  repo cha: index tạm (GIT_INDEX_FILE) read-tree HEAD, thay con trỏ bằng commit gộp của submodule → write-tree → commit-tree
+  diff --no-renames <đỉnh cũ> <commit gộp> phải đúng bằng tập con trỏ đã thay, không thì dừng trước update-ref
 ```
 
 ## Lệnh
@@ -79,6 +90,7 @@ python -X utf8 -I "<horcrux>/Editor/MergeAudit/Tools~/merge_audit.py" assets [<m
 python -X utf8 -I "<horcrux>/Editor/MergeAudit/Tools~/merge_audit.py" refs   [<a>..<b> | <commit>]
 python -X utf8 -I "<horcrux>/Editor/MergeAudit/Tools~/merge_audit.py" replay <merge>... | --range <a>..<b> [--find-renames 100]
 python -X utf8 -I "<horcrux>/Editor/MergeAudit/Tools~/merge_audit.py" move   <nguồn> <đích> [--range <a>..<b>] [--keep-source] [--dry-run]
+python -X utf8 -I "<horcrux>/Editor/MergeAudit/Tools~/merge_audit.py" squash [-m <repo>=<file>]... [--dry-run]
 ```
 
 | Cờ | Nghĩa |
@@ -92,7 +104,8 @@ python -X utf8 -I "<horcrux>/Editor/MergeAudit/Tools~/merge_audit.py" move   <ng
 | `--groups` | `assets`: thư mục group Addressables, mặc định `Assets/AddressableAssetsData/AssetGroups` |
 | `--range` | `replay`: mọi merge commit trong `a..b` · `move`: chuỗi cần dời, mặc định `<nguồn>@{upstream}..<nguồn>` (commit chưa push) |
 | `--keep-source` | `move`: chỉ chép sang đích, không lùi nguồn — bắt buộc khi commit đã lên remote hay khoảng không tới đỉnh nguồn |
-| `--dry-run` | `move`: dựng và kiểm bản chép, in kết quả, không đổi nhánh |
+| `--dry-run` | `move`: dựng và kiểm bản chép, in kết quả, không đổi nhánh · `squash`: in phần giữ, phần gộp từng repo |
+| `-m <repo>=<file>` | `squash`: message cho một repo, `<repo>` là `.` hay đường dẫn submodule như kế hoạch in; repo gộp từ hai commit trở lên phải có, repo một commit giữ message cũ |
 | `<a>..<b>`, `<commit>` | `refs`: khoảng kiểm, một commit là `commit^..commit`; mặc định `@{upstream}..HEAD` (commit chưa push) |
 | `--find-renames` | `replay`: ngưỡng rename khi dựng lại |
 
@@ -124,6 +137,11 @@ Merge commit tạo bằng `commit-tree` hay merge thường đều đọc đư�
 | `move` mã 2 `đã lên remote`, `không phải đỉnh` | lùi nguồn sẽ viết lại lịch sử đã đẩy, hay bỏ cả commit sau khoảng | hỏi developer; chỉ chép thì `--keep-source` |
 | `move` mã 2 `đang sửa file` | worktree nguồn có file sửa dở mà các commit chạm; lùi sẽ đụng | commit hay cất file đó rồi chạy lại |
 | `move` mã 2 `bản chép lệch` | merge tự động cho file khác thay đổi của commit gốc | cherry-pick tay, đọc diff file đó |
+| `squash` `giữ n tới X — ref Y` | nhánh, remote, tag hay worktree tách rời khác chứa X; gộp qua X thì ref đó trỏ commit không còn trên nhánh | không làm gì; muốn gộp cả thì xoá ref đó trước, hỏi developer nếu là remote |
+| `squash` `giữ n tới X — <repo cha> C trỏ tới` | commit C của repo cha (đã push, ở nhánh khác, hay dưới mốc giữ của cha) trỏ X; gộp qua X thì checkout C hỏng submodule | không làm gì; gộp cả thì phải viết lại C — force push, hỏi riêng |
+| `squash` `cần message` | repo gộp từ hai commit mà thiếu `-m`; chưa repo nào đổi | viết message từ danh sách commit kế hoạch in |
+| `squash` mã 2 `tách rời`, `không có upstream`, `merge commit`, `đã stage` | chưa biết phần đã push, không gộp thẳng được, hay index có con trỏ đang sửa | checkout nhánh, đặt upstream, gộp tay, hay commit, bỏ stage trước |
+| `squash` mã 2 `khác đỉnh cũ` | commit gộp mang cây khác đỉnh cũ; nhánh repo đó chưa đổi, submodule bên dưới đã đổi (dòng in trước) | báo lỗi tool; trả submodule về đỉnh cũ in ở dòng của nó bằng `git update-ref` |
 | `replay` `SỬA NGOÀI CONFLICT` | merge commit có thay đổi ngoài conflict | đọc diff file đó: ghép tay có chủ ý, hay sửa lén trong merge |
 
 ## Đã sai một lần
@@ -133,6 +151,10 @@ Merge commit tạo bằng `commit-tree` hay merge thường đều đọc đư�
 - Unity đang mở project lúc merge thì import `.meta` còn dấu conflict; merge trong worktree riêng, checkout khi cây đã sạch.
 - Chỉ đếm dòng của nhánh đích mà bỏ phía kia: dòng của nhánh tính năng rơi không ai thấy.
 - Script so dòng không trừ dòng base báo hàng chục file "mất" ở phía đã dời thư mục — toàn dòng base bị phía kia sửa.
+- Gộp tay bằng `reset --soft` rồi commit theo danh sách `git diff --cached --name-only`: file dời chỉ hiện tên mới, xoá
+  ở tên cũ rơi khỏi commit; `squash` dùng `commit-tree` trên cây đỉnh cũ nên không có danh sách đường dẫn nào để sót.
+- `git worktree list` trong submodule ghi worktree chính bằng thư mục `.git/modules/<path>`; so theo đường dẫn thì nhánh
+  đang gộp tự giữ chính nó.
 - `git cat-file --batch` trả `<rev>:<path> missing`; đường dẫn có dấu cách cũng tách ba mảnh như header thật.
 
 ## Nghiệm thu
@@ -149,4 +171,8 @@ nguồn sửa dở file bị chạm chặn trước khi đổi gì (file khác t
 đỉnh bị chặn, khoảng mặc định theo upstream, đích checkout ở worktree khác, `--dry-run`, commit đã có trên đích, và phép so
 bản chép bị làm lệch thì chặn. Repo thật: dời 2 commit con trỏ submodule sang nhánh đã đổi con trỏ, bản chép trùng nội dung
 commit gốc. Ca sai: rev không tồn tại, commit một cha, `replay` không đối số → mã 2 hoặc bỏ qua
-có ghi chú.
+có ghi chú. `squash` trên dự án giả có submodule và remote trần (`Tools~/merge_audit_squash_test.py`), 9/9 ca: dự án đã push
+trỏ commit giữa cụm submodule thì giữ tới đó và gộp phần sau, dự án gộp trỏ commit gộp, cây giữ nguyên kể cả file dời,
+index thật khớp; nhánh khác, worktree tách rời, con trỏ đỉnh trỏ commit giữa cụm đều giữ đúng mốc; thiếu message, submodule
+tách rời, con trỏ đã stage chặn mã 2 không đổi gì; cây gộp bị làm lệch thì dừng trước khi đổi nhánh. Dự án thật ba tầng
+(dự án, công cụ, framework): `--dry-run` giữ đúng 9 commit tới commit mà dự án đã push trỏ tới, như đã gộp tay.

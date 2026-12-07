@@ -27,6 +27,7 @@ Trên màn, popup, HUD:
 - Chữ dài nhất, ngôn ngữ dài nhất, số lớn nhất còn vừa không?
 - Màu chữ, viền, bóng đổ chọn theo nền nào, nói cảm xúc gì; vì sao viền màu đó mà không màu khác?
 - Màn này dùng lại khuôn nào của màn khác; khác khuôn thì vì sao?
+- Phần thưởng trông đáng muốn tới đâu, và người chơi thấy mình còn cách nó bao xa?
 
 ### Art3D
 

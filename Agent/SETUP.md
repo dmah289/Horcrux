@@ -96,3 +96,20 @@ dòng lệnh của script đã mất. `check_agent.py all` kiểm chỗ nối: t
 `Bảng chỉ dẫn` của nó có thật; con trỏ `` `tên` › Mục `` từ file của nó sang rule, skill Horcrux trúng mục. Khuôn, trần,
 con trỏ nội bộ của phần mở rộng do lệnh `check` của nó lo. Memory nó đặt ở `Agent/Memory/<tên>.md` cùng tên một skill
 Horcrux được file mồi skill đó trỏ tới.
+
+## 6. Chuyển sang máy khác
+
+Máy mới chỉ nhận thứ git mang. Trước khi rời máy cũ:
+
+1. **Luật, bài học ra khỏi memory máy.** `machine_move.py scan` in memory máy của agent; mọi thứ không phải đường dẫn cài
+   đặt, bản đã cài, cấu hình local thì ghi vào repo theo `lessons`, rồi xoá khỏi memory máy.
+2. **Cấu hình ngoài repo thành ghi chú.** Plugin, MCP server, đăng nhập CLI, gói Python và lệnh mà hook trong
+   `.claude/settings.json` gọi (hook gọi lệnh chưa cài thì lỗi mỗi lượt) — mỗi thứ một lệnh cài, kèm phiên bản, trong ghi
+   chú bàn giao của dự án.
+3. **Thứ git không mang:** `machine_move.py scan`, kê gói cần mang vào `move.json` của dự án, `pack`; chuyển thư mục zip qua
+   ổ chung (`docs/Editor/MachineMove.md`).
+4. **Commit, gộp, push** theo thứ tự submodule sâu nhất trước, dự án sau (`workflow` › tra cứu › Git).
+
+Ở máy mới: `git clone --recursive`, rồi checkout nhánh trong từng submodule (clone để submodule ở HEAD tách rời) · cài theo
+ghi chú bàn giao · `machine_move.py unpack --from <thư mục>` · bước 3 và 4 ở trên (`install` dựng lại file mồi, hook theo
+đường dẫn máy mới) · ghi memory máy mới chỉ cho sự thật của máy đó.

@@ -3,14 +3,21 @@
   python partial_commit.py list <path>...
       In các hunk (diff -U0 của working tree so với HEAD), đánh số từ 1 theo từng file.
   python partial_commit.py commit -m <message|@file> [--hunks <path>:<n,n-m>]... [--whole <path>]... [--patch <file>]...
+                                   [--ids <path>:<id,id,...>]...
       Dựng tree từ HEAD + các hunk/file đã chọn trong một index tạm, tạo commit, dời nhánh hiện tại lên commit đó.
       Index thật: path nào chưa ai stage (index == HEAD cũ) thì theo commit mới; path đã stage riêng thì giữ và cảnh báo.
       --patch: hunk sửa tay khi hai người sửa hai dòng liền nhau — chép hunk từ `git diff -U0 HEAD -- <path>`, chỉ giữ
       dòng của mình, sửa số dòng phía cũ và số đếm trong header; số phía mới tool tự đánh lại.
+      --ids: file JSONL dùng chung (mỗi dòng một object có "id"): lấy file của HEAD, thay dòng có id đã kê bằng dòng ở
+      working tree, chèn id mới sau id gần nhất phía trên mà HEAD có; dòng khác giữ như HEAD.
+  python partial_commit.py selftest
 
 Đường dẫn tính từ gốc repo chứa thư mục hiện tại (submodule thì chạy trong submodule). --whole nhận cả file xoá và
 con trỏ submodule (gitlink lấy HEAD của submodule).
 """
+import contextlib
+import io
+import json
 import os
 import re
 import subprocess
@@ -60,12 +67,14 @@ def renumber(hunks):
     return out
 
 
-def split_patch(patch):
+def split_patch(patch, name):
     """Tách patch nhiều file thành (header, hunks) từng file."""
     files = []
     for line in patch.splitlines(keepends=True):
         if line.startswith(b"diff --git"):
             files.append([[line], []])
+        elif not files:
+            sys.exit(f"{name}: thiếu dòng 'diff --git' trước dòng đầu; chép cả header (diff --git, ---, +++) từ git diff")
         elif line.startswith(b"@@"):
             files[-1][1].append(line)
         elif files and files[-1][1]:
@@ -73,6 +82,46 @@ def split_patch(patch):
         else:
             files[-1][0].append(line)
     return [(b"".join(h), hs) for h, hs in files]
+
+
+def line_id(line):
+    """`id` của một dòng JSONL dạng chữ để so với id gõ ở dòng lệnh (số 1 thành "1"); None khi không có id."""
+    try:
+        row = json.loads(line)
+    except ValueError:
+        return None
+    value = row.get("id") if isinstance(row, dict) else None
+    return value if value is None or isinstance(value, str) else json.dumps(value)
+
+
+def merge_ids(path, head_text, work_text, ids):
+    """Nội dung file = HEAD, thay dòng có id đã kê bằng dòng working tree, chèn id mới sau id gần nhất phía trên mà HEAD
+    có (không có thì lên đầu). Giữ kiểu xuống dòng và dòng trống cuối của HEAD."""
+    newline = b"\r\n" if b"\r\n" in head_text else b"\n"
+    head_lines = head_text.splitlines()
+    work_lines = [line for line in work_text.splitlines() if line.strip()]
+    work_ids = [line_id(line) for line in work_lines]
+    head_ids = [line_id(line) for line in head_lines]
+    for wanted in ids:
+        count = work_ids.count(wanted)
+        if count != 1:
+            sys.exit(f"{path}: id {wanted} có {count} dòng ở working tree (cần đúng 1); xoá dòng thì dùng --patch")
+        if head_ids.count(wanted) > 1:
+            sys.exit(f"{path}: id {wanted} có {head_ids.count(wanted)} dòng ở HEAD")
+    by_id = {own: line for line, own in zip(work_lines, work_ids) if own in ids}
+    after = {}  # id neo của HEAD (None là đầu file) → dòng mới chèn sau nó, theo thứ tự working tree
+    for index, own in enumerate(work_ids):
+        if own in ids and own not in head_ids:
+            anchor = next((work_ids[k] for k in range(index - 1, -1, -1)
+                           if work_ids[k] is not None and work_ids[k] in head_ids), None)
+            after.setdefault(anchor, []).append(by_id[own])
+    out = after.pop(None, [])
+    for line, own in zip(head_lines, head_ids):
+        out.append(by_id[own] if own in ids else line)
+        if own is not None:
+            out += after.pop(own, [])  # pop: id neo lặp ở HEAD thì dòng mới chỉ chèn một lần, sau lần đầu
+    tail = newline if head_text.endswith(b"\n") or not head_text else b""
+    return newline.join(out) + tail
 
 
 def parse_picks(spec):
@@ -109,7 +158,7 @@ def tree_entry(root, rev, path):
     return [mode, sha]
 
 
-def cmd_commit(root, message, hunk_specs, wholes, patches):
+def cmd_commit(root, message, hunk_specs, wholes, patches, id_specs=()):
     head = git(["rev-parse", "HEAD"], root).strip().decode()
     branch = git(["symbolic-ref", "-q", "--short", "HEAD"], root, check=False).strip().decode()
     fd, tmp_index = tempfile.mkstemp(prefix="partial_commit_index_")
@@ -118,6 +167,10 @@ def cmd_commit(root, message, hunk_specs, wholes, patches):
     touched = []
     try:
         git(["read-tree", head], root, env=env)
+        hunk_paths = [spec.rsplit(":", 1)[0] for spec in hunk_specs]
+        repeated = sorted({p for p in hunk_paths if hunk_paths.count(p) > 1})
+        if repeated:  # cùng lý do với --patch bên dưới: hunk -U0 áp chồng thì số dòng trôi
+            sys.exit(f"{repeated}: lặp ở nhiều --hunks; gom số hunk của một file vào một --hunks")
         for spec in hunk_specs:
             path, numbers = spec.rsplit(":", 1)
             header, hunks = split_hunks(root, path)
@@ -135,10 +188,26 @@ def cmd_commit(root, message, hunk_specs, wholes, patches):
             mixed = sorted(set(patched) & set(touched))
             if mixed:
                 sys.exit(f"{mixed}: đã có trong --hunks hay patch trước; gom mọi hunk của file vào một patch")
-            patch = b"".join(header + b"".join(renumber(hunks)) for header, hunks in split_patch(patch))
+            patch = b"".join(header + b"".join(renumber(hunks)) for header, hunks in split_patch(patch, patch_path))
             git(["apply", "--cached", "--unidiff-zero", "-"], root, env=env, data=patch)
             touched += patched
+        for spec in id_specs:
+            path, listed = spec.rsplit(":", 1)
+            if path in touched:
+                sys.exit(f"{path}: đã có trong --hunks, --patch hay --ids trước; gom mọi id của file vào một --ids")
+            entry = tree_entry(root, head, path)
+            if not entry:
+                sys.exit(f"{path}: HEAD chưa có file này; file mới dùng --whole")
+            with open(os.path.join(root, path), "rb") as f:
+                work_text = f.read()
+            ids = [part.strip() for part in listed.split(",") if part.strip()]
+            merged = merge_ids(path, git(["cat-file", "blob", entry[1].decode()], root), work_text, ids)
+            sha = git(["hash-object", "-w", "--stdin"], root, data=merged).strip().decode()
+            git(["update-index", "--cacheinfo", f"{entry[0].decode()},{sha},{path}"], root, env=env)
+            touched.append(path)
         for path in wholes:
+            if path in touched:
+                sys.exit(f"{path}: vừa --whole vừa --hunks hay --patch; chọn một")
             full = os.path.join(root, path)
             if os.path.isdir(os.path.join(full, ".git")) or os.path.isfile(os.path.join(full, ".git")):
                 sha = git(["rev-parse", "HEAD"], full).strip().decode()
@@ -175,14 +244,108 @@ def cmd_commit(root, message, hunk_specs, wholes, patches):
         print(f"cảnh báo: {path} có phần đã stage riêng, index giữ nguyên — git status sẽ thấy chênh với HEAD mới")
 
 
+def cmd_selftest():
+    results = []
+
+    def check(condition, label):
+        results.append(bool(condition))
+        print(("ok   " if condition else "FAIL ") + label)
+
+    def refused(call):
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                call()
+        except SystemExit as stop:
+            return str(stop.code)
+        return ""
+
+    with tempfile.TemporaryDirectory() as root:
+        def run(*args):
+            return git(list(args), root)
+
+        def show(path):
+            return git(["show", f"HEAD:{path}"], root).decode("utf-8")
+
+        def commit(**specs):
+            with contextlib.redirect_stdout(io.StringIO()):
+                cmd_commit(root, "t", specs.get("hunks", []), specs.get("wholes", []), specs.get("patches", []),
+                           specs.get("ids", []))
+
+        def write(path, text):
+            with open(os.path.join(root, path), "w", encoding="utf-8", newline="") as f:
+                f.write(text)
+
+        def row(key, value, end="\n"):
+            return f'{{"id": "{key}", "v": {value}}}{end}'
+
+        run("init", "-q")
+        run("config", "user.name", "t")
+        run("config", "user.email", "t@t")
+        run("config", "core.autocrlf", "false")
+        write("pool.jsonl", row("a", 1) + row("b", 1) + row("c", 1))
+        write("crlf.jsonl", row("a", 1, "\r\n"))
+        run("add", "pool.jsonl", "crlf.jsonl")
+        run("commit", "-q", "-m", "base")
+
+        write("pool.jsonl", row("n0", 1) + row("a", 2) + row("x", 1) + row("b", 9) + row("c", 2) + row("m", 1)
+              + row("m2", 1))
+        commit(ids=["pool.jsonl:a,x,m,m2,n0,c"])
+        check(show("pool.jsonl") == row("n0", 1) + row("a", 2) + row("x", 1) + row("b", 1) + row("c", 2) + row("m", 1)
+              + row("m2", 1), "--ids: dòng đã kê lấy từ working tree, id mới chèn sau id neo của HEAD, dòng khác giữ HEAD")
+        check(run("show", "--stat", "--format=", "HEAD").count(b"|") == 1, "--ids: commit chỉ chạm file đã kê")
+        write("crlf.jsonl", row("a", 3, "\r\n") + row("z", 1, "\r\n"))
+        commit(ids=["crlf.jsonl:z"])
+        check(run("show", "HEAD:crlf.jsonl") == (row("a", 1, "\r\n") + row("z", 1, "\r\n")).encode(),
+              "--ids: giữ kiểu xuống dòng CRLF của HEAD, dòng không kê giữ HEAD")
+        check("có 0 dòng" in refused(lambda: commit(ids=["pool.jsonl:gone"])), "--ids: id không có ở working tree bị từ chối")
+        write("pool.jsonl", row("a", 5) + row("a", 6))
+        check("có 2 dòng" in refused(lambda: commit(ids=["pool.jsonl:a"])), "--ids: id trùng ở working tree bị từ chối")
+        check("đã có trong" in refused(lambda: commit(ids=["crlf.jsonl:a", "crlf.jsonl:z"])),
+              "--ids: một file ở hai --ids bị từ chối")
+        check("HEAD chưa có" in refused(lambda: commit(ids=["new.jsonl:a"])), "--ids: file HEAD chưa có bị từ chối")
+
+        def merged(head, work, ids):
+            return merge_ids("p", head.encode(), work.encode(), ids).decode()
+        note = '{"note": 1}\n'
+        check(merged(row("a", 1) + note + row("b", 1), row("a", 1) + note + row("n", 1) + row("b", 1), ["n"])
+              == row("a", 1) + row("n", 1) + note + row("b", 1), "--ids: dòng không id ở giữa không làm mất id neo")
+        check(merged(row("a", 1) + row("b", 1) + row("a", 2), row("a", 1) + row("n", 1) + row("b", 1) + row("a", 2), ["n"])
+              .count('"n"') == 1, "--ids: id neo lặp ở HEAD thì dòng mới chỉ chèn một lần")
+        check(merged('{"id": 1, "v": 1}\n', '{"id": 1, "v": 2}\n', ["1"]) == '{"id": 1, "v": 2}\n',
+              "--ids: id dạng số chọn được bằng chữ ở dòng lệnh")
+        check(merged('{"id": ["x"]}\n' + row("a", 1), '{"id": ["x"]}\n' + row("a", 2), ["a"]) == '{"id": ["x"]}\n'
+              + row("a", 2), "--ids: id dạng danh sách ở dòng khác không làm hỏng lệnh")
+
+        write("text.txt", "1\n2\n3\n")
+        run("add", "text.txt")
+        run("commit", "-q", "-m", "text")
+        write("text.txt", "1\nX\n3\nY\n")
+        hunk = "@@ -2 +2 @@\n-2\n+X\n"
+        write("bare.patch", hunk)
+        check("thiếu dòng 'diff --git'" in refused(lambda: commit(patches=[os.path.join(root, "bare.patch")])),
+              "--patch thiếu header diff --git: lỗi rõ, không IndexError")
+        header = "diff --git a/text.txt b/text.txt\n--- a/text.txt\n+++ b/text.txt\n"
+        write("one.patch", header + hunk)
+        write("two.patch", header + "@@ -3,0 +4 @@\n+Y\n")
+        check("đã có trong" in refused(lambda: commit(patches=[os.path.join(root, "one.patch"),
+                                                              os.path.join(root, "two.patch")])),
+              "hai --patch trên một file bị từ chối")
+        commit(patches=[os.path.join(root, "one.patch")])
+        check(show("text.txt") == "1\nX\n3\n", "--patch có header: áp đúng hunk đã chọn")
+    print(f"selftest: {'OK' if all(results) else str(results.count(False)) + ' lỗi'} ({len(results)} phép kiểm)")
+    return 0 if all(results) else 1
+
+
 def main(argv):
-    if len(argv) < 2 or argv[1] not in ("list", "commit"):
+    if len(argv) < 2 or argv[1] not in ("list", "commit", "selftest"):
         sys.exit(__doc__)
+    if argv[1] == "selftest":
+        sys.exit(cmd_selftest())
     root = git(["rev-parse", "--show-toplevel"], os.getcwd()).strip().decode()
     if argv[1] == "list":
         cmd_list(root, argv[2:])
         return
-    message, hunk_specs, wholes, patches = None, [], [], []
+    message, hunk_specs, wholes, patches, id_specs = None, [], [], [], []
     args = iter(argv[2:])
     for arg in args:
         if arg == "-m":
@@ -193,11 +356,13 @@ def main(argv):
             wholes.append(next(args))
         elif arg == "--patch":
             patches.append(next(args))
+        elif arg == "--ids":
+            id_specs.append(next(args))
         else:
             sys.exit(f"tham số lạ: {arg}")
-    if not message or not (hunk_specs or wholes or patches):
+    if not message or not (hunk_specs or wholes or patches or id_specs):
         sys.exit(__doc__)
-    cmd_commit(root, message, hunk_specs, wholes, patches)
+    cmd_commit(root, message, hunk_specs, wholes, patches, id_specs)
 
 
 if __name__ == "__main__":

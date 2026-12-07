@@ -7,6 +7,7 @@ Xem docs/Editor/MergeAudit.md.
   merge_audit.py refs   [<a>..<b> | <commit>] [--repo .] [--top 60]
   merge_audit.py replay <merge>... | --range <a>..<b> [--repo .] [--find-renames <n>]
   merge_audit.py move   <source> <target> [--range <a>..<b>] [--keep-source] [--dry-run] [--repo .]
+  merge_audit.py squash [--repo .] [-m <repo>=<file>]... [--dry-run]
 
 <merge> mặc định HEAD, phải là commit hai cha. Mã thoát: 0 sạch · 1 có phát hiện · 2 dùng sai hoặc git lỗi.
 """
@@ -742,6 +743,182 @@ def cmd_move(a):
     return 0
 
 
+# ---------------------------------------------------------------- squash
+
+class Node:
+    """Một repo trong cây dự án + submodule: commit chưa push của nhánh đang checkout, phần phải giữ, phần gộp."""
+
+    def __init__(self, path, label):
+        self.path, self.label = path, label
+        self.children, self.remap = [], {}
+        self.new_head = None
+
+
+def other_tips(repo, branch):
+    """(sha, tên) của mọi ref và HEAD worktree khác nhánh đang gộp; commit chúng giữ không được biến mất."""
+    tips = []
+    for line in git(repo, "for-each-ref", "--format=%(objectname) %(refname)").splitlines():
+        sha, _, name = line.partition(" ")
+        if name != f"refs/heads/{branch}":
+            tips.append((sha, name.replace("refs/heads/", "").replace("refs/remotes/", "")))
+    # Worktree có nhánh đã nằm trong ref; chỉ worktree tách rời cần thêm. Không so đường dẫn: submodule báo worktree
+    # chính bằng thư mục .git/modules của nó.
+    for block in git(repo, "worktree", "list", "--porcelain").split("\n\n"):
+        lines = block.splitlines()
+        if "detached" in lines:
+            wt = next((x[9:] for x in lines if x.startswith("worktree ")), "?")
+            tips += [(x[5:], f"worktree tách rời {wt}") for x in lines if x.startswith("HEAD ")]
+    return tips
+
+
+def link_history(repo, path, skip):
+    """Mọi commit submodule mà một commit của repo (ngoài skip) từng trỏ tới ở path: {sha con: mô tả commit cha}."""
+    out, cur = {}, None
+    for line in git(repo, "log", "--all", "--format=C %H", "--raw", "--no-abbrev", "--", path).splitlines():
+        if line.startswith("C "):
+            cur = line[2:]
+        elif line.startswith(":") and cur not in skip:
+            sha = line.split("\t")[0].split()[3]
+            if not set(sha) <= {"0"}:
+                out.setdefault(sha, cur)
+    return out
+
+
+def plan_squash(path, label, pins):
+    """Dựng Node từ trên xuống. pins: {sha của repo này: lý do} — commit repo cha còn trỏ tới sau khi gộp."""
+    n = Node(path, label)
+    n.branch = git(path, "symbolic-ref", "-q", "--short", "HEAD", ok=(0, 1)).strip()
+    if not n.branch:
+        raise Usage(f"{label}: HEAD tách rời (detached); checkout nhánh trước khi gộp")
+    rc, up, _ = git_rc(path, "rev-parse", "--verify", "-q", "@{upstream}")
+    if rc:
+        raise Usage(f"{label}: nhánh {n.branch} không có upstream; chưa biết commit nào đã push")
+    n.upstream, n.head = up.strip(), resolve(path, "HEAD")
+    n.upstream_name = git(path, "rev-parse", "--abbrev-ref", "@{upstream}").strip()
+    n.commits = git(path, "rev-list", "--reverse", "--topo-order", f"{n.upstream}..HEAD").split()
+    if git(path, "rev-list", "--merges", f"{n.upstream}..HEAD").strip():
+        raise Usage(f"{label}: có merge commit trong commit chưa push; chỉ gộp được chuỗi thẳng")
+    index = {c: i for i, c in enumerate(n.commits)}
+    floor, n.why = -1, ""
+    marks = [(sha, f"ref {name}") for sha, name in other_tips(path, n.branch)] + [(s, r) for s, r in pins.items()]
+    for sha, why in marks:
+        rc, mb, _ = git_rc(path, "merge-base", sha, "HEAD")
+        i = index.get(mb.strip(), -1) if rc == 0 else -1
+        if i > floor:
+            floor, n.why = i, why
+    n.keep, n.squash = n.commits[:floor + 1], n.commits[floor + 1:]
+    n.base = n.keep[-1] if n.keep else n.upstream
+    head_links = gitlinks(path, "HEAD")
+    for sub, sha in sorted(head_links.items()):
+        sub_path = os.path.join(path, sub)
+        if not os.path.exists(os.path.join(sub_path, ".git")):
+            continue
+        sub_pins = {s: f"{label} {c[:8]} trỏ tới" for s, c in link_history(path, sub, set(n.squash)).items()}
+        if resolve(sub_path, "HEAD") != sha:
+            sub_pins[sha] = f"{label} HEAD trỏ tới (submodule đang ở commit khác)"
+        rc = git_rc(path, "diff", "--cached", "--quiet", "--", sub)[0]
+        if rc:
+            raise Usage(f"{label}: con trỏ {sub} có thay đổi đã stage; commit hay bỏ stage trước khi gộp")
+        n.children.append((sub, plan_squash(sub_path, posixpath.join(label, sub) if label != "." else sub, sub_pins)))
+    return n
+
+
+def walk(n):
+    yield n
+    for _, c in n.children:
+        yield from walk(c)
+
+
+def print_plan(n):
+    print(f"{n.label}: nhánh {n.branch}, {len(n.commits)} commit chưa có trên {n.upstream_name}")
+    if n.keep:
+        print(f"  giữ {len(n.keep)} tới {n.keep[-1][:8]} — {n.why}")
+    print(f"  gộp {len(n.squash)}" + (" → 1" if len(n.squash) > 1 else " (không cần gộp)"))
+    for c in n.squash:
+        print(f"    {short(n.path, c)}")
+
+
+def apply_squash(n, messages, dry):
+    """Gộp từ dưới lên: submodule trước, rồi repo này với con trỏ trỏ tới commit gộp của submodule."""
+    for sub, child in n.children:
+        apply_squash(child, messages, dry)
+        old_link = gitlinks(n.path, "HEAD").get(sub)
+        if child.new_head and old_link == child.head:
+            n.remap[sub] = child.new_head
+    if len(n.squash) < 2 and not n.remap:
+        return
+    if not n.squash:
+        raise Usage(f"{n.label}: con trỏ {', '.join(n.remap)} phải đổi mà mọi commit chưa push phải giữ")
+    msg = messages.get(n.label)
+    if msg is None and len(n.squash) == 1:
+        msg = git(n.path, "log", "-1", "--format=%B", n.squash[0])
+    if msg is None:
+        n.new_head = "?"
+        return
+    if dry:
+        n.new_head = "(thử)"
+        return
+    tree = resolve_tree(n)
+    _, out = git_io(n.path, "commit-tree", tree, "-p", n.base, "-F", "-", data=msg)
+    new = out.strip()
+    changed = set(git(n.path, "diff", "--name-only", "--no-renames", n.head, new).splitlines())
+    if changed != set(n.remap):
+        raise Usage(f"{n.label}: commit gộp {new[:8]} khác đỉnh cũ ở {sorted(changed ^ set(n.remap))}; chưa đổi nhánh")
+    git(n.path, "update-ref", "-m", f"merge_audit squash: {len(n.squash)} commit", f"refs/heads/{n.branch}", new, n.head)
+    for sub, sha in n.remap.items():
+        line = git(n.path, "ls-files", "-s", "--", sub).split()
+        if line and line[1] == n.head_links_old[sub]:
+            git(n.path, "update-index", "--cacheinfo", f"160000,{sha},{sub}")
+    n.new_head = new
+    print(f"{n.label}: {n.head[:8]} → {new[:8]} (bản cũ còn ở reflog); cây giống đỉnh cũ"
+          + (f", trừ con trỏ {', '.join(sorted(n.remap))}" if n.remap else ""))
+
+
+def resolve_tree(n):
+    """Cây của đỉnh cũ, con trỏ submodule thay bằng commit gộp; dựng trong index tạm, index thật không đổi."""
+    n.head_links_old = gitlinks(n.path, "HEAD")
+    if not n.remap:
+        return git(n.path, "rev-parse", "HEAD^{tree}").strip()
+    tmp = os.path.join(git(n.path, "rev-parse", "--absolute-git-dir").strip(), "merge_audit_squash.index")
+    env = {"GIT_INDEX_FILE": tmp}
+    try:
+        git_io(n.path, "read-tree", "HEAD", env=env)
+        for sub, sha in n.remap.items():
+            git_io(n.path, "update-index", "--cacheinfo", f"160000,{sha},{sub}", env=env)
+        return git_io(n.path, "write-tree", env=env)[1].strip()
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
+def cmd_squash(a):
+    messages = {}
+    for item in a.message or []:
+        label, sep, file = item.partition("=")
+        if not sep:
+            raise Usage(f"-m {item}: cần <repo>=<file>, repo là '.' hoặc đường dẫn submodule như khi in kế hoạch")
+        with open(file, encoding="utf-8") as f:
+            messages[label] = f.read()
+    root = plan_squash(a.repo, ".", {})
+    nodes = list(walk(root))
+    unknown = set(messages) - {n.label for n in nodes}
+    if unknown:
+        raise Usage(f"-m cho repo không có trong cây: {', '.join(sorted(unknown))}")
+    for n in nodes:
+        print_plan(n)
+    apply_squash(root, messages, dry=True)
+    missing = [n.label for n in nodes if n.new_head == "?"]
+    if missing:
+        print(f"cần message (-m <repo>=<file>) cho: {', '.join(missing)}")
+        return 0 if a.dry_run else 2
+    if a.dry_run:
+        return 0
+    for n in nodes:
+        n.new_head, n.remap = None, {}
+    apply_squash(root, messages, dry=False)
+    return 0
+
+
 # ---------------------------------------------------------------- cli
 
 def build_parser():
@@ -784,7 +961,13 @@ def build_parser():
     m.add_argument("--dry-run", action="store_true", help="dựng và kiểm bản chép, không đổi nhánh nào")
     m.set_defaults(run=cmd_move)
 
-    for sp in (p, l, s, f, r, m):
+    q = sub.add_parser("squash", help="gộp commit chưa push của dự án và submodule, giữ commit ref khác hay repo cha còn trỏ")
+    q.add_argument("-m", "--message", action="append", metavar="REPO=FILE",
+                   help="message cho repo ('.' hay đường dẫn submodule); cần khi gộp từ hai commit trở lên")
+    q.add_argument("--dry-run", action="store_true", help="in phần giữ, phần gộp của từng repo, không đổi gì")
+    q.set_defaults(run=cmd_squash)
+
+    for sp in (p, l, s, f, r, m, q):
         sp.add_argument("--repo", default=".")
         sp.add_argument("--top", type=int, default=40, help="số dòng tối đa mỗi mục")
     return ap

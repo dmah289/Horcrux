@@ -28,10 +28,11 @@
   Library. Việc cần Editor thì hỏi ngay đầu task làm ở đâu; được làm ở checkout chính thì giữ kiểu xuống dòng của file gốc,
   không commit nếu developer chưa bảo.
 - **Gộp commit khi việc xong:** chỉ gộp commit của chính việc đó, chưa push, liền nhau, không xen commit của người hay phiên
-  khác; đã push thì gộp phải force push, hỏi riêng. Dự án và submodule gộp cùng lượt: gộp submodule trước, rồi các commit
-  trỏ con trỏ ở dự án gộp thành một commit trỏ tới commit gộp đó; để lại con trỏ cũ thì lịch sử dự án trỏ tới commit
-  submodule không nhánh nào giữ, checkout bản cũ hỏng. Không có rebase tương tác: index sạch thì `git reset --soft <commit
-  trước cụm>` rồi commit lại theo pathspec; soát `git diff <đầu cũ> <đầu mới>` rỗng trước khi báo xong.
+  khác; đã push thì gộp phải force push, hỏi riêng. Commit submodule chưa push mà commit dự án đã push, nhánh hay worktree
+  khác trỏ tới cũng phải giữ: gộp qua nó thì checkout commit dự án đó hỏng submodule. Dự án và submodule gộp cùng lượt,
+  submodule trước, commit gộp của dự án trỏ tới commit gộp của submodule. Công cụ: `merge_audit.py squash`
+  (`docs/Editor/MergeAudit.md`) — tìm mốc giữ từng repo, ghi commit gộp từ cây đỉnh cũ nên không sót file dời, xoá;
+  chạy `--dry-run` trước và đưa phần giữ, phần gộp vào báo cáo.
 
 ## Đối chiếu
 
@@ -113,6 +114,9 @@ chạm, tiêu chí nghiệm thu; thiếu thì báo về, không tự đi đọc 
   không nhận kết luận; agent làm phân xử từng phát hiện bằng bằng chứng, nêu cả phát hiện bác bỏ.
 - **Subagent nền dùng chung browser pane:** lệnh không có `tabId` đi vào tab đang ở trước. Agent chính mở tab riêng
   (`tabs_create`) và truyền `tabId` trong mọi lệnh. Brief nghiên cứu web chỉ cho tìm kiếm và tải trang.
+- **Báo cáo subagent cần giữ làm bằng chứng** (khảo sát, nghiên cứu mà quyết định sau dựa vào): trích nguyên văn từ
+  transcript vào file trong repo bằng `Agent/Tools~/context_audit.py digest --show <#>`, đầu file ghi là output model
+  chưa kiểm; không gõ lại qua model — tốn output, và bản gõ lại đã là bản tóm, mất câu trích.
 
 ## Phiên mới
 

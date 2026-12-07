@@ -29,3 +29,15 @@
 `2026-11` · vấp 1 · đã đo · đúng với brief giao subagent tìm web
 **Thấy:** ba brief ghi "tối đa khoảng 25–30 lệnh" kết thúc sau 11–15 lệnh với báo cáo mỏng; một brief ghi "ít nhất 15 lượt tìm khác nhau, tối đa 45 lệnh" chạy 39 lệnh và tìm ra nguồn tốt nhất của đợt. **Vì:** trần được đọc như ngân sách phải ở xa bên dưới *(suy luận)*.
 **Làm:** đặt sàn số truy vấn khác nhau kèm dạng truy vấn mẫu, trần chỉ là cận trên.
+
+### Cùng một câu hỏi đã hỏi ở hai phiên chạy song song
+`2026-12` · vấp 1 · đã đo · đúng với một phiên điều phối cùng các phiên con đều hỏi developer
+**Thấy:** phiên điều phối ghi một quyết định là đã chốt theo câu trả lời trong phiên mình và báo các phiên con; cùng câu đó developer đã trả lời khác ở một phiên con, câu sau mới có hiệu lực — phải sửa lại tài liệu ba nơi và báo lại các phiên. **Vì:** mỗi phiên chỉ thấy câu trả lời trong phiên của nó; developer trả lời ở nơi câu hỏi hiện ra. **Làm:** một câu hỏi chỉ hỏi ở một phiên, phiên giữ ngữ cảnh của nó; brief cho phiên khác ghi câu đó đang chờ ở đâu và dặn không hỏi lại. Trước khi ghi một quyết định là đã chốt, đọc câu trả lời ở mọi phiên đã hỏi; hai câu chọi nhau thì hỏi lại đúng chỗ va (`workflow` › Dừng và hỏi).
+
+### Ghi chú bàn giao của phiên con mất khi archive phiên đó
+`2026-11` · vấp 1 · đã đo · đúng với Claude Desktop, phiên con ghi vào thư mục ghi chú của app
+**Thấy:** hai thư mục ghi chú bàn giao của phiên con mất sau khi archive hai phiên đó; chỉ còn thư mục của phiên chính. **Vì:** app xoá thư mục ghi chú mang id của phiên khi archive phiên ấy. **Làm:** phiên con ghi bàn giao vào repo (một file một phiên, trong thư mục của đợt việc), không vào thư mục ghi chú của app; ghi chú cần giữ thì chép vào repo trước khi archive. Gom việc dở của nhiều phiên: đọc các file bàn giao trước, mở `list_events` chỉ khi chúng chưa đủ.
+
+### Commit theo danh sách `git diff --name-only` thiếu phần xoá của file dời
+`2026-12` · vấp 1 · đã đo · đúng với danh sách đường dẫn dựng từ `git diff` cho `git commit -- <paths>` hay `--pathspec-from-file`
+**Thấy:** gộp commit bằng `reset --soft` rồi commit theo danh sách `git diff --cached --name-only`: commit gộp còn giữ một `.meta` mà cụm đã xoá; chỉ `git diff <đỉnh cũ> <đỉnh mới>` lộ ra. **Vì:** `git diff` mặc định dò rename; file xoá giống ≥ 50% một file mới hiện thành một dòng chỉ mang tên mới, tên cũ không vào pathspec. **Làm:** danh sách đường dẫn cho pathspec lấy bằng `--no-renames`; gộp commit dùng `merge_audit.py squash` (ghi từ cây, không qua danh sách); mọi lần viết lại lịch sử so cây đỉnh cũ với đỉnh mới trước khi báo xong.
