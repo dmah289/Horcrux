@@ -36,3 +36,8 @@
 `2026-12` · gặp 1 · thêm mới · nguồn: bộ phận xác nhận
 **Tình huống:** bình Pack là Spine, cần loé, vòng, sao lúc nhận, phun, sập nắp. **Quyết định:** trong Spine chỉ có hình, chuyển động và vệt chuyển động (slot `trail`); cả 51 slot đều blend normal. Mọi ánh sáng là hạt riêng, code phát theo event hoặc theo tile thật. **Vì:** ① code chọn được lúc và chỗ phát, còn event trong clip thì cố định · ② mỗi lần phát ngẫu nhiên nên Hit lặp không thành bản sao · ③ hạt có material cộng màu và dùng texture chung của bộ VFX, không phải nhét vào atlas Spine · ④ chỉnh hạt không phải xuất lại Spine. Hoạ sĩ anim xác nhận cả bốn lý do. **Áp khi:** vật có anim Spine cần ánh sáng, tia, lấp lánh ăn theo nhịp gameplay.
 **Liên quan:** `VFX` › Hiệu ứng giới thiệu bị vỡ ảnh, mờ — đổi Spine sang hạt · `VFX` › Booster làm việc qua nhiều pha — mỗi pha một hiệu ứng, mạnh nhất ở pha chốt **Hiện thực:** `docs/Editor/SpineJson.md` · `docs/Editor/PrefabYaml.md`
+
+### Vật rời kệ — bụi nổ tại chỗ cũ, rời cache hay box thì không
+`2026-12` · gặp 1 · thêm mới · nguồn: developer nói
+**Tình huống:** tile rời kệ (tap, nam châm), kể cả tile cuối trước khi nhấc lên tada. **Quyết định:** bụi PF_Puff nổ tại chỗ cũ; tile rời ô cache hay box thì không. **Vì:** để tạo khác biệt, không có lý do gì đặc biệt hơn. **Áp khi:** đánh dấu vật rời chỗ đứng gốc trên bàn, khác với rời chỗ chờ tạm.
+**Liên quan:** `VFX` › Vệt bay của vật đứng diễn tại chỗ — chỉ bật khi vật rời chỗ **Hiện thực:** `Assets/_CategoryJam/Scripts/Feel.md`
