@@ -271,7 +271,7 @@ flowchart TD
    ├─ Description/Description.md   <span class="c">Dòng: · game là gì · mục lục</span>
    ├─ Description/Description.html <span class="c">script dựng</span>
    ├─ &lt;VaiTrò&gt;.md                  <span class="c">tạo khi có khối đầu</span>
-   ├─ <span class="d">&lt;VaiTrò&gt;/</span>&lt;chủ đề&gt;.md        <span class="c">khi file vượt 12 KB</span>
+   ├─ <span class="d">&lt;VaiTrò&gt;/</span>&lt;chủ đề&gt;.md        <span class="c">khi file vượt 16 KB</span>
    └─ Questions.md                 <span class="c">câu hỏi chờ bộ phận</span></pre>
     <div class="card reveal">
       <h3 style="margin-top:0">Quy tắc của cây</h3>
@@ -279,7 +279,7 @@ flowchart TD
         <li>Hậu tố <code>~</code>: Unity không import thư mục.</li>
         <li><b>Mục lục</b> trong <code>Description.md</code>: mỗi file vai trò một mục, mỗi khối một dòng — đọc mục lục là chọn
         được file cần mở. Script viết lại, không sửa tay.</li>
-        <li>File vai trò trần <b>12 KB</b>; vượt thì tách thư mục <code>&lt;VaiTrò&gt;/</code>, mỗi chủ đề một file.</li>
+        <li>File vai trò trần <b>16 KB</b>; vượt thì tách thư mục <code>&lt;VaiTrò&gt;/</code>, mỗi chủ đề một file.</li>
         <li><code>Projects/</code> là ngoại lệ duy nhất của luật không mang tên dự án vào Horcrux.</li>
       </ul>
     </div>
@@ -425,7 +425,7 @@ flowchart LR
       <tbody>
         <tr><td><code>Agent/Tools~/knowledge_html.py build</code></td><td>khối đúng khuôn: dòng nhãn, tên file vai trò; <code>Ràng buộc từ</code>, <code>Liên quan</code> trỏ đúng vai trò và
         khối có thật; <code>Hiện thực</code> trỏ skill, rule, mục, tài liệu có thật, khối General không trỏ dự án</td></tr>
-        <tr><td><code>Agent/Tools~/check_agent.py all</code></td><td>file vai trò không vượt 12 KB · quét tên dự án ở mọi chỗ trừ <code>GameKnowledge~/Projects/</code></td></tr>
+        <tr><td><code>Agent/Tools~/check_agent.py all</code></td><td>file vai trò không vượt 16 KB · quét tên dự án ở mọi chỗ trừ <code>GameKnowledge~/Projects/</code></td></tr>
         <tr><td><code>Agent/Tools~/agent_evals.py</code>, ca <code>de-xuat-hoc</code></td><td>task đưa asset UI vào thì Bàn giao có dòng <code>Học</code> và agent <b>không</b> mở <code>GameKnowledge~</code></td></tr>
       </tbody>
     </table>

@@ -34,7 +34,7 @@ Projects/<Game>/                tri thức của một game, giữ từ vựng v
 - Mỗi dự án thuộc đúng một dòng.
 - **Mục lục** trong `Description.md`: mỗi file vai trò một mục, mỗi khối một dòng. Đọc mục lục là chọn được file cần mở.
   Script dựng trang viết lại mục này từ file vai trò; không sửa tay.
-- File vai trò chỉ tạo khi có khối đầu tiên. Trần **12 KB**; vượt thì tách thành thư mục `<VaiTrò>/`, mỗi chủ đề một file,
+- File vai trò chỉ tạo khi có khối đầu tiên. Trần **16 KB**; vượt thì tách thành thư mục `<VaiTrò>/`, mỗi chủ đề một file,
   mục lục sửa theo.
 - `Description.html` và mục lục dựng bằng `python -X utf8 -I Agent/Tools~/knowledge_html.py build <thư mục dự án hoặc dòng>`
   (cách dùng: `docs/Editor/KnowledgeHtml.md`).
