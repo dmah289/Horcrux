@@ -48,3 +48,13 @@
 `2026-12` · gặp 1 · thêm mới · nguồn: developer nói
 **Tình huống:** tile cuối nhấc thân lên gần một tile rồi lắc tada tại chỗ. **Quyết định:** bóng bật ở alpha gốc, nằm lại chỗ cũ, co theo độ cao; gốc đứng yên, chỉ thân nhấc. **Vì:** độ cao đọc từ khoảng cách tile–bóng, cùng luật với chuyến bay (cung thấp, bóng đi thẳng dưới đất). Tìm hiểu thêm (chưa xác nhận): thiếu bóng thì vừa nhấc vừa to lên đọc thành phóng to tại chỗ; bóng neo vật vào chỗ cũ, cho thấy nó đã rời bàn. **Áp khi:** vật 2D phải đọc ra đang nhấc khỏi mặt bàn, không có camera 3D.
 **Liên quan:** `Anim` › Vật cuối của level được diễn riêng trước khi rời chỗ — nhấc, lắc "tada", lấy đà **Hiện thực:** `Assets/_CategoryJam/Scripts/Feel.md`
+
+### Tile đang giấu thông tin — lớp che phủ cả mặt, tan đi khi lộ
+`2026-12` · gặp 1 · thêm mới · nguồn: developer nói
+**Tình huống:** tile "?" (Hidden): người chơi chưa biết tile là gì cho tới khi tile bên cạnh rời kệ. **Quyết định:** đám mây xanh nhạt mang dấu "?" xanh phủ kín mặt tile, rộng hơn khung khoảng 3%, nằm ở lớp riêng trên icon, tan đi lúc lộ. **Vì:** game thị trường đã làm vậy và hợp style tile của game; lớp che cả mặt đọc ra "có thứ đang bị che", không bị đọc thành một tile mang icon "?"; mây là thứ tan được nên khớp luật lật; xanh cùng họ màu chủ đạo nên tile ẩn chìm hơn icon thật, không giành chỗ của tile đang chơi được. **Áp khi:** vật trên bàn tạm giấu thông tin và lộ ra theo một luật của bàn.
+**Liên quan:** `Anim` › Anim của vật cản lặp nhiều lần mỗi level — gọn để giữ nhịp chơi **Hiện thực:** `Assets/_CategoryJam/Scripts/Level/TileMechanics.md`
+
+### Hai vật buộc đi cùng nhau mà vẫn là hai vật — dính bằng chất dẻo ở khe, giữ khía tách
+`2026-12` · gặp 1 · thêm mới · nguồn: developer nói
+**Tình huống:** cặp Linked: chạm một tile là lấy cả hai, nhưng mỗi tile vẫn vào box riêng. **Quyết định:** keo hồng dạng chất dẻo chạy dọc tâm khe, cao bằng khung; hai khung nới ngang tới khi chạm nhau, góc bo giữ nguyên nên đáy chỗ nối còn khía lõm. **Vì:** game thị trường làm vậy và hợp style tile; khía lõm cho người chơi thấy cặp này tách ra được khi tap, khiến họ tò mò; keo dẻo gợi "dính, đi cùng nhau", khớp câu luật "Tap one, take both", còn xích gợi bị khoá; hồng tách được khỏi mặt tile trắng và nền xanh. **Áp khi:** hai vật trên bàn gắn với nhau mà mỗi vật vẫn được tính riêng. Lấp kín khe thành một khối thì mất khía, cặp đọc thành một vật to.
+**Liên quan:** `Anim` › Anim của vật cản lặp nhiều lần mỗi level — gọn để giữ nhịp chơi **Hiện thực:** `Assets/_CategoryJam/Scripts/Level/TileMechanics.md`
