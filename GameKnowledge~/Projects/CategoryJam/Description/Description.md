@@ -10,7 +10,7 @@ người chơi gặp.
 ## Mục lục
 
 <!-- knowledge_html.py dựng mục này từ file vai trò; không sửa tay -->
-- [`Art2D`](../Art2D.md) · 8 khối
+- [`Art2D`](../Art2D.md) · 10 khối
   - Hai màn giới thiệu cùng chen vào đầu một level — vật cản mới và công cụ mới
   - Màn giới thiệu chỉ để xem, không có bước tiếp theo — cách đóng
   - Câu mô tả luật trên popup giới thiệu — giọng câu và ai chốt nội dung
@@ -19,9 +19,27 @@ người chơi gặp.
   - Vật cản mới được trình bày như phần thưởng
   - Chữ tên thứ mới trên popup giới thiệu — vật cản và công cụ phối khác nhau
   - Chọn font cho cả game dòng jam
-- [`VFX`](../VFX.md) · 3 khối
+  - Thắng đã chắc mà màn thắng chưa tới — HUD rời màn
+  - Vật nhấc khỏi bàn — bóng nằm lại chỗ cũ để đọc ra độ cao
+- [`VFX`](../VFX.md) · 7 khối
   - Vầng sáng giới thiệu vật cản khác màu VFX phần thưởng
   - Hiệu ứng giới thiệu bị vỡ ảnh, mờ — đổi Spine sang hạt
   - Hiệu ứng màn giới thiệu nhẹ hơn hiệu ứng nhận công cụ
-- [`GameDesign`](../GameDesign.md) · 1 khối
+  - Vệt bay của vật đứng diễn tại chỗ — chỉ bật khi vật rời chỗ
+  - Booster làm việc qua nhiều pha — mỗi pha một hiệu ứng, mạnh nhất ở pha chốt
+  - Hiệu ứng trên vật nhiều màu chở tile nhiều màu — chỗ nào nhiều màu, chỗ nào theo màu chủ
+  - Ánh sáng quanh vật Spine — làm bằng hạt, không vẽ trong xương
+- [`Anim`](../Anim.md) · 5 khối
+  - Nhiều cụm UI cùng rời màn để nhường chỗ màn kết — nhịp và kiểu chuyển động
+  - Vật cuối của level được diễn riêng trước khi rời chỗ — nhấc, lắc "tada", lấy đà
+  - Khoảnh khắc điểm nhấn trong game chill nháp quá nhẹ — tăng tới khi tách khỏi nền
+  - Vật của booster tween bằng code trông cứng, không hồn — chuyển sang anim khung xương của hoạ sĩ
+  - Nhả nhiều vật từ một booster tự động — mỗi vật một lượt diễn trọn, không gộp loạt
+- [`GameDesign`](../GameDesign.md) · 5 khối
   - Chữ luật trên màn giới thiệu vật cản sai với luật thật
+  - Mốc báo thắng — lúc không còn đường thua, không phải lúc trình diễn xong
+  - Vật cuối của level — vật về đích sau cùng, không phải vật người chơi chạm sau cùng
+  - Booster làm hộ người chơi phần việc tự động — vật đại diện chỉ lộ khi đang làm việc
+  - Chỗ đặt vật chứa tile lấy từ thanh chờ — bên nào của thanh
+- [`Audio`](../Audio.md) · 1 khối
+  - Âm của vật cuối — vào đúng nhịp lắc, kéo dài phủ cả chuỗi kết
