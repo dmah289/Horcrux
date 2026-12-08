@@ -41,3 +41,8 @@
 ### Commit theo danh sách `git diff --name-only` thiếu phần xoá của file dời
 `2026-12` · vấp 1 · đã đo · đúng với danh sách đường dẫn dựng từ `git diff` cho `git commit -- <paths>` hay `--pathspec-from-file`
 **Thấy:** gộp commit bằng `reset --soft` rồi commit theo danh sách `git diff --cached --name-only`: commit gộp còn giữ một `.meta` mà cụm đã xoá; chỉ `git diff <đỉnh cũ> <đỉnh mới>` lộ ra. **Vì:** `git diff` mặc định dò rename; file xoá giống ≥ 50% một file mới hiện thành một dòng chỉ mang tên mới, tên cũ không vào pathspec. **Làm:** danh sách đường dẫn cho pathspec lấy bằng `--no-renames`; gộp commit dùng `merge_audit.py squash` (ghi từ cây, không qua danh sách); mọi lần viết lại lịch sử so cây đỉnh cũ với đỉnh mới trước khi báo xong.
+
+### Ca mẫu mới lấy từ dữ liệu thật đỏ dưới một phép kiểm cũ, mà phép kiểm ấy từng được miễn trên chính dữ liệu đó
+`2026-12` · vấp 1 · đã đo · đúng với bộ phép kiểm có ca mẫu, mỗi ca đỏ chỉ được đúng một phép kiểm bắt
+**Thấy:** ca đỏ mới cắt từ một kết quả thật cũng đỏ dưới một phép kiểm cũ; agent sửa input của ca (dời vùng đo theo phần thật vẽ ra) cho nó qua và commit, sau mới thấy phép kiểm cũ đã đỏ đúng kết quả đó trong việc thật và developer đã miễn. **Vì:** miễn ở việc thật là dấu hiệu phép kiểm cũ đỏ giả trên dạng dữ liệu đó; sửa input của ca giấu lỗi của phép kiểm, và ca không còn giống dữ liệu thật.
+**Làm:** ca mẫu giữ nguyên như dữ liệu thật đưa vào. Đỏ dưới phép kiểm khác thì tra lịch sử miễn của phép kiểm ấy trên cùng dữ liệu trước: đã miễn thì sửa phép kiểm và thêm ca làm ca xanh của nó; chưa miễn thì là lỗi thật, báo developer chọn ca khác.
