@@ -77,6 +77,11 @@ số là đại lượng gốc**, không phải đại lượng đã bị núm k
 - **Đối chứng:** mỗi bước của thuật toán có ít nhất một case đỏ khi bỏ bước đó, chạy đối chứng một lần; case đỏ
   oan dạy người đọc bỏ qua màu đỏ. Lỗi chập chờn thì đối chứng với bản chưa sửa trên cùng máy, nhiều lượt, báo tỉ lệ hỏng.
 - **Số đo:** mắt developer trái số đo thì nghi chỗ đo trước.
+- **Cách đo và ngưỡng của một heuristic chọn trên ca có đáp án**, không theo cảm tính trước khi có dữ liệu — cách nghĩ
+  ra trước chưa thử với ca nào thường hỏng (đã đo hai lần: so nguyên văn từng vế bắt 15/39 khối memory đã nâng, theo cụm
+  ba từ bắt 31/39, nhầm 2/34; nới hộp OCR một khoảng cố định ¼ chiều cao kéo khung vào chữ, cap 72 thay vì 39, không nới
+  thì cắt viền, nới tới khi mép hộp toàn nền mới đúng). Lấy đáp án sẵn có (quyết định đã ghi, review trước, ảnh thật đo
+  tay), so vài cách đo và ngưỡng theo số bắt, số nhầm, ghi số cạnh hằng ngưỡng.
 - **Hướng dẫn developer tự làm cũng là output phải nghiệm thu:** mỗi giá trị, thứ tự, tên ô đã dựng thử trên engine.
 - **Vét cạn** khi có đáp án xác định được và một dấu hiệu: *sức* (không gian đầu vào lớn) · *thiên kiến* (ca biên khó nghĩ
   hết) · *tầm nhìn* (chứng minh **vắng mặt**, kể cả state nội bộ sai khi màn hình đúng) · *nhất quán chéo* (nhiều bản buộc
