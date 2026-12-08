@@ -1,6 +1,6 @@
 # UIReskin — dựng, soát, chụp và đo prefab UI theo demo
 
-Code: `Editor/UIReskin/`
+Code: `Editor/UIReskin/` · bản Python của `Layers`: `Editor/UIReskin/Tools~/layers.py`
 
 Bộ hàm tĩnh cho agent khi dựng UI hay art world theo ảnh demo: sửa prefab và tạo variant, dựng node UGUI, soát override và
 reference, đặt 9-slice, tạo sprite asset TMP, chụp canvas và vật world, đo ảnh. Mỗi hàm gọi được bằng **một dòng** từ eval của Editor (MCP
@@ -164,6 +164,25 @@ của hoạ sĩ và lớp phủ đè lên art nhiều tông thì `FitOverlay` �
 có thể kèm viền xám dày khác nhau mỗi cạnh; đo bằng `Runs` ở mép trước khi tin số `max`. `GlowShape.Weight` là bản C# của frag
 trong shader: sửa shader thì sửa theo, test `FitRadialGlow_RecoversRenderedParameters` dùng oracle viết riêng để bắt lệch.
 
+### `Layers` trong Python — `Tools~/layers.py`
+
+Cho công cụ Python đọc lớp chữ art trên ảnh mà không mở Unity (đo hàng loạt ảnh, chạy trong pipeline ngoài Editor). Cùng thước,
+cùng dạng dòng với `DemoCompare.Layers`; sửa một bản thì sửa bản kia cùng lần, selftest chép nguyên đáp án của
+`DemoCompareLayersTests` để bắt hai bản trôi khỏi nhau.
+
+| Gọi | Trả |
+|---|---|
+| `python -X utf8 -P Editor/UIReskin/Tools~/layers.py split <ảnh> --cut col\|row --index N [--from a --to b] [--edge 12 --blend 1]` | các dòng của `Layers(ảnh, cut == col, N, a, b, edge, blend)`, vị trí tính trong ảnh |
+| `split_layers(line, edge=12, blend=1)` sau `sys.path.insert(0, <gốc Horcrux>/Editor/UIReskin/Tools~)` | list `Layer` (`start`, `end`, `first`, `last`, `mean`, `length`, `gradient`, `describe(offset)`) trên dãy pixel RGB bất kỳ: list tuple, mảng numpy N×3; vị trí tính từ đầu dãy |
+| `step(a, b)`, `channel_delta(a, b)`, `FLAT_SPAN`, `EDGE`, `BLEND` | thước tổng lệch ba kênh, kênh lệch nhất, ngưỡng gradient và mặc định, như bản C# |
+| `layers.py selftest` | các ca của test C# (khử răng cưa, gradient, nhiễu, `blend` 0), `--from`/`--to`, cắt theo hàng |
+
+Ảnh nạp bằng OpenCV, bỏ alpha như `Texture2D.LoadImage` rồi đọc `Color32`; gốc trên trái. Người gọi cần nền trong suốt thành một
+lớp (nhân alpha trước) thì tự nạp ảnh rồi gọi `split_layers` trên dãy của mình. Phụ thuộc `opencv-python-headless`, `numpy` (cài
+như `docs/Editor/VideoDemo.md` › Cài đặt); `split_layers` một mình không cần thư viện nào. Chạy bằng `-P`, không `-I`, cùng lý do
+ở VideoDemo. Phép kiểm đỏ được: Horcrux `MutateCheck` trên bản chép của file, mỗi bước (bỏ dải pha, gộp lớp, thước giữa hai pixel
+kề, lõi bỏ mép, ngưỡng gradient, cộng `from`, đổi BGR sang RGB) bỏ đi thì selftest đỏ.
+
 ## Ví dụ eval
 
 Eval của MCP: viết đủ namespace, `UnityEngine.Object` thay `Object`; type `internal` không gọi được.
@@ -210,6 +229,8 @@ nút khoá trên demo (477, 2063) và trong ảnh Play (479, 2026): mean 5.54, p
 phóng 2 lần thay bốn script ghép ảnh viết tay.
 
 ## Mở rộng sau
+
+- `LayerDiff` trong `layers.py`, khi có công cụ Python cần so demo với ảnh chụp lớp theo lớp; hôm nay chỉ có người gọi `split_layers`.
 
 - `FitRadialGlow` nhận vùng của rect nền trên demo, khi có nền không phủ kín demo (panel, popup). Bản hiện tại coi cả ảnh là rect.
 - Fit cho shader gradient khác (`vertical_screen_gradient`) theo cùng khuôn `GlowShape` + hồi quy màu, khi có màn dựng bằng nó.
