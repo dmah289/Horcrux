@@ -91,6 +91,11 @@ số là đại lượng gốc**, không phải đại lượng đã bị núm k
 - **Chỗ nhiều vật chồng nhau trên ảnh** thì định vị vật bằng toạ độ runtime của nó ở frame đó rồi mới lấy mẫu.
 - **Điều kiện đo** (chế độ render, đơn vị, quality): số trong tài liệu mang theo đơn vị và điều kiện nó được đo; công cụ
   kiểm đổi điều kiện (chụp ở chế độ render khác) không chứng minh gì cho điều kiện kia.
+- **Model chạy GPU qua thư viện ngoài** (onnxruntime, cuDNN) có thể sập ở đúng một hình dạng tensor trong khi các hình
+  dạng lân cận vẫn chạy (đã đo: một lô 2×3×48×320 sập, 23 cỡ khác chạy; bộ ảnh đo và selftest với mô hình giả đều xanh).
+  Input có hình dạng đổi theo dữ liệu (cỡ lô, độ rộng) thì dò một lưới hình dạng trên runtime thật bằng input tổng hợp,
+  mỗi hình dạng một tiến trình, vì lỗi CUDA làm hỏng ngữ cảnh của cả tiến trình. Script bọc lỗi runtime GPU bằng đường
+  lùi CPU: đọc lại đúng input đó và ghi provider thật vào đầu ra.
 - **Play qua công cụ chạy trên save thật của developer:** sao lưu đúng các key sẽ chạm trước khi vào, trả lại và so khớp
   trước khi báo (`docs/Editor/Probe.md`). Dừng ở phần tĩnh (code, YAML, eval không vào Play) khi thứ cần kiểm developer cảm
   được.
