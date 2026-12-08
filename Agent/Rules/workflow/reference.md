@@ -159,3 +159,8 @@ phiên mới vượt ngưỡng ngay, tốn gấp nhiều lần. Nên tiêu chí 
 > **Nền tảng** — heredoc dài (script vài chục dòng, file Markdown dài qua `<<'EOF'`) có lúc dừng với `unexpected EOF while
 > looking for matching` quote và không ghi gì; chưa rõ nguyên nhân, chạy từng đoạn riêng thì được. Script, văn bản quá vài
 > chục dòng ghi bằng Write rồi chạy file, hoặc sửa bằng Edit. Script thay chuỗi viết tay thì `assert count == 1` trước khi ghi.
+
+> **Nền tảng** — Git Bash (MSYS2) đổi đối số mở đầu bằng `/` thành đường dẫn Windows trước khi chuyển cho file `.exe`:
+> lệnh gạch chéo của một CLI (`<cli> -p /quota`) tới nơi thành `D:/Program Files/Git/quota`. Với CLI agent, lời gọi đó
+> thành một câu hỏi thường và tốn một lượt hạn mức. Gõ `MSYS_NO_PATHCONV=1` trước lệnh; script gọi qua `subprocess`
+> không bị đổi.
