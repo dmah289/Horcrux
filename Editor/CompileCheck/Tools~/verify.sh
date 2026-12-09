@@ -18,6 +18,8 @@
 #   chạy tới cuối (kể cả FAIL) ghi last-run: agent đã có kết quả để báo, hook không ép chạy lại.
 #   UNITY_CLI ép đường dẫn unity.exe (mặc định tìm `unity` trên PATH). Chạy từ gốc project hoặc đặt --project.
 #   --print-builder  in builder sẽ dùng (`dotnet` hoặc đường dẫn Windows của MSBuild.exe) rồi thoát; không có builder thì mã 1.
+#   Mỗi lượt chạy trước tiên plan_drift.py: file bản tạm của một Plan Horcrux đổi mà Plan không đổi thì in tên Plan và file,
+#   dòng cuối kèm `· cảnh báo: n Plan lệch bản tạm`. Chỉ cảnh báo, không đổi mã thoát.
 set -u
 PROJECT="$PWD"; CSPROJ=""; TESTS=""; UNITY=1; RUN_TESTS=1; ALL_TESTS=0; TIMEOUT=600; FIRST_TIMEOUT=150; READY_WAIT=600; PRINT_BUILDER=0; FORCE_BUILD=0
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -42,7 +44,7 @@ if [ -n "${UNITY_CLI:-}" ]; then U="$UNITY_CLI"
 elif command -v unity >/dev/null 2>&1; then U="$(command -v unity)"
 else U="/c/Users/$USERNAME/AppData/Local/Unity/bin/unity.exe"; fi
 W="$(cygpath -w "$PROJECT")"
-FAIL=""; KNOWN_FAIL=""
+FAIL=""; KNOWN_FAIL=""; DRIFT=""
 
 # Một trường của object JSON đầu tiên trên stdin. CLI in thêm một dòng hint sau JSON nên không json.load thẳng.
 jfield() { python -X utf8 -I -c '
@@ -63,10 +65,10 @@ print("" if cur is None else (json.dumps(cur, ensure_ascii=False) if isinstance(
 # mốc này. Fail có sẵn không chặn mốc, không thì assembly còn fail từ trước làm hook chặn mọi lượt.
 finish() {
   mkdir -p "$PROJECT/Library/HorcruxVerify" && date +%s > "$PROJECT/Library/HorcruxVerify/last-run"
-  [ -n "$FAIL" ] && { echo "verify: FAIL$FAIL"; exit 1; }
+  [ -n "$FAIL" ] && { echo "verify: FAIL$FAIL$DRIFT"; exit 1; }
   echo "$(date +%s)${1:-}" > "$PROJECT/Library/HorcruxVerify/last-ok"
-  [ -n "$KNOWN_FAIL" ] && { echo "verify: FAIL tests chỉ là fail có sẵn ($KNOWN_FAIL), 0 fail mới — đã ghi mốc last-ok ($SECONDS s)"; exit 1; }
-  echo "verify: OK${1:-} ($SECONDS s)"; exit 0
+  [ -n "$KNOWN_FAIL" ] && { echo "verify: FAIL tests chỉ là fail có sẵn ($KNOWN_FAIL), 0 fail mới — đã ghi mốc last-ok ($SECONDS s)$DRIFT"; exit 1; }
+  echo "verify: OK${1:-} ($SECONDS s)$DRIFT"; exit 0
 }
 
 # Builder: MSBUILD › dotnet › MSBuild mới nhất của Rider hay Visual Studio. Đặt MSB (rỗng là dotnet); không có thì in lý do, trả 1.
@@ -96,6 +98,14 @@ if [ $PRINT_BUILDER -eq 1 ]; then
   if [ -n "$MSB" ]; then cygpath -w "$MSB"; else echo dotnet; fi
   exit 0
 fi
+
+# Bản tạm lệch Plan: hook Stop buộc chạy verify sau mỗi lần agent sửa .cs, mà bản tạm luôn là code, nên đây là chỗ chắc
+# chắn chạy trước khi báo xong. Chạy đầu tiên vì rẻ (<1 s) và các bước sau có thể dừng sớm; dòng cuối mang số Plan lệch.
+DRIFT_OUT="$(python -X utf8 -I "$HERE/plan_drift.py" --project "$PROJECT" 2>&1)"
+case $? in
+  1) echo "$DRIFT_OUT"; DRIFT=" · cảnh báo: $(echo "$DRIFT_OUT" | grep -c '^plan_drift: Plans/') Plan lệch bản tạm" ;;
+  2) echo "$DRIFT_OUT" ;;
+esac
 
 # Dấu lượt đang chạy cho hook Stop: verify chạy nền thì file .cs sửa trước giờ bắt đầu sẽ có mốc khi lượt xong, hook không
 # ép agent trả lời giữa lúc chờ. Dòng: <pid> <giờ bắt đầu epoch>; pid Windows khi có (/proc/$$/winpid của Git Bash) để

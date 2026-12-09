@@ -1,7 +1,7 @@
 # CompileCheck — một lệnh kiểm sau mỗi task
 
 `verify.sh` chạy các phép kiểm mà mọi task code đều cần, theo thứ tự rẻ tới đắt, và in một dòng kết quả kèm số giây cho mỗi
-bước: Unity recompile trong Editor đang mở (Editor không mở thì build các csproj Unity sinh bằng `dotnet` hoặc MSBuild) →
+bước: bản tạm lệch Plan (`plan_drift.py`, chỉ cảnh báo) → Unity recompile trong Editor đang mở (Editor không mở thì build các csproj Unity sinh bằng `dotnet` hoặc MSBuild) →
 test EditMode **bị chạm bởi file đổi từ lượt test trước** (`affected_tests.py`; `--all-tests` thì cả assembly). Mã thoát 1 khi một bước hỏng, nên
 dùng được làm điều kiện commit.
 
@@ -13,7 +13,7 @@ dùng được làm điều kiện commit.
 | Đầu vào | csproj ở gốc project do Unity sinh (gitignore) · Editor đang mở project (`unity status` ra `ready`) · tên assembly test EditMode |
 | Ranh giới | tool chỉ **chạy và tóm tắt**; sửa lỗi là việc đọc code sau đó. Không chạy PlayMode: PlayMode cần Play và chiếm Editor, developer chạy trong Test Runner |
 | Chỗ đặt | `Editor/CompileCheck/Tools~/verify.sh`: thư mục đuôi `~` Unity không import. Không có C# |
-| Công cụ anh em | `affected_tests.py` — chọn test bị chạm, verify.sh gọi (mục Chọn test) · `plan_check.py` — kiểm code của Plan trước khi giao (mục cùng tên) · `define_check.py` — biên dịch khối bọc define nền tảng không thuộc target đang mở (mục cùng tên); hỏi builder qua `verify.sh --print-builder` |
+| Công cụ anh em | `affected_tests.py` — chọn test bị chạm, verify.sh gọi (mục Chọn test) · `plan_check.py` — kiểm code của Plan trước khi giao (mục cùng tên) · `define_check.py` — biên dịch khối bọc define nền tảng không thuộc target đang mở (mục cùng tên) · `plan_drift.py` — bản tạm đổi mà Plan không đổi, verify.sh gọi đầu mỗi lượt (mục cùng tên); hỏi builder qua `verify.sh --print-builder` |
 
 **Cố ý KHÔNG làm**
 
@@ -138,6 +138,7 @@ build (chỉ khi không Editor hay recompile LỖI) 3 s mỗi csproj khi đã bu
 | `unity: Editor đang <state>, chờ ready` rồi `vẫn <state> sau n s` | Editor kẹt ở hộp thoại, hoặc import lâu hơn `--ready-wait` | nhìn Editor; import nặng thì tăng `--ready-wait`; dòng `cửa sổ: <tiêu đề>` in kèm liệt kê cửa sổ đang hiện của Editor |
 | `unity: Editor chưa mở project` | không Editor nào mở project này | mở Editor, hoặc `--no-unity` (không Refresh được nên csproj có thể cũ) |
 | bước test im lặng chạy lại một lần rồi mới ra kết quả | Unity CLI bản mới đổi lệnh test: `--filter-type`, `--mode editor`, `--format json` in mỗi test một dòng; bản cũ dùng `--filter_type`, `--mode EditMode`, `--result-only` | không phải lỗi: `verify.sh` gọi kiểu cũ trước, gặp `no parameter --filter_type` thì cả lượt chuyển kiểu mới và đổi kết quả về cùng một hình |
+| `plan_drift: Plans/<Plan> — bản tạm đổi, Plan không đổi: <file>` và dòng cuối `… · cảnh báo: n Plan lệch bản tạm` | file mà dòng `Bản tạm:` của Plan nêu đã khác HEAD, Plan thì không; mã thoát verify không đổi | mục `plan_drift.py` |
 | `unity: Editor đang mở project nhưng không trả lời CLI` kèm dòng `cửa sổ: <tiêu đề>` | có `Unity.exe` mở project nhưng `unity status` trả trống: luồng chính đang kẹt ở hộp thoại modal (vd "Missing Signature" sau khi thêm package `.tgz` không ký) | dòng `cửa sổ` không phải cửa sổ chính là hộp thoại đang chờ; developer bấm rồi chạy lại, không sửa `manifest.json` để né hộp thoại bảo mật. Danh sách lấy bằng `editor_windows.ps1` (cần PowerShell; không có thì chỉ báo `chưa mở`) |
 
 ## Đã sai một lần
@@ -222,6 +223,52 @@ ký tự trong khối của Plan → `LỆCH` đúng dòng, mã 1 · mẫu gọi
 `--replace` → build ok — chứng minh bản tạm đã rút khỏi build · Plan không có khối C# → `FAIL khối` · sau mọi lượt không
 còn `PlanCheck.*.csproj` ở gốc. Văn xuôi (2026-12): Plan 23 905 ký tự ra 13.8%, khớp đếm tay · Plan một đoạn văn dài cạnh
 một khối ngắn → 81.3%, `FAIL văn xuôi`, mã 1.
+
+---
+
+## `plan_drift.py` — bản tạm đổi mà Plan không đổi
+
+Plan trong `Plans/` tả code runtime developer sẽ gõ vào Horcrux; trong lúc chờ, dự án chạy **bản tạm** mà dòng `Bản tạm:`
+của Plan nêu. Sửa bản tạm thì Plan phải sửa cùng lượt, mà code không trỏ ngược về Plan nên không gì nhắc. Tool lấy file đổi
+của dự án và của Horcrux (cây làm việc so với HEAD mỗi repo, gồm file đã stage và chưa track), rồi với mỗi Plan có file bản
+tạm nằm trong đó mà chính Plan không nằm trong đó thì in một dòng. `verify.sh` gọi đầu mỗi lượt, in khi có Plan lệch và gắn
+số Plan vào dòng cuối; mã thoát của verify không đổi. Hook Stop buộc chạy verify sau mỗi lần agent sửa `.cs`, nên cảnh báo
+tới agent trước khi báo xong.
+
+```bash
+python -X utf8 -I "<horcrux>/Editor/CompileCheck/Tools~/plan_drift.py" [--project <gốc>] [--base <git-ref>]
+python -X utf8 -I "<horcrux>/Editor/CompileCheck/Tools~/plan_drift.py" --selftest
+```
+
+| Cờ | Nghĩa |
+|---|---|
+| `--project` | gốc project; mặc định thư mục hiện tại |
+| `--base` | so cây làm việc với ref của dự án — soát một nhánh, một đợt commit; Horcrux so với commit submodule mà ref đó ghi. Bỏ trống thì mỗi repo so với HEAD của nó |
+| `--selftest` | các ca dò dòng `Bản tạm:` trên dữ liệu dựng sẵn, không đọc git; mã 1 khi một ca sai |
+
+Mã thoát: 0 không Plan nào lệch · 1 có Plan lệch · 2 lỗi git (verify chỉ in dòng lỗi).
+
+**Gặp cảnh báo:** đọc Plan — còn tả bản cũ thì sửa Plan cùng lượt; thiết kế mới không còn mang đi được thì hỏi developer
+giữ hay bỏ Plan; thay đổi không chạm phần Plan tả (caller đổi chỗ không
+liên quan, sửa comment) thì nêu ở báo cáo. Cảnh báo lặp lại ở mỗi lượt verify tới khi file được commit hay Plan đổi.
+
+**Dò dòng `Bản tạm:`**
+
+| Chỗ | Vì |
+|---|---|
+| Mọi đường dẫn trong `` ` `` trên dòng, so theo **đuôi ở ranh giới thư mục** (`Scripts/X.cs`, `X.cs` khớp `Assets/<…>/Scripts/X.cs`, không khớp `MyX.cs`) | Plan hay viết đường dẫn rút gọn |
+| Chỉ file code (`.cs`, `.shader`, `.hlsl`, `.cginc`, `.compute`) | bản tạm là code runtime; scene, prefab, tài liệu trên cùng dòng là chỗ wire hay ghi chú, sửa chúng không làm Plan cũ |
+| Caller, test nêu trên dòng cũng tính | Plan nêu chúng vì khối Chuyển dự án sửa chúng; caller đổi thì khối đó có thể cũ. Giá: kêu cả khi caller đổi chỗ không liên quan |
+| Thư mục (`…/Core/`) chỉ tính khi dòng không nêu file code nào | có file thì thư mục là ngữ cảnh của các file sau nó; tính cả thư mục thì mọi file anh em cũng kêu |
+| `{A,B}X.cs` được bung · dòng `Bản tạm: không…` bỏ qua · chữ "Bản tạm" giữa thân Plan không phải dòng khai | cách viết đang có trong `Plans/` |
+| Không lọc theo tên dự án đứng sau `Bản tạm:` | tên thư mục đổi theo worktree, lọc sai là im lặng bỏ sót; đuôi đường dẫn đủ hẹp |
+| Plan "đổi" là có trong diff, không xét nội dung | sửa Plan là tín hiệu agent đã đối chiếu; tool không đọc được Plan có tả đúng không |
+
+**Nghiệm thu** (2026-12): `--selftest` 14/14; ba bản đột biến — bỏ điều kiện "Plan đổi thì im", bỏ ranh giới đuôi, tính
+thư mục ngữ cảnh — mỗi bản đỏ đúng một ca. Repo tạm có Plan giả nêu `Scripts/Director/X.cs`: sạch → OK · sửa file khác →
+OK · sửa X → kêu, mã 1, dòng cuối verify `· cảnh báo: 1 Plan lệch bản tạm` · sửa cả Plan → OK · `--base HEAD~1` sau
+commit cả hai → OK; trả Plan về bản base → kêu. Ca thật trên dự án chủ: một bản tạm và test của nó
+đang sửa, Plan của nó chưa đổi → kêu đúng Plan đó cùng hai file; cả lệnh 0,4 s trên 37 Plan.
 
 ---
 
