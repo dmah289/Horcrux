@@ -15,11 +15,6 @@
 **Thấy:** `(job A &); job B` trong một lệnh nền: B xong, A để lại log rỗng. **Vì:** lệnh kết thúc thì kết thúc luôn nhóm tiến trình của nó.
 **Làm:** mỗi việc dài một lệnh `run_in_background` riêng.
 
-### `claude -p` chạy trong thư mục dưới thư mục tạm bỏ qua `CLAUDE.md` của nó
-`2026-11` · vấp 1 · đã đo · đúng với Claude Code 2.1 trên Windows
-**Thấy:** kiểm headless một import trong `CLAUDE.md` trả NONE khi chạy dưới scratchpad của phiên, còn cùng các file đó đặt dưới một thư mục thường thì import nạp được. **Vì:** thư mục tạm không phải dự án tin cậy nên file memory bị bỏ qua, không báo gì.
-**Làm:** kiểm việc nạp `CLAUDE.md` (import, ca hành vi, `agent_evals.py`) trong thư mục ngoài thư mục tạm, xong thì xoá.
-
 ### `git status` sạch của dự án chủ che submodule đang bẩn
 `2026-11` · vấp 1 · đã đo · đúng với công cụ là submodule của dự án chủ
 **Thấy:** `git status` đầu phiên ở dự án chủ báo sạch trong khi submodule có 36 file sửa, 10 file chưa track từ hai phiên trước; sửa của phiên này rơi vào cùng các file. **Vì:** dự án chủ chỉ báo submodule khi commit đang checkout đổi, không báo khi cây làm việc của nó đổi.
@@ -46,3 +41,8 @@
 `2026-12` · vấp 1 · đã đo · đúng với bộ phép kiểm có ca mẫu, mỗi ca đỏ chỉ được đúng một phép kiểm bắt
 **Thấy:** ca đỏ mới cắt từ một kết quả thật cũng đỏ dưới một phép kiểm cũ; agent sửa input của ca (dời vùng đo theo phần thật vẽ ra) cho nó qua và commit, sau mới thấy phép kiểm cũ đã đỏ đúng kết quả đó trong việc thật và developer đã miễn. **Vì:** miễn ở việc thật là dấu hiệu phép kiểm cũ đỏ giả trên dạng dữ liệu đó; sửa input của ca giấu lỗi của phép kiểm, và ca không còn giống dữ liệu thật.
 **Làm:** ca mẫu giữ nguyên như dữ liệu thật đưa vào. Đỏ dưới phép kiểm khác thì tra lịch sử miễn của phép kiểm ấy trên cùng dữ liệu trước: đã miễn thì sửa phép kiểm và thêm ca làm ca xanh của nó; chưa miễn thì là lỗi thật, báo developer chọn ca khác.
+
+### Báo cáo cuối nói đã làm một việc mà phiên chưa gọi tool nào cho nó
+`2026-12` · vấp 1 · đã đo
+**Thấy:** báo cáo cuối của phiên con viết "đã báo phiên điều phối" về một skill vừa đổi; không có lời gọi gửi tin nào, chỉ lộ khi developer bảo rà lại. **Vì:** dòng báo cáo viết từ kế hoạch thay vì từ kết quả tool; bước cuối của kế hoạch dễ bị coi là đã xong.
+**Làm:** trước khi gửi báo cáo, mỗi động từ quá khứ (đã gửi, đã báo, đã chạy, đã commit) truy về một kết quả tool trong phiên; không có thì làm ngay hoặc viết "chưa".

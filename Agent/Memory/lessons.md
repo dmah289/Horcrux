@@ -23,3 +23,8 @@
 ### Memory máy của agent giữ luật và bài học chung
 `2026-12` · vấp 1 · đã đo · đúng với Claude Code có memory tự động theo thư mục dự án (`~/.claude/projects/<dự án>/memory/`)
 **Thấy:** lúc dọn để chuyển máy, 7 trong 8 file memory máy là quyết định của developer và bài học chung (ai quyết việc gì, giới hạn chi tiêu, việc agent không được tự làm) — máy khác và phiên trên máy khác không đọc được. **Vì:** lời nhắn hệ thống của Claude Code bảo ghi phản hồi, thông tin dự án vào thư mục đó; câu phản hồi đến giữa một việc khác nên không đi qua cổng ghi *(suy luận)*. **Làm:** phản hồi, quyết định của developer qua cổng ghi như mọi bài học — vào repo ngay lượt đó; memory máy chỉ đường dẫn cài đặt, bản đã cài, cấu hình local. Cuối một đợt dài và trước khi đổi máy, `machine_move.py scan` liệt kê memory máy để soát (`Agent/SETUP.md` › Chuyển sang máy khác).
+
+### `claude -p` chạy trong thư mục dưới thư mục tạm bỏ qua `CLAUDE.md` của nó
+`2026-11` · vấp 1 · đã đo · đúng với Claude Code 2.1 trên Windows
+**Thấy:** kiểm headless một import trong `CLAUDE.md` trả NONE khi chạy dưới scratchpad của phiên, còn cùng các file đó đặt dưới một thư mục thường thì import nạp được. **Vì:** thư mục tạm không phải dự án tin cậy nên file memory bị bỏ qua, không báo gì.
+**Làm:** kiểm việc nạp `CLAUDE.md` (import, ca hành vi, `agent_evals.py`) trong thư mục ngoài thư mục tạm, xong thì xoá.
