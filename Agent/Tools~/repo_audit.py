@@ -1,9 +1,16 @@
-"""Kiểm kê file của repo git và thư mục ngoài git: ai đọc nó, commit cuối, từ vựng cấm — cho một đợt dọn repo.
+"""Kiểm kê file của repo git và thư mục ngoài git: ai đọc nó, commit cuối, từ vựng cấm, đoạn viết hai nơi — cho một đợt dọn repo.
 
     python -X utf8 -I repo_audit.py inventory --words <words.json> --repo <dir> [--repo <dir> ...]
                                     [--outside <dir> ...] [--cite <đường dẫn>=<regex> ...] [--out <file.tsv>]
     python -X utf8 -I repo_audit.py vocab --words <words.json> --repo <dir>
+    python -X utf8 -I repo_audit.py dupes --repo <dir> [--repo <dir> ...] [--glob <glob>] [--skip <glob>]
+                                    [--extra <file.jsonl>:<trường>[,<trường>]] [--threshold 0.5]
     python -X utf8 -I repo_audit.py selftest
+
+`dupes` cắt file Markdown trong git thành đơn vị (đoạn văn, mục danh sách, hàng bảng; bỏ khối code) và in cặp đơn vị
+có tỉ lệ bộ ba từ chung trên đơn vị ngắn hơn ≥ ngưỡng — ứng viên "một điều viết hai nơi" để người dọn phân xử. `--extra`
+thêm mỗi hàng JSONL làm một đơn vị (ví dụ câu của một phép kiểm) và chỉ in cặp chạm hàng đó: luật đã có máy canh mà vẫn
+được viết lại bằng lời. So theo chữ: hai bản khác ngôn ngữ hay viết lại hẳn ý thì không thấy.
 
 `inventory` ghi TSV, mỗi dòng một mục: mọi file trong git của từng `--repo` (bỏ `.meta`), và mọi thư mục ngoài git tới
 sâu 3 dưới mỗi `--outside`. Cột `readers` là số file văn bản của mọi repo đã cho nhắc tới mục đó: đường dẫn hay tên
@@ -299,6 +306,171 @@ def cmd_vocab(args):
     return 1 if errors else 0
 
 
+WORD = re.compile(r"\w+")
+LIST_ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
+SHINGLE = 3  # bộ ba từ liền nhau: đủ dài để không trúng cụm phổ biến, đủ ngắn để bắt câu viết lại ít chữ
+
+
+def md_units(text):
+    """[(dòng, đoạn)] của một file Markdown: mỗi đoạn văn, mỗi mục danh sách, mỗi hàng bảng một đơn vị; bỏ khối code."""
+    units, buf, start, fence = [], [], 0, False
+
+    def flush():
+        if buf:
+            units.append((start, " ".join(buf)))
+            buf.clear()
+
+    for n, line in enumerate(text.splitlines(), 1):
+        s = line.strip()
+        if s.startswith("```"):
+            flush()
+            fence = not fence
+            continue
+        if fence:
+            continue
+        if not s or s.startswith("#") or s.startswith("<!--"):
+            flush()
+            continue
+        if s.startswith("|"):
+            flush()
+            if not set(s) <= set("|-: "):
+                units.append((n, s))
+            continue
+        if LIST_ITEM.match(line) or s.startswith(">"):
+            flush()
+        if not buf:
+            start = n
+        buf.append(s.lstrip("> "))
+    flush()
+    return units
+
+
+def shingles(text):
+    toks = WORD.findall(text.lower())
+    return {" ".join(toks[i:i + SHINGLE]) for i in range(len(toks) - SHINGLE + 1)}
+
+
+def json_field(row, path):
+    for k in path.split("."):
+        row = row.get(k) if isinstance(row, dict) else None
+    return row if isinstance(row, str) else ""
+
+
+def dupe_pairs(units, threshold, min_shared, common):
+    """[(điểm, i, j, chung)] cặp đơn vị có tỉ lệ bộ ba chung trên đơn vị ngắn hơn ≥ threshold.
+
+    Chỉ số ngược theo bộ ba; bộ ba nằm ở hơn `common` đơn vị là chữ khuôn (đầu bảng, câu mẫu), không tính."""
+    index = {}
+    for i, (_, _, sh) in enumerate(units):
+        for s in sh:
+            index.setdefault(s, []).append(i)
+    shared = {}
+    for posting in index.values():
+        if len(posting) > common:
+            continue
+        for a in range(len(posting)):
+            for b in range(a + 1, len(posting)):
+                key = (posting[a], posting[b])
+                shared[key] = shared.get(key, 0) + 1
+    out = []
+    for (i, j), c in shared.items():
+        if c < min_shared:
+            continue
+        score = c / min(len(units[i][2]), len(units[j][2]))
+        if score >= threshold:
+            out.append((score, i, j, c))
+    out.sort(key=lambda t: (-t[0], -t[3]))
+    return out
+
+
+def cmd_dupes(args):
+    units = []  # (nhãn, chữ, bộ ba)
+    for repo in args.repo:
+        name = os.path.basename(os.path.abspath(repo))
+        for rel in tracked(repo):
+            if not match_glob(rel, args.glob) or match_glob(rel, args.skip):
+                continue
+            text = read_text(os.path.join(repo, rel))
+            if text is None:
+                continue
+            for n, para in md_units(text):
+                sh = shingles(para)
+                if len(sh) >= args.min_shingles:
+                    units.append((f"{name}/{rel}:{n}", para, sh))
+    n_doc = len(units)
+    for spec in args.extra:
+        path, _, fields = spec.rpartition(":")  # đường dẫn Windows có `C:`
+        with open(path, encoding="utf-8") as f:
+            for k, line in enumerate(f, 1):
+                if not line.strip():
+                    continue
+                row = json.loads(line)
+                for field in fields.split(","):
+                    para = json_field(row, field)
+                    sh = shingles(para)
+                    if len(sh) >= args.min_shingles:
+                        units.append((f"{os.path.basename(path)}#{row.get('id', k)}.{field}", para, sh))
+    pairs = dupe_pairs(units, args.threshold, args.min_shared, args.common)
+    if args.extra:
+        pairs = [p for p in pairs if (p[1] >= n_doc) != (p[2] >= n_doc)]
+    for score, i, j, c in pairs[:args.limit]:
+        print(f"{score:.2f} ({c})  {units[i][0]}  ~  {units[j][0]}")
+        print(f"    {units[i][1][:140]}")
+        print(f"    {units[j][1][:140]}")
+    print(f"đơn vị: {len(units)} · cặp: {len(pairs)}")
+    return 0
+
+
+def selftest_dupes(tmp):
+    """Đoạn viết lại vài chữ ở file khác phải ra một cặp; khối code, chữ khuôn lặp mọi file, hàng jsonl không ai chép thì không."""
+    repo = os.path.join(tmp, "d")
+    rule = "Mỗi điều định nghĩa ở một nơi duy nhất, nơi khác trỏ sang và không chép lại nội dung của nó vào file mình"
+    boiler = "Đọc trọn file này cùng skill của nó trước khi chạm vào miền đó"
+    files = {
+        "a.md": f"# A\n\n{boiler}\n\n- {rule}.\n\n```\n{rule}\n```\n",
+        "b.md": f"# B\n\n{boiler}\n\n| Luật | {rule.replace('duy nhất', 'thôi')} |\n",
+        "c.md": f"# C\n\n{boiler}\n\nMột đoạn khác hẳn nói về thời gian chạy của các phép kiểm trên máy có GPU rời, chỉ mượn "
+                f"một khúc: nơi khác trỏ sang và không chép lại nội dung, rồi nói tiếp chuyện đo giờ chạy của từng "
+                f"lệnh kiểm trên máy dựng.\n",  # chung 7 bộ ba với `rule`, dưới ngưỡng: không thành cặp
+    }
+    for i in range(14):  # chữ khuôn nằm ở hơn `common` file thì không thành cặp
+        files[f"x{i}.md"] = f"{boiler}\n"
+    for rel, text in files.items():
+        with open(_mk(repo, rel), "w", encoding="utf-8") as f:
+            f.write(text)
+    for cmd in (["init", "-q"], ["add", "."], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"]):
+        subprocess.run(["git", "-C", repo, *cmd], check=True, capture_output=True)
+    rows = os.path.join(tmp, "rows.jsonl")
+    with open(rows, "w", encoding="utf-8") as f:
+        f.write(json.dumps({"id": "r1", "says": rule}) + "\n" + json.dumps({"id": "r2", "says": "câu không ai viết lại ở đâu cả trong mọi file của kho này đâu"}) + "\n")
+
+    def run(extra):
+        ns = argparse.Namespace(repo=[repo], glob=["*.md"], skip=[], extra=extra, threshold=0.5, min_shared=6,
+                                min_shingles=8, common=12, limit=50)
+        buf, stdout = [], sys.stdout
+        sys.stdout = type("W", (), {"write": lambda s, t: buf.append(t), "flush": lambda s: None})()
+        try:
+            cmd_dupes(ns)
+        finally:
+            sys.stdout = stdout
+        return [l for l in "".join(buf).splitlines() if "  ~  " in l]
+
+    bad = []
+    pairs = run([])
+    if len(pairs) != 1 or "a.md:" not in pairs[0] or "b.md:" not in pairs[0]:
+        bad.append(f"dupes: cần đúng một cặp a.md ~ b.md, được {pairs}")
+    pairs = run([f"{rows}:says"])
+    if len(pairs) != 2 or any("rows.jsonl#r1.says" not in p for p in pairs):
+        bad.append(f"dupes --extra: cần hai cặp chạm r1 (a.md, b.md), được {pairs}")
+    return bad
+
+
+def _mk(repo, rel):
+    p = os.path.join(repo, rel)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    return p
+
+
 def selftest():
     """Repo git tạm: đọc qua đường dẫn, import, type C#, trích dẫn, thư mục cha; từ vựng trúng, miễn, miễn cũ."""
     tmp = tempfile.mkdtemp()
@@ -363,6 +535,7 @@ def selftest():
                 sys.stdout = stdout
         if code != 0:
             bad.append("vocab: đối chứng sạch vẫn đỏ")
+        bad += selftest_dupes(tmp)
         for b in bad:
             print("ĐỎ", b)
         print("selftest: " + ("đỏ" if bad else "xanh"))
@@ -381,10 +554,23 @@ def main():
         p.add_argument("--outside", action="append", default=[])
         p.add_argument("--cite", action="append", default=[])
         p.add_argument("--out")
+    p = sub.add_parser("dupes")
+    p.add_argument("--repo", action="append", required=True)
+    p.add_argument("--glob", action="append", default=None, help="file soát, mặc định *.md")
+    p.add_argument("--skip", action="append", default=[])
+    p.add_argument("--extra", action="append", default=[], help="<file.jsonl>:<trường>[,<trường>] — chỉ báo cặp chạm hàng này")
+    p.add_argument("--threshold", type=float, default=0.5)
+    p.add_argument("--min-shared", type=int, default=6)
+    p.add_argument("--min-shingles", type=int, default=8)
+    p.add_argument("--common", type=int, default=12)
+    p.add_argument("--limit", type=int, default=400)
     sub.add_parser("selftest")
     args = ap.parse_args()
     if args.cmd == "selftest":
         return selftest()
+    if args.cmd == "dupes":
+        args.glob = args.glob or ["*.md"]
+        return cmd_dupes(args)
     return cmd_inventory(args) if args.cmd == "inventory" else cmd_vocab(args)
 
 
