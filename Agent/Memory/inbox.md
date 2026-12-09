@@ -16,3 +16,8 @@ Chờ lượt dọn xếp về đúng miền.
 `2026-12` · vấp 1 · đã đo · đúng với selftest chạy chính CLI của nó trong tiến trình con, mà CLI ấy gọi model hay dịch vụ ngoài
 **Thấy:** `MutateCheck` bỏ bước kiểm khung ảnh của một script gọi model sinh ảnh; selftest chạy CLI trong tiến trình con, trước đó dừng ở bước kiểm, nay đi tới lệnh gọi model thật trên PATH: hai lượt gọi thật (một ra ảnh), tốn hạn mức gói. **Vì:** đối chứng xoá đúng chặn đứng giữa selftest và provider; tiến trình con thừa kế PATH của máy.
 **Làm:** selftest nào chạy CLI có gọi ngoài thì bịt môi trường tiến trình con (PATH chỉ thư mục Python) và tự đỏ khi vẫn thấy provider; trước một lượt đối chứng, soát ca nào xoá chặn đứng trước lệnh gọi ngoài.
+
+### Selftest chép cả cây cho mỗi ca chạy chậm trên Windows, chuyển ca vào trong tiến trình không nhanh hơn
+`2026-12` · vấp 1 · đã đo · đúng với Windows có quét chống virus lúc mở file, selftest dựng bản chép mới cho mỗi ca
+**Thấy:** một selftest 24 ca, mỗi ca chép `Agent/` và `docs/` (~110 file) rồi chạy CLI, mất 17 s; chạy ca trong tiến trình thay CLI chỉ bớt dưới 1 s. cProfile: 6,5 s nằm ở `open`, ~1,7 ms mỗi lần, gần hết là lần mở đầu của file vừa chép; cùng file mở lại thì nhanh. **Vì:** file vừa ghi bị quét ở lần mở đầu *(suy luận từ số đo)*; mỗi ca có cây mới nên mọi lần mở đều là lần đầu.
+**Làm:** đo bằng profiler trước khi chọn cách tăng tốc; ca chỉ sửa vài file thì dùng chung một bản chép, sửa rồi trả các file đó về bản gốc sau mỗi ca (so cỡ và mtime, xoá file mới), chỉ ca cần cây riêng (git, CLI thật) mới chép lại; đối chứng bỏ bước trả file phải làm selftest đỏ. Một lượt đọc cùng file nhiều lần thì nhớ nội dung trong lượt đó.
