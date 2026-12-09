@@ -235,13 +235,26 @@ def yaml_scripts(project, repo, name, commit, index):
     return scripts
 
 
+def describe_change(entry):
+    """`<file> chưa commit` hay `<file> từ mốc <ngày> @<commit>, n commit`: mốc cũ kéo commit của người khác vào lựa chọn,
+    người đọc phải biết file đổi do task hay do lịch sử trước đó."""
+    repo, name, commit = entry
+    if git(repo, "diff", "--name-only", "HEAD", "--", name)[1].strip() or \
+            git(repo, "ls-files", "--others", "--exclude-standard", "--", name)[1].strip():
+        return name + " chưa commit"
+    day = git(repo, "log", "-1", "--format=%cs", commit)[1].strip()
+    count = git(repo, "rev-list", "--count", commit + "..HEAD")[1].strip() or "?"
+    return "%s từ mốc %s @%s, %s commit" % (name, day, commit[:8], count)
+
+
 def select(project, tests):
     changed, why = changed_files(project)
     if changed is None:
         return [("note", why + " → chạy cả assembly")] + [("all", a) for a in tests]
     global_hit = sorted(f for f in changed if GLOBAL_FILES.search(f))
     if global_hit:
-        return [("note", "đổi cấu hình biên dịch (%s) → chạy cả assembly" % ", ".join(global_hit[:3]))] + [("all", a) for a in tests]
+        return [("note", "đổi cấu hình biên dịch (%s) → chạy cả assembly" % ", ".join(
+            describe_change(changed[f]) for f in global_hit[:3]))] + [("all", a) for a in tests]
     index = Index(project)
     seeds, names = set(), collections.defaultdict(dict)
     asset_stems = set()

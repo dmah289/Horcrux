@@ -24,10 +24,10 @@
 **Thấy:** event out phát trong hàm trừ kho mang nhãn chung ("use") mà không có level, lần chơi, bước; lượt dùng miễn phí (tut, hồi sinh) đi đường riêng không chạm kho nên có lượt dùng mà sổ không ghi, hoặc `balance_after` của hai event liền nhau không khớp `value`. **Vì:** hàm kho chỉ biết số, không biết ván; lượt miễn phí không qua cửa ghi.
 **Làm:** in phát ở cửa ghi kho (mọi nguồn cộng qua đó, `balance_after` đọc sau khi ghi); out phát ở chỗ dùng có ngữ cảnh ván, kho thôi phát chiều trừ để không trùng; lượt miễn phí ghi in quà rồi trừ như lượt thường, kho không đổi mà sổ liền mạch. Khảo sát bằng bảng mọi chỗ số dư đổi (`data-integrity` › tra cứu › Tracking), mỗi dòng ghi rõ gửi in, out hay cố ý không gửi.
 
-### Đổi chuỗi gửi tracking theo spec làm lệch event khác hoặc logic của game
+### Đổi chuỗi, bỏ trường tracking theo spec làm lệch event khác, logic game, hoặc gộp hai kịch bản
 `2026-12` · vấp 1 · đã đo · đúng với nhãn (placement, nguồn, tên vật) dựng bằng chuỗi ở call site
 **Thấy:** một hằng vừa là placement quảng cáo vừa là placement giao dịch tiền tệ (hai event, hai hợp đồng); ví nhận ra phần thưởng thắng bằng cách so placement với một chuỗi; cùng một vật mà hai event gửi tên khác hoa thường (`ToString()` enum và hàm ánh xạ). **Vì:** chuỗi tracking vừa là nhãn gửi đi vừa là khoá so sánh, rải ở call site; đổi một bên thì compile không bắt, test snapshot của event đang sửa vẫn xanh.
-**Làm:** trước khi đổi nhãn, grep mọi chỗ đọc chuỗi đó (so sánh, `switch`, event khác); hai hợp đồng thì tách hằng; logic phải nhận ra nhãn thì bên gửi và bên so dùng chung một hằng có tên; tên vật lấy từ một hàm ánh xạ tracking duy nhất.
+**Làm:** trước khi đổi nhãn, grep mọi chỗ đọc chuỗi đó (so sánh, `switch`, event khác); hai hợp đồng thì tách hằng; logic phải nhận ra nhãn thì bên gửi và bên so dùng chung một hằng có tên; tên vật lấy từ một hàm ánh xạ tracking duy nhất. Spec bỏ, gộp trường hay đổi nhóm (vì "suy được từ trường khác"): lập bảng kịch bản → bộ nhãn mới; hai kịch bản cần tách mà trùng nhãn thì hỏi chốt — tách bằng thứ tự event không đủ, dashboard lọc theo cột (vấp 2026-12: lượt tặng của hướng dẫn trùng quà mở khoá).
 
 ### Nhóm thử hay tập user lẫn người chơi đang chạy bản mặc định
 `2026-11` · vấp 1 · suy luận · đúng với giá trị remote chọn nội dung hay quyết một lần rồi lưu save, Firebase Remote Config và A/B Testing

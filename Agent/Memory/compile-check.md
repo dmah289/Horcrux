@@ -30,10 +30,10 @@
 **Thấy:** chạy `verify.sh` hai lần quanh một lượt Play qua công cụ: test so giá trị asset với spec đổi fail ↔ pass, `git status` của asset sạch, nhãn `(mới)` nhảy qua lại. **Vì:** lúc Play game ghi giá trị remote vào bản trong bộ nhớ của asset; thoát Play bản đó vẫn sống, test EditMode đọc bản bộ nhớ chứ không đọc đĩa.
 **Làm:** sau lượt Play qua công cụ, `Resources.UnloadAsset` rồi `AssetDatabase.ImportAsset(path, ForceUpdate)` asset đó trước khi chạy test; fail còn lại sau khi nạp lại mới là dữ liệu trên đĩa (`compile-check` › Luật). Lượt mốc trước chạy trên bản bộ nhớ thì fail của dữ liệu đĩa mang nhãn `(mới)` tới khi test qua, hook chặn báo xong theo: báo kèm bằng chứng git (asset không đổi từ mốc), để developer sửa dữ liệu; không xoá mốc để lách.
 
-### Verify lâu bất thường, kết quả còn thiếu dòng gây FAIL
-`2026-12` · vấp 2 · đã đo · đúng với `verify.sh` gọi qua pipe (`| tail`, `| grep`)
-**Thấy:** một lượt verify 613 s (thường ~35 s), developer hỏi hai lần vì sao lâu; output chỉ còn 12 dòng cuối, `verify: FAIL tests` mà dòng gây FAIL (lượt `test run` đầu trả "socket hang up") đã bị `tail` cắt. Lần đầu ghi ở `docs/Editor/CompileCheck.md` › Đã sai một lần. **Vì:** pipe giữ mọi dòng tới khi lệnh xong; chạy tiền cảnh nên lượt chờ chặn cả lượt trả lời; tool đã in bản gọn nên cắt chỉ làm mất thông tin. Lượt test gửi lại sau "socket hang up" chờ hạn đủ `--timeout` (600 s), không qua hạn đầu 150 s như lượt đầu (suy luận từ `run_filter`, chưa tái hiện).
-**Làm:** chạy `verify.sh` nền, không pipe, đọc dòng `verify:` và các dòng `tests …` từ file output; lượt chờ quá một phút thì nói developer đang chờ gì. Đang đề xuất ② máy canh: hook PreToolUse chặn `verify.sh … |`.
+### Verify lâu bất thường, developer phải hỏi vì sao lâu
+`2026-12` · vấp 3 · đã đo · đúng với `verify.sh` gọi qua pipe, hoặc dòng note `→ chạy cả assembly`
+**Thấy:** lần 1–2: một lượt 613 s (thường ~35 s), output qua `tail` mất dòng gây FAIL ("socket hang up"). Lần 3: task đổi 12 file mà verify chạy cả ba assembly test (một assembly 433 s), Editor timeout giữa lượt; developer hỏi trước khi agent báo, agent đoán sai lý do. **Vì:** pipe giữ mọi dòng tới khi lệnh xong · mốc `tested-at` cũ nhiều ngày nên commit của người khác (đổi `ProjectSettings`) kéo cả assembly vào lượt này; `git status` sạch che điều đó vì tool so với mốc. Lượt gửi lại sau "socket hang up" chờ đủ `--timeout` (suy luận).
+**Làm:** chạy `verify.sh` nền, không pipe, đọc từ file output; dòng note `chạy cả assembly` hay lượt chờ quá một phút thì báo developer ngay phạm vi và lý do, lấy nguyên văn từ dòng note (đã nâng ① sửa gốc 2026-12: note in `chưa commit` hay `từ mốc <ngày> @<commit>, n commit`). Đang đề xuất ② máy canh: hook PreToolUse chặn `verify.sh … |`.
 
 ### Test EditMode `Assert.AreSame` hai Object Unity đỏ dù cùng một asset
 `2026-12` · vấp 1 · đã đo · đúng với object lấy lại qua property của engine (`renderer.sharedMaterial`) sau khi tạo asset

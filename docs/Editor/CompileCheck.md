@@ -133,6 +133,7 @@ build (chỉ khi không Editor hay recompile LỖI) 3 s mỗi csproj khi đã bu
 | `… — n lớp bị chạm (s)` sau dòng pass | chỉ chạy các lớp đó; so fail chỉ trong các lớp đó | dòng `tests: n file đổi từ mốc, m file code bị chạm` ngay trên cho biết phạm vi |
 | `tests: không test nào bị chạm, bỏ bước test` | file đổi không chạm lớp test nào (chữ, prefab không có script được test, tài liệu) | nghi sót thì chạy lại với `--all-tests` |
 | `tests: tự thêm assembly test bị chạm: X` | X có lớp bị chạm mà `--tests` thiếu | thêm X vào lệnh của dự án |
+| `tests: đổi cấu hình biên dịch (<file> chưa commit · <file> từ mốc <ngày> @<commit>, n commit) → chạy cả assembly` | file asmdef, manifest, `ProjectSettings` khác mốc. *chưa commit*: cây làm việc (task, Editor ghi define) · *từ mốc*: commit vào từ lượt test trước, kể cả của người khác; mốc cũ nhiều ngày thì lượt này chạy mọi assembly, có thể vài phút | báo developer ngay phạm vi và lý do; `git status` sạch không có nghĩa file không đổi, tool so với mốc chứ không với HEAD |
 | `tests: chưa có mốc lượt test trước → chạy cả assembly` | lượt đầu trên máy, hoặc `Library/HorcruxVerify/tested-at` đã xoá, hoặc commit mốc mất sau rebase | bình thường; lượt sau chỉ chạy lớp bị chạm |
 | `unity: Editor đang <state>, chờ ready` rồi `vẫn <state> sau n s` | Editor kẹt ở hộp thoại, hoặc import lâu hơn `--ready-wait` | nhìn Editor; import nặng thì tăng `--ready-wait`; dòng `cửa sổ: <tiêu đề>` in kèm liệt kê cửa sổ đang hiện của Editor |
 | `unity: Editor chưa mở project` | không Editor nào mở project này | mở Editor, hoặc `--no-unity` (không Refresh được nên csproj có thể cũ) |
@@ -150,6 +151,9 @@ build (chỉ khi không Editor hay recompile LỖI) 3 s mỗi csproj khi đã bu
 - Chạy Unity với `-nographics` để test: test của package PrimeTween fail vì shader, không liên quan code dự án.
 - Chạy cả assembly mỗi task dù task chỉ đổi chữ: lượt test là phần chậm nhất và hay bị domain reload cắt phải chạy lại.
   Bài học: chọn test theo file đổi, task không chạm test nào thì bỏ bước test.
+- Lượt verify chạy cả assembly vì `ProjectSettings.asset` "đổi" trong khi `git status` sạch, agent giải thích là Editor ghi lại
+  y nguyên; thật ra mốc cũ 5 ngày, 18 commit sau đó có commit đổi file này. Bài học: dòng note in mốc và nguồn đổi
+  (`chưa commit` hay `từ mốc`); kiểm bằng `git diff --stat <mốc> -- <file>` trước khi giải thích.
 - Trả code về đúng bản mốc sau một fail mới: diff rỗng, lớp đó không được chạy lại, nhãn `(mới)` treo mà verify báo OK.
   Bài học: lớp mang fail mới luôn nằm trong lựa chọn.
 
