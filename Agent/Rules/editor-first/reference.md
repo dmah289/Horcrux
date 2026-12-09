@@ -20,6 +20,11 @@
 ## Sửa asset qua công cụ
 
 - **Lệnh lưu kéo theo mọi asset đang bẩn** trong Editor.
+- **Ghi hàng loạt field vào asset** (chuyển dữ liệu khi dời field, điền field mới): eval
+  `Horcrux.Editor.Utilities.AssetEdit.EditAll("t:<Type>", new[] { "<thư mục>" }, so => { …; return "<ghi chú>"; })` —
+  lưu đúng asset đổi, ném khi asset khớp đang bẩn, edit chỉ gán giá trị đích thì chạy lại báo "không đổi". Thêm luật kiểm
+  bắt buộc cho asset nội dung thì ghi dữ liệu vào mọi asset cùng bước, trước lượt verify (test quét asset thật đỏ tới lúc
+  đó); fixture test dựng asset điền đủ mặc định ở một helper để test cũ không đỏ theo.
 - **Sửa asset bằng text (shader, YAML) thì import lại file đó trước khi đọc qua API:** Editor chưa thấy file đổi thì trả bản
   cũ, không báo gì.
 - **Diff scene, prefab đọc bằng `--diff-algorithm=histogram`:** diff mặc định ghép nhầm các khối YAML na ná nhau, báo xoá

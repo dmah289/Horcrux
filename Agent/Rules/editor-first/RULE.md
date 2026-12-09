@@ -56,7 +56,7 @@ nguồn · **không giấu thứ có thật** · kiểm hợp lệ chạy **khi 
 | Chạm | Mục |
 |---|---|
 | wire prefab, đăng ký–huỷ bằng code, thoát app | Wiring |
-| sửa, lưu prefab, scene, YAML, shader qua công cụ; `.meta`, GUID | Sửa asset qua công cụ |
+| sửa, lưu prefab, scene, YAML, shader qua công cụ; ghi hàng loạt field vào asset; `.meta`, GUID | Sửa asset qua công cụ |
 | viết eval, vào Play qua CLI hay MCP | Eval và Play qua công cụ |
 | nhập `.unitypackage`, gói art, plugin | Gói asset từ ngoài |
 | tool import, export dữ liệu; bố cục, điều kiện vẽ của tool có người dùng | Import/export và UX của tool |

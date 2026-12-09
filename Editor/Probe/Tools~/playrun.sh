@@ -12,6 +12,8 @@
 # In đường dẫn và cỡ file, phần kết quả trước LOG (tối đa 4 KB, trace thì bỏ), LOG đã bỏ stack trace và gộp dòng lặp, rồi
 # EXIT: lỗi console từ lúc script xong tới khi thoát Play hẳn (OnDestroy, dọn lúc thoát) — LOG không bắt được đoạn này.
 set -u
+# Bash đọc script dần trong lúc chạy: file bị sửa giữa lượt thì phần sau chạy lệch. Khối { … exit; } bắt đọc hết trước.
+{
 [ $# -ge 2 ] || { echo "dùng: playrun.sh <script .cs> <file ra> [marker] [token] [timeout giây]"; exit 2; }
 # unity.exe: UNITY_CLI, rồi `unity` trên PATH (bản MSIX ở WindowsApps), rồi đường cài cũ.
 if [ -n "${UNITY_CLI:-}" ]; then U="$UNITY_CLI"
@@ -171,3 +173,5 @@ grep -q '^TRACE$' "$DEST" || sed '/^LOG$/,$d' "$DEST" | head -c 4096
 echo "LOG:"
 sed -n '/^LOG$/,/^TRACE$/p' "$DEST" | sed '1d;/^TRACE$/d;/^$/d' | grep -v -E '\(at |^[[:space:]]+at |:[^ ]+ \(.*\)$' | sort | uniq -c | sort -rn | head -20
 print_exit_log
+exit
+}

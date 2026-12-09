@@ -21,6 +21,9 @@
 #   Mỗi lượt chạy trước tiên plan_drift.py: file bản tạm của một Plan Horcrux đổi mà Plan không đổi thì in tên Plan và file,
 #   dòng cuối kèm `· cảnh báo: n Plan lệch bản tạm`. Chỉ cảnh báo, không đổi mã thoát.
 set -u
+# Bash đọc script dần trong lúc chạy: file bị sửa giữa lượt (phiên khác, git) thì phần sau chạy lệch. Khối { … exit; }
+# bắt bash đọc hết thân trước khi chạy.
+{
 PROJECT="$PWD"; CSPROJ=""; TESTS=""; UNITY=1; RUN_TESTS=1; ALL_TESTS=0; TIMEOUT=600; FIRST_TIMEOUT=150; READY_WAIT=600; PRINT_BUILDER=0; FORCE_BUILD=0
 HERE="$(cd "$(dirname "$0")" && pwd)"
 while [ $# -gt 0 ]; do
@@ -370,3 +373,5 @@ done <<< "$ASMS"
 # Mốc chọn test dời khi lượt test không có fail mới: lượt sau chỉ xét file đổi từ đây.
 [ -z "$FAIL" ] && python -X utf8 -I "$HERE/affected_tests.py" --project "$PROJECT" --record
 finish
+exit
+}

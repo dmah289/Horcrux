@@ -29,8 +29,3 @@
 `2026-12` · vấp 1 · đã đo · đúng với bộ chuyển bỏ trường `null` (analytics, JSON bỏ null)
 **Thấy:** mọi action của một event đều gửi `progress=0`, dù kịch bản chỉ đặt trường ở một action. **Vì:** bộ chuyển chỉ bỏ trường `null`; kiểu giá trị (`int`, `bool`, enum) không bao giờ null nên luôn đi kèm mặc định.
 **Làm:** trường tuỳ chọn khai nullable (`int?`) hoặc chỉ ghi khi đặt; test snapshot kiểm cả vế *không có khoá* ở action không đặt (`code-design` › tra cứu › Bất biến).
-
-### Logic cần test nằm trong assembly mặc định của Unity
-`2026-12` · vấp 1 · đã đo · đúng với script không asmdef (Assembly-CSharp)
-**Thấy:** muốn test hàm ánh xạ, định dạng giá trị mà assembly test không thấy type. **Vì:** asmdef không tham chiếu được Assembly-CSharp.
-**Làm:** tách phần thuần (ánh xạ, định dạng, quyết định gửi hay không) sang assembly có asmdef; phần ở Assembly-CSharp chỉ nghe sự kiện rồi chuyển tiếp; runtime và test gọi cùng một hàm.

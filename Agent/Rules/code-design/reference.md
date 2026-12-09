@@ -55,6 +55,11 @@ con, để dự án không cài package đó vẫn compile.
 > không thấy private của base · magic method Unity trùng tên ở con che bản base — khai `protected virtual`. Lớp nối với code
 > di sản không asmdef phải nằm trong Assembly-CSharp.
 
+- **Ranh asmdef với code di sản:** thứ cần test, hay asset cấu hình cần gọi tên, nằm bên assembly có asmdef. Phần thuần (ánh
+  xạ, định dạng, quyết định) dời sang đó, phần ở Assembly-CSharp chỉ nghe rồi chuyển tiếp. Enum di sản mà asset phải chọn
+  thì khai **enum gương** bên asmdef, chỉ giá trị asset cần, đổi kiểu ở **đúng một hàm** của lớp nối; giá trị lạ thì hàm
+  đổi ném hay báo lỗi, không rơi về một giá trị hợp lệ — thêm loại bên di sản mà quên gương thì đọc nhầm số của loại khác,
+  không gì báo. Hàm kiểm của asset đòi đủ mỗi giá trị gương.
 - **Contract:** đăng ký thêm kiểu cụ thể để với method ngoài contract là gọi tên implementation qua ranh giới.
 - **Từ vựng dự án qua type parameter:** dự án chốt bằng class con, không dựng kiểu bọc. Tập giá trị do dữ liệu ngoài định
   nghĩa: code chỉ gọi tên các **vai** có nghĩa với nó, kiểm "id có hàng trong dữ liệu"; giá phải nêu: mất dropdown Inspector

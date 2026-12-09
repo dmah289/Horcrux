@@ -5,6 +5,8 @@
 #   --gc  chèn `recorder.Metrics = new FeelTraceMetrics()` vào bản copy của kịch bản (kịch bản phải tạo `var recorder = new …FeelTraceRecorder(`):
 #         entity M0 ghi GC byte/frame, batches, set pass. Không dùng cho lần quay để diff: GC đổi giữa các lần chạy.
 set -u
+# Bash đọc script dần trong lúc chạy: file bị sửa giữa lượt thì phần sau chạy lệch. Khối { … exit; } bắt đọc hết trước.
+{
 GC=0
 [ "${1:-}" = "--gc" ] && { GC=1; shift; }
 [ $# -eq 3 ] || { echo "dùng: feeltrace.sh [--gc] <kịch bản .cs> <thư mục runs> <tên run>"; exit 2; }
@@ -29,3 +31,5 @@ io.open(dst, "w", encoding="utf8").write(text[:line_end] + inject + text[line_en
 fi
 bash "$TOOLS/../../Probe/Tools~/playrun.sh" "$SCRIPT" "$RUNS/$NAME.txt" __TRACE_OUT__ feeltrace 240 || exit 1
 python -X utf8 -I "$TOOLS/feeltrace.py" sig "$RUNS/$NAME.txt"
+exit
+}
