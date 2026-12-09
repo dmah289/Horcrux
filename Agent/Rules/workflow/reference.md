@@ -81,7 +81,11 @@ số là đại lượng gốc**, không phải đại lượng đã bị núm k
   ra trước chưa thử với ca nào thường hỏng (đã đo hai lần: so nguyên văn từng vế bắt 15/39 khối memory đã nâng, theo cụm
   ba từ bắt 31/39, nhầm 2/34; nới hộp OCR một khoảng cố định ¼ chiều cao kéo khung vào chữ, cap 72 thay vì 39, không nới
   thì cắt viền, nới tới khi mép hộp toàn nền mới đúng). Lấy đáp án sẵn có (quyết định đã ghi, review trước, ảnh thật đo
-  tay), so vài cách đo và ngưỡng theo số bắt, số nhầm, ghi số cạnh hằng ngưỡng.
+  tay), so vài cách đo và ngưỡng theo số bắt, số nhầm, ghi số cạnh hằng ngưỡng. Sửa một heuristic đã chạy trên việc thật
+  thì chạy lại nó trên **mọi** ca đã có phán quyết, không chỉ ca chọn tay, và soát riêng ca từng được miễn và ca đã duyệt
+  (đã đo: sáu ca chọn tay trong mười ba vòng bỏ sót cả hai vòng có đỏ mới). Bộ giữ lại lấy từ việc đã duyệt thường không có
+  ca dương: nó đo được số nhầm, không đo được số bắt (đã đo: 0 cờ sai trên 38 ảnh, không ảnh nào có lỗi cần bắt), nên báo
+  hai số tách nhau và nói số bắt đang dựa vào bộ nào.
 - **Hướng dẫn developer tự làm cũng là output phải nghiệm thu:** mỗi giá trị, thứ tự, tên ô đã dựng thử trên engine.
 - **Vét cạn** khi có đáp án xác định được và một dấu hiệu: *sức* (không gian đầu vào lớn) · *thiên kiến* (ca biên khó nghĩ
   hết) · *tầm nhìn* (chứng minh **vắng mặt**, kể cả state nội bộ sai khi màn hình đúng) · *nhất quán chéo* (nhiều bản buộc
