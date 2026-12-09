@@ -35,7 +35,7 @@
 
 ### Commit theo danh sách `git diff --name-only` thiếu phần xoá của file dời
 `2026-12` · vấp 1 · đã đo · đúng với danh sách đường dẫn dựng từ `git diff` cho `git commit -- <paths>` hay `--pathspec-from-file`
-**Thấy:** gộp commit bằng `reset --soft` rồi commit theo danh sách `git diff --cached --name-only`: commit gộp còn giữ một `.meta` mà cụm đã xoá; chỉ `git diff <đỉnh cũ> <đỉnh mới>` lộ ra. **Vì:** `git diff` mặc định dò rename; file xoá giống ≥ 50% một file mới hiện thành một dòng chỉ mang tên mới, tên cũ không vào pathspec. **Làm:** danh sách đường dẫn cho pathspec lấy bằng `--no-renames`; gộp commit dùng `merge_audit.py squash` (ghi từ cây, không qua danh sách); mọi lần viết lại lịch sử so cây đỉnh cũ với đỉnh mới trước khi báo xong.
+**Thấy:** gộp commit bằng `reset --soft` rồi commit theo danh sách `git diff --cached --name-only`: commit gộp còn giữ một `.meta` mà cụm đã xoá; chỉ `git diff <đỉnh cũ> <đỉnh mới>` lộ ra. **Vì:** `git diff` mặc định dò rename; file xoá giống ≥ 50% một file mới hiện thành một dòng chỉ mang tên mới, tên cũ không vào pathspec. **Làm:** danh sách đường dẫn cho pathspec lấy bằng `partial_commit.py changed` (đã `--no-renames`); gộp commit dùng `merge_audit.py squash` (ghi từ cây, không qua danh sách); mọi lần viết lại lịch sử so cây đỉnh cũ với đỉnh mới trước khi báo xong.
 
 ### Ca mẫu mới lấy từ dữ liệu thật đỏ dưới một phép kiểm cũ, mà phép kiểm ấy từng được miễn trên chính dữ liệu đó
 `2026-12` · vấp 1 · đã đo · đúng với bộ phép kiểm có ca mẫu, mỗi ca đỏ chỉ được đúng một phép kiểm bắt

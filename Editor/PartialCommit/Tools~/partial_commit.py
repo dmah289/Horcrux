@@ -10,10 +10,15 @@
       dòng của mình, sửa số dòng phía cũ và số đếm trong header; số phía mới tool tự đánh lại.
       --ids: file JSONL dùng chung (mỗi dòng một object có "id"): lấy file của HEAD, thay dòng có id đã kê bằng dòng ở
       working tree, chèn id mới sau id gần nhất phía trên mà HEAD có; dòng khác giữ như HEAD.
+  python partial_commit.py changed [--exclude <path>]...
+      In mọi path khác HEAD, mỗi dòng một path: sửa, xoá, mới chưa track, con trỏ submodule đã đổi commit. File dời ra
+      hai path (tên cũ xoá, tên mới thêm). --exclude bỏ đúng path đó hoặc cả thư mục đó. Ghi ra file, soát, rồi
+      đưa vào `commit --whole @<file>`.
   python partial_commit.py selftest
 
 Đường dẫn tính từ gốc repo chứa thư mục hiện tại (submodule thì chạy trong submodule). --whole nhận cả file xoá và
-con trỏ submodule (gitlink lấy HEAD của submodule).
+con trỏ submodule (gitlink lấy HEAD của submodule); --whole @<file> đọc danh sách path, mỗi dòng một path, bỏ dòng
+trống và dòng `#`.
 """
 import contextlib
 import io
@@ -143,6 +148,27 @@ def cmd_list(root, paths):
             lines = hunk.splitlines()
             changed = [l.decode("utf-8", "replace")[:110] for l in lines[1:] if l[:1] in (b"+", b"-")][:2]
             print(f"  {i:>3} {lines[0].decode('utf-8', 'replace').split('@@')[1].strip():<18} {' | '.join(changed)}")
+
+
+def changed_paths(root, excludes=()):
+    # --no-renames: dò rename thì file dời chỉ còn tên mới, tên cũ không vào commit và vẫn nằm trong cây.
+    # --ignore-submodules=dirty: submodule chỉ vào danh sách khi con trỏ đổi commit, không khi cây của nó bẩn.
+    raw = git(["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all",
+               "--ignore-submodules=dirty"], root)
+    paths = sorted({entry[3:].decode("utf-8") for entry in raw.split(b"\0") if entry})
+    drop = [x.replace("\\", "/").rstrip("/") for x in excludes]
+    return [p for p in paths if not any(p == x or p.startswith(x + "/") for x in drop)]
+
+
+def expand_wholes(values):
+    paths = []
+    for value in values:
+        if not value.startswith("@"):
+            paths.append(value)
+            continue
+        with open(value[1:], encoding="utf-8") as f:
+            paths += [line.strip() for line in f if line.strip() and not line.lstrip().startswith("#")]
+    return paths
 
 
 def index_entry(root, env, path):
@@ -332,18 +358,60 @@ def cmd_selftest():
               "hai --patch trên một file bị từ chối")
         commit(patches=[os.path.join(root, "one.patch")])
         check(show("text.txt") == "1\nX\n3\n", "--patch có header: áp đúng hunk đã chọn")
+
+    with tempfile.TemporaryDirectory() as root:
+        def run2(*args):
+            return git(list(args), root)
+
+        def put(path, text):
+            os.makedirs(os.path.dirname(os.path.join(root, path)) or root, exist_ok=True)
+            with open(os.path.join(root, path), "w", encoding="utf-8", newline="") as f:
+                f.write(text)
+
+        run2("init", "-q")
+        run2("config", "user.name", "t")
+        run2("config", "user.email", "t@t")
+        for name in ("keep.txt", "gone.txt", "old.txt", "other.txt", "skip/a.txt"):
+            put(name, f"{name} base\n")
+        run2("add", ".")
+        run2("commit", "-q", "-m", "base")
+        put("keep.txt", "keep.txt sửa\n")
+        os.remove(os.path.join(root, "gone.txt"))
+        run2("mv", "old.txt", "new.txt")  # rename đã stage: thứ dò rename gộp thành một dòng tên mới
+        put("dir/n.txt", "mới chưa track\n")
+        put("other.txt", "sửa dở của phiên khác\n")
+        put("skip/a.txt", "sửa dở trong thư mục loại\n")
+        listed = changed_paths(root, ["other.txt", "skip/"])
+        check(listed == ["dir/n.txt", "gone.txt", "keep.txt", "new.txt", "old.txt"],
+              f"changed: sửa, xoá, mới chưa track, cả hai tên của file dời; --exclude bỏ path và thư mục ({listed})")
+        put("list.txt", "# của phiên này\n\n" + "\n".join(listed) + "\n")
+        wholes = expand_wholes(["@" + os.path.join(root, "list.txt"), "extra.txt"])
+        check(wholes == listed + ["extra.txt"], "--whole @file: đọc từng dòng, bỏ dòng trống và #, giữ --whole thường")
+        with contextlib.redirect_stdout(io.StringIO()):
+            cmd_commit(root, "t", [], listed, [])
+        tree = sorted(run2("ls-tree", "-r", "--name-only", "HEAD").decode("utf-8").split())
+        check(tree == ["dir/n.txt", "keep.txt", "new.txt", "other.txt", "skip/a.txt"],
+              f"commit --whole theo changed: tên cũ của file dời và file xoá rời cây, file mới vào ({tree})")
+        check(run2("show", "HEAD:other.txt").decode("utf-8") == "other.txt base\n",
+              "commit --whole theo changed: file đã loại giữ bản HEAD")
     print(f"selftest: {'OK' if all(results) else str(results.count(False)) + ' lỗi'} ({len(results)} phép kiểm)")
     return 0 if all(results) else 1
 
 
 def main(argv):
-    if len(argv) < 2 or argv[1] not in ("list", "commit", "selftest"):
+    if len(argv) < 2 or argv[1] not in ("list", "commit", "changed", "selftest"):
         sys.exit(__doc__)
     if argv[1] == "selftest":
         sys.exit(cmd_selftest())
     root = git(["rev-parse", "--show-toplevel"], os.getcwd()).strip().decode()
     if argv[1] == "list":
         cmd_list(root, argv[2:])
+        return
+    if argv[1] == "changed":
+        rest = argv[2:]
+        if len(rest) % 2 or any(flag != "--exclude" for flag in rest[::2]):
+            sys.exit(__doc__)
+        print("\n".join(changed_paths(root, rest[1::2])))
         return
     message, hunk_specs, wholes, patches, id_specs = None, [], [], [], []
     args = iter(argv[2:])
@@ -360,6 +428,7 @@ def main(argv):
             id_specs.append(next(args))
         else:
             sys.exit(f"tham số lạ: {arg}")
+    wholes = expand_wholes(wholes)
     if not message or not (hunk_specs or wholes or patches or id_specs):
         sys.exit(__doc__)
     cmd_commit(root, message, hunk_specs, wholes, patches, id_specs)

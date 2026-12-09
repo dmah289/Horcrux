@@ -38,6 +38,8 @@ python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" list
 python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" commit -m @msg.txt \
     --hunks Agent/Rules/workflow/RULE.md:2,5-6 --whole docs/Editor/New.md --whole Plans/Old.md
 python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" commit -m @msg.txt --ids Plans/pool.jsonl:entry-a,entry-b
+python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" changed --exclude Horcrux --exclude docs/shared.md > mine.txt
+python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" commit -m @msg.txt --whole @mine.txt
 python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" selftest
 ```
 
@@ -47,6 +49,8 @@ python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" self
 | `-m <chuỗi>` · `-m @<file>` | message; `@file` cho message nhiều dòng (UTF-8) |
 | `--hunks <path>:<n,n-m>` | các hunk đã chọn của file đó, theo số của `list` chạy trên cùng working tree |
 | `--whole <path>` | cả file: thêm, sửa, **xoá** (path không còn trên đĩa), hoặc con trỏ submodule (lấy `HEAD` của submodule) |
+| `--whole @<file>` | danh sách path cho `--whole`, mỗi dòng một path, bỏ dòng trống và dòng `#`; thường là đầu ra của `changed` đã soát |
+| `changed [--exclude <path>]...` | in mọi path khác `HEAD`: sửa, xoá, mới chưa track (từng file, cả trong thư mục mới), con trỏ submodule đã đổi commit (cây submodule bẩn thì không). File dời ra **hai** path, tên cũ và tên mới: danh sách dò rename chỉ mang tên mới, tên cũ ở lại cây commit. `--exclude` bỏ đúng path đó hoặc cả thư mục đó — file, con trỏ của người khác |
 | `--patch <file>` | hunk sửa tay, khi hai người sửa hai dòng liền nhau hay cùng một dòng: chép hunk từ `git diff -U0 HEAD -- <path>` (giữ dòng `diff --git`, `---`, `+++`), chỉ giữ dòng của mình, sửa số đếm trong header `@@`; số dòng phía mới tool tự đánh lại; áp như `--hunks` |
 | `--ids <path>:<id,id,...>` | file JSONL nhiều session cùng ghi thêm dòng, mỗi dòng một object có `"id"`: lấy file của `HEAD`, thay dòng có id đã kê bằng dòng ở working tree, chèn id mới sau id gần nhất phía trên mà `HEAD` có, dòng khác giữ như `HEAD`; id phải có đúng một dòng ở working tree, file phải có ở `HEAD`, mỗi file một `--ids` |
 
@@ -58,6 +62,7 @@ và khi một path có phần đã stage riêng (index giữ nguyên, `git statu
 | Bẫy | Hệ quả |
 |---|---|
 | Chạy `list` rồi để working tree đổi trước `commit` | số hunk trôi, commit nhầm hunk; `list` và `commit` liền nhau |
+| `changed` ghi file rồi commit không soát | phiên khác tạo file giữa hai lệnh thì file đó không vào danh sách (an toàn), nhưng file phiên khác đã có từ trước vào nếu quên `--exclude`; đọc danh sách trước `commit` |
 | Một file vừa `--hunks` vừa `--patch` | hunk `-U0` không có ngữ cảnh, hunk áp trước làm trôi số dòng của hunk sau; tool từ chối, gom mọi hunk của file đó vào một patch |
 | `--whole` trên file người khác cũng đang sửa | file lấy nguyên lúc commit, kể cả phần họ ghi sau lần soát; dùng `--hunks`, và soát số dòng mỗi file trong `--stat` tool in ra |
 | File mới chưa track đưa vào `--hunks` | diff với `HEAD` của file chưa track rỗng; file mới dùng `--whole` |

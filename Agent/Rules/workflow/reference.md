@@ -22,8 +22,10 @@
   task — bỏ nó thì nội dung không nạp được mà không lỗi nào báo trước lúc chơi. Cũng vậy với asset **mới** (sprite, atlas,
   `.meta` thư mục) mà prefab, scene của task trỏ tới, kể cả khi luật dự án bảo không stage `.meta` art (luật đó nhắm nhiễu
   reimport): để ngoài thì máy khác mất sprite im lặng. Trước push, bàn giao: `merge_audit.py refs` (`docs/Editor/MergeAudit.md`).
-- **Pathspec:** `git commit -- <paths>` không nhận file chưa track, nên `git add -- <file mới>` trước; file đã `git rm` thì
-  không `git add` được nữa, chỉ để trong pathspec của commit — một path hỏng làm hỏng cả lệnh. Không chạy commit nền.
+- **Pathspec:** cây có file, con trỏ của người hay phiên khác thì `partial_commit.py changed --exclude <của họ>` ra danh
+  sách, soát, rồi `commit --whole @<danh sách>` (`docs/Editor/PartialCommit.md`): nhận file mới, file xoá, cả hai tên của
+  file dời. Tự dựng bằng `git commit -- <paths>` thì file chưa track phải `git add` trước, file đã xoá không `git add`
+  được — một path hỏng làm hỏng cả lệnh — và danh sách dò rename mất tên cũ của file dời. Không chạy commit nền.
 - **Session mở trong git worktree:** Editor và MCP chỉ mở trên checkout chính; worktree thiếu submodule, art chưa track,
   Library. Việc cần Editor thì hỏi ngay đầu task làm ở đâu; được làm ở checkout chính thì giữ kiểu xuống dòng của file gốc,
   không commit nếu developer chưa bảo.
