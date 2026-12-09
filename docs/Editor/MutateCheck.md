@@ -62,7 +62,9 @@ Ví dụ — hai bước của một script có `selftest`, nằm trong `tests_d
 python -X utf8 -I "<horcrux>/Editor/MutateCheck/Tools~/mutate_check.py" run --root tests_demo --cases cases.json -- {python} -X utf8 -P {root}/demo.py selftest
 ```
 
-Ghi kết quả cạnh ca nó bảo vệ, hoặc trong báo cáo (`workflow` › Nghiệm thu).
+Lưu file ca trong repo, kèm lệnh chạy lại và kết quả ở tài liệu của script được kiểm (`workflow` › Nghiệm thu): ca chỉ
+nằm ở thư mục tạm thì mất cùng phiên, lần sửa sau không đối chứng lại được. Sửa script thì chạy lại bộ ca: `old` không
+còn hay bản nguyên vẹn đã đỏ (gốc chép thiếu file mới import) đều thoát 2, chỉ đúng chỗ bộ ca đã cũ so với code.
 
 ## Bẫy
 

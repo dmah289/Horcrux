@@ -156,7 +156,9 @@ phiên mới vượt ngưỡng ngay, tốn gấp nhiều lần. Nên tiêu chí 
 - **Trước khi rời phiên:** commit hoặc nêu rõ trạng thái working tree · chưng cất bài học (Bàn giao) — phiên mới không thấy
   hội thoại.
 - **Cách đề xuất:** harness có công cụ mở phiên thì đề xuất qua đó, một phần một phiên; không có thì đưa brief trong một
-  khối để developer dán. Phiên song song cùng checkout chỉ chạm file phần mình, commit bằng pathspec (Git).
+  khối để developer dán. Phiên song song cùng checkout chỉ chạm file phần mình, commit bằng pathspec (Git); phép kiểm
+  đỏ ở file phần khác thì ghi *file · sửa gì · phiên giữ* vào bàn giao và báo phiên đó, không sửa hộ — phiên giữ có thể
+  đang viết lại file hay đã sửa ở commit riêng.
 
 ## Công cụ
 
