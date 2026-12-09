@@ -15,7 +15,27 @@ Chờ lượt dọn xếp về đúng miền.
 ### Lượt đối chứng bỏ một phép kiểm làm selftest gọi dịch vụ thật
 `2026-12` · vấp 1 · đã đo · đúng với selftest chạy chính CLI của nó trong tiến trình con, mà CLI ấy gọi model hay dịch vụ ngoài
 **Thấy:** `MutateCheck` bỏ bước kiểm khung ảnh của một script gọi model sinh ảnh; selftest chạy CLI trong tiến trình con, trước đó dừng ở bước kiểm, nay đi tới lệnh gọi model thật trên PATH: hai lượt gọi thật (một ra ảnh), tốn hạn mức gói. **Vì:** đối chứng xoá đúng chặn đứng giữa selftest và provider; tiến trình con thừa kế PATH của máy.
-**Làm:** selftest nào chạy CLI có gọi ngoài thì bịt môi trường tiến trình con (PATH chỉ thư mục Python) và tự đỏ khi vẫn thấy provider; trước một lượt đối chứng, soát ca nào xoá chặn đứng trước lệnh gọi ngoài.
+**Làm:** selftest nào chạy CLI có gọi ngoài thì bịt môi trường tiến trình con (PATH chỉ thư mục Python) và tự đỏ khi vẫn thấy provider; trước một lượt đối chứng, soát ca nào xoá chặn đứng trước lệnh gọi ngoài. Chạy cả bộ selftest với PATH bịt thì thêm thư mục `git` (`mutate_check.py run --sealed --allow git`): ca dùng git đỏ vì `FileNotFoundError`, không phải vì code. Bịt theo từng lệnh (`PATH=… python …`), không `export`: các lệnh sau trong cùng shell mất `tail`, `grep`.
+
+### Ghi file trạng thái qua file tạm rồi `os.replace` lỗi `PermissionError` trên Windows
+`2026-12` · vấp 1 · đã đo · đúng với Windows, file đích đang được tiến trình khác mở đọc
+**Thấy:** `os.replace(tạm, đích)` ném `PermissionError` lúc một tiến trình khác (cửa sổ Editor đọc file bằng `File.ReadAllText`) đang mở `đích`. **Vì:** Windows chỉ cho đổi tên đè lên file đang mở khi người mở cho `FILE_SHARE_DELETE`; .NET và `open()` của Python không cho.
+**Làm:** vòng thử lại ngắn (vài chục lần × 50 ms) quanh `os.replace`, hết lượt thì ném lỗi và xoá file tạm; ca kiểm giữ file đích mở trong lúc ghi rồi nhả sau vài trăm ms.
+
+### Khoá giữa các tiến trình còn nguyên sau khi tiến trình giữ nó chết
+`2026-12` · vấp 1 · đã đo · đúng với khoá dựng bằng file tạo độc quyền (`O_EXCL`, file ghi pid) cho việc nhiều tiến trình cùng chạy
+**Thấy:** bộ chạy bị giết giữa chừng thì file khoá ở lại, mọi lượt sau báo bận tới khi có người xoá tay. **Vì:** file khoá chỉ mất khi chính tiến trình giữ nó dọn. Ghi pid rồi thử pid còn sống không cứu được: pid bị cấp lại, pid của máy khác không thử được, và trên Windows `os.kill(pid, 0)` gửi Ctrl+C (`signal.CTRL_C_EVENT` bằng 0), không phải phép thử.
+**Làm:** khoá của hệ điều hành trên một file không bao giờ xoá (`msvcrt.locking` trên Windows, `fcntl.flock` trên POSIX), lấy không chờ, không được thì báo bận; hệ điều hành nhả khi tiến trình chết. `msvcrt.locking` chặn cả đọc vùng bị khoá: khoá một byte ở xa (`1 << 30`) để nội dung file vẫn đọc được. Ca kiểm: tiến trình con giữ khoá rồi bị giết → lượt sau lấy được ngay; còn sống → lượt sau bị chặn.
+
+### Ca kiểm giữ khoá bằng `cm(...).__enter__()` nhả khoá ngay
+`2026-12` · vấp 1 · đã đo · đúng với context manager viết bằng `contextlib.contextmanager`, CPython
+**Thấy:** tiến trình con giữ khoá job để kiểm "khoá của tiến trình còn sống chặn advance" in "đã giữ", nhưng advance vẫn chạy được. **Vì:** đối tượng trả về không ai giữ tham chiếu, bị thu gom ngay; generator đóng lại, khối `finally` chạy và nhả khoá.
+**Làm:** gán vào biến sống tới hết tiến trình (`lock = cm(...); lock.__enter__()`), hoặc dùng `with`; ca kiểm "khoá còn giữ" phải đỏ khi bỏ khoá, để lộ lỗi kiểu này.
+
+### Đổi hàng loạt trong Python xoá một hàm cấp module mà file khác còn gọi `mod.fn`
+`2026-12` · vấp 1 · đã đo · đúng với script Python import lẫn nhau qua `sys.path`, không có bước compile
+**Thấy:** thay hàm ghi riêng của một module bằng hàm ghi chung rồi xoá hàm cũ; hai script khác gọi `module.hàm_cũ` chỉ đỏ khi chạy tới, và bộ selftest con đã chọn không gồm chúng. **Vì:** Python chỉ tìm thuộc tính lúc chạy; grep tên hàm trong chính file sửa không thấy chỗ gọi qua tên module.
+**Làm:** trước khi xoá một hàm cấp module, grep `<module>.<hàm>` và `from <module> import` trên cả cây; sau đợt sửa, quét AST mọi `mod.attr` với mod là file cục bộ, đối chiếu tên cấp đầu của file đó; chạy cả bộ selftest, không chỉ bộ con của file đã sửa. Repo có lệnh chạy cả bộ selftest thì gắn phép quét vào lệnh đó, chạy cả khi chỉ chọn bộ con (máy canh, dưới một giây cho 50 script).
 
 ### Selftest chép cả cây cho mỗi ca chạy chậm trên Windows, chuyển ca vào trong tiến trình không nhanh hơn
 `2026-12` · vấp 1 · đã đo · đúng với Windows có quét chống virus lúc mở file, selftest dựng bản chép mới cho mỗi ca
