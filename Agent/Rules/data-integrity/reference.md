@@ -23,6 +23,10 @@
 code không còn ai gọi, để câu hỏi chỉ vào dòng cụ thể; mỗi trường neo vào thứ người chơi thấy hay một sự kiện gọi tên được.
 Hỏi: đếm gồm gì · thời lượng từ đâu tới đâu, trừ gì (nền, quảng cáo, popup) · giá trị 0, nhóm cheat có gửi không · nguồn
 chỉ phát khi trạng thái đổi thì input mới mà trạng thái giữ nguyên có gửi không · thứ spec có mà game không có thì bỏ hay giữ.
+Bảng có thêm cột *bộ nhãn gửi đi* (placement, nhóm, mọi trường phân loại): hai kịch bản báo cáo cần tách mà trùng bộ nhãn là
+lỗ, kể cả khi tài liệu ghi cách tách bằng thứ tự event (lượt tặng `value` 1 đi liền lượt dùng) — người đọc lọc theo cột, không
+theo chuỗi. Spec **bỏ, gộp trường hay đổi tên nhóm** thì dựng lại cột này với bộ nhãn sau thay đổi trước khi xoá trường; giá trị
+spec ghi là mẫu cách đặt tên thì hỏi chốt từng giá trị lệch, giá trị đổi là đổi số liệu trên dashboard từ bản đó.
 
 **Sổ tay** — event spec định giao cho SDK: bảng *action của spec → SDK có gửi không (file:dòng trong package cache) → khoá
 lệch*; action SDK không có thì game tự gửi cùng tên event, khoá theo spec; tài liệu module ghi chủ từng action. Khoá SDK

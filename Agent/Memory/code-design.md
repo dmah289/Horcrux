@@ -34,8 +34,3 @@
 `2026-12` · vấp 1 · đã đo · đúng với script không asmdef (Assembly-CSharp)
 **Thấy:** muốn test hàm ánh xạ, định dạng giá trị mà assembly test không thấy type. **Vì:** asmdef không tham chiếu được Assembly-CSharp.
 **Làm:** tách phần thuần (ánh xạ, định dạng, quyết định gửi hay không) sang assembly có asmdef; phần ở Assembly-CSharp chỉ nghe sự kiện rồi chuyển tiếp; runtime và test gọi cùng một hàm.
-
-### Đổi tên member enum làm đổi số liệu gửi ra ngoài
-`2026-12` · vấp 1 · suy luận · đúng với enum asset lưu số mà tracking gửi tên member, nhất là enum chép từ dự án nguồn
-**Thấy:** đổi tên một member để khớp spec tracking; asset vẫn đúng vì lưu số, nhưng chuỗi gửi đi đổi ở mọi call site. **Vì:** một enum mang hai hợp đồng (số với asset, tên với dashboard).
-**Làm:** đổi tên tại chỗ, giữ số; giá trị mới thêm cuối; grep chỗ lưu theo tên (`Enum.Parse`, converter chuỗi) trước khi đổi; enum chép từ dự án nguồn thì ghi phần lệch vào tài liệu đồng bộ, vì lần đồng bộ sau nguồn có thể thêm member cùng số mà khác nghĩa.

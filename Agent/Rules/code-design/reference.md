@@ -157,7 +157,9 @@ Bốn bất biến chuyên biệt, cùng gốc "một trạng thái = một cử
 - **Đổi tên:** `.cs` và thư mục đổi trong Project window để giữ GUID. Khoá ngoài repo (field DTO của remote config, save,
   tracking): giữ khoá dưới tên mới, hay đổi khoá kèm giá (máy còn build cũ, cấu hình ngoài phải đổi cùng lần phát hành).
   Asset trong repo đổi key YAML cùng lần, không `FormerlySerializedAs` — attribute đó chỉ là cầu cho asset không sửa tay
-  được, gỡ sau khi asset đã lưu tên mới. Đổi đơn vị: grep mọi hằng mang đơn vị trước lần chạy đầu.
+  được, gỡ sau khi asset đã lưu tên mới. Đổi đơn vị: grep mọi hằng mang đơn vị trước lần chạy đầu. Member `enum` mà asset
+  lưu **số**, tracking gửi **tên**: đổi tên tại chỗ giữ asset nhưng đổi khoá gửi đi; enum chép từ dự án nguồn thì giá trị mới
+  thêm cuối và ghi phần lệch vào tài liệu đồng bộ — lần đồng bộ sau, nguồn thêm cùng số là hai nghĩa trên một số.
 
 **Sổ tay** — phạm vi đổi tên chọn theo **kiểu**, không theo tên; quét **mọi** định danh cũ trên **mọi** YAML (kể cả
 `propertyPath`, `m_MethodName`); đổi bằng luật máy móc thì áp lên cây gốc rồi so từng blob, file đổi ngoài tập kỳ vọng là
