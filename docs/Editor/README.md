@@ -9,6 +9,7 @@ không theo ngôn ngữ hay miền của việc: công cụ trả lời có th�
 | code vừa sửa còn compile, test EditMode còn xanh không | `CompileCheck.md` |
 | phép kiểm vừa viết có đỏ khi bỏ từng bước không; chạy đối chứng mà không gọi được dịch vụ ngoài | `MutateCheck.md` |
 | commit đúng phần của mình khi cây có sửa dở của người khác | `PartialCommit.md` |
+| sửa vài chục chỗ chữ trên nhiều file một lượt, không dừng giữa chừng khi một chỗ không khớp | `TextEdit.md` |
 | merge, pull, dời commit sang nhánh khác mà không mất dòng, không gãy GUID | `MergeAudit.md` |
 | một lần đổi tên định danh có chỉ đổi tên không | `RenameAudit.md` |
 | lớp code bê từ repo nguồn đã lệch nguồn ở đâu | `ContractDiff.md` |

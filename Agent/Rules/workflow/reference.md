@@ -172,11 +172,15 @@ phiên mới vượt ngưỡng ngay, tốn gấp nhiều lần. Nên tiêu chí 
 > **Nền tảng** — harness có thể từ chối lệnh xoá (`rm -rf` trong `Assets`, `AssetDatabase.DeleteAsset` trong eval,
 > `git checkout -- <file>`) và chặn cả cụm lệnh gộp cùng; thử lại cùng ý định không qua. Tách lệnh xoá khỏi lệnh sửa để
 > phần sửa vẫn chạy; bước xoá (trong Project window, để `.meta` đi cùng) và bước trả file giao developer ở mục thao tác
-> Editor cuối báo cáo.
+> Editor cuối báo cáo. Chế độ auto chặn cả lệnh chuyển dữ liệu ngoài git vào Thùng rác bằng PowerShell
+> (`Microsoft.VisualBasic` `SendToRecycleBin`) dù developer đã duyệt danh sách xoá, kể cả khi bỏ cờ `-ExecutionPolicy`;
+> `rm -rf` đúng danh sách qua được khi developer chọn xoá hẳn. Bị chặn lần đầu thì dừng, không thử biến thể: đưa
+> developer lệnh tự chạy (lấy lại được) hoặc hỏi xoá hẳn.
 
 > **Nền tảng** — heredoc dài (script vài chục dòng, file Markdown dài qua `<<'EOF'`) có lúc dừng với `unexpected EOF while
 > looking for matching` quote và không ghi gì; chưa rõ nguyên nhân, chạy từng đoạn riêng thì được. Script, văn bản quá vài
-> chục dòng ghi bằng Write rồi chạy file, hoặc sửa bằng Edit. Script thay chuỗi viết tay thì `assert count == 1` trước khi ghi.
+> chục dòng ghi bằng Write rồi chạy file, hoặc sửa bằng Edit. Thay chữ ở nhiều chỗ, nhiều file thì ghi spec bằng Write
+> rồi chạy `text_edit.py` (`docs/Editor/TextEdit.md`), không viết script thay chuỗi tay.
 
 > **Nền tảng** — Git Bash (MSYS2) đổi đối số mở đầu bằng `/` thành đường dẫn Windows trước khi chuyển cho file `.exe`:
 > lệnh gạch chéo của một CLI (`<cli> -p /quota`) tới nơi thành `D:/Program Files/Git/quota`. Với CLI agent, lời gọi đó

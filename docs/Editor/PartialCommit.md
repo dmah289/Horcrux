@@ -67,3 +67,4 @@ và khi một path có phần đã stage riêng (index giữ nguyên, `git statu
 | `--whole` trên file người khác cũng đang sửa | file lấy nguyên lúc commit, kể cả phần họ ghi sau lần soát; dùng `--hunks`, và soát số dòng mỗi file trong `--stat` tool in ra |
 | File mới chưa track đưa vào `--hunks` | diff với `HEAD` của file chưa track rỗng; file mới dùng `--whole` |
 | Commit trong submodule mà quên con trỏ ở dự án | dự án vẫn trỏ bản cũ; chạy thêm một lần ở dự án với `--whole <đường dẫn submodule>` |
+| Path chính mình đã stage trước (`git mv`, `git add` của mình hay subagent) | commit đúng working tree nhưng index giữ bản stage cũ, tool cảnh báo, `git status` hiện `MM`; `git diff HEAD -- <path>` rỗng thì `git restore --staged <path>` |

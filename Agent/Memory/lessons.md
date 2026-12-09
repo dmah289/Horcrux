@@ -33,3 +33,8 @@
 `2026-12` · vấp 1 · đã đo · đúng với hook chặn commit dựa trên phép đo cả repo, nhiều phiên chung một thư mục
 **Thấy:** commit theo pathspec ba file của một phiên bị hook trần chặn vì một trần vượt do file chưa track của phiên khác; ba file đó không thuộc glob của trần ấy. **Vì:** hook đo cây làm việc, gồm cả file chưa track, chưa xong của phiên khác, không đo thứ commit này mang vào.
 **Làm:** máy canh commit đo đúng thứ commit mang vào: chỉ chặn khi pathspec chạm glob của phép đo đang đỏ, như hook `check_agent` chỉ chặn lỗi ở chính file được commit. Bị chặn vì file phiên khác thì báo phiên điều phối, không sửa hộ, không lách hook.
+
+### Phép kiểm quét mẫu cấm trên cả repo trúng chính file định nghĩa mẫu và ca selftest của nó
+`2026-12` · vấp 1 · đã đo · đúng với phép kiểm grep, regex chạy trên mọi file trong git
+**Thấy:** thêm soát từ cấm vào lệnh kiểm `Agent/`: selftest đỏ vì chính script kiểm chứa từ mẫu của ca đỏ; file từ vựng nằm trong repo thì mọi regex trong nó tự trúng. **Vì:** chỗ định nghĩa mẫu và ca kiểm mẫu là văn bản trong cùng repo bị quét.
+**Làm:** công cụ quét bỏ qua chính file định nghĩa mẫu; chữ mẫu trong code và ca selftest viết sao cho regex không khớp nguyên văn (lớp ký tự `zz[-]x`, nối chuỗi); ca xanh của selftest đặt file định nghĩa trong repo tạm để canh việc bỏ qua (`docs/Editor/RepoAudit.md`).
