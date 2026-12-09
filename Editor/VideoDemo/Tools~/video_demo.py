@@ -727,8 +727,12 @@ def format_channel(name, t, v, phs, fmt):
     return lines
 
 
-def track_rows(v, roi, a, b, ref_i, bg_i, min_scale, max_scale, min_score):
-    """Mỗi frame trong [a, b] một hàng (index, điểm khớp, dx, dy, scale, alpha). dx, dy là tâm vật trừ tâm roi (px video)."""
+def track_rows(v, roi, a, b, ref_i, bg_i, min_scale, max_scale, min_score, notes=None):
+    """Mỗi frame trong [a, b] một hàng (index, điểm khớp, dx, dy, scale, alpha). dx, dy là tâm vật trừ tâm roi (px video).
+    Bám xuôi từ `a`: frame đầu quét cả khung, và khi vật lúc đó còn nhỏ, mờ, chưa hiện thì vật khác giống mẫu (ô cùng khuôn,
+    nút cùng kiểu) khớp hơn, các frame sau bám luôn vật đó. Mẫu là chỗ duy nhất biết chắc vật ở đâu, nên tới frame mẫu mà vật
+    bám được không nằm ở roi thì bám lại: từ mẫu đi xuôi, và đi ngược qua các frame trước mẫu (giữ ảnh xám, ~w·h byte mỗi
+    frame). Bám đúng thì giữ nguyên đường xuôi: scale dò theo bước 1% quanh frame trước nên đổi đường bám là đổi số."""
     extra = v.read([ref_i] + ([bg_i] if bg_i is not None else []))
     to_gray = lambda f: cv2.cvtColor(f, cv2.COLOR_BGR2GRAY)
     tmpl = crop(to_gray(extra[ref_i]), roi)
@@ -736,11 +740,14 @@ def track_rows(v, roi, a, b, ref_i, bg_i, min_scale, max_scale, min_score):
     bg = to_gray(extra[bg_i]) if bg_i is not None else None
     full = match_scales(min_scale, max_scale, 1.04)
     rows = []
-    state = {'prev': None}
     rcx, rcy = roi[0] + roi[2] / 2.0, roi[1] + roi[3] / 2.0
+    # Ở frame mẫu vật nằm đúng roi, scale 1: hạt giống cho lần dò quanh chỗ cũ, không quét cả khung.
+    seed = (1.0, rcx, rcy, 1.0)
+    near = max(3.0, 0.25 * min(roi[2], roi[3]))
+    state = {'prev': None, 'rebased': False}
+    before = []
 
-    def step(i, frame):
-        g = to_gray(frame)
+    def step_gray(i, g):
         prev = state['prev']
         m = None
         # Frame trước đã khớp: chỉ dò quanh chỗ cũ, scale ±15% — rẻ, và không nhảy sang vật giống mẫu ở chỗ khác.
@@ -765,7 +772,30 @@ def track_rows(v, roi, a, b, ref_i, bg_i, min_scale, max_scale, min_score):
         al = alpha_at(g, bg, tmpl, m[1], m[2], m[3]) if bg is not None else np.nan
         rows.append((i, m[0], m[1] - rcx, m[2] - rcy, m[3], np.nan if al is None else al))
 
+    def step(i, frame):
+        g = to_gray(frame)
+        if i < ref_i <= b:
+            before.append(g)
+        step_gray(i, g)
+        r = rows[-1]
+        if i == ref_i and before and not (r[1] >= min_score and abs(r[2]) <= near and abs(r[3]) <= near):
+            state['rebased'] = True
+            rows.pop()
+            state['prev'] = seed
+            step_gray(i, g)
+
     v.scan(a, b, step)
+    if state['rebased']:
+        after = [r for r in rows if r[0] >= ref_i]
+        del rows[:]
+        state['prev'] = seed
+        for k in range(len(before) - 1, -1, -1):
+            step_gray(a + k, before[k])
+        rows.reverse()
+        rows.extend(after)
+        if notes is not None:
+            notes.append('đường xuôi từ %.2fs tới mẫu không nằm ở roi (bám nhầm vật giống mẫu): đã bám lại từ mẫu ra hai phía'
+                         % (a / v.fps))
     return rows
 
 
@@ -801,11 +831,14 @@ def cmd_track(args):
     a, b = v.range(args.t_from, args.t_to)
     ref_i = v.index(args.ref)
     bg_i = v.index(args.bg) if args.bg is not None else None
-    rows = track_rows(v, roi, a, b, ref_i, bg_i, args.min_scale, args.max_scale, args.min_score)
+    notes = []
+    rows = track_rows(v, roi, a, b, ref_i, bg_i, args.min_scale, args.max_scale, args.min_score, notes)
     print(v.header())
     print('roi %s · mẫu ở %.2fs%s · %.2f–%.2fs · thấy khi điểm khớp >= %.2f' % (
         ','.join(map(str, roi)), ref_i / v.fps, (' · nền ở %.2fs' % (bg_i / v.fps)) if bg_i is not None else '',
         a / v.fps, b / v.fps, args.min_score))
+    for note in notes:
+        print(note)
     if args.csv:
         os.makedirs(os.path.dirname(os.path.abspath(args.csv)), exist_ok=True)
         with open(args.csv, 'w', encoding='utf-8') as fh:
@@ -819,6 +852,13 @@ def cmd_track(args):
         return
     seen = [r for run in runs for r in run]
     print('thấy %d/%d frame, lần đầu %.2fs, lần cuối %.2fs' % (len(seen), len(rows), seen[0][0] / v.fps, seen[-1][0] / v.fps))
+    # Mất dấu rồi quét cả khung có thể bắt vật khác giống mẫu; điểm khớp vẫn cao nên không gì khác báo.
+    jump = max(roi[2], roi[3])
+    for p, q in zip(seen, seen[1:]):
+        d = math.hypot(q[2] - p[2], q[3] - p[3])
+        if q[0] - p[0] <= 3 and d > jump:
+            print('  %.2fs: nhảy %.0f px so với %.2fs — sang vật khác giống mẫu, hoặc vật bay nhanh; xem `sheet` quanh mốc này'
+                  % (q[0] / v.fps, d, p[0] / v.fps))
     print('bảng mẫu (dx, dy px so với tâm roi; scale so với mẫu; alpha 0–1 khi có --bg):')
     for i, sc, dx, dy, s, al in rows[::max(1, len(rows) // 24)]:
         if sc < args.min_score:
@@ -839,9 +879,10 @@ def cmd_track(args):
 
 # ---------------------------------------------------------------- phép kiểm trên video tổng hợp
 
-def synth_video(path, fps=30, w=300, h=600):
+def synth_video(path, fps=30, w=300, h=600, twin=None):
     """Video đã biết đáp án: vật 80x50 hiện ở 0.3s (scale 0.2→1 OutBack 0.5s, alpha 0→1 Linear 0.2s), đứng tới 1.2s,
-    trượt x +60 px OutCubic 0.6s, rồi nhún scale 1 ± 5% chu kỳ 1.0s tới hết 4.8s."""
+    trượt x +60 px OutCubic 0.6s, rồi nhún scale 1 ± 5% chu kỳ 1.0s tới hết 4.8s. `twin` (cx, cy): thêm một bản giống hệt
+    đứng yên ở đó suốt video, như ô cùng khuôn đứng cạnh vật đang bay."""
     rng = np.random.default_rng(7)
     bg = np.full((h, w, 3), (40, 28, 20), np.uint8)
     bg[:, :, 1] = np.linspace(20, 60, h, dtype=np.uint8)[:, None]
@@ -857,6 +898,8 @@ def synth_video(path, fps=30, w=300, h=600):
         t = i / fps
         frame = bg.copy()
         frame[rng.integers(0, h, 40), rng.integers(0, w, 40)] = 255      # chấm sáng lấp lánh: nhiễu nền như hạt
+        if twin:
+            frame[int(twin[1]) - 25:int(twin[1]) + 25, int(twin[0]) - 40:int(twin[0]) + 40] = obj
         u = lambda t0, d: min(1.0, max(0.0, (t - t0) / d))
         scale = 0.2 + 0.8 * EASES['OutBack'](u(0.3, 0.5))
         alpha = EASES['Linear'](u(0.3, 0.2))
@@ -937,6 +980,17 @@ def test_video():
     cb = norm_curve(vb, analyse_motion(vb, box, 0, vb.n - 1, None, 0.1))
     r, k, c = best_warp(ca, cb, 2.0, 1.25)
     check(abs(k - 1.1) <= 0.02 and abs(c - 0.3) <= 0.1, 'compare: nhịp 1.10 ± 0.02, trễ 0.30 ± 0.1 (%.3f, %+.2f, r %.2f)' % (k, c, r))
+    # Bản sinh đôi đứng yên, đủ cỡ ngay từ đầu: lúc 0.3s vật thật chưa hiện nên quét cả khung khớp bản sinh đôi.
+    # Bám từ mẫu (1.0s) đi ngược thì các frame 0.6–1.1s phải nằm trên vật thật, dx ≈ 0.
+    twin_path = os.path.join(os.path.dirname(path), 'twin.mp4')
+    synth_video(twin_path, twin=(220, 120))
+    vt = Video(twin_path)
+    tnotes = []
+    trows = track_rows(vt, roi, vt.index(0.3), vt.index(1.1), vt.index(1.0), None, 0.1, 2.0, 0.7, tnotes)
+    near = [r for r in trows if r[0] >= vt.index(0.6)]
+    off = [r for r in near if r[1] < 0.7 or abs(r[2]) > 3 or abs(r[3]) > 3]
+    check(not off and bool(tnotes), 'track có vật giống mẫu đứng yên: 0.6–1.1s bám vật thật, báo đã bám lại (%d/%d frame lệch)'
+          % (len(off), len(near)))
     if fails:
         sys.exit('video: %d phép kiểm sai' % len(fails))
     print('video: mọi phép kiểm khớp đáp án dựng sẵn')

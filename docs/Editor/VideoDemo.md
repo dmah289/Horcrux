@@ -46,6 +46,7 @@ video ──► đọc tuần tự (OpenCV) ──┬─► sheet   : khung ở 
                                  ├─► motion  : ảnh xám rộng 160 px → lệch trung bình giữa hai frame liền e[k] (0–255)
                                  │             → ngưỡng = max(3·nhiễu, nhiễu + 0.5) → đoạn động, cắt cảnh, vùng, frame trùng, chu kỳ lặp
                                  ├─► track   : mẫu = roi ở --ref → khớp mọi frame (vị trí, scale) → alpha theo nền --bg
+                                 │             (tới --ref mà không ở roi: bám lại từ --ref ra hai phía)
                                  │             → pha từng kênh → ease PrimeTween gần nhất | dao động (chu kỳ, ease mỗi nửa)
                                  ├─► compare : đường độ động A, B chuẩn hoá → dò tB = k·tA + c → cặp sự kiện, nhịp, lưới A trên B dưới
                                  └─► layers  : mỗi lớp = vùng + bộ lọc màu → % pixel lọt lọc mỗi frame → tăng so với frame đầu
@@ -141,6 +142,8 @@ vì anim chạy theo `Time.deltaTime`; anim chạy unscaled thì không dùng đ
 | `dao động 0.948…1.048 chu kỳ 0.98s (5 nửa nhịp, mỗi nửa InOutSine 0.49s)` | nhún lặp: Yoyo, mỗi nửa nhịp là một tween | chu kỳ chính xác hơn (±0.01 s) lấy từ `motion --roi` |
 | `dao động … (không ease nào khớp, RMS 0.6)` | pha nhiều chặng hoặc vật đổi dáng | `sheet --step` từng frame; `--csv` xem số |
 | `thấy 0/… frame` | mẫu không giống vật ở frame nào | `--ref` lúc vật rõ, `--roi` ôm sát vật, hạ `--min-score` |
+| `đường xuôi từ … không nằm ở roi … đã bám lại` | frame đầu khớp một vật khác giống mẫu (ô cùng khuôn), đường xuôi bám theo vật đó | bảng đã là đường bám lại; vẫn đọc dòng `nhảy` |
+| `t: nhảy N px so với t'` | mất dấu rồi quét cả khung bắt chỗ khác: vật khác giống mẫu, hoặc vật bay nhanh hơn ô dò | `sheet --step 0.0334` quanh mốc; sang vật khác thì chỉ tin đoạn sau mốc, đổi `--from`, hoặc lấy mẫu ở chặng trước |
 | `tương quan độ động 0.3, thấp` | hai video khác nội dung ở vùng so | đặt `--roi` phần khung chỉ chứa anim cần so |
 | `nhịp … → B chậm hơn A 8%` | mọi thời lượng bản B dài hơn 8% | chia thời lượng tween cho 1.08, hoặc kiểm `Time.timeScale`, Recorder không Constant |
 | `B − A: bắt đầu +0.06s` ở mọi lớp | hai bản lệch mốc 0, nhịp giữa các lớp vẫn có thể khớp | đọc dòng khoảng cách; đặt `--a-zero`, `--b-zero` vào cùng một sự kiện kích hoạt |
@@ -208,6 +211,10 @@ $t_B = k\,t_A + c$ để in nhịp.
 - Nhìn lưới `sheet` rồi kết luận vật lắc ngang, vì đọc nhầm ô của hai frame cạnh nhau. `track` cho tâm vật đứng yên. Chuyển
   động chỉ kết luận từ số của `track`; lưới chỉ để tìm chỗ cần đo.
 - Mẫu nhỏ ở scale 0.09 khớp nhiễu với điểm 0.65 và tạo ra một pha "bay vào" giả. Cách sửa: `--min-score` mặc định 0.7, và mỗi đoạn thấy liền mạch được mô tả riêng.
+- Bám một ô bay vào chỗ của nó giữa nhiều ô cùng khuôn: `--from` lúc ô còn đang bay, nên frame đầu khớp một ô đứng yên cách
+  107 px với điểm 0.88, và cả bảng là ô đứng yên đó. Cách sửa: tới frame mẫu mà vị trí không ở roi thì bám lại từ mẫu ra hai phía,
+  và báo mọi lần nhảy quá một cỡ vật giữa hai frame. Bám lại chỉ khi lệch, vì scale dò theo bước 1% quanh frame trước nên đổi
+  đường bám là đổi số đo ở các pha khác.
 
 ## Nghiệm thu
 
@@ -228,6 +235,8 @@ $t_B = k\,t_A + c$ để in nhịp.
 - `extent` ở 1.0 s trên nền 0.1 s, vùng quanh vật: khung 80×50 ± 3 px, góc (70, 275) ± 3 px. Đối chứng: cả khung, `--trim 0` thì
   chấm nhiễu kéo khung ra gần cả ảnh.
 - `compare` với bản chậm 10%, trễ 0.3 s ra nhịp 1.10 ± 0.02 và trễ 0.30 ± 0.1 s.
+- Thêm một bản giống hệt vật, đứng yên ở (220, 120) suốt video; `track` từ 0.3 s (vật chưa hiện) với mẫu ở 1.0 s: các frame
+  0.6–1.1 s nằm trên vật thật, lệch ≤ 3 px, và báo đã bám lại. Đối chứng: tắt bước bám lại thì 16/16 frame nằm trên bản sinh đôi.
 
 **`layers`:** A là mp4, B là chuỗi PNG, đều 30 fps. Lớp vàng phóng to từ 0.40 s ở A, từ 0.60 s ở B. Lớp xanh hiện ở 1.00 s ở A,
 1.30 s ở B. Phải đọc ra:
