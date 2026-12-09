@@ -105,7 +105,9 @@ Máy mới chỉ nhận thứ git mang. Trước khi rời máy cũ:
    đặt, bản đã cài, cấu hình local thì ghi vào repo theo `lessons`, rồi xoá khỏi memory máy.
 2. **Cấu hình ngoài repo thành ghi chú.** Plugin, MCP server, đăng nhập CLI, gói Python và lệnh mà hook trong
    `.claude/settings.json` gọi (hook gọi lệnh chưa cài thì lỗi mỗi lượt) — mỗi thứ một lệnh cài, kèm phiên bản, trong ghi
-   chú bàn giao của dự án.
+   chú bàn giao của dự án. Phiên bản gói chép từ máy đang chạy (`python -m pip freeze`), không gõ lại: có gói đánh số bốn
+   phần, mà `==` ba phần chỉ khớp bản đuôi `.0` nên máy mới báo không có bản nào. Trước khi đưa lệnh, giải thử cả bộ cho
+   nền máy mới mà không cài (với uv: `uv pip compile <file> --python-platform <nền> --python-version <bản>`).
 3. **Thứ git không mang:** `machine_move.py scan`, kê gói cần mang vào `move.json` của dự án, `pack`; chuyển thư mục zip qua
    ổ chung (`docs/Editor/MachineMove.md`).
 4. **Commit, gộp, push** theo thứ tự submodule sâu nhất trước, dự án sau (`workflow` › tra cứu › Git).
