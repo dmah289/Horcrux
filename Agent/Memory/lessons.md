@@ -1,9 +1,9 @@
 # lessons — kinh nghiệm
 
-### Máy canh dựng theo bài học cũ canh một cái hại không còn xảy ra
-`2026-11` · vấp 1 · đã đo · đúng với bài học sắp nâng ① sửa gốc hay ② máy canh
-**Thấy:** sắp viết hook cho một bài học vấp 2; tái hiện trước thì cái hại nó tả (diff cả file) không xảy ra ở cấu hình hiện tại, chỉ còn cảnh báo vô hại. **Vì:** phần "Vì" đúng ở điều kiện lúc vấp (cấu hình git, dữ liệu trong repo); điều kiện đổi mà dòng "đúng với" không ghi điều kiện đó.
-**Làm:** trước khi nâng, dựng ca tái hiện cái hại ở mọi cấu hình có thể gặp; máy canh đo chính cái hại (thứ lọt vào commit, thứ người chơi thấy), không đo dấu hiệu bề mặt — đo dấu hiệu thì kêu ở chỗ vô hại (`lessons`).
+### Cái hại hay nguyên nhân ghi trong một mô tả cũ không tái hiện được khi bắt tay sửa
+`2026-12` · vấp 3 · đã đo · đúng với việc mở ra từ chữ viết lượt trước: bài học sắp nâng, dòng backlog, báo lỗi
+**Thấy:** bài học sắp nâng thành hook tả một cái hại (diff cả file) không còn xảy ra ở cấu hình hiện tại; dòng backlog tả hai game đè câu hỏi của nhau, ca đỏ dựng theo chữ lại xanh, chỗ đè thật là hai hàng cùng trường từ hai job; dòng backlog quy selftest chậm cho tiến trình con, sửa theo đó chỉ bớt dưới 1 s trên 17 s. **Vì:** mô tả đúng ở điều kiện lúc viết, nguyên nhân trong đó thường là đoán chưa đo; điều kiện đổi mà dòng "đúng với" không ghi.
+**Làm:** coi cái hại, nguyên nhân trong mô tả là giả thuyết: dựng ca tái hiện cái hại ở mọi cấu hình có thể gặp và đo chỗ tốn (profiler) trước khi chọn cách sửa; ca không đỏ thì tìm chỗ hại thật gần đó hoặc báo mô tả đã cũ. Máy canh đo chính cái hại (thứ lọt vào commit, thứ người chơi thấy), không đo dấu hiệu bề mặt — đo dấu hiệu thì kêu ở chỗ vô hại (`lessons`).
 
 ### Agent nhận việc thuộc một rule thì bỏ qua memory nền đầu phiên
 `2026-11` · vấp 1 · đã đo · đúng với file hướng dẫn agent của dự án (`CLAUDE.md`) có câu trỏ thẳng tới rule của một loại việc

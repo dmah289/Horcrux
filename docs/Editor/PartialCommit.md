@@ -19,7 +19,7 @@ chỉ còn phần chưa commit.
 
 | Không làm | Vì |
 |---|---|
-| Chọn hunk theo nội dung (regex) | danh sách đánh số in ngay trước khi commit là đủ; regex chọn nhầm im lặng khi hai bên sửa cùng chữ |
+| Chọn hunk theo nội dung (regex) | danh sách đánh số in ngay trước khi commit là đủ; regex chọn nhầm im lặng khi hai bên sửa cùng chữ. `--ids`, `--block` chọn theo khoá đúng một dòng, một khối, không theo mẫu |
 | Tự tách một hunk thành nhiều phần | hunk `-U0` chỉ gộp các dòng liền nhau; không máy nào biết dòng nào của ai — người commit chép hunk ra file, giữ dòng của mình, đưa vào `--patch` |
 
 **Quyết định trái trực giác**
@@ -38,6 +38,7 @@ python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" list
 python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" commit -m @msg.txt \
     --hunks Agent/Rules/workflow/RULE.md:2,5-6 --whole docs/Editor/New.md --whole Plans/Old.md
 python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" commit -m @msg.txt --ids Plans/pool.jsonl:entry-a,entry-b
+python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" commit -m @msg.txt --block "Agent/Memory/inbox.md:Selftest chép cả cây"
 python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" changed --exclude Horcrux --exclude docs/shared.md > mine.txt
 python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" commit -m @msg.txt --whole @mine.txt
 python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" selftest
@@ -53,6 +54,7 @@ python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" self
 | `changed [--exclude <path>]...` | in mọi path khác `HEAD`: sửa, xoá, mới chưa track (từng file, cả trong thư mục mới), con trỏ submodule đã đổi commit (cây submodule bẩn thì không). File dời ra **hai** path, tên cũ và tên mới: danh sách dò rename chỉ mang tên mới, tên cũ ở lại cây commit. `--exclude` bỏ đúng path đó hoặc cả thư mục đó — file, con trỏ của người khác |
 | `--patch <file>` | hunk sửa tay, khi hai người sửa hai dòng liền nhau hay cùng một dòng: chép hunk từ `git diff -U0 HEAD -- <path>` (giữ dòng `diff --git`, `---`, `+++`), chỉ giữ dòng của mình, sửa số đếm trong header `@@`; số dòng phía mới tool tự đánh lại; áp như `--hunks` |
 | `--ids <path>:<id,id,...>` | file JSONL nhiều session cùng ghi thêm dòng, mỗi dòng một object có `"id"`: lấy file của `HEAD`, thay dòng có id đã kê bằng dòng ở working tree, chèn id mới sau id gần nhất phía trên mà `HEAD` có, dòng khác giữ như `HEAD`; id phải có đúng một dòng ở working tree, file phải có ở `HEAD`, mỗi file một `--ids` |
+| `--block <path>:<đầu tiêu đề>` | file Markdown nhiều session cùng thêm khối `### ` (memory): như `--ids`, khoá là chữ sau `### `. Đầu tiêu đề phải khớp đúng một khối ở working tree; khối có ở `HEAD` thì thay, khối mới chèn sau khối gần nhất phía trên mà `HEAD` có (không có thì sau phần mở đầu). Khối kéo tới tiêu đề cấp 1–3 kế tiếp ngoài khối code. Lặp `--block` cho nhiều khối của một file; xoá khối thì dùng `--patch` |
 
 `selftest` chạy ca kiểm của chính tool trong repo tạm. Kết quả in `git log --stat` của commit mới. Cảnh báo khi `HEAD` detached (đưa nhánh lên commit bằng `git branch -f <nhánh> HEAD`)
 và khi một path có phần đã stage riêng (index giữ nguyên, `git status` thấy chênh với `HEAD` mới).

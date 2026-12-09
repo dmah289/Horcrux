@@ -3,13 +3,15 @@
   python partial_commit.py list <path>...
       In các hunk (diff -U0 của working tree so với HEAD), đánh số từ 1 theo từng file.
   python partial_commit.py commit -m <message|@file> [--hunks <path>:<n,n-m>]... [--whole <path>]... [--patch <file>]...
-                                   [--ids <path>:<id,id,...>]...
+                                   [--ids <path>:<id,id,...>]... [--block <path>:<đầu tiêu đề>]...
       Dựng tree từ HEAD + các hunk/file đã chọn trong một index tạm, tạo commit, dời nhánh hiện tại lên commit đó.
       Index thật: path nào chưa ai stage (index == HEAD cũ) thì theo commit mới; path đã stage riêng thì giữ và cảnh báo.
       --patch: hunk sửa tay khi hai người sửa hai dòng liền nhau — chép hunk từ `git diff -U0 HEAD -- <path>`, chỉ giữ
       dòng của mình, sửa số dòng phía cũ và số đếm trong header; số phía mới tool tự đánh lại.
       --ids: file JSONL dùng chung (mỗi dòng một object có "id"): lấy file của HEAD, thay dòng có id đã kê bằng dòng ở
       working tree, chèn id mới sau id gần nhất phía trên mà HEAD có; dòng khác giữ như HEAD.
+      --block: file Markdown nhiều session cùng thêm khối `### ` (memory): như --ids, chọn khối theo đầu tiêu đề, khớp
+      đúng một khối ở working tree; lặp được cho nhiều khối của một file.
   python partial_commit.py changed [--exclude <path>]...
       In mọi path khác HEAD, mỗi dòng một path: sửa, xoá, mới chưa track, con trỏ submodule đã đổi commit. File dời ra
       hai path (tên cũ xoá, tên mới thêm). --exclude bỏ đúng path đó hoặc cả thư mục đó. Ghi ra file, soát, rồi
@@ -129,6 +131,74 @@ def merge_ids(path, head_text, work_text, ids):
     return newline.join(out) + tail
 
 
+HEADING = re.compile(rb"^#{1,3} ")
+
+
+def md_segments(lines):
+    """Cắt file Markdown tại mọi tiêu đề cấp 1–3 ngoài khối code. Trả [(khoá, dòng)]: khoá là chữ sau `### ` của khối
+    memory, None cho phần mở đầu và đoạn dưới tiêu đề cấp 1, 2."""
+    segments, fenced = [[None, []]], False
+    for line in lines:
+        if line.lstrip().startswith(b"```"):
+            fenced = not fenced
+        if not fenced and HEADING.match(line):
+            key = line[4:].strip().decode("utf-8") if line.startswith(b"### ") else None
+            segments.append([key, []])
+        segments[-1][1].append(line)
+    return segments
+
+
+def merge_blocks(path, head_text, work_text, wanted):
+    """Nội dung file = HEAD, thay khối `### ` đã kê bằng bản working tree, chèn khối mới sau khối gần nhất phía trên mà
+    HEAD có (không có thì sau phần mở đầu). `wanted`: đầu tiêu đề, mỗi cái phải khớp đúng một khối ở working tree. Khoảng
+    trống cuối mỗi khối: khối thay giữ của HEAD, khối chèn cách khối sau một dòng; đuôi file giữ như HEAD."""
+    newline = b"\r\n" if b"\r\n" in head_text else b"\n"
+    head = md_segments(head_text.splitlines())
+    work = md_segments(work_text.splitlines())
+    head_keys = [key for key, _ in head if key is not None]
+    keys = []
+    for prefix in wanted:
+        found = [key for key, _ in work if key is not None and key.startswith(prefix)]
+        if len(found) != 1:
+            sys.exit(f"{path}: tiêu đề '{prefix}' khớp {len(found)} khối ở working tree (cần đúng 1); xoá khối thì dùng --patch")
+        if head_keys.count(found[0]) > 1:
+            sys.exit(f"{path}: khối '{found[0]}' có {head_keys.count(found[0])} lần ở HEAD")
+        keys.append(found[0])
+
+    def split_gap(lines):
+        body = list(lines)
+        while body and not body[-1].strip():
+            body.pop()
+        return body, len(lines) - len(body)
+
+    by_key = {key: split_gap(lines)[0] for key, lines in work if key in keys}
+    after = {}  # khoá neo của HEAD (None là phần mở đầu) → khối mới chèn sau nó, theo thứ tự working tree
+    anchor = None
+    for key, _ in work:
+        if key in keys and key not in head_keys:
+            after.setdefault(anchor, []).append(by_key[key])
+        elif key is not None and key in head_keys:
+            anchor = key
+    # phần mở đầu: mọi đoạn trước khối `### ` đầu tiên của HEAD (tiêu đề `#`, lời dẫn)
+    lead_end = next((i for i, (key, _) in enumerate(head) if key is not None), len(head)) - 1
+    items = []  # [thân, số dòng trống sau]
+    for index, (key, lines) in enumerate(head):
+        body, gap = split_gap(lines)
+        if body or index:
+            items.append([by_key[key] if key in keys else body, gap])
+        if index == max(lead_end, 0) or key is not None:
+            items += [[block, 1] for block in after.pop(None if index == max(lead_end, 0) else key, [])]
+    end_gap = split_gap(head[-1][1])[1] if head[-1][1] else 0
+    for item, following in zip(items, items[1:]):
+        if following and not item[1]:
+            item[1] = 1  # khối liền sau khối cuối cũ của HEAD cần một dòng trống ngăn
+    if items:
+        items[-1][1] = end_gap
+    out = [line for body, gap in items for line in body + [b""] * gap]
+    tail = newline if head_text.endswith(b"\n") or not head_text else b""
+    return newline.join(out) + tail
+
+
 def parse_picks(spec):
     picks = set()
     for part in spec.split(","):
@@ -184,7 +254,7 @@ def tree_entry(root, rev, path):
     return [mode, sha]
 
 
-def cmd_commit(root, message, hunk_specs, wholes, patches, id_specs=()):
+def cmd_commit(root, message, hunk_specs, wholes, patches, id_specs=(), block_specs=()):
     head = git(["rev-parse", "HEAD"], root).strip().decode()
     branch = git(["symbolic-ref", "-q", "--short", "HEAD"], root, check=False).strip().decode()
     fd, tmp_index = tempfile.mkstemp(prefix="partial_commit_index_")
@@ -228,6 +298,22 @@ def cmd_commit(root, message, hunk_specs, wholes, patches, id_specs=()):
                 work_text = f.read()
             ids = [part.strip() for part in listed.split(",") if part.strip()]
             merged = merge_ids(path, git(["cat-file", "blob", entry[1].decode()], root), work_text, ids)
+            sha = git(["hash-object", "-w", "--stdin"], root, data=merged).strip().decode()
+            git(["update-index", "--cacheinfo", f"{entry[0].decode()},{sha},{path}"], root, env=env)
+            touched.append(path)
+        by_file = {}
+        for spec in block_specs:
+            path, prefix = spec.split(":", 1)
+            by_file.setdefault(path, []).append(prefix)
+        for path, prefixes in by_file.items():
+            if path in touched:
+                sys.exit(f"{path}: đã có trong --hunks, --patch hay --ids trước; mỗi file một cách chọn")
+            entry = tree_entry(root, head, path)
+            if not entry:
+                sys.exit(f"{path}: HEAD chưa có file này; file mới dùng --whole")
+            with open(os.path.join(root, path), "rb") as f:
+                work_text = f.read()
+            merged = merge_blocks(path, git(["cat-file", "blob", entry[1].decode()], root), work_text, prefixes)
             sha = git(["hash-object", "-w", "--stdin"], root, data=merged).strip().decode()
             git(["update-index", "--cacheinfo", f"{entry[0].decode()},{sha},{path}"], root, env=env)
             touched.append(path)
@@ -295,7 +381,7 @@ def cmd_selftest():
         def commit(**specs):
             with contextlib.redirect_stdout(io.StringIO()):
                 cmd_commit(root, "t", specs.get("hunks", []), specs.get("wholes", []), specs.get("patches", []),
-                           specs.get("ids", []))
+                           specs.get("ids", []), specs.get("blocks", []))
 
         def write(path, text):
             with open(os.path.join(root, path), "w", encoding="utf-8", newline="") as f:
@@ -341,6 +427,36 @@ def cmd_selftest():
               "--ids: id dạng số chọn được bằng chữ ở dòng lệnh")
         check(merged('{"id": ["x"]}\n' + row("a", 1), '{"id": ["x"]}\n' + row("a", 2), ["a"]) == '{"id": ["x"]}\n'
               + row("a", 2), "--ids: id dạng danh sách ở dòng khác không làm hỏng lệnh")
+
+        def blocks(head, work, wanted):
+            return merge_blocks("m.md", head.encode(), work.encode(), wanted).decode()
+        top = "# t\n\nmở\n\n"
+        head_md = top + "### A\na1\n\n### B\nb1\n"
+        work_md = top + "### A\na2 của phiên khác\n\n### B\nb1\n\n### C mới\nc\n\n### D\nd của phiên khác\n"
+        check(blocks(head_md, work_md, ["C"]) == head_md + "\n### C mới\nc\n",
+              "--block: khối mới chèn sau khối neo của HEAD, khối khác giữ HEAD, khối mới của người khác không vào")
+        check(blocks(head_md, top + "### A\na9\n\n### B\nb1\n", ["A"]) == top + "### A\na9\n\n### B\nb1\n",
+              "--block: khối có ở HEAD thay bằng bản working tree")
+        check(blocks(top + "### A\na1\n\n\n### B\nb1\n", top + "### A\na9\n### B\nb1\n", ["A"])
+              == top + "### A\na9\n\n\n### B\nb1\n", "--block: khối thay giữ khoảng trống sau nó của HEAD")
+        check(blocks(head_md, top + "### N\nn\n\n### A\na1\n\n### B\nb1\n", ["N"]) == top + "### N\nn\n\n" + head_md[len(top):],
+              "--block: khối mới đứng trước mọi khối của HEAD thì chèn sau phần mở đầu")
+        fenced = top + "### A\na1\n```\n# lệnh\n```\n\n### B\nb1\n"
+        check(blocks(head_md, fenced, ["A"]) == fenced, "--block: dòng # trong khối code không cắt khối")
+        check(blocks(head_md.replace("\n", "\r\n"), work_md, ["C"]) == (head_md + "\n### C mới\nc\n").replace("\n", "\r\n"),
+              "--block: giữ kiểu xuống dòng CRLF của HEAD")
+        check("2 khối" in refused(lambda: blocks(head_md, work_md + "\n### C mới\nc\n", ["C"])),
+              "--block: tiêu đề trùng hai khối ở working tree bị từ chối")
+        check("0 khối" in refused(lambda: blocks(head_md, work_md, ["Z"])), "--block: tiêu đề không có bị từ chối")
+        write("mem.md", head_md)
+        run("add", "mem.md")
+        run("commit", "-q", "-m", "mem")
+        write("mem.md", work_md)
+        commit(blocks=["mem.md:C"])
+        check(show("mem.md") == head_md + "\n### C mới\nc\n" and run("show", "--stat", "--format=", "HEAD").count(b"|") == 1,
+              "--block: commit chỉ mang khối đã kê của file đã kê")
+        check("đã có trong" in refused(lambda: commit(blocks=["mem.md:A"], hunks=["mem.md:1"])),
+              "--block: file đã có trong --hunks bị từ chối")
 
         write("text.txt", "1\n2\n3\n")
         run("add", "text.txt")
@@ -413,7 +529,7 @@ def main(argv):
             sys.exit(__doc__)
         print("\n".join(changed_paths(root, rest[1::2])))
         return
-    message, hunk_specs, wholes, patches, id_specs = None, [], [], [], []
+    message, hunk_specs, wholes, patches, id_specs, block_specs = None, [], [], [], [], []
     args = iter(argv[2:])
     for arg in args:
         if arg == "-m":
@@ -426,12 +542,14 @@ def main(argv):
             patches.append(next(args))
         elif arg == "--ids":
             id_specs.append(next(args))
+        elif arg == "--block":
+            block_specs.append(next(args))
         else:
             sys.exit(f"tham số lạ: {arg}")
     wholes = expand_wholes(wholes)
-    if not message or not (hunk_specs or wholes or patches or id_specs):
+    if not message or not (hunk_specs or wholes or patches or id_specs or block_specs):
         sys.exit(__doc__)
-    cmd_commit(root, message, hunk_specs, wholes, patches, id_specs)
+    cmd_commit(root, message, hunk_specs, wholes, patches, id_specs, block_specs)
 
 
 if __name__ == "__main__":
