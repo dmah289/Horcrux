@@ -7,7 +7,7 @@ không theo ngôn ngữ hay miền của việc: công cụ trả lời có th�
 | Câu hỏi | Tài liệu |
 |---|---|
 | code vừa sửa còn compile, test EditMode còn xanh không | `CompileCheck.md` |
-| phép kiểm vừa viết có đỏ khi bỏ từng bước không; chạy đối chứng mà không gọi được dịch vụ ngoài | `MutateCheck.md` |
+| phép kiểm vừa viết có đỏ khi bỏ từng bước không; mỗi bản sửa của một đợt có ca kiểm đỏ trên code chưa sửa không; chạy đối chứng mà không gọi được dịch vụ ngoài | `MutateCheck.md` |
 | commit đúng phần của mình khi cây có sửa dở của người khác | `PartialCommit.md` |
 | sửa vài chục chỗ chữ trên nhiều file một lượt, không dừng giữa chừng khi một chỗ không khớp | `TextEdit.md` |
 | merge, pull, dời commit sang nhánh khác mà không mất dòng, không gãy GUID | `MergeAudit.md` |

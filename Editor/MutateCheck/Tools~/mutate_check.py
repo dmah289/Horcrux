@@ -8,11 +8,16 @@
       hỏng hoặc bản nguyên vẹn đã đỏ.
       --sealed: lệnh chạy với PATH chỉ thư mục Python (cộng thư mục của từng chương trình --allow) và proxy HTTP(S)
       trỏ vào cổng chết, để bản đột biến bỏ mất chốt chặn không gọi được dịch vụ ngoài trên máy.
+  python mutate_check.py revert --root <repo> [--base HEAD] [--file <f>]... [--only <tên>]... [--emit <cases.json>]
+                               [--timeout] [--sealed [--allow <tên>]...] -- <lệnh kiểm>...
+      Phép kiểm đỏ-trước của một đợt sửa: mỗi hàm Python đã đổi so với --base thành một ca trả hàm đó về bản cũ;
+      lệnh kiểm phải đỏ ở mọi ca. Ca xanh: bản sửa chưa có ca kiểm nào bắt, hoặc hàm chỉ đổi cách viết.
   python mutate_check.py selftest
 
 cases.json: [{"name": "...", "file": "<đường dẫn trong thư mục>", "old": "<đoạn có đúng một lần>", "new": "..."}]
 """
 import argparse
+import ast
 import hashlib
 import json
 import os
@@ -142,20 +147,102 @@ def run_cases(root, cases, command, timeout, env=None):
         return (1 if green else 0), report
 
 
-def cmd_run(args):
+def py_units(source):
+    """Hàm cấp module và method của class cấp module → (tên, đoạn nguồn từ decorator đầu tới dòng cuối, ast.dump)."""
+    lines = source.split('\n')
+    units = {}
+
+    def add(node, name):
+        start = min([d.lineno for d in node.decorator_list] + [node.lineno])
+        units[name] = ('\n'.join(lines[start - 1:node.end_lineno]), ast.dump(node))
+
+    for node in ast.parse(source).body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            add(node, node.name)
+        elif isinstance(node, ast.ClassDef):
+            for item in node.body:
+                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    add(item, f'{node.name}.{item.name}')
+    return units
+
+
+def is_test_name(name):
+    leaf = name.rsplit('.', 1)[-1].lstrip('_')
+    return leaf == 'main' or 'selftest' in leaf or leaf.startswith('test')
+
+
+def revert_cases(root, base, files=()):
+    """Mỗi hàm Python đổi so với `base` (khác cây cú pháp, không chỉ khác chú thích, khoảng trắng) thành một ca: thay bản
+    hiện tại bằng bản ở `base`. Bỏ qua file test và hàm selftest, test, main: chúng là phép kiểm, không phải thứ được kiểm.
+    Trả (ca, ghi chú); ghi chú kể hàm mới, hàm có đoạn nguồn không duy nhất, file không đọc được ở `base`."""
+    def git(*argv):
+        return subprocess.run(['git', '-C', root, *argv], capture_output=True, text=True, encoding='utf-8')
+
+    listed = git('diff', '--name-only', '--no-renames', '--relative', base, '--', '*.py')
+    if listed.returncode != 0:
+        return None, [f'git diff {base}: {listed.stderr.strip()}']
+    changed = [p for p in listed.stdout.splitlines() if p and os.path.isfile(os.path.join(root, p))]
+    if files:
+        wanted = {os.path.normpath(f) for f in files}
+        changed = [p for p in changed if os.path.normpath(p) in wanted]
+    cases, notes = [], []
+    for rel in changed:
+        name = os.path.basename(rel)
+        if name.endswith('_test.py') or name.startswith('test_'):
+            continue
+        shown = git('show', f'{base}:./{rel}')
+        if shown.returncode != 0:
+            notes.append(f'{rel}: không có ở {base} (file mới), không có bản cũ để trả về')
+            continue
+        new_text = read_text(os.path.join(root, rel))
+        try:
+            old_units, new_units = py_units(shown.stdout.replace('\r\n', '\n')), py_units(new_text)
+        except SyntaxError as error:
+            notes.append(f'{rel}: không parse được: {error}')
+            continue
+        for unit, (segment, tree) in new_units.items():
+            if is_test_name(unit):
+                continue
+            if unit not in old_units:
+                notes.append(f'{rel}:{unit}: hàm mới, không có bản cũ để trả về')
+            elif old_units[unit][1] != tree:
+                if new_text.count(segment) != 1:
+                    notes.append(f'{rel}:{unit}: đoạn nguồn không duy nhất trong file, bỏ qua')
+                    continue
+                cases.append({'name': f'{rel}:{unit}', 'file': rel, 'old': segment, 'new': old_units[unit][0]})
+    return cases, notes
+
+
+def pick_cases(cases, only):
+    """Lọc ca theo tên đúng; tên không có trả lỗi, để gõ nhầm không thành 'đỏ 0/0'."""
+    if not only:
+        return cases, None
+    missing = [name for name in only if name not in {case.get('name') for case in cases if isinstance(case, dict)}]
+    if missing:
+        return None, f'--only không có ca: {", ".join(missing)}'
+    return [case for case in cases if case.get('name') in only], None
+
+
+def command_and_env(args):
+    """Trả (lệnh, env, lỗi) chung cho run và revert."""
     command = args.command[1:] if args.command[:1] == ['--'] else args.command
     if not command:
-        print('LỖI | thiếu lệnh kiểm sau --')
-        return 2
-    env = None
+        return None, None, 'thiếu lệnh kiểm sau --'
     if args.allow and not args.sealed:
-        print('LỖI | --allow chỉ đi cùng --sealed')
-        return 2
+        return None, None, '--allow chỉ đi cùng --sealed'
+    env = None
     if args.sealed:
         env, error = sealed_env(args.allow)
         if error:
-            print(f'LỖI | {error}')
-            return 2
+            return None, None, error
+    return command, env, None
+
+
+def cmd_run(args):
+    command, env, error = command_and_env(args)
+    if error:
+        print(f'LỖI | {error}')
+        return 2
     try:
         # utf-8-sig: files saved by Notepad or PowerShell start with a BOM
         with open(args.cases, encoding='utf-8-sig') as handle:
@@ -163,7 +250,39 @@ def cmd_run(args):
     except (OSError, ValueError) as error:
         print(f'LỖI | không đọc được file ca {args.cases}: {error}')
         return 2
+    cases, error = pick_cases(cases, args.only)
+    if error:
+        print(f'LỖI | {error}')
+        return 2
     code, report = run_cases(os.path.abspath(args.root), cases, command, args.timeout, env)
+    print('\n'.join(report))
+    return code
+
+
+def cmd_revert(args):
+    root = os.path.abspath(args.root)
+    cases, notes = revert_cases(root, args.base, args.file)
+    for note in notes:
+        print(f'GHI CHÚ | {note}')
+    if cases is None:
+        return 2
+    cases, error = pick_cases(cases, args.only)
+    if error:
+        print(f'LỖI | {error}')
+        return 2
+    if args.emit:
+        with open(args.emit, 'w', encoding='utf-8') as handle:
+            json.dump(cases, handle, ensure_ascii=False, indent=1)
+        print(f'{len(cases)} ca → {args.emit}')
+        return 0
+    if not cases:
+        print(f'LỖI | không hàm nào đổi so với {args.base}')
+        return 2
+    command, env, error = command_and_env(args)
+    if error:
+        print(f'LỖI | {error}')
+        return 2
+    code, report = run_cases(root, cases, command, args.timeout, env)
     print('\n'.join(report))
     return code
 
@@ -189,6 +308,123 @@ if found:
 print(urllib.request.getproxies().get('https', ''))
 sys.exit(0)
 '''
+
+
+REVERT_BASE = '''def double(f):
+    return lambda x: f(x) * 2
+
+
+def twice(x):
+    return x
+
+
+def selftest_x():
+    pass
+
+
+def clamp(x):
+    return x
+
+
+def neg(x):
+    return -x
+
+
+def add(a, b):
+    return a + b
+
+
+class Box:
+    def area(self, w, h):
+        return w
+
+
+if __name__ == '__main__':
+    print('ok')
+'''
+
+# sửa clamp, Box.area và decorator của twice (có ca kiểm), neg chỉ đổi cách viết (không ca nào bắt được), add chỉ thêm chú thích
+# (cùng cây cú pháp: không thành ca), mul là hàm mới; selftest_x là phép kiểm, không thành ca
+REVERT_FIXED = '''def double(f):
+    return lambda x: f(x) * 2
+
+
+@double
+def twice(x):
+    return x
+
+
+def clamp(x):
+    return max(0, x)
+
+
+def neg(x):
+    return 0 - x
+
+
+def add(a, b):
+    # cộng
+    return a + b
+
+
+def mul(a, b):
+    return a * b
+
+
+class Box:
+    def area(self, w, h):
+        return w * h
+
+
+def selftest_x():
+    assert clamp(-1) == 0
+    assert Box().area(2, 3) == 6
+    assert twice(3) == 6
+
+
+if __name__ == '__main__':
+    selftest_x()
+    print('ok')
+'''
+
+
+def selftest_revert(check):
+    """revert trên một repo git tạm: hàm sửa có ca kiểm thì đỏ, hàm đổi cách viết thì xanh, hàm mới chỉ vào ghi chú."""
+    with tempfile.TemporaryDirectory() as temp:
+        def git(*argv):
+            subprocess.run(['git', '-C', temp, '-c', 'user.name=t', '-c', 'user.email=t@t', *argv],
+                           capture_output=True, check=True)
+        write_text(os.path.join(temp, 'calc.py'), REVERT_BASE)
+        write_text(os.path.join(temp, 'calc_test.py'), 'def f():\n    return 1\n')
+        git('init', '-q')
+        git('add', '.')
+        git('commit', '-q', '-m', 'base')
+        write_text(os.path.join(temp, 'calc.py'), REVERT_FIXED)
+        write_text(os.path.join(temp, 'calc_test.py'), 'def f():\n    return 2\n')
+        cases, notes = revert_cases(temp, 'HEAD')
+        names = sorted(case['name'] for case in cases)
+        check('revert: hàm sửa thành ca, chú thích, selftest, file test thì không',
+              names == ['calc.py:Box.area', 'calc.py:clamp', 'calc.py:neg', 'calc.py:twice'])
+        check('revert: hàm mới vào ghi chú', any('calc.py:mul' in note for note in notes))
+        check('tên hàm kiểm: selftest ở giữa tên, test_ ở đầu, main; không bắt chữ test giữa tên khác',
+              all(map(is_test_name, ['cmd_selftest', 'Box.test_x', '_selftest_dupes', 'main']))
+              and not any(map(is_test_name, ['attest', 'latest', 'domain'])))
+        command = ['{python}', '-X', 'utf8', '-I', '{root}/calc.py']
+        code, report = run_cases(temp, cases, command, 30)
+        verdict = {line.split(' | ')[1]: line.startswith('ĐỎ') for line in report[:-1]}
+        check('revert: bản sửa có ca kiểm → đỏ, chỉ đổi cách viết → xanh, thoát 1',
+              code == 1 and verdict == {'calc.py:Box.area': True, 'calc.py:clamp': True, 'calc.py:neg': False,
+                                         'calc.py:twice': True})
+        picked, error = pick_cases(cases, ['calc.py:clamp'])
+        check('--only chọn đúng ca', error is None and [case['name'] for case in picked] == ['calc.py:clamp'])
+        check('--only tên không có → lỗi', pick_cases(cases, ['calc.py:khong'])[1] is not None)
+        check('revert --file lọc file', revert_cases(temp, 'HEAD', ['khac.py'])[0] == [])
+        ran = subprocess.run([sys.executable, '-X', 'utf8', '-I', os.path.abspath(__file__), 'revert', '--root', temp,
+                              '--only', 'calc.py:clamp', '--', *command], capture_output=True, text=True, encoding='utf-8')
+        check('CLI revert --only: đỏ 1/1, thoát 0', ran.returncode == 0 and ran.stdout.strip().endswith('đỏ 1/1'))
+        ran = subprocess.run([sys.executable, '-X', 'utf8', '-I', os.path.abspath(__file__), 'revert', '--root', temp,
+                              '--base', 'khong-co-commit', '--', *command], capture_output=True, text=True, encoding='utf-8')
+        check('CLI revert base không có → thoát 2, báo lỗi git', ran.returncode == 2 and 'git diff' in ran.stdout)
 
 
 def tree_digest(root):
@@ -320,6 +556,10 @@ def cmd_selftest(_):
         ran = cli('--allow', 'git', '--cases', cases_path, '--', *command)
         check('CLI --allow thiếu --sealed → thoát 2', ran.returncode == 2)
 
+    if shutil.which('git'):
+        selftest_revert(check)
+    else:
+        print('bỏ qua revert: máy không có git')
     failed = [label for label, ok in checks if not ok]
     for label in failed:
         print(f'HỎNG: {label}')
@@ -331,15 +571,23 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest='cmd', required=True)
     run = commands.add_parser('run', help='bỏ từng bước trên bản sao, chạy lệnh kiểm, mong đỏ')
-    run.add_argument('--root', required=True, help='thư mục chép ra bản sao; file của ca tính từ đây')
+    revert = commands.add_parser('revert', help='mỗi hàm Python đã sửa so với --base trả về bản cũ trên bản sao, '
+                                               'chạy lệnh kiểm, mong đỏ: ca kiểm của bản sửa đỏ trên code chưa sửa')
     run.add_argument('--cases', required=True, help='file JSON danh sách ca')
-    run.add_argument('--timeout', type=float, default=300, help='giây mỗi lần chạy lệnh; quá giờ tính là đỏ')
-    run.add_argument('--sealed', action='store_true',
-                     help='PATH chỉ thư mục Python, proxy HTTP(S) chết: lệnh kiểm không gọi được dịch vụ ngoài')
-    run.add_argument('--allow', action='append', default=[], metavar='TÊN',
-                     help='với --sealed: thêm thư mục của chương trình này vào PATH (vd git); lặp được')
-    run.add_argument('command', nargs=argparse.REMAINDER, help='-- rồi lệnh kiểm; {root}, {python} được thay')
+    revert.add_argument('--base', default='HEAD', help='commit giữ bản chưa sửa; mặc định HEAD')
+    revert.add_argument('--file', action='append', default=[], help='chỉ file này (tính từ --root); lặp được')
+    revert.add_argument('--emit', help='ghi ca ra file JSON cho lệnh run, không chạy')
+    for sub in (run, revert):
+        sub.add_argument('--root', required=True, help='thư mục chép ra bản sao; file của ca tính từ đây')
+        sub.add_argument('--only', action='append', default=[], metavar='TÊN', help='chỉ ca tên này; lặp được')
+        sub.add_argument('--timeout', type=float, default=300, help='giây mỗi lần chạy lệnh; quá giờ tính là đỏ')
+        sub.add_argument('--sealed', action='store_true',
+                         help='PATH chỉ thư mục Python, proxy HTTP(S) chết: lệnh kiểm không gọi được dịch vụ ngoài')
+        sub.add_argument('--allow', action='append', default=[], metavar='TÊN',
+                         help='với --sealed: thêm thư mục của chương trình này vào PATH (vd git); lặp được')
+        sub.add_argument('command', nargs=argparse.REMAINDER, help='-- rồi lệnh kiểm; {root}, {python} được thay')
     run.set_defaults(handler=cmd_run)
+    revert.set_defaults(handler=cmd_revert)
     commands.add_parser('selftest').set_defaults(handler=cmd_selftest)
     args = parser.parse_args()
     sys.exit(args.handler(args))

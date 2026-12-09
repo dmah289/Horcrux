@@ -78,6 +78,12 @@ số là đại lượng gốc**, không phải đại lượng đã bị núm k
   Ca từng làm hỏng hệ này (memory, lỗi QA báo) xếp đầu.
 - **Đối chứng:** mỗi bước của thuật toán có ít nhất một case đỏ khi bỏ bước đó, chạy đối chứng một lần; case đỏ
   oan dạy người đọc bỏ qua màu đỏ. Lỗi chập chờn thì đối chứng với bản chưa sửa trên cùng máy, nhiều lượt, báo tỉ lệ hỏng.
+  **Đợt sửa:** mỗi bản sửa có ca đỏ trên code chưa sửa, chứng minh từng hàm một (`docs/Editor/MutateCheck.md` › `revert`);
+  trả cả đợt về một lượt thì một cái đỏ che các bản sửa không ca nào bắt (đã đo: năm hàm trả cùng lúc đỏ vì sai chữ ký,
+  từng hàm thì hai bản sửa không ca nào bắt). **Ca từ chối một input** đổi đúng một trường của fixture, giữ nguyên phần
+  còn lại: dựng lại input từ một phần fixture thì khi fixture lớn thêm, ca đỏ vì phần thiếu và vẫn đỏ khi bỏ bước nó canh
+  (đã đo: ca "bằng chứng khác file" dựng lại danh sách từ phần tử đầu, fixture thêm phần tử thứ hai, đột biến bỏ phép so
+  file sống sót).
 - **Số đo:** mắt developer trái số đo thì nghi chỗ đo trước.
 - **Cách đo và ngưỡng của một heuristic chọn trên ca có đáp án**, không theo cảm tính trước khi có dữ liệu — cách nghĩ
   ra trước chưa thử với ca nào thường hỏng (đã đo hai lần: so nguyên văn từng vế bắt 15/39 khối memory đã nâng, theo cụm
@@ -128,6 +134,14 @@ chạm, tiêu chí nghiệm thu; thiếu thì báo về, không tự đi đọc 
 - **Soát chéo khi bằng chứng là phán đoán và sai thì đắt** (soát merge, duyệt Plan, review diff lớn, khớp ảnh với demo):
   agent làm đã tin kết luận, đọc lại chỉ thấy điều xác nhận nó. Subagent soát nhận **vật** (diff, ảnh, file, tiêu chí),
   không nhận kết luận; agent làm phân xử từng phát hiện bằng bằng chứng, nêu cả phát hiện bác bỏ.
+- **Đợt soát rồi sửa script nhiều module:** subagent soát chỉ đọc, mỗi module một subagent; mỗi phát hiện mang *input →
+  kết quả sai*, nhãn đã tái hiện hay chỉ đọc, độ nặng, ca selftest sẽ giữ bản sửa; kèm danh sách phát hiện đã cân rồi bác,
+  để agent chính không soát lại. Agent chính phân xử, rồi subagent sửa theo module, file không chồng nhau, mỗi bản sửa một
+  ca đỏ-trước. Fixer trả về thì agent chính tự chạy, không tin báo cáo: đỏ-trước từng hàm (Nghiệm thu › Đối chứng) · cả bộ
+  selftest của repo, không chỉ bộ con: bản sửa của module này làm đỏ ca của module khác (đã đo: đổi một phép đo viền làm
+  đỏ ca đối chứng ở module giao hàng) · bộ ca đối chứng cũ (`old` của ca không còn khớp code mới) · phép đo trần của repo:
+  ca đỏ-trước làm số dòng tăng, đo sau mỗi module và hỏi nâng trần ngay một lượt (đã đo: đo một lần ở cuối, sáu trần
+  đỏ cùng lúc chặn commit tới khi developer trả lời).
 - **Subagent nền dùng chung browser pane:** lệnh không có `tabId` đi vào tab đang ở trước. Agent chính mở tab riêng
   (`tabs_create`) và truyền `tabId` trong mọi lệnh. Brief nghiên cứu web chỉ cho tìm kiếm và tải trang.
 - **Báo cáo subagent cần giữ làm bằng chứng** (khảo sát, nghiên cứu mà quyết định sau dựa vào): trích nguyên văn từ
