@@ -39,3 +39,8 @@
 `2026-12` · vấp 1 · đã đo · đúng với object lấy lại qua property của engine (`renderer.sharedMaterial`) sau khi tạo asset
 **Thấy:** `AreSame(source, renderer.sharedMaterial)` đỏ, thông báo in hai tên giống nhau; `GetInstanceID()` hai bên bằng nhau. **Vì:** engine có thể trả wrapper C# khác cho cùng object native; `AreSame` so tham chiếu C#.
 **Làm:** so Object Unity bằng `AreEqual` trên `GetInstanceID()` (hoặc `==` của Unity), không `AreSame`.
+
+### Lượt đối chứng đỏ vẫn xanh, hoặc lượt xanh và lượt đỏ chạy số test khác nhau
+`2026-12` · vấp 1 · đã đo · đúng với test runner chọn test theo file đổi
+**Thấy:** tạm bỏ hai bước trong code để hai test mới đỏ: verify báo `2/2 pass — 2 lớp bị chạm`, lớp mang hai test ấy không chạy; lượt xanh chạy 4 test, lượt đỏ chạy lại 9. Xoá hẳn một field thì lỗi biên dịch ở file khác dùng nó. Hai thay đổi một lượt: thay đổi thứ hai chưa được chứng minh. **Vì:** lớp thứ hai của một assembly không chạy (lỗi stdin của `verify.sh`, đã sửa); dòng pass chỉ đếm.
+**Làm:** đối chứng xanh thì soát tên test canh có trong kết quả; lượt xanh và lượt đỏ chạy cùng tập (`--all-tests` cả hai). Thay đổi đối chứng giữ chữ ký code khác dùng (`[NonSerialized]` thay vì xoá field). Mỗi điều cần chứng minh một lượt đỏ, hoặc nói điều nào chưa chứng minh.

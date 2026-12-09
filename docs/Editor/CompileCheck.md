@@ -131,6 +131,7 @@ build (chỉ khi không Editor hay recompile LỖI) 3 s mỗi csproj khi đã bu
 | `tests X: lượt test bị cắt giữa chừng, chạy lại` | domain reload (file đổi giữa lượt, session khác sửa code) cắt lượt test; tool đã gửi lại một lần | kết quả in sau dòng này là của lượt gửi lại |
 | `tests X: n/m pass, k fail` | tên test fail và dòng đầu message in ngay dưới; `(mới)` là fail lượt trước chưa có, `(chưa có mốc)` là test có sẵn lần đầu chạy đã fail, `hết fail` là fail lượt trước đã qua | mở test `(mới)` trước; `(chưa có mốc)` thì tìm commit đặt dữ liệu rồi báo developer; dòng `so với lượt <giờ> @<commit>` cho biết mốc — mốc không ở bản trước task thì chạy một lần trên bản đó |
 | `… — n lớp bị chạm (s)` sau dòng pass | chỉ chạy các lớp đó; so fail chỉ trong các lớp đó | dòng `tests: n file đổi từ mốc, m file code bị chạm` ngay trên cho biết phạm vi |
+| `lớp không trả kết quả nào: X` dưới dòng pass | lớp X được chọn mà không test nào của nó có trong kết quả | X là lớp helper ngoài cùng trong file test (không có `[Test]`) thì bỏ qua; X có test thì lượt chạy của nó đã mất: chạy lại với `--all-tests` và báo lỗi tool |
 | `tests: không test nào bị chạm, bỏ bước test` | file đổi không chạm lớp test nào (chữ, prefab không có script được test, tài liệu) | nghi sót thì chạy lại với `--all-tests` |
 | `tests: tự thêm assembly test bị chạm: X` | X có lớp bị chạm mà `--tests` thiếu | thêm X vào lệnh của dự án |
 | `tests: chưa có mốc lượt test trước → chạy cả assembly` | lượt đầu trên máy, hoặc `Library/HorcruxVerify/tested-at` đã xoá, hoặc commit mốc mất sau rebase | bình thường; lượt sau chỉ chạy lớp bị chạm |
@@ -152,6 +153,9 @@ build (chỉ khi không Editor hay recompile LỖI) 3 s mỗi csproj khi đã bu
   Bài học: chọn test theo file đổi, task không chạm test nào thì bỏ bước test.
 - Trả code về đúng bản mốc sau một fail mới: diff rỗng, lớp đó không được chạy lại, nhãn `(mới)` treo mà verify báo OK.
   Bài học: lớp mang fail mới luôn nằm trong lựa chọn.
+- Hai lớp bị chạm trong một assembly: lệnh `unity` trong vòng `while read` đọc mất stdin của vòng, lớp thứ hai không
+  chạy, dòng pass chỉ đếm lớp đầu, `verify: OK` (đo 2026-12: lượt đối chứng đỏ báo 2/2 xanh, lớp mang hai test đỏ không chạy).
+  Bài học: lệnh ngoài trong vòng đọc dòng nhận `< /dev/null`; lớp được chọn mà không trả kết quả thì in tên.
 
 ## Nghiệm thu
 
@@ -164,6 +168,9 @@ Chọn test (đo 2026-11, project ~1700 file .cs, assembly test 496 test): đổ
 `không test nào bị chạm`, cả lệnh 12 s · đổi dấu trong một hàm thuần có lớp test → chỉ lớp đó chạy, fail `(mới)` (9 s) ·
 trả code về → lớp đó chạy lại, `hết fail` · đổi asset config mà một test so với spec → chọn đúng test đỏ, cộng assembly
 test thiết kế `--tests` thiếu · `--all-tests` ra cùng kết quả với cách cũ (492/496, 23 s).
+Hai lớp một assembly (đo 2026-12): chép `verify.sh` ra thư mục tạm cạnh một `affected_tests.py` giả in hai dòng `class`
+(lớp 4 test, lớp 2 test), `--record` không làm gì → `6/6`; bỏ `< /dev/null` ở lời gọi `run_filter` → `4/4` kèm dòng
+`lớp không trả kết quả nào`.
 
 ---
 

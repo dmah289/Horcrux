@@ -174,3 +174,7 @@ phiên mới vượt ngưỡng ngay, tốn gấp nhiều lần. Nên tiêu chí 
 > lệnh gạch chéo của một CLI (`<cli> -p /quota`) tới nơi thành `D:/Program Files/Git/quota`. Với CLI agent, lời gọi đó
 > thành một câu hỏi thường và tốn một lượt hạn mức. Gõ `MSYS_NO_PATHCONV=1` trước lệnh; script gọi qua `subprocess`
 > không bị đổi.
+
+> **Nền tảng** — trong vòng `while read … done <<< "$list"` (hay `< file`, `cmd | while read`), lệnh ngoài trong thân vòng
+> thừa hưởng stdin của vòng; lệnh nào đọc stdin (CLI, `ssh`, `ffmpeg`) nuốt các dòng còn lại, vòng chỉ chạy lượt đầu mà
+> không báo gì. Lệnh ngoài trong vòng đọc dòng nhận `< /dev/null`; đo bằng số lượt thật chạy, không bằng mã thoát.
