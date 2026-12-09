@@ -5,11 +5,6 @@
 **Thấy:** chép thời lượng, ease theo call site DOTween mà chuyển động, độ trễ khác bản cũ; PrimeTween cảnh báo tween bắt đầu ở đích. **Vì:** cảm giác cũ nằm trong mặc định ẩn của DOTween, không ở call site: không có settings asset thì ease `OutQuad`, scaled time, autoKill · `DOVirtual.DelayedCall` bỏ qua `timeScale` · `SetRelative` tính đích lúc tween bắt đầu · DOTween im lặng khi giá trị đầu bằng đích.
 **Làm:** ghi ease tường minh · delay phải chạy khi `timeScale` = 0 thì `useUnscaledTime` · `SetRelative` → tính đích lúc tạo, khi không gì dời vật trước lúc tween chạy · Join/Append/Insert → `Sequence.Insert(atTime, …)` thời điểm tường minh; hai tween nối bằng `OnComplete` → `Chain` · `Kill` → `Stop` · `SetEase(OutBack, s)` → `Easing.Overshoot(s / 1.70158f)`; InBack có tham số → `Tween.Custom` với `t*t*((s+1)*t - s)` · punch, shake không có bản khớp đúng: theo adapter DOTween của package, `frequency = (int)(vibrato * 1.35f)`, `asymmetryFactor = 1 - elasticity` · truyền giá trị đầu tường minh, đã ở đích thì bỏ tween (`async-presentation` › tra cứu › Stack async).
 
-### Sequence lặp nháy nhiều gấp đôi hoặc nửa số định
-`2026-11` · vấp 1 · đọc tài liệu · đúng với PrimeTween
-**Thấy:** đặt `cycles` theo số lần nháy muốn thấy mà ra gấp đôi hoặc nửa. **Vì:** `CycleMode.Restart` đếm mỗi vòng là một lần nháy; `Yoyo` đếm đi và về là hai vòng.
-**Làm:** đổi số lần mắt thấy ra `cycles` theo đúng chế độ lặp, kiểm bằng `stat` của trace (`feel-tune` › Chọn công cụ).
-
 ### Key Addressables là chuỗi đến từ remote hay save
 `2026-11` · vấp 1 · đã đo
 **Thấy:** tên asset cần nạp đến từ server nên không kéo được `AssetReference`; nạp bằng chuỗi thì tên sai ném `InvalidKeyException`, đổi tên asset làm giá trị trên console trỏ vào khoảng không. **Vì:** address không đổi theo tên asset, chuỗi chỉ hỏng lúc chạy.
@@ -39,3 +34,7 @@
 `2026-12` · vấp 1 · đã đo · đúng với Unity, event kết thúc gửi từ `OnDisable`
 **Thấy:** có `start`, `show` khi mở màn, đóng màn không có `end`. **Vì:** `OnDisable` do `SetActive(false)` chạy khi `activeSelf` đã là false, nên guard `if (gameObject.activeSelf)` trong đó không bao giờ đúng.
 **Làm:** không guard bằng `activeSelf`, `activeInHierarchy` trong `OnDisable`; cần biết màn đã mở thật chưa thì dùng cờ riêng bật lúc gửi event bắt đầu.
+
+### Hiệu ứng toàn bàn lệch khỏi giữa màn ở vài màn, trôi dần khi bàn vơi
+`2026-12` · vấp 1 · đã đo · đúng với vật tác động cả bàn (quạt, nam châm, vụ nổ) đặt theo vị trí các vật đang có
+**Thấy:** vật hiệu ứng đáp vào tâm khung bao các vật còn trên bàn; ở màn có kệ trượt nó lệch ngang, và bàn vơi thì tâm trôi. **Vì:** tập vật đổi lúc chơi: vật trượt ra ngoài màn vẫn được tính, vật đã đi thì không. **Làm:** đặt theo tâm bố cục, tức chính thứ dùng để canh màn (dải giữa các neo), không theo vật đang có; khảo sát thì thử ở màn có phần tử chuyển động và màn gần hết vật.

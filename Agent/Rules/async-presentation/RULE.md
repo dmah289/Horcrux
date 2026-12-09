@@ -34,6 +34,8 @@ quanh từng callback trong vòng dispatch).
 
 Dữ liệu đổi ở một nơi, người chơi thấy ở nơi khác, có khi sau nhiều lần đổi.
 
+- **Một chuỗi diễn hoạt của một vật trong một sự kiện có ba mốc: bắt đầu, trong quá trình, kết thúc.** Thiết kế anim thì
+  phân tích cả ba trước khi chọn số, để mốc nào người chơi cũng thấy phản hồi; mốc không có phản hồi đọc thành trơ hoặc trễ.
 - **Kết cục có hai mốc: sự thật ghi ngay, trình diễn neo vào thứ người chơi thấy.** Ghi save và báo hệ khác ở mốc xảy ra
   rồi mới diễn; bước kế bắt đầu theo sự kiện nhìn thấy, không theo delay cố định.
 - **Mốc "đã thấy" nằm trong save, cạnh sự thật; ghi khi diễn xong.** Diễn từ mốc tới sự thật **một** lần, ghi mốc ở một chỗ
@@ -67,6 +69,6 @@ Chất liệu quyết *cái gì được biến dạng*; phần vui đến từ 
 | Chạm | Mục |
 |---|---|
 | UniTask, token, `await`, Addressables, PrimeTween, pool, pause/quit | Stack async |
-| viết luồng trình diễn, mốc đã thấy, Sequence, phản hồi, chỉ dẫn, dạy thao tác, điều phối màn | Trình diễn |
+| thiết kế anim một sự kiện (ba mốc), viết luồng trình diễn, mốc đã thấy, Sequence, phản hồi, chỉ dẫn, dạy thao tác, điều phối màn | Trình diễn |
 | vật bay, đáp, chuyển chủ, thu vào đích, đi vào vật chứa, bản sao UI ↔ world, sprite có cạnh dày | Vật thể |
 | chữ autosize, lớp vẽ, sorting, mask, `SpriteRenderer` | Renderer và chữ |

@@ -12,7 +12,8 @@
 >   chưa là entry) chỉ lộ ở lần nạp: sau khi chép, đổi tên, xoá asset thì soát bằng `docs/Editor/AddressableReferenceAudit.md`.
 > - **PrimeTween**, không tự viết runner: UI đặt `useUnscaledTime`; object huỷ hay về pool thì dừng tween; exception trong
 >   callback bị bọc thành log chung — `PRIME_TWEEN_SAFETY_CHECKS` để biết tween nào. `startDelay` lặp ở **mỗi** cycle; trễ
->   một lần thì `ChainDelay` trong Sequence. `await` tween hay Sequence bị `Stop()` trả về như chạy xong — dừng kiểu này
+>   một lần thì `ChainDelay` trong Sequence. Số lần mắt thấy đổi ra `cycles` theo chế độ lặp: `Restart` mỗi vòng một lần
+>   nháy, `Yoyo` đi và về là hai vòng. `await` tween hay Sequence bị `Stop()` trả về như chạy xong — dừng kiểu này
 >   thì kiểm token của mình sau `await`. `Stop()` bỏ qua mọi callback (`OnComplete`, `ChainCallback`): cờ tắt bằng callback
 >   cuối của một Sequence không ai `await` thì đường dừng nó phải tự tắt cờ. `Stop()` trên tween, Sequence đã xong hay chưa
 >   gán là vô hại, không cần kiểm `isAlive` trước. Gắn `SetCancellationToken(ct)` thì huỷ làm `await` **ném**
@@ -36,6 +37,16 @@
 
 ## Trình diễn
 
+- **Ba mốc của một sự kiện**, mỗi mốc một câu hỏi trước khi chọn số:
+  - *Bắt đầu* — thấy cái gì khởi phát, từ đâu: báo trước (lắc, nén, loé) đúng frame tác động. Nhóm vật cùng chịu thì lệch nhau
+    theo tính chất sự kiện: xáo, tung thì lệch ngẫu nhiên; sóng, lan thì theo vị trí (mục Vật thể › Nhóm cùng chịu tác động).
+  - *Trong quá trình* — chuyển động nói lên **loại** tác động, không chỉ dời chỗ: xáo thì mỗi vật một quỹ đạo, tốc độ, chiều
+    xoay riêng; đi cùng một hình là đọc thành "bê cả khối". Kết quả mới (ảnh, giá trị) đổi ở một khoảnh khắc giữa chuyến, lúc
+    mắt khó soi (xa nhất, nhỏ nhất).
+  - *Kết thúc* — có **một frame đọc được là "xong"**: vật tới nơi còn đà rồi vật nhận đáp lại, hoặc vật đáp một nhịp; kênh
+    phụ (xoay, cỡ) xong trước đó để vật chạm ở tư thế nghỉ; vật thật nhận lại vai đúng frame từng vật tới, không chờ cả loạt.
+    "Đặt xuống" chậm dần (mục Vật thể › Lực của cú đáp) vẫn cần dấu đó. **Dấu hiệu trơ:** mọi kênh cùng chậm dần về vận tốc 0
+    ở một frame mà không gì đánh dấu, hoặc vật thật hiện lại dồn vào cuối loạt.
 - **Mốc "đã thấy":** trượt từ A tới B cần A là giá trị người chơi đã thấy, lưu trong save; view tắt, dựng lại, nhiều
   instance thì A trong view sai. Component thụ động trượt khi host gọi `PlayAsync(ct)`.
 - **Giá trị nghỉ đọc ở `Awake`.**
