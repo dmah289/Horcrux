@@ -28,3 +28,8 @@
 `2026-11` · vấp 1 · đã đo · đúng với Claude Code 2.1 trên Windows
 **Thấy:** kiểm headless một import trong `CLAUDE.md` trả NONE khi chạy dưới scratchpad của phiên, còn cùng các file đó đặt dưới một thư mục thường thì import nạp được. **Vì:** thư mục tạm không phải dự án tin cậy nên file memory bị bỏ qua, không báo gì.
 **Làm:** kiểm việc nạp `CLAUDE.md` (import, ca hành vi, `agent_evals.py`) trong thư mục ngoài thư mục tạm, xong thì xoá.
+
+### Máy canh chặn commit theo cả cây làm việc, phiên chạy song song bị chặn vì file dở của phiên khác
+`2026-12` · vấp 1 · đã đo · đúng với hook chặn commit dựa trên phép đo cả repo, nhiều phiên chung một thư mục
+**Thấy:** commit theo pathspec ba file của một phiên bị hook trần chặn vì một trần vượt do file chưa track của phiên khác; ba file đó không thuộc glob của trần ấy. **Vì:** hook đo cây làm việc, gồm cả file chưa track, chưa xong của phiên khác, không đo thứ commit này mang vào.
+**Làm:** máy canh commit đo đúng thứ commit mang vào: chỉ chặn khi pathspec chạm glob của phép đo đang đỏ, như hook `check_agent` chỉ chặn lỗi ở chính file được commit. Bị chặn vì file phiên khác thì báo phiên điều phối, không sửa hộ, không lách hook.
