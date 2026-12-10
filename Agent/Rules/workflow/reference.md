@@ -83,7 +83,10 @@ số là đại lượng gốc**, không phải đại lượng đã bị núm k
   từng hàm thì hai bản sửa không ca nào bắt). **Ca từ chối một input** đổi đúng một trường của fixture, giữ nguyên phần
   còn lại: dựng lại input từ một phần fixture thì khi fixture lớn thêm, ca đỏ vì phần thiếu và vẫn đỏ khi bỏ bước nó canh
   (đã đo: ca "bằng chứng khác file" dựng lại danh sách từ phần tử đầu, fixture thêm phần tử thứ hai, đột biến bỏ phép so
-  file sống sót).
+  file sống sót). **Đột biến sống sót** thì trước khi dựng ca hỏi *bỏ bước này, input sai nào lọt?*
+  Không input nào thì bước đó thừa — bước khác đã bắt đúng tập ấy: bỏ code của bước cùng ca của nó; ca dựng để né bước
+  kia là ca giả (đã đo: kiểm một trường của con trỏ nhiều phần sống sót, mọi giá trị sai của trường ấy đã đỏ ở bước tra
+  đường dẫn ngay sau).
 - **Số đo:** mắt developer trái số đo thì nghi chỗ đo trước.
 - **Cách đo và ngưỡng của một heuristic chọn trên ca có đáp án**, không theo cảm tính trước khi có dữ liệu — cách nghĩ
   ra trước chưa thử với ca nào thường hỏng (đã đo hai lần: so nguyên văn từng vế bắt 15/39 khối memory đã nâng, theo cụm
