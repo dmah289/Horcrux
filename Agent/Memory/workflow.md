@@ -1,10 +1,5 @@
 # workflow — kinh nghiệm
 
-### Cảnh báo "key remote đặt giá trị X thì SDK hỏng" dựa trên giá trị thấy trên console
-`2026-12` · vấp 1 · đã đo · đúng với SDK bên thứ ba đọc remote qua cổng provider của chính nó (service locator, adapter)
-**Thấy:** đường code hỏng có thật khi key mang giá trị X, giá trị X có trên console, nhưng build hiện tại không chạm được đường đó. **Vì:** SDK chỉ đọc key khi dự án đăng ký provider cho cổng remote của SDK; thiếu thì SDK dùng mặc định, chỉ để lại một dòng log lúc đọc. Giá trị trên console không chứng minh code nào đọc nó.
-**Làm:** trước khi lần hậu quả, lần đường đọc: SDK lấy key qua đâu · provider có ai cài và đăng ký không (grep cả `Assets` lẫn package cache) · đọc một lần lúc khởi tạo hay mỗi lần dùng. Kết luận tách hai ý: *đường hỏng có thật* và *bản hiện tại có chạm được không*. Lỗi tiềm ẩn thì đặt `LogError` ở mốc sau khi SDK đã đọc (kiểm lúc dựng service là quá sớm), và ghi vào tài liệu module.
-
 ### Một check nối qua `| tail` rồi `&&` không chặn được lệnh sau nó
 `2026-11` · vấp 1 · đã đo · đúng với check và commit chung một chuỗi `&&`
 **Thấy:** `check_agent.py all | tail -1 && git commit …` commit một file vượt trần trong khi check in `lỗi: 1`. **Vì:** exit status của pipeline là của lệnh cuối (`tail`, luôn 0), mà check in lỗi chứ không thoát khác 0.
@@ -51,3 +46,8 @@
 `2026-12` · vấp 1 · đã đo · đúng với Windows, nhiều phiên agent hay terminal chung một thư mục dự án
 **Thấy:** `git mv` thư mục submodule báo `Permission denied`, `mv` báo `Device or resource busy`; đổi tên thử từng thư mục con đều được, chỉ chính thư mục đó không. Nhờ các phiên Claude đang nghỉ `cd` về gốc dự án thì dời được ngay. **Vì:** Windows không cho đổi tên thư mục đang là thư mục làm việc của một tiến trình; shell của phiên khác còn đứng trong đó.
 **Làm:** trước khi dời thư mục mà phiên khác có thể đã `cd` vào, tự ra khỏi nó và nhờ các phiên chung thư mục `cd` về gốc (phiên đang chạy thì chờ xong); còn khoá thì đổi tên thử từng thư mục con để biết khoá ở chính thư mục hay ở một file bên trong.
+
+### File mới tạo bằng lệnh shell thay trọn một file đang được git theo dõi cùng tên
+`2026-12` · vấp 1 · đã đo · đúng với file tạo qua Bash, Python hay heredoc — đường không đi qua chặn "đọc trước khi ghi" của công cụ Write
+**Thấy:** một script đo mới ghi bằng heredoc Python vào đường dẫn đặt theo thứ nó đo; ở đó đã có script cùng tên mà một script khác, các selftest và ca đột biến đang dùng — bị thay trọn, không lỗi nào báo, chỉ lộ khi `git diff --stat` hiện file là sửa chứ không phải mới. **Vì:** tên chọn theo chủ đề mà không nhìn thư mục, và lệnh shell ghi đè không hỏi.
+**Làm:** trước khi tạo file bằng shell, `git ls-files <đường>` và `ls <đường>`; trúng thì đổi tên. File mới hiện trong `git status` là `??`, không bao giờ ` M`: thấy ` M` ở file vừa tạo thì khôi phục bản HEAD ngay.
