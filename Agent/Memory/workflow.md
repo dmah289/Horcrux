@@ -37,10 +37,10 @@
 **Thấy:** ca đỏ mới cắt từ một kết quả thật cũng đỏ dưới một phép kiểm cũ; agent sửa input của ca (dời vùng đo theo phần thật vẽ ra) cho nó qua và commit, sau mới thấy phép kiểm cũ đã đỏ đúng kết quả đó trong việc thật và developer đã miễn. **Vì:** miễn ở việc thật là dấu hiệu phép kiểm cũ đỏ giả trên dạng dữ liệu đó; sửa input của ca giấu lỗi của phép kiểm, và ca không còn giống dữ liệu thật.
 **Làm:** ca mẫu giữ nguyên như dữ liệu thật đưa vào. Đỏ dưới phép kiểm khác thì tra lịch sử miễn của phép kiểm ấy trên cùng dữ liệu trước: đã miễn thì sửa phép kiểm và thêm ca làm ca xanh của nó; chưa miễn thì là lỗi thật, báo developer chọn ca khác.
 
-### Báo cáo cuối nói đã làm một việc mà phiên chưa gọi tool nào cho nó
-`2026-12` · vấp 1 · đã đo
-**Thấy:** báo cáo cuối của phiên con viết "đã báo phiên điều phối" về một skill vừa đổi; không có lời gọi gửi tin nào, chỉ lộ khi developer bảo rà lại. **Vì:** dòng báo cáo viết từ kế hoạch thay vì từ kết quả tool; bước cuối của kế hoạch dễ bị coi là đã xong.
-**Làm:** trước khi gửi báo cáo, mỗi động từ quá khứ (đã gửi, đã báo, đã chạy, đã commit) truy về một kết quả tool trong phiên; không có thì làm ngay hoặc viết "chưa".
+### Báo cáo cuối nói đã làm, đã xanh mà không có kết quả tool nào sau thay đổi cuối chống đỡ
+`2026-12` · vấp 2 · đã đo
+**Thấy:** báo "đã báo phiên điều phối" mà không có lời gọi gửi tin nào. Vấp 2: báo "bộ đột biến đỏ đủ ca" theo lần chạy cũ; sau đó script được kiểm import thêm một file bộ không chép, bộ không chạy được. **Vì:** báo cáo viết từ kế hoạch hay kết quả cũ.
+**Làm:** mỗi động từ quá khứ (đã gửi, đã chạy, xanh, đỏ đủ ca) truy về kết quả tool sau thay đổi cuối chạm phần nó nói; không có thì làm lại hoặc viết "chưa". Đọc lý do từng ca đột biến đỏ: lỗi import hay lỗi trong file test là phép kiểm hỏng. Đề xuất nâng ②: bộ chạy đột biến gắn nhãn ca đỏ vì lỗi ngoài file bị đột biến.
 
 ### Dời, đổi tên một thư mục trên Windows báo `Permission denied` dù không file nào trong đó đang mở
 `2026-12` · vấp 1 · đã đo · đúng với Windows, nhiều phiên agent hay terminal chung một thư mục dự án
