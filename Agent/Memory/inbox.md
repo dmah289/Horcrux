@@ -41,3 +41,8 @@ Chờ lượt dọn xếp về đúng miền.
 `2026-12` · vấp 1 · đã đo · đúng với Windows có quét chống virus lúc mở file, selftest dựng bản chép mới cho mỗi ca
 **Thấy:** một selftest 24 ca, mỗi ca chép `Agent/` và `docs/` (~110 file) rồi chạy CLI, mất 17 s; chạy ca trong tiến trình thay CLI chỉ bớt dưới 1 s. cProfile: 6,5 s nằm ở `open`, ~1,7 ms mỗi lần, gần hết là lần mở đầu của file vừa chép; cùng file mở lại thì nhanh. **Vì:** file vừa ghi bị quét ở lần mở đầu *(suy luận từ số đo)*; mỗi ca có cây mới nên mọi lần mở đều là lần đầu.
 **Làm:** đo bằng profiler trước khi chọn cách tăng tốc; ca chỉ sửa vài file thì dùng chung một bản chép, sửa rồi trả các file đó về bản gốc sau mỗi ca (so cỡ và mtime, xoá file mới), chỉ ca cần cây riêng (git, CLI thật) mới chép lại; đối chứng bỏ bước trả file phải làm selftest đỏ. Một lượt đọc cùng file nhiều lần thì nhớ nội dung trong lượt đó.
+
+### Phép kiểm xanh cả khi bỏ đúng bước nó canh, vì giá trị kiểm là chỗ cách làm sai cũng ra đúng
+`2026-12` · vấp 1 · đã đo · đúng với phép kiểm làm tròn, biên, thứ tự, chọn nhánh — nơi cách sai chỉ lệch ở vài đầu vào
+**Thấy:** hàm đổi giây ra số nước dùng phân số để 300/1,2 ra 250; phép kiểm 300/1,2 vẫn xanh khi đột biến đổi sang chia số thực, vì số thực ra 250,000…03, làm tròn xuống vẫn 250. Một nhánh nhìn trước cũng sống sót vì không trạng thái kiểm nào cần tới nó. **Vì:** giá trị kiểm chọn theo ví dụ quen, không theo chỗ hai cách tính khác nhau.
+**Làm:** mỗi phép kiểm chọn đầu vào mà bản sai ra khác (dò bằng một vòng nhỏ so hai cách tính, như 23,4/1,8 số thực ra 12,99…); chạy bộ đột biến trước khi báo xong, ca sống sót là phép kiểm thiếu, không phải đột biến thừa. Chỗ đúng là `workflow`; file đó sát trần nên tạm ở đây.

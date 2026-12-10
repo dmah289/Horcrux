@@ -34,3 +34,13 @@
 `2026-12` · vấp 1 · đã đo · đúng với script không asmdef (Assembly-CSharp)
 **Thấy:** muốn test hàm ánh xạ, định dạng giá trị mà assembly test không thấy type. **Vì:** asmdef không tham chiếu được Assembly-CSharp.
 **Làm:** tách phần thuần (ánh xạ, định dạng, quyết định gửi hay không) sang assembly có asmdef; phần ở Assembly-CSharp chỉ nghe sự kiện rồi chuyển tiếp; runtime và test gọi cùng một hàm.
+
+### Tỉ lệ trong báo cáo đo thấp hơn thật khi một phần ca không quyết được
+`2026-12` · vấp 1 · đã đo · đúng với số đo đếm ca qua một phép tính có trần (nút, thời gian, số lần thử) trả "không biết"
+**Thấy:** báo cáo mô phỏng ghi tỉ lệ một sự kiện là 0 và so dải đích ra `in`, trong khi gần hết ca đã chạm trần của bộ giải, chưa ca nào được chứng minh có hay không. **Vì:** phép đếm chỉ cộng ca "có", ca "không biết" lặng lẽ rơi vào phía "không"; giá trị 0 trông như kết quả đo.
+**Làm:** tỉ lệ có ca không biết thì ghi `null`, kèm `count` và `unknown` cạnh nó; so dải với `null` ra `unknown`. Phép kiểm dựng ca ép chạm trần (trần 1) và đòi `null`, đối chứng bỏ vế này phải đỏ. Họ hàng: "Trường tuỳ chọn gửi ra ngoài luôn mang giá trị 0".
+
+### Tìm trọn mọi chuỗi n bước chạy nhanh trên ca thử, chậm hàng trăm lần trên đầu vào cỡ thật
+`2026-12` · vấp 1 · đã đo · đúng với tìm kiếm có nhánh tăng theo cỡ đầu vào (người chơi ảo nhìn trước, bộ giải, AI lượt)
+**Thấy:** bộ chọn nước nhìn trước 3 bước xanh trên level thử vài món; trên level cỡ thật (khoảng 140 nước mỗi lượt) một lượt chơi mất 275 s. **Vì:** chi phí là nhánh mũ độ sâu, mà ca thử có nhánh nhỏ nên không lộ.
+**Làm:** đo một lượt trên đầu vào cỡ thật ngay khi thuật toán chạy được, trước khi viết test quanh nó. Rút gọn (chỉ xét bước có lợi, giữ kết quả bước không bị chạm từ trạng thái cha) thì so với bản tìm trọn trên ca nhỏ cùng seed — tỉ lệ thắng, lựa chọn — và giữ một phép kiểm so hai bản trên nhiều trạng thái ngẫu nhiên; một biến thể rút gọn khác trượt phép so này và bị bỏ.
