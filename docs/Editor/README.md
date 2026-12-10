@@ -38,5 +38,6 @@ không theo ngôn ngữ hay miền của việc: công cụ trả lời có th�
 | asset remote config lệch template của console ở đâu | `RemoteConfigDiff.md` |
 | camp khớp tập nào, pool kế thừa gì, dữ liệu phân tập hợp lệ chưa | `UserSegmentationSimulator.md` |
 | xem, sửa, xoá PlayerPrefs | `PLayerPrefsEditor.md` |
+| xem một ảnh ngoài `Assets/` ở cỡ thật, phóng, kèm hộp khoanh, từ một tool Editor khác | `ImageViewer.md` |
 | mở nhanh scene build, chơi từ scene nạp, nhóm asset hay dùng | `QuickAccess.md` |
 | mục lục và trang HTML của kho GameKnowledge | `KnowledgeHtml.md` |
