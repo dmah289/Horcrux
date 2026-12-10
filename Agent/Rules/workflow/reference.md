@@ -197,7 +197,9 @@ phiên mới vượt ngưỡng ngay, tốn gấp nhiều lần. Nên tiêu chí 
 > **Nền tảng** — heredoc dài (script vài chục dòng, file Markdown dài qua `<<'EOF'`) có lúc dừng với `unexpected EOF while
 > looking for matching` quote và không ghi gì; chưa rõ nguyên nhân, chạy từng đoạn riêng thì được. Script, văn bản quá vài
 > chục dòng ghi bằng Write rồi chạy file, hoặc sửa bằng Edit. Thay chữ ở nhiều chỗ, nhiều file thì ghi spec bằng Write
-> rồi chạy `text_edit.py` (`docs/Editor/TextEdit.md`), không viết script thay chuỗi tay.
+> rồi chạy `text_edit.py` (`docs/Editor/TextEdit.md`), không viết script thay chuỗi tay: script tay ghi bằng
+> `Path.write_text` trên Windows đổi mọi LF của file thành CRLF (2026-12, bốn file một lượt, chỉ lộ qua cảnh báo
+> `CRLF will be replaced` của `git diff`).
 
 > **Nền tảng** — Git Bash (MSYS2) đổi đối số mở đầu bằng `/` thành đường dẫn Windows trước khi chuyển cho file `.exe`:
 > lệnh gạch chéo của một CLI (`<cli> -p /quota`) tới nơi thành `D:/Program Files/Git/quota`. Với CLI agent, lời gọi đó
