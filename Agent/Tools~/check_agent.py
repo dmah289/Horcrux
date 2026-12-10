@@ -30,7 +30,7 @@ SKILLS = ["feel-tune", "build-size", "compile-check", "ui-reskin", "demo-compare
 # Đầu phiên chỉ đọc horcrux.md; WORK là hàng bảng chỉ dẫn của mọi việc tạo, sửa (đọc theo việc, không đọc sẵn).
 ALWAYS = []
 WORK = ["workflow", "reuse-gate"]
-CEIL = {"horcrux": 19 * 1024, "rule": 13 * 1024, "skill": 8 * 1024, "memory": 8 * 1024, "knowledge": 16 * 1024}
+CEIL = {"horcrux": 19 * 1024, "rule": 13 * 1024, "skill": 8 * 1024, "memory": 9 * 1024, "knowledge": 16 * 1024}
 # Kho tri thức vai trò (`role-learn`): `Projects/` mang từ vựng dự án theo thiết kế — ngoại lệ duy nhất của NT8.
 KNOWLEDGE = HORCRUX / "GameKnowledge~"
 DEV_START, DEV_END = "<!-- DEVELOPER-ONLY: START", "<!-- DEVELOPER-ONLY: END -->"

@@ -46,3 +46,8 @@
 `2026-12` · vấp 1 · đã đo
 **Thấy:** báo cáo cuối của phiên con viết "đã báo phiên điều phối" về một skill vừa đổi; không có lời gọi gửi tin nào, chỉ lộ khi developer bảo rà lại. **Vì:** dòng báo cáo viết từ kế hoạch thay vì từ kết quả tool; bước cuối của kế hoạch dễ bị coi là đã xong.
 **Làm:** trước khi gửi báo cáo, mỗi động từ quá khứ (đã gửi, đã báo, đã chạy, đã commit) truy về một kết quả tool trong phiên; không có thì làm ngay hoặc viết "chưa".
+
+### Dời, đổi tên một thư mục trên Windows báo `Permission denied` dù không file nào trong đó đang mở
+`2026-12` · vấp 1 · đã đo · đúng với Windows, nhiều phiên agent hay terminal chung một thư mục dự án
+**Thấy:** `git mv` thư mục submodule báo `Permission denied`, `mv` báo `Device or resource busy`; đổi tên thử từng thư mục con đều được, chỉ chính thư mục đó không. Nhờ các phiên Claude đang nghỉ `cd` về gốc dự án thì dời được ngay. **Vì:** Windows không cho đổi tên thư mục đang là thư mục làm việc của một tiến trình; shell của phiên khác còn đứng trong đó.
+**Làm:** trước khi dời thư mục mà phiên khác có thể đã `cd` vào, tự ra khỏi nó và nhờ các phiên chung thư mục `cd` về gốc (phiên đang chạy thì chờ xong); còn khoá thì đổi tên thử từng thư mục con để biết khoá ở chính thư mục hay ở một file bên trong.

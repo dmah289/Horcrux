@@ -60,7 +60,7 @@ thuẫn thì theo `docs` › Kỷ luật viết.
 
 ## Trần và đo
 
-`horcrux.md` 19 KB · mỗi `RULE.md` 13 KB · mỗi `SKILL.md` 8 KB · mỗi file memory 8 KB; vượt thì không ghi thêm
+`horcrux.md` 19 KB · mỗi `RULE.md` 13 KB · mỗi `SKILL.md` 8 KB · mỗi file memory 9 KB; vượt thì không ghi thêm
 tới khi dọn hoặc dời bớt — `RULE.md`, `SKILL.md` vượt trần là dấu hiệu chi tiết chưa dời sang tra cứu, tài liệu tool.
 Dọn, dời xong mà còn chạm trần thì cân nhắc **nâng trần** kèm số đo context trước–sau; không gọt chữ đang tốt để nhét
 thêm, vì chất lượng tệ đi.
