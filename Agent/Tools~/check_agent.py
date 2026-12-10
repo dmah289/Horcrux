@@ -4,7 +4,7 @@ skill không trùng, con trỏ và bảng chỉ dẫn của nó trúng đích, r
 `all` còn in cảnh báo `CÓ THỂ ĐÃ NÂNG` (không tính lỗi) cho khối memory mà câu Làm phần lớn đã có ở luật, tra cứu hay tài
 liệu công cụ cùng miền — khối nâng rồi mà chưa xoá; đối chiếu tay rồi `memory drop`.
 
-    python -X utf8 -I check_agent.py all [--base <git-ref>]
+    python -X utf8 -I check_agent.py all [--base <git-ref>] [--own]
     python -X utf8 -I check_agent.py preserve <git-ref>
     python -X utf8 -I check_agent.py meta
     python -X utf8 -I check_agent.py memory drop <file> "<đầu tiêu đề>" ... [--dry-run]
@@ -14,6 +14,10 @@ liệu công cụ cùng miền — khối nâng rồi mà chưa xoá; đối chi
 (memory dự án `docs/agent-memory/x.md`); mỗi đầu tiêu đề phải khớp đúng một khối. Giữ kiểu xuống dòng của từng file. Từ
 chối, không ghi gì, khi: `drop` mà tiêu đề còn được nhắc ở file khác · `move` mà dòng nhắc tiêu đề còn gọi tên file nguồn ·
 file đích đã có khối cùng tiêu đề hay sẽ vượt trần memory.
+
+`--own` chỉ kiểm file của Horcrux và chỗ nối (tên trùng, bảng chỉ dẫn của phần mở rộng trỏ hụt): bỏ con trỏ trong file
+của phần mở rộng và lệnh kiểm riêng của nó. Hook chặn commit dùng cờ này cho commit vào Horcrux, vì lỗi của phần mở rộng
+in theo đường dẫn dưới `Agent/` của nó, trùng đường dẫn tương đối với file Horcrux (`Memory/workflow.md`).
 """
 import collections
 import json
@@ -316,8 +320,9 @@ def routing_names(entry_text):
     return names
 
 
-def check_extensions():
-    """Chỗ nối với phần mở rộng đã đăng ký. Khuôn, trần, con trỏ nội bộ của nó là việc của lệnh kiểm riêng nó khai."""
+def check_extensions(junction_only=False):
+    """Chỗ nối với phần mở rộng đã đăng ký. Khuôn, trần, con trỏ nội bộ của nó là việc của lệnh kiểm riêng nó khai.
+    `junction_only`: chỉ chỗ nối, bỏ con trỏ trong file của nó và lệnh kiểm riêng của nó."""
     bad, owner = 0, {n: "Horcrux" for n in RULES + SKILLS}
     for root, manifest in extensions():
         entry = root / manifest.get("entry", "") if manifest else None
@@ -332,6 +337,8 @@ def check_extensions():
             owner.setdefault(n, label)
         for n in sorted(routing_names(read(entry)) - set(RULES + SKILLS) - set(own)):
             print("BẢNG CHỈ DẪN TRỎ HỤT", f"{label}/{entry.name}", n); bad += 1
+        if junction_only:
+            continue
         for f in sorted(root.rglob("*.md")):
             rel = f.relative_to(root)
             if not any(part.endswith("~") for part in rel.parts):
@@ -509,7 +516,7 @@ if __name__ == "__main__":
     elif cmd == "meta":
         write_meta()
     else:
-        bad = check_pointers() + check_definitions() + check_sizes() + check_leaks() + check_extensions()
+        bad = check_pointers() + check_definitions() + check_sizes() + check_leaks() + check_extensions("--own" in sys.argv)
         check_promoted()
         if "--base" in sys.argv:
             bad += check_dev_block(sys.argv[sys.argv.index("--base") + 1])

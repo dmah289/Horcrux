@@ -1,6 +1,7 @@
 """Hook Claude Code canh luật của bộ Agent/ bằng máy, thay vì kỷ luật của agent, và lệnh cài chúng vào dự án.
 
     python -X utf8 -I agent_hooks.py install [--check] [--extension <Agent/ của phần mở rộng>]
+    python -X utf8 -I agent_hooks.py selftest
 
 `install` đưa dự án về khớp Horcrux: file mồi `.claude/skills/<việc>/SKILL.md` cho mỗi `Agent/Skills/<việc>` (tạo,
 cập nhật description, xoá file mồi của skill đã bỏ) và hook dưới đây trong `.claude/settings.json` (giữ hook khác).
@@ -15,7 +16,8 @@ Không tham số thì là hook: đọc JSON trên stdin, rẽ theo `hook_event_n
     SessionStart startup         lệch như `install --check` thì báo agent và developer chạy `install`.
     SessionStart compact         nhắc agent đọc lại trọn luật nền: sau compact chỉ còn bản tóm tắt.
     PreToolUse  Bash|PowerShell  chặn `git add -A|-u|.`, `git commit -a`, commit không pathspec (`-- <paths>`) ngoài lúc
-                                 merge; commit vào `Agent/` mà `check_agent.py` báo lỗi ở chính file được commit;
+                                 merge; commit vào `Agent/` mà lệnh kiểm của chính repo đó (Horcrux: `check_agent.py
+                                 --own`, không lẫn lỗi của phần mở rộng) báo lỗi ở chính file được commit;
                                  trên Windows, lệnh Bash có `\\\\` trong thân heredoc hay nháy đơn (tới chương trình chỉ còn `\\`).
     PreToolUse  Edit|Write       chặn sửa mục developer-only của `horcrux.md`.
     PostToolUse Edit|Write       ghi file `.cs` agent vừa sửa vào `Library/HorcruxVerify/agent-edits/<session>.txt`.
@@ -144,10 +146,12 @@ def short_flags(args, letter):
 
 
 def agent_check_command(top):
-    """Lệnh kiểm bộ Agent/ của repo `top`: Horcrux thì `check_agent.py`, repo phần mở rộng thì lệnh `check` nó khai."""
+    """Lệnh kiểm bộ Agent/ của repo `top`: Horcrux thì `check_agent.py`, repo phần mở rộng thì lệnh `check` nó khai.
+    Horcrux chạy `--own`: lỗi của phần mở rộng in theo đường dẫn dưới `Agent/` của nó, trùng đường dẫn tương đối với file
+    Horcrux nên lọc theo đường dẫn không tách được."""
     agent = top / "Agent"
     if (agent / "horcrux.md").exists():
-        return [str(agent / "Tools~" / "check_agent.py"), "all", "--base", "HEAD"]
+        return [str(agent / "Tools~" / "check_agent.py"), "all", "--base", "HEAD", "--own"]
     try:
         script, *args = json.loads((agent / "extension.json").read_text(encoding="utf-8"))["check"].split()
     except (OSError, ValueError, KeyError):
@@ -640,8 +644,60 @@ def session_start(data):
             "hookEventName": "SessionStart", "additionalContext": msg}}, ensure_ascii=False))
 
 
+def selftest():
+    """Dự án tạm: bản chép `Agent/` này trong repo git riêng, cộng một phần mở rộng đã đăng ký có `Memory/workflow.md`
+    vượt trần và mang con trỏ hụt — cùng đường dẫn tương đối với file Horcrux sắp commit. Commit file Horcrux phải qua;
+    chính file Horcrux vượt trần thì phải chặn. Gọi thẳng lệnh kiểm và lọc lỗi, không ghi `hook-log.jsonl`."""
+    import shutil
+    import tempfile
+    tmp = pathlib.Path(tempfile.mkdtemp())
+    try:
+        project = tmp / "zzhookproj"
+        (project / "ProjectSettings").mkdir(parents=True)
+        top = project / "Assets" / "Horcrux"
+        shutil.copytree(AGENT, top / "Agent", ignore=shutil.ignore_patterns("__pycache__"))
+        ext = project / "Assets" / "Ext" / "Agent"
+        (ext / "Memory").mkdir(parents=True)
+        (ext / "Tools~").mkdir()
+        (project / ".claude").mkdir()
+        (project / ".claude" / "horcrux.json").write_text(json.dumps({"extensions": ["Assets/Ext/Agent"]}), "utf-8")
+        (ext / "extension.json").write_text(json.dumps({"name": "ext", "entry": "entry.md",
+                                                        "check": "Tools~/check.py all"}), "utf-8")
+        (ext / "entry.md").write_text("# entry\n", "utf-8")
+        # lệnh kiểm riêng của phần mở rộng: in trần vượt theo đường dẫn dưới Agent/ của nó, như check_agent của Horcrux
+        (ext / "Tools~" / "check.py").write_text(
+            "import pathlib, sys\nsys.stdout.reconfigure(encoding='utf-8')\n"
+            "root = pathlib.Path(__file__).resolve().parent.parent\nbad = 0\n"
+            "for f in sorted((root / 'Memory').glob('*.md')):\n"
+            "    size = len(f.read_bytes()); over = size > 9 * 1024; bad += over\n"
+            "    print(f\"{size:7d}           {'VƯỢT TRẦN' if over else ''} Memory/{f.name}\")\n"
+            "print('lỗi:', bad)\nsys.exit(1 if bad else 0)\n", "utf-8")
+        big = "# workflow — kinh nghiệm\n\n`workflow` › Mục không có\n" + "x" * 9500 + "\n"
+        (ext / "Memory" / "workflow.md").write_text(big, "utf-8")
+        own = top / "Agent" / "Memory" / "workflow.md"
+        own.write_text("# workflow — kinh nghiệm\n", "utf-8")
+        for args in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"]):
+            subprocess.run(["git", "-C", str(top), *args], check=True, capture_output=True)
+        bad = []
+        check = agent_check_command(top)
+        errs = agent_errors(top, [own], check)
+        if errs:
+            bad.append("lỗi của phần mở rộng chặn commit file Horcrux cùng đường dẫn: " + " | ".join(errs))
+        own.write_text(big, "utf-8")
+        if not any("VƯỢT TRẦN" in e for e in agent_errors(top, [own], check)):
+            bad.append("file Horcrux vượt trần mà không bị chặn")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    for b in bad:
+        print("SAI", b)
+    print("selftest:", "OK" if not bad else f"{len(bad)} ca sai")
+    return 1 if bad else 0
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
+    if sys.argv[1:2] == ["selftest"]:
+        sys.exit(selftest())
     if sys.argv[1:2] == ["install"]:
         add = sys.argv[sys.argv.index("--extension") + 1] if "--extension" in sys.argv else None
         sys.exit(install("--check" in sys.argv, add))

@@ -30,9 +30,9 @@
 **Làm:** kiểm việc nạp `CLAUDE.md` (import, ca hành vi, `agent_evals.py`) trong thư mục ngoài thư mục tạm, xong thì xoá.
 
 ### Máy canh chặn commit theo cả cây làm việc, phiên chạy song song bị chặn vì file dở của phiên khác
-`2026-12` · vấp 1 · đã đo · đúng với hook chặn commit dựa trên phép đo cả repo, nhiều phiên chung một thư mục
-**Thấy:** commit theo pathspec ba file của một phiên bị hook trần chặn vì một trần vượt do file chưa track của phiên khác; ba file đó không thuộc glob của trần ấy. **Vì:** hook đo cây làm việc, gồm cả file chưa track, chưa xong của phiên khác, không đo thứ commit này mang vào.
-**Làm:** máy canh commit đo đúng thứ commit mang vào: chỉ chặn khi pathspec chạm glob của phép đo đang đỏ, như hook `check_agent` chỉ chặn lỗi ở chính file được commit. Bị chặn vì file phiên khác thì báo phiên điều phối, không sửa hộ, không lách hook.
+`2026-12` · vấp 2 · đã đo · đúng với hook chặn commit dựa trên phép đo cả repo hay cả các repo lệnh kiểm chạm tới, nhiều phiên chung một thư mục
+**Thấy:** commit theo pathspec ba file của một phiên bị hook trần chặn vì một trần vượt do file chưa track của phiên khác; ba file đó không thuộc glob của trần ấy. Lần 2: commit `Memory/workflow.md` của Horcrux bị hook `check_agent` chặn vì file cùng đường dẫn tương đối ở phần mở rộng vượt trần do sửa dở của phiên khác: lệnh kiểm in cả lỗi của phần mở rộng, hook lọc theo đường dẫn dưới `Agent/` nên không tách được hai repo. **Vì:** hook đo cây làm việc hay mọi repo lệnh kiểm chạm tới, gồm cả file chưa xong của phiên khác, không đo thứ commit này mang vào.
+**Làm:** máy canh commit đo đúng thứ commit mang vào: chỉ chặn khi pathspec chạm glob của phép đo đang đỏ, và chỉ lấy lỗi của repo đang commit (hook `check_agent` chạy `--own`, ca thử ở `agent_hooks.py selftest`). Bị chặn vì file phiên khác thì báo phiên điều phối, không sửa hộ, không lách hook. Đang nâng ② máy canh: hook `check_agent` đã xong; hook trần của phần mở rộng còn đo cả repo.
 
 ### Phép kiểm quét mẫu cấm trên cả repo trúng chính file định nghĩa mẫu và ca selftest của nó
 `2026-12` · vấp 1 · đã đo · đúng với phép kiểm grep, regex chạy trên mọi file trong git
