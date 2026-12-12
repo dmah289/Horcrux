@@ -2,9 +2,10 @@
 
 ## Khảo sát
 
-- **Tìm theo động từ, không theo tên miền:** helper nằm trong `docs/Editor/<Tool>.md` của Horcrux và tài liệu module cạnh
-  code dự án, đặt tên theo việc nó làm. Trước eval dựng, chụp, đo, soát hay sửa asset, grep các file đó theo động từ và
-  triệu chứng (`chụp`, `soát`, `Audit`, `gãy`, `World(`, `Edit(`, `BBox`, `Dump`); tìm theo miền đang làm (VFX, world,
+- **Tìm theo câu hỏi và động từ, không theo tên miền hay ngôn ngữ:** công cụ Horcrux xếp theo câu hỏi ở
+  `docs/Editor/README.md`, tra đó trước một phép đo, đối chứng, chụp, soát hay commit. Helper còn nằm trong
+  `docs/Editor/<Tool>.md` và tài liệu module cạnh code dự án, đặt tên theo việc nó làm. Trước eval dựng, chụp, đo, soát
+  hay sửa asset, grep các file đó theo động từ và triệu chứng (`chụp`, `soát`, `Audit`, `gãy`, `World(`, `Edit(`, `BBox`, `Dump`); tìm theo miền đang làm (VFX, world,
   Spine) thì không ra. Viết test cho asset thì grep `Tests/` theo tên type asset trước.
 - **Trùng tên với Horcrux** (CS0121 giữa hai extension cùng tên khi file `using` cả hai namespace): sửa `using` ở chính file
   đó — giữ bản Horcrux, bỏ `using` namespace dự án nếu file không cần gì khác từ đó; không alias, không đụng file extension;

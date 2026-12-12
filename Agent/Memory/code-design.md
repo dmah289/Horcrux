@@ -29,3 +29,18 @@
 `2026-12` · vấp 1 · đã đo · đúng với bộ chuyển bỏ trường `null` (analytics, JSON bỏ null)
 **Thấy:** mọi action của một event đều gửi `progress=0`, dù kịch bản chỉ đặt trường ở một action. **Vì:** bộ chuyển chỉ bỏ trường `null`; kiểu giá trị (`int`, `bool`, enum) không bao giờ null nên luôn đi kèm mặc định.
 **Làm:** trường tuỳ chọn khai nullable (`int?`) hoặc chỉ ghi khi đặt; test snapshot kiểm cả vế *không có khoá* ở action không đặt (`code-design` › tra cứu › Bất biến).
+
+### Tỉ lệ trong báo cáo đo thấp hơn thật khi một phần ca không quyết được
+`2026-12` · vấp 1 · đã đo · đúng với số đo đếm ca qua một phép tính có trần (nút, thời gian, số lần thử) trả "không biết"
+**Thấy:** báo cáo mô phỏng ghi tỉ lệ một sự kiện là 0 và so dải đích ra `in`, trong khi gần hết ca đã chạm trần của bộ giải, chưa ca nào được chứng minh có hay không. **Vì:** phép đếm chỉ cộng ca "có", ca "không biết" lặng lẽ rơi vào phía "không"; giá trị 0 trông như kết quả đo.
+**Làm:** tỉ lệ có ca không biết thì ghi `null`, kèm `count` và `unknown` cạnh nó; so dải với `null` ra `unknown`. Phép kiểm dựng ca ép chạm trần (trần 1) và đòi `null`, đối chứng bỏ vế này phải đỏ. Họ hàng: "Trường tuỳ chọn gửi ra ngoài luôn mang giá trị 0".
+
+### Tìm trọn mọi chuỗi n bước chạy nhanh trên ca thử, chậm hàng trăm lần trên đầu vào cỡ thật
+`2026-12` · vấp 1 · đã đo · đúng với tìm kiếm có nhánh tăng theo cỡ đầu vào (người chơi ảo nhìn trước, bộ giải, AI lượt)
+**Thấy:** bộ chọn nước nhìn trước 3 bước xanh trên level thử vài món; trên level cỡ thật (khoảng 140 nước mỗi lượt) một lượt chơi mất 275 s. **Vì:** chi phí là nhánh mũ độ sâu, mà ca thử có nhánh nhỏ nên không lộ.
+**Làm:** đo một lượt trên đầu vào cỡ thật ngay khi thuật toán chạy được, trước khi viết test quanh nó. Rút gọn (chỉ xét bước có lợi, giữ kết quả bước không bị chạm từ trạng thái cha) thì so với bản tìm trọn trên ca nhỏ cùng seed — tỉ lệ thắng, lựa chọn — và giữ một phép kiểm so hai bản trên nhiều trạng thái ngẫu nhiên; một biến thể rút gọn khác trượt phép so này và bị bỏ.
+
+### Test dựng gốc tạm bằng cách chép một phần repo đỏ vì import, sau khi code thật thêm phụ thuộc sang thư mục mới
+`2026-12` · vấp 1 · đã đo · đúng với test chép script, cấu hình sang gốc tạm theo một danh sách thư mục viết tay
+**Thấy:** thêm module ở một thư mục mới và cho module lõi import nó; mọi selftest khác xanh, riêng test dựng gốc tạm theo danh sách thư mục thì đỏ `ModuleNotFoundError`, ở xa chỗ vừa sửa. **Vì:** danh sách chép là bản thứ hai của đồ thị phụ thuộc; không gì giữ nó khớp với import thật.
+**Làm:** gốc tạm chép trọn cây, chỉ loại thứ nặng hay sinh ra (model, cache); phải chọn lọc thì mỗi lần thêm import sang thư mục mới, grep mọi chỗ dựng gốc tạm (`copytree`, danh sách thư mục) và chạy hết selftest trước khi báo xong.

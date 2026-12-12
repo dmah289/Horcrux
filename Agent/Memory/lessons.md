@@ -1,14 +1,9 @@
 # lessons — kinh nghiệm
 
-### Máy canh dựng theo bài học cũ canh một cái hại không còn xảy ra
-`2026-11` · vấp 1 · đã đo · đúng với bài học sắp nâng ① sửa gốc hay ② máy canh
-**Thấy:** sắp viết hook cho một bài học vấp 2; tái hiện trước thì cái hại nó tả (diff cả file) không xảy ra ở cấu hình hiện tại, chỉ còn cảnh báo vô hại. **Vì:** phần "Vì" đúng ở điều kiện lúc vấp (cấu hình git, dữ liệu trong repo); điều kiện đổi mà dòng "đúng với" không ghi điều kiện đó.
-**Làm:** trước khi nâng, dựng ca tái hiện cái hại ở mọi cấu hình có thể gặp; máy canh đo chính cái hại (thứ lọt vào commit, thứ người chơi thấy), không đo dấu hiệu bề mặt — đo dấu hiệu thì kêu ở chỗ vô hại (`lessons`).
-
-### Phép kiểm heuristic chọn cách đo theo cảm tính bắt chưa nửa số ca
-`2026-11` · vấp 1 · đã đo
-**Thấy:** cảnh báo "khối memory đã nâng" so nguyên văn từng vế chỉ bắt 15/39 khối; đo theo cụm ba từ bắt 31/39, nhầm 2/34. **Vì:** đích viết lại cùng ý bằng lời khác; cách đo nghĩ ra trước khi có dữ liệu chưa được thử với ca nào.
-**Làm:** lấy các quyết định đã có (lượt dọn, review trước) làm đáp án, so vài cách đo và ngưỡng, chọn theo số bắt và số nhầm, ghi số vào comment cạnh hằng ngưỡng (`workflow` › Nghiệm thu).
+### Cái hại hay nguyên nhân ghi trong một mô tả cũ không tái hiện được khi bắt tay sửa
+`2026-12` · vấp 3 · đã đo · đúng với việc mở ra từ chữ viết lượt trước: bài học sắp nâng, dòng backlog, báo lỗi
+**Thấy:** bài học sắp nâng thành hook tả một cái hại (diff cả file) không còn xảy ra ở cấu hình hiện tại; dòng backlog tả hai game đè câu hỏi của nhau, ca đỏ dựng theo chữ lại xanh, chỗ đè thật là hai hàng cùng trường từ hai job; dòng backlog quy selftest chậm cho tiến trình con, sửa theo đó chỉ bớt dưới 1 s trên 17 s. **Vì:** mô tả đúng ở điều kiện lúc viết, nguyên nhân trong đó thường là đoán chưa đo; điều kiện đổi mà dòng "đúng với" không ghi.
+**Làm:** coi cái hại, nguyên nhân trong mô tả là giả thuyết: dựng ca tái hiện cái hại ở mọi cấu hình có thể gặp và đo chỗ tốn (profiler) trước khi chọn cách sửa; ca không đỏ thì tìm chỗ hại thật gần đó hoặc báo mô tả đã cũ. Máy canh đo chính cái hại (thứ lọt vào commit, thứ người chơi thấy), không đo dấu hiệu bề mặt — đo dấu hiệu thì kêu ở chỗ vô hại (`lessons`).
 
 ### Agent nhận việc thuộc một rule thì bỏ qua memory nền đầu phiên
 `2026-11` · vấp 1 · đã đo · đúng với file hướng dẫn agent của dự án (`CLAUDE.md`) có câu trỏ thẳng tới rule của một loại việc
@@ -28,3 +23,13 @@
 ### Memory máy của agent giữ luật và bài học chung
 `2026-12` · vấp 1 · đã đo · đúng với Claude Code có memory tự động theo thư mục dự án (`~/.claude/projects/<dự án>/memory/`)
 **Thấy:** lúc dọn để chuyển máy, 7 trong 8 file memory máy là quyết định của developer và bài học chung (ai quyết việc gì, giới hạn chi tiêu, việc agent không được tự làm) — máy khác và phiên trên máy khác không đọc được. **Vì:** lời nhắn hệ thống của Claude Code bảo ghi phản hồi, thông tin dự án vào thư mục đó; câu phản hồi đến giữa một việc khác nên không đi qua cổng ghi *(suy luận)*. **Làm:** phản hồi, quyết định của developer qua cổng ghi như mọi bài học — vào repo ngay lượt đó; memory máy chỉ đường dẫn cài đặt, bản đã cài, cấu hình local. Cuối một đợt dài và trước khi đổi máy, `machine_move.py scan` liệt kê memory máy để soát (`Agent/SETUP.md` › Chuyển sang máy khác).
+
+### `claude -p` chạy trong thư mục dưới thư mục tạm bỏ qua `CLAUDE.md` của nó
+`2026-11` · vấp 1 · đã đo · đúng với Claude Code 2.1 trên Windows
+**Thấy:** kiểm headless một import trong `CLAUDE.md` trả NONE khi chạy dưới scratchpad của phiên, còn cùng các file đó đặt dưới một thư mục thường thì import nạp được. **Vì:** thư mục tạm không phải dự án tin cậy nên file memory bị bỏ qua, không báo gì.
+**Làm:** kiểm việc nạp `CLAUDE.md` (import, ca hành vi, `agent_evals.py`) trong thư mục ngoài thư mục tạm, xong thì xoá.
+
+### Phép kiểm quét mẫu cấm trên cả repo trúng chính file định nghĩa mẫu và ca selftest của nó
+`2026-12` · vấp 1 · đã đo · đúng với phép kiểm grep, regex chạy trên mọi file trong git
+**Thấy:** thêm soát từ cấm vào lệnh kiểm `Agent/`: selftest đỏ vì chính script kiểm chứa từ mẫu của ca đỏ; file từ vựng nằm trong repo thì mọi regex trong nó tự trúng. **Vì:** chỗ định nghĩa mẫu và ca kiểm mẫu là văn bản trong cùng repo bị quét.
+**Làm:** công cụ quét bỏ qua chính file định nghĩa mẫu; chữ mẫu trong code và ca selftest viết sao cho regex không khớp nguyên văn (lớp ký tự `zz[-]x`, nối chuỗi); ca xanh của selftest đặt file định nghĩa trong repo tạm để canh việc bỏ qua (`docs/Editor/RepoAudit.md`).

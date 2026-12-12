@@ -1,0 +1,43 @@
+# Công cụ Editor — tra theo câu hỏi
+
+Trước một phép đo, đối chứng, chụp, soát hay commit (`reuse-gate` › Có sẵn chưa), tra bảng này theo câu hỏi đang có,
+không theo ngôn ngữ hay miền của việc: công cụ trả lời có thể là C# Editor, CLI Python hay script shell. Lệnh, cờ, cách
+đọc kết quả ở tài liệu của dòng. Thêm hay đổi tool thì sửa dòng của nó cùng lần.
+
+| Câu hỏi | Tài liệu |
+|---|---|
+| code vừa sửa còn compile, test EditMode còn xanh không | `CompileCheck.md` |
+| phép kiểm vừa viết có đỏ khi bỏ từng bước không; mỗi bản sửa của một đợt có ca kiểm đỏ trên code chưa sửa không; chạy đối chứng mà không gọi được dịch vụ ngoài | `MutateCheck.md` |
+| commit đúng phần của mình khi cây có sửa dở của người khác | `PartialCommit.md` |
+| sửa vài chục chỗ chữ trên nhiều file một lượt, không dừng giữa chừng khi một chỗ không khớp | `TextEdit.md` |
+| merge, pull, dời commit sang nhánh khác mà không mất dòng, không gãy GUID | `MergeAudit.md` |
+| một lần đổi tên định danh có chỉ đổi tên không | `RenameAudit.md` |
+| lớp code bê từ repo nguồn đã lệch nguồn ở đâu | `ContractDiff.md` |
+| file nào còn ai đọc, chữ của hệ đã bỏ còn sót ở đâu, điều nào viết ở hai nơi | `RepoAudit.md` |
+| chuyển dự án sang máy khác, kể cả thứ git không mang | `MachineMove.md` |
+| asset này đang được dùng ở đâu, xoá có an toàn không | `UsageFinder.md`, `AssetReferenceIndex.md` |
+| xoá GameObject, component này có để null reference trong scene, prefab không | `SceneReferenceFinder.md` |
+| `AssetReference` đã gán còn trỏ một entry Addressables không | `AddressableReferenceAudit.md` |
+| asset nạp theo tên lấy từ remote config, save có nạp được không | `AssetVariantCheck.md` |
+| group, address, label Addressables khai bằng bảng, áp lại vẫn ra một kết quả | `AddressablesLayout.md` |
+| chép, xoá cây object, sửa field của prefab không mở Unity | `PrefabYaml.md` |
+| sorting layer, order của prefab, scene đúng luật xếp lớp chưa | `SortingAudit.md` |
+| gói `.unitypackage` cần tick gì, khác dự án ở đâu, trước khi import | `UnityPackageAudit.md` |
+| hạt trên canvas không hiện hay thành ô đen | `ParticleCanvasMaterials.md` |
+| skeleton Spine có xương, anim, event gì; atlas straight hay PMA | `SpineJson.md` |
+| chữ TMP chuyển sang UniText mà giữ viền, bóng | `TmpToUniText.md` |
+| dựng, soát, chụp prefab UI theo demo; lệch so với ảnh demo theo khối, theo lớp | `UIReskin.md` (`DemoCompare`) |
+| video demo thành khung hình, đoạn động, đường vị trí kèm ease; lệch nhịp với bản quay | `VideoDemo.md` |
+| thư mục ảnh thành atlas; màn nạp atlas nào, texture nào lẻ, thứ gì chép vào nhiều bundle | `SpriteAtlasBuilder.md` |
+| trạng thái nội bộ, số đo, bố cục, ảnh chụp trong Play | `Probe.md` |
+| refactor có giữ nguyên chuyển động từng frame không | `FeelTrace.md` |
+| FPS, CPU, ảnh màn, phát lại thao tác, logcat, event analytics trên máy Android thật | `DeviceProbe.md` |
+| build Android nặng ở đâu | `BuildSize.md` |
+| khoá thêm tay trong project Xcode mất sau mỗi lần build iOS | `IosBuild.md` |
+| class dữ liệu JSON thiếu khoá có ném không, khoá ghi ra đúng bảng cột không | `JsonWireContract.md` |
+| asset remote config lệch template của console ở đâu | `RemoteConfigDiff.md` |
+| camp khớp tập nào, pool kế thừa gì, dữ liệu phân tập hợp lệ chưa | `UserSegmentationSimulator.md` |
+| xem, sửa, xoá PlayerPrefs | `PLayerPrefsEditor.md` |
+| xem một ảnh ngoài `Assets/` ở cỡ thật, phóng, kèm hộp khoanh, từ một tool Editor khác | `ImageViewer.md` |
+| mở nhanh scene build, chơi từ scene nạp, nhóm asset hay dùng | `QuickAccess.md` |
+| mục lục và trang HTML của kho GameKnowledge | `KnowledgeHtml.md` |

@@ -1,0 +1,68 @@
+[
+ {
+  "name": "bỏ lọc cùng cây cú pháp",
+  "file": "mutate_check.py",
+  "old": "            elif old_units[unit][1] != tree:",
+  "new": "            elif True:"
+ },
+ {
+  "name": "bỏ qua file test không còn",
+  "file": "mutate_check.py",
+  "old": "        if name.endswith('_test.py') or name.startswith('test_'):\n            continue",
+  "new": "        pass"
+ },
+ {
+  "name": "bỏ qua hàm selftest không còn",
+  "file": "mutate_check.py",
+  "old": "            if is_test_name(unit):\n                continue",
+  "new": "            pass"
+ },
+ {
+  "name": "hàm mới không vào ghi chú",
+  "file": "mutate_check.py",
+  "old": "                notes.append(f'{rel}:{unit}: hàm mới, không có bản cũ để trả về')",
+  "new": "                pass"
+ },
+ {
+  "name": "bỏ method của class",
+  "file": "mutate_check.py",
+  "old": "        elif isinstance(node, ast.ClassDef):",
+  "new": "        elif False:"
+ },
+ {
+  "name": "đoạn nguồn không gồm decorator",
+  "file": "mutate_check.py",
+  "old": "        start = min([d.lineno for d in node.decorator_list] + [node.lineno])",
+  "new": "        start = node.lineno"
+ },
+ {
+  "name": "bỏ lọc --file",
+  "file": "mutate_check.py",
+  "old": "        changed = [p for p in changed if os.path.normpath(p) in wanted]",
+  "new": "        pass"
+ },
+ {
+  "name": "--only tên không có không báo lỗi",
+  "file": "mutate_check.py",
+  "old": "    if missing:\n        return None, f'--only không có ca",
+  "new": "    if False:\n        return None, f'--only không có ca"
+ },
+ {
+  "name": "--only không lọc",
+  "file": "mutate_check.py",
+  "old": "    return [case for case in cases if case.get('name') in only], None",
+  "new": "    return cases, None"
+ },
+ {
+  "name": "git diff lỗi không dừng",
+  "file": "mutate_check.py",
+  "old": "    if listed.returncode != 0:\n        return None, [f'git diff {base}",
+  "new": "    if False:\n        return None, [f'git diff {base}"
+ },
+ {
+  "name": "selftest chỉ bắt ở đầu tên",
+  "file": "mutate_check.py",
+  "old": "or 'selftest' in leaf or",
+  "new": "or leaf.startswith('selftest') or"
+ }
+]

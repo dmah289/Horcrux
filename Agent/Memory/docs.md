@@ -10,7 +10,16 @@
 **Thấy:** soát cuối đọc code bác bốn dòng của một mục *Trước khi chạy* và một đường menu: "key trống → lặp lại mỗi lần mở app" trong khi entry bị bỏ lúc quét, giá trị null, mỗi lần dùng ném và caller bắt — không bao giờ hiện; "thiếu ref → kẹt" trong khi popup vẫn đóng sau timeout còn container giữ cờ bận cả phiên. **Vì:** triệu chứng suy từ việc bước đó để làm gì; đường thật đi qua `continue` của guard, field không serialize để null, `catch` của caller, cờ đặt trước chỗ ném.
 **Làm:** mỗi dòng lần từ chỗ đọc thứ bị thiếu: ném ở đâu · ai bắt · trạng thái nào đã đặt và còn kẹt · người chơi thấy gì; nhãn menu chép từ `MenuItem`; không lần được thì ghi "chưa kiểm" (`workflow` › tra cứu › Nghiệm thu: hướng dẫn developer tự làm cũng là output).
 
+### Con trỏ gãy vì đích bị viết lại, được sửa bằng cách xoá con trỏ
+`2026-12` · vấp 1 · đã đo · đúng với file trỏ vào mục của skill, rule, tài liệu mà phiên khác vừa viết lại
+**Thấy:** `check_agent.py all` báo bốn con trỏ gãy sau khi skill đích được viết lại; ba con trỏ dời sang mục mới, một bị xoá vì câu không có nó vẫn đọc được. Developer: "thêm con trỏ dòng 47 sang Feedback". **Vì:** con trỏ là đường người đọc tới lý do và chi tiết ở nơi duy nhất định nghĩa nó; câu còn đọc được không chứng minh người đọc còn đủ thứ cần; nội dung của mục cũ thường chỉ dời mục, không mất.
+**Làm:** con trỏ gãy thì lấy chữ của mục cũ (`git show <rev trước>:<file đích>`), grep trong file đích hiện tại, trỏ sang mục đang giữ nó; chỉ bỏ con trỏ khi nội dung đã rời mọi nơi, và nêu dòng đó trong báo cáo.
+
 ### Plan trích sẵn đoạn thêm vào file `Agent/` đã sát trần
 `2026-11` · vấp 1 · đã đo
 **Thấy:** một Plan đưa nguyên văn hai gạch đầu dòng cho một `SKILL.md` còn 7 byte dưới trần; làm đúng như Plan thì `check_agent all` đỏ. **Vì:** Plan viết khi chưa có kích thước từng file; trần chỉ ràng buộc lúc làm, không lúc lập kế hoạch.
 **Làm:** Plan thêm chữ vào file `Agent/` thì ghi kích thước và chỗ còn trống của từng đích (lấy từ `check_agent.py all --sizes`); đích hết chỗ thì nêu chữ đi đâu (file reference cho Sổ tay) hay cắt gì.
+
+### Tài liệu bền trích bằng chứng bằng tên job, số phiên, thư mục đo của một đợt việc
+`2026-12` · vấp 1 · đã đo · đúng với ngưỡng, phép kiểm, quyết định ghi trong lúc một đợt việc dài còn chạy
+**Thấy:** dọn repo sau một đợt dựng lại hệ: 18 dòng phép kiểm ghi nguồn bằng tên job và thư mục số đo của đợt, tài liệu công cụ viết "từ job X vòng 2", "ảnh 11 của job Y", tài liệu chính nói "phiên 7", "hệ cũ"; job, dự án thử và thư mục đo sắp xoá, con trỏ thành chữ không tra được. Giữa lượt dọn, regex từ cấm trên mọi file trong git còn 1577 chỗ trúng, phần lớn trong thư mục đo. **Vì:** bằng chứng trỏ vào dữ liệu sống ngắn hơn tài liệu trỏ nó; lúc viết thì tra được nên không ai thấy giá. **Làm:** số biện minh một ngưỡng ghi ngay cạnh ngưỡng (bao nhiêu ca, đọc ra bao nhiêu); nguồn trỏ tài liệu bền (skill, tài liệu tool), không trỏ job, phiên, thư mục đo; chữ của đợt việc vào danh sách từ cấm của repo, lệnh kiểm `Agent/` soát nó (`docs/Editor/RepoAudit.md`).

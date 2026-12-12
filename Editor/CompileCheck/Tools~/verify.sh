@@ -302,8 +302,10 @@ while IFS= read -r asm; do
   # Mỗi bộ lọc một lượt, gộp Results vào một file để so tên fail một lần cho cả assembly.
   MERGED="$PROJECT/Library/HorcruxVerify/$asm.run.json"; mkdir -p "$PROJECT/Library/HorcruxVerify"; : > "$MERGED"
   ok=1
+  # stdin của lệnh unity là /dev/null: để thừa hưởng stdin của vòng thì unity đọc hết các dòng bộ lọc còn lại, lớp thứ hai
+  # không bao giờ chạy mà vẫn báo OK (đo 2026-12: hai lớp 6 test, báo 4/4).
   while IFS=$'\t' read -r ftype filter; do
-    run_filter "$asm" "$ftype" "$filter" || { ok=0; break; }
+    run_filter "$asm" "$ftype" "$filter" < /dev/null || { ok=0; break; }
     echo "$RAW" >> "$MERGED"
   done <<< "$FILTERS"
   [ $ok -eq 1 ] || continue
@@ -326,6 +328,11 @@ fails = [r for r in results if r.get("Status") not in ("Passed", "Skipped")]
 passed = sum(1 for r in results if r.get("Status") == "Passed")
 print("tests %s: %d/%d pass, %d fail%s (%s s)" % (label, passed, len(results), len(fails),
       " — %d lớp bị chạm" % len(scope) if scope else "", sys.argv[6]))
+# Lớp đã chọn mà không có kết quả nào: lượt chạy của nó bị mất, hoặc lớp ngoài cùng của file test không có test. Chỉ in,
+# không FAIL: ca sau là thật (lớp helper ngoài cùng trong file test) và sẽ đỏ oan.
+missing = [s for s in scope if not any(r["FullName"].startswith((s + ".", s + "(")) for r in results)]
+if missing:
+    print("  lớp không trả kết quả nào: %s — lớp không có test thì bỏ qua, có test thì lượt chạy đã mất" % ", ".join(missing))
 # Dòng "+tên" là fail mới chưa pass lại: giữ nhãn mới qua các lượt, không thì chạy lại lần hai là fail mới thành "có sẵn".
 prev, prev_new, stamp, kept = None, set(), "", []
 if os.path.exists(path):

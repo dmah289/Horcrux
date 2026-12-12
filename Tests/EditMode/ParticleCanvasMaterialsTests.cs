@@ -40,7 +40,8 @@ namespace Horcrux.Tests
 
             var copy = renderer.sharedMaterial;
             Assert.AreEqual("Mobile/Particles/Additive", copy.shader.name);
-            Assert.AreSame(_texture, copy.mainTexture);
+            // Unity may hand back another C# wrapper for the same native texture, so compare identity by instance id.
+            Assert.AreEqual(_texture.GetInstanceID(), copy.mainTexture.GetInstanceID());
             Assert.AreEqual(Output + "/glow_UI.mat", AssetDatabase.GetAssetPath(copy));
             Assert.AreEqual("Particles/Standard Unlit", source.shader.name);
         }

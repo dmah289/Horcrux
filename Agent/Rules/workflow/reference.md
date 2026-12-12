@@ -22,8 +22,10 @@
   task — bỏ nó thì nội dung không nạp được mà không lỗi nào báo trước lúc chơi. Cũng vậy với asset **mới** (sprite, atlas,
   `.meta` thư mục) mà prefab, scene của task trỏ tới, kể cả khi luật dự án bảo không stage `.meta` art (luật đó nhắm nhiễu
   reimport): để ngoài thì máy khác mất sprite im lặng. Trước push, bàn giao: `merge_audit.py refs` (`docs/Editor/MergeAudit.md`).
-- **Pathspec:** `git commit -- <paths>` không nhận file chưa track, nên `git add -- <file mới>` trước; file đã `git rm` thì
-  không `git add` được nữa, chỉ để trong pathspec của commit — một path hỏng làm hỏng cả lệnh. Không chạy commit nền.
+- **Pathspec:** cây có file, con trỏ của người hay phiên khác thì `partial_commit.py changed --exclude <của họ>` ra danh
+  sách, soát, rồi `commit --whole @<danh sách>` (`docs/Editor/PartialCommit.md`): nhận file mới, file xoá, cả hai tên của
+  file dời. Tự dựng bằng `git commit -- <paths>` thì file chưa track phải `git add` trước, file đã xoá không `git add`
+  được — một path hỏng làm hỏng cả lệnh — và danh sách dò rename mất tên cũ của file dời. Không chạy commit nền.
 - **Session mở trong git worktree:** Editor và MCP chỉ mở trên checkout chính; worktree thiếu submodule, art chưa track,
   Library. Việc cần Editor thì hỏi ngay đầu task làm ở đâu; được làm ở checkout chính thì giữ kiểu xuống dòng của file gốc,
   không commit nếu developer chưa bảo.
@@ -76,7 +78,25 @@ số là đại lượng gốc**, không phải đại lượng đã bị núm k
   Ca từng làm hỏng hệ này (memory, lỗi QA báo) xếp đầu.
 - **Đối chứng:** mỗi bước của thuật toán có ít nhất một case đỏ khi bỏ bước đó, chạy đối chứng một lần; case đỏ
   oan dạy người đọc bỏ qua màu đỏ. Lỗi chập chờn thì đối chứng với bản chưa sửa trên cùng máy, nhiều lượt, báo tỉ lệ hỏng.
+  **Đợt sửa:** mỗi bản sửa có ca đỏ trên code chưa sửa, chứng minh từng hàm một (`docs/Editor/MutateCheck.md` › `revert`);
+  trả cả đợt về một lượt thì một cái đỏ che các bản sửa không ca nào bắt (đã đo: năm hàm trả cùng lúc đỏ vì sai chữ ký,
+  từng hàm thì hai bản sửa không ca nào bắt). **Ca từ chối một input** đổi đúng một trường của fixture, giữ nguyên phần
+  còn lại: dựng lại input từ một phần fixture thì khi fixture lớn thêm, ca đỏ vì phần thiếu và vẫn đỏ khi bỏ bước nó canh
+  (đã đo: ca "bằng chứng khác file" dựng lại danh sách từ phần tử đầu, fixture thêm phần tử thứ hai, đột biến bỏ phép so
+  file sống sót). **Đột biến sống sót** thì trước khi dựng ca hỏi *bỏ bước này, input sai nào lọt?*
+  Không input nào thì bước đó thừa — bước khác đã bắt đúng tập ấy: bỏ code của bước cùng ca của nó; ca dựng để né bước
+  kia là ca giả (đã đo: kiểm một trường của con trỏ nhiều phần sống sót, mọi giá trị sai của trường ấy đã đỏ ở bước tra
+  đường dẫn ngay sau).
 - **Số đo:** mắt developer trái số đo thì nghi chỗ đo trước.
+- **Cách đo và ngưỡng của một heuristic chọn trên ca có đáp án**, không theo cảm tính trước khi có dữ liệu — cách nghĩ
+  ra trước chưa thử với ca nào thường hỏng (đã đo hai lần: so nguyên văn từng vế bắt 15/39 khối memory đã nâng, theo cụm
+  ba từ bắt 31/39, nhầm 2/34; nới hộp OCR một khoảng cố định ¼ chiều cao kéo khung vào chữ, cap 72 thay vì 39, không nới
+  thì cắt viền, nới tới khi mép hộp toàn nền mới đúng). Lấy đáp án sẵn có (quyết định đã ghi, review trước, ảnh thật đo
+  tay), so vài cách đo và ngưỡng theo số bắt, số nhầm, ghi số cạnh hằng ngưỡng. Sửa một heuristic đã chạy trên việc thật
+  thì chạy lại nó trên **mọi** ca đã có phán quyết, không chỉ ca chọn tay, và soát riêng ca từng được miễn và ca đã duyệt
+  (đã đo: sáu ca chọn tay trong mười ba vòng bỏ sót cả hai vòng có đỏ mới). Bộ giữ lại lấy từ việc đã duyệt thường không có
+  ca dương: nó đo được số nhầm, không đo được số bắt (đã đo: 0 cờ sai trên 38 ảnh, không ảnh nào có lỗi cần bắt), nên báo
+  hai số tách nhau và nói số bắt đang dựa vào bộ nào.
 - **Hướng dẫn developer tự làm cũng là output phải nghiệm thu:** mỗi giá trị, thứ tự, tên ô đã dựng thử trên engine.
 - **Vét cạn** khi có đáp án xác định được và một dấu hiệu: *sức* (không gian đầu vào lớn) · *thiên kiến* (ca biên khó nghĩ
   hết) · *tầm nhìn* (chứng minh **vắng mặt**, kể cả state nội bộ sai khi màn hình đúng) · *nhất quán chéo* (nhiều bản buộc
@@ -91,6 +111,11 @@ số là đại lượng gốc**, không phải đại lượng đã bị núm k
 - **Chỗ nhiều vật chồng nhau trên ảnh** thì định vị vật bằng toạ độ runtime của nó ở frame đó rồi mới lấy mẫu.
 - **Điều kiện đo** (chế độ render, đơn vị, quality): số trong tài liệu mang theo đơn vị và điều kiện nó được đo; công cụ
   kiểm đổi điều kiện (chụp ở chế độ render khác) không chứng minh gì cho điều kiện kia.
+- **Model chạy GPU qua thư viện ngoài** (onnxruntime, cuDNN) có thể sập ở đúng một hình dạng tensor trong khi các hình
+  dạng lân cận vẫn chạy (đã đo: một lô 2×3×48×320 sập, 23 cỡ khác chạy; bộ ảnh đo và selftest với mô hình giả đều xanh).
+  Input có hình dạng đổi theo dữ liệu (cỡ lô, độ rộng) thì dò một lưới hình dạng trên runtime thật bằng input tổng hợp,
+  mỗi hình dạng một tiến trình, vì lỗi CUDA làm hỏng ngữ cảnh của cả tiến trình. Script bọc lỗi runtime GPU bằng đường
+  lùi CPU: đọc lại đúng input đó và ghi provider thật vào đầu ra.
 - **Play qua công cụ chạy trên save thật của developer:** sao lưu đúng các key sẽ chạm trước khi vào, trả lại và so khớp
   trước khi báo (`docs/Editor/Probe.md`). Dừng ở phần tĩnh (code, YAML, eval không vào Play) khi thứ cần kiểm developer cảm
   được.
@@ -112,6 +137,14 @@ chạm, tiêu chí nghiệm thu; thiếu thì báo về, không tự đi đọc 
 - **Soát chéo khi bằng chứng là phán đoán và sai thì đắt** (soát merge, duyệt Plan, review diff lớn, khớp ảnh với demo):
   agent làm đã tin kết luận, đọc lại chỉ thấy điều xác nhận nó. Subagent soát nhận **vật** (diff, ảnh, file, tiêu chí),
   không nhận kết luận; agent làm phân xử từng phát hiện bằng bằng chứng, nêu cả phát hiện bác bỏ.
+- **Đợt soát rồi sửa script nhiều module:** subagent soát chỉ đọc, mỗi module một subagent; mỗi phát hiện mang *input →
+  kết quả sai*, nhãn đã tái hiện hay chỉ đọc, độ nặng, ca selftest sẽ giữ bản sửa; kèm danh sách phát hiện đã cân rồi bác,
+  để agent chính không soát lại. Agent chính phân xử, rồi subagent sửa theo module, file không chồng nhau, mỗi bản sửa một
+  ca đỏ-trước. Fixer trả về thì agent chính tự chạy, không tin báo cáo: đỏ-trước từng hàm (Nghiệm thu › Đối chứng) · cả bộ
+  selftest của repo, không chỉ bộ con: bản sửa của module này làm đỏ ca của module khác (đã đo: đổi một phép đo viền làm
+  đỏ ca đối chứng ở module giao hàng) · bộ ca đối chứng cũ (`old` của ca không còn khớp code mới) · phép đo trần của repo:
+  ca đỏ-trước làm số dòng tăng, đo sau mỗi module và hỏi nâng trần ngay một lượt (đã đo: đo một lần ở cuối, sáu trần
+  đỏ cùng lúc chặn commit tới khi developer trả lời).
 - **Subagent nền dùng chung browser pane:** lệnh không có `tabId` đi vào tab đang ở trước. Agent chính mở tab riêng
   (`tabs_create`) và truyền `tabId` trong mọi lệnh. Brief nghiên cứu web chỉ cho tìm kiếm và tải trang.
 - **Báo cáo subagent cần giữ làm bằng chứng** (khảo sát, nghiên cứu mà quyết định sau dựa vào): trích nguyên văn từ
@@ -142,7 +175,9 @@ phiên mới vượt ngưỡng ngay, tốn gấp nhiều lần. Nên tiêu chí 
 - **Trước khi rời phiên:** commit hoặc nêu rõ trạng thái working tree · chưng cất bài học (Bàn giao) — phiên mới không thấy
   hội thoại.
 - **Cách đề xuất:** harness có công cụ mở phiên thì đề xuất qua đó, một phần một phiên; không có thì đưa brief trong một
-  khối để developer dán. Phiên song song cùng checkout chỉ chạm file phần mình, commit bằng pathspec (Git).
+  khối để developer dán. Phiên song song cùng checkout chỉ chạm file phần mình, commit bằng pathspec (Git); phép kiểm
+  đỏ ở file phần khác thì ghi *file · sửa gì · phiên giữ* vào bàn giao và báo phiên đó, không sửa hộ — phiên giữ có thể
+  đang viết lại file hay đã sửa ở commit riêng.
 
 ## Công cụ
 
@@ -154,12 +189,27 @@ phiên mới vượt ngưỡng ngay, tốn gấp nhiều lần. Nên tiêu chí 
 > **Nền tảng** — harness có thể từ chối lệnh xoá (`rm -rf` trong `Assets`, `AssetDatabase.DeleteAsset` trong eval,
 > `git checkout -- <file>`) và chặn cả cụm lệnh gộp cùng; thử lại cùng ý định không qua. Tách lệnh xoá khỏi lệnh sửa để
 > phần sửa vẫn chạy; bước xoá (trong Project window, để `.meta` đi cùng) và bước trả file giao developer ở mục thao tác
-> Editor cuối báo cáo.
+> Editor cuối báo cáo. Chế độ auto chặn cả lệnh chuyển dữ liệu ngoài git vào Thùng rác bằng PowerShell
+> (`Microsoft.VisualBasic` `SendToRecycleBin`) dù developer đã duyệt danh sách xoá, kể cả khi bỏ cờ `-ExecutionPolicy`;
+> `rm -rf` đúng danh sách qua được khi developer chọn xoá hẳn. Bị chặn lần đầu thì dừng, không thử biến thể: đưa
+> developer lệnh tự chạy (lấy lại được) hoặc hỏi xoá hẳn.
 
 > **Nền tảng** — heredoc dài (script vài chục dòng, file Markdown dài qua `<<'EOF'`) có lúc dừng với `unexpected EOF while
 > looking for matching` quote và không ghi gì; chưa rõ nguyên nhân, chạy từng đoạn riêng thì được. Script, văn bản quá vài
-> chục dòng ghi bằng Write rồi chạy file, hoặc sửa bằng Edit. Script thay chuỗi viết tay thì `assert count == 1` trước khi ghi.
+> chục dòng ghi bằng Write rồi chạy file, hoặc sửa bằng Edit. Thay chữ ở nhiều chỗ, nhiều file thì ghi spec bằng Write
+> rồi chạy `text_edit.py` (`docs/Editor/TextEdit.md`), không viết script thay chuỗi tay: script tay ghi bằng
+> `Path.write_text` trên Windows đổi mọi LF của file thành CRLF (2026-12, bốn file một lượt, chỉ lộ qua cảnh báo
+> `CRLF will be replaced` của `git diff`).
 
 > **Nền tảng** — bash đọc file script dần trong lúc chạy (đo 2026-12): file bị ghi đè giữa lượt (phiên khác sửa, `git`)
 > thì phần còn lại chạy lệch — lỗi cú pháp ở dòng không sai, lệnh đã chạy chạy lại. Kết quả in trước dòng lỗi vẫn dùng
 > được, bước sau đó không chạy. Script chạy lâu bọc thân sau `set -u` trong `{ … exit; }` để bash đọc hết trước khi chạy.
+
+> **Nền tảng** — Git Bash (MSYS2) đổi đối số mở đầu bằng `/` thành đường dẫn Windows trước khi chuyển cho file `.exe`:
+> lệnh gạch chéo của một CLI (`<cli> -p /quota`) tới nơi thành `D:/Program Files/Git/quota`. Với CLI agent, lời gọi đó
+> thành một câu hỏi thường và tốn một lượt hạn mức. Gõ `MSYS_NO_PATHCONV=1` trước lệnh; script gọi qua `subprocess`
+> không bị đổi.
+
+> **Nền tảng** — trong vòng `while read … done <<< "$list"` (hay `< file`, `cmd | while read`), lệnh ngoài trong thân vòng
+> thừa hưởng stdin của vòng; lệnh nào đọc stdin (CLI, `ssh`, `ffmpeg`) nuốt các dòng còn lại, vòng chỉ chạy lượt đầu mà
+> không báo gì. Lệnh ngoài trong vòng đọc dòng nhận `< /dev/null`; đo bằng số lượt thật chạy, không bằng mã thoát.
