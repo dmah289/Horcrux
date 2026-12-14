@@ -68,30 +68,23 @@ class Video:
         """Đọc tuần tự, trả {index: frame BGR} cho các index trong wanted. Không seek: seek mp4 có thể rơi vào keyframe gần nhất."""
         wanted = set(wanted)
         out = {}
-        if not wanted:
-            return out
-        last = max(wanted)
-        cap = open_capture(self.path)
-        i = 0
-        while i <= last:
-            ok, frame = cap.read()
-            if not ok:
-                break
-            if i in wanted:
-                out[i] = to_bgr(frame)
-            i += 1
-        cap.release()
+        if wanted:
+            self.scan(0, max(wanted), lambda i, frame: out.__setitem__(i, frame), wanted.__contains__)
         return out
 
-    def scan(self, a, b, fn):
-        """Gọi fn(index, frame) cho mọi frame trong [a, b], tuần tự."""
+    def scan(self, a, b, fn, keep=None):
+        """Gọi fn(index, frame) cho mọi frame trong [a, b], tuần tự; keep(index) sai thì bỏ qua frame đó.
+        Frame bỏ qua chỉ giải mã (grab), không đổi màu ra BGR (retrieve): với video 1080p trở lên, bước đổi màu đắt gấp
+        mấy lần bước giải mã, nên chỉ trả cho frame được dùng."""
         cap = open_capture(self.path)
         i = 0
         while i <= b:
-            ok, frame = cap.read()
-            if not ok:
+            if not cap.grab():
                 break
-            if i >= a:
+            if i >= a and (keep is None or keep(i)):
+                ok, frame = cap.retrieve()
+                if not ok:
+                    break
                 fn(i, to_bgr(frame))
             i += 1
         cap.release()
@@ -933,6 +926,19 @@ def test_video():
         if not cond:
             fails.append(msg)
 
+    # frame bỏ qua chỉ grab, không retrieve: frame trả về phải y hệt khi đọc tuần tự từng frame bằng read()
+    cap, plain = cv2.VideoCapture(path), []
+    ok, f = cap.read()
+    while ok:
+        plain.append(f)
+        ok, f = cap.read()
+    cap.release()
+    got, seen = v.read([3, 10, len(plain) - 1]), []
+    v.scan(5, 20, lambda i, frame: seen.append((i, frame)), keep=lambda i: i % 4 == 0)
+    check(sorted(got) == [3, 10, len(plain) - 1] and all(np.array_equal(got[i], plain[i]) for i in got),
+          'read: frame đọc qua grab y hệt đọc tuần tự')
+    check([i for i, _ in seen] == [8, 12, 16, 20] and all(np.array_equal(frame, plain[i]) for i, frame in seen),
+          'scan: keep chỉ gọi fn ở frame giữ, frame y hệt đọc tuần tự (%s)' % [i for i, _ in seen])
     sc = [p for p in ch['scale'][2] if p['kind'] == 'ease']
     check(bool(sc) and sc[0]['fits'][0][1] == 'OutBack', 'scale hiện ra: ease OutBack (%s)' % (sc[0]['fits'][0][1] if sc else '—'))
     if sc:
