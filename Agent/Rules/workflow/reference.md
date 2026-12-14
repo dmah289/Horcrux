@@ -70,6 +70,11 @@ số là đại lượng gốc**, không phải đại lượng đã bị núm k
 
 ## Nghiệm thu
 
+- **Soát diff** — **NT3:** mỗi phép tính mới khai được nhịp; ở nhịp mỗi frame (`Update`, `LateUpdate`, `OnGUI`, vòng
+  lặp hot path) không cấp phát (`new` class, LINQ, closure, nối chuỗi, boxing) · **NT4, NT8:** phụ thuộc chỉ một chiều dự
+  án → Horcrux, phần thêm vào Horcrux không gọi type, từ vựng dự án (`Agent/Tools~/check_agent.py all` quét tên dự án) ·
+  **NT5:** grep `GetComponent|Find|AddComponent|Resources\.Load|Bind|Attach` (dấu hiệu của `editor-first` ›
+  Editor-first), mỗi dòng trúng nêu *thời điểm biết được* hoặc chuyển sang Editor.
 - **Ca khó** — dò từng nhóm, giữ nhóm hệ có chạm: *biên dữ liệu* (rỗng, một phần tử, chạm giới hạn, trùng, ngoài dải,
   thứ tự đảo) · *thời điểm, vòng đời* (frame đầu, object huỷ hay tắt giữa chừng, ngắt giữa tween hay `await`, đổi scene,
   app vào nền hay bị giết) · *chồng và lặp* (hai sự kiện cùng frame, bấm liên tiếp, gọi lại sau khi xong, tái nhập) ·
