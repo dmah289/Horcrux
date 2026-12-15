@@ -1,6 +1,6 @@
 # Plan — Độ khó theo tiến độ: `ProgressCurve`, `LevelTypeTable`, `RandomPick`
 
-Bản tạm: category-jam `Assets/_CategoryJam/Scripts/Config/LevelDifficulty.cs` › `DifficultyCurve.PointAt`, `Utilities/Extensions/LegacyHelpers.cs` › `GetRandomFromListWithProrityPredicates`, `GetRandomFromListReseeded`, `Utilities/Extensions/ListExtensions.cs` › `GetRandomFromList`; khuôn mahjong-jam (`D:\game\iKame\mahjong-jam`) `Assets/_Assets/Scripts/Config/ABTests/ABTestManager.LevelDifficulty.cs` › `GetDifficultType`, `Config/Base/LevelDifficultConfigSO.cs` › `GetCurrentConfigBase`.
+Bản tạm: category-jam `Assets/_CategoryJam/Scripts/Config/LevelDifficulty.cs` › `LevelDifficulty.PointAt`, `Utilities/Extensions/LegacyHelpers.cs` › `GetRandomFromListWithProrityPredicates`, `GetRandomFromListReseeded`, `Utilities/Extensions/ListExtensions.cs` › `GetRandomFromList`; khuôn mahjong-jam (`D:\game\iKame\mahjong-jam`) `Assets/_Assets/Scripts/Config/ABTests/ABTestManager.LevelDifficulty.cs` › `GetDifficultType`, `Config/Base/LevelDifficultConfigSO.cs` › `GetCurrentConfigBase`.
 **Phụ thuộc:** không — gõ lúc nào cũng được; ba cơ chế độc lập. Plan chờ: `SystemPlan.md` §15 Level Library trỏ sang `LevelTypeTable` (`IDifficultyTagProvider` bọc `TypeOf`).
 Kiểm: `bash "<horcrux>/Editor/CompileCheck/Tools~/verify.sh" --csproj com.horcrux.runtime.csproj,Horcrux.EditModeTests.csproj --tests Horcrux.EditModeTests`.
 
@@ -347,14 +347,14 @@ namespace Horcrux.Runtime.Utilities.Picking
 | `docs/Runtime/Progression/Progression.md`, `.html` | tạo, `Code: Runtime/Utilities/Progression`, một tài liệu cho `ProgressCurve` và `LevelTypeTable`: luồng bảng từ asset hay remote config → `TypeOf` → `ValueAt` · bảng mốc bậc thang (bảng case GĐ1) · implement hai interface bằng explicit implementation để key JSON không đổi · ca bảng phải tăng dần, `steps` rỗng ném; `.html`: kịch bản (bảng mốc, level thiếu), cách dùng, flow, lưu ý |
 | `docs/Runtime/RandomPick/RandomPick.md`, `.html` | tạo, `Code: Runtime/Utilities/Picking`: luật pass bằng ví dụ năm phần tử ba predicate · quy ước nguồn ngẫu nhiên của caller · hai delegate mẫu (Unity `static readonly`, `System.Random` cho test); `.html`: kịch bản chuỗi ưu tiên, cách dùng, flow, lưu ý |
 | `Config/LevelDifficulty.cs` › `DifficultyStep` | `: IProgressStep`, explicit implementation (code dưới); thêm `using Horcrux.Runtime.Utilities.Progression;` |
-| `Config/LevelDifficulty.cs` › `DifficultyCurve.PointAt` | thân vòng lặp → `public float PointAt(float progressPercent) => ProgressCurve.ValueAt(steps, progressPercent);`, giữ summary |
+| `Config/LevelDifficulty.cs` › `LevelDifficulty.PointAt` | thân vòng lặp → `public float PointAt(float progressPercent) => ProgressCurve.ValueAt(steps, progressPercent);`, giữ summary |
 | `Utilities/Extensions/ListExtensions.cs` › `GetRandomFromList` | giữ tên, trỏ `PickRandom(UnityRange)` (code dưới); thêm `using Horcrux.Runtime.Utilities.Picking;` |
 | `Utilities/Extensions/LegacyHelpers.cs` › `LegacyListExtensions` | xoá `GetRandomFromListReseeded`, thân `GetRandomFromListWithProrityPredicates`, `MatchesAllFrom`, `MatchBuffer<T>`; thay bằng `UnityRangeReseeded` và lời gọi `PickByPriority` (code dưới) — reseed rồi `Range` ở mỗi lần rút như bản cũ, cả nhánh không predicate; `DivideEqually`, `GetRandomElementsInGroups` giữ; thêm `using Horcrux.Runtime.Utilities.Picking;` |
 | năm call site, hai test của dự án | không đổi dòng nào |
-| `LevelTypeTable` | không chạm: dự án không có bảng level → loại (level gắn thẳng SO độ khó) |
-| SO `Content/Difficulty/*.asset`, key remote config | không đổi: `DifficultyStep` giữ tên field serialize |
+| `LevelTypeTable` | không chạm: dự án không có bảng level → loại (level gắn một `LevelDifficultyType`) |
+| bảng remote `level_difficulty` | không đổi: `DifficultyStep` giữ tên field serialize |
 | Plan này | xoá cùng `.meta` |
-| kiểm | grep `GetRandomFromListReseeded`, `MatchBuffer`, `MatchesAllFrom` trong `Assets/_CategoryJam` ra 0 · compile dự án sạch · `Tests/EditMode/DifficultyCurveTests.cs`, `PriorityPredicatePickTests.cs`, `DifficultyProfileAssetTests.cs` xanh không sửa dòng nào — phép kiểm "không đổi hành vi" |
+| kiểm | grep `GetRandomFromListReseeded`, `MatchBuffer`, `MatchesAllFrom` trong `Assets/_CategoryJam` ra 0 · compile dự án sạch · `Tests/EditMode/DifficultyCurveTests.cs` (giữ tên file, test `LevelDifficulty.PointAt`), `PriorityPredicatePickTests.cs`, `LevelDifficultyAssetTests.cs` xanh không sửa dòng nào — phép kiểm "không đổi hành vi" |
 | chơi thử | vào một level, chơi tới khi vài box xong: box kế có tileId hợp lý với tile trong cache (không lặp box cùng id liên tiếp khi còn id khác), auto-play (cheat) chọn tile và chạy hết level, panel debug của `GameDifficultyManager` hiện `Point Per Free Slot` tăng theo mốc curve khi `Play: %` vượt mốc; hỏng: log `finalDiag is null`, auto-play đứng, point không đổi qua mốc |
 
 `Config/LevelDifficulty.cs` › `DifficultyStep`, cũ:
