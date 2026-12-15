@@ -337,14 +337,16 @@ print("tests %s: %d/%d pass, %d fail%s (%s s)" % (label, passed, len(results), l
 missing = [s for s in scope if not any(r["FullName"].startswith((s + ".", s + "(")) for r in results)]
 if missing:
     print("  lớp không trả kết quả nào: %s — lớp không có test thì bỏ qua, có test thì lượt chạy đã mất" % ", ".join(missing))
-# Dòng "+tên" là fail mới chưa pass lại: giữ nhãn mới qua các lượt, không thì chạy lại lần hai là fail mới thành "có sẵn".
-prev, prev_new, stamp, kept = None, set(), "", []
+# Dòng "+tên<tab>lượt" là fail mới chưa pass lại: giữ nhãn mới qua các lượt, không thì chạy lại lần hai là fail mới thành
+# "có sẵn". Lượt ghi kèm là lượt cuối chưa thấy nó fail: nhãn treo qua nhiều task, thiếu nó thì task sau tưởng fail của mình.
+prev, prev_new, stamp, kept = None, {}, "", []
 if os.path.exists(path):
     lines = open(path, encoding="utf8").read().splitlines()
     stamp, names = (lines[0], lines[1:]) if lines else ("", [])
-    prev = {n.lstrip("+") for n in names if in_scope(n.lstrip("+"))}
-    prev_new = {n[1:] for n in names if n.startswith("+")}
-    kept = [n for n in names if not in_scope(n.lstrip("+"))]
+    bare = lambda n: n.split("\t")[0].lstrip("+")
+    prev = {bare(n) for n in names if in_scope(bare(n))}
+    prev_new = {bare(n): n.partition("\t")[2] for n in names if n.startswith("+")}
+    kept = [n for n in names if not in_scope(bare(n))]
 # Tên mọi test từng chạy (pass hay fail). Test fail mà chưa từng chạy thì mốc không biết nó có sẵn hay do task:
 # test đã có ở HEAD là "chưa có mốc" (dữ liệu commit trước đó làm đỏ thì không chặn hook mãi), test task vừa viết là mới.
 seen_path = path[:-len(".fail")] + ".seen"
@@ -355,11 +357,13 @@ def at_head(name):
                           capture_output=True).returncode == 0
 prev = prev or set()
 now = {r["FullName"] for r in fails}
-first = {n for n in now - prev - prev_new if n not in seen and at_head(n)}
-new = (now - prev - first) | (now & prev_new)
+first = {n for n in now - prev - set(prev_new) if n not in seen and at_head(n)}
+new = (now - prev - first) | (now & set(prev_new))
+since = {n: prev_new.get(n, stamp) for n in new}
 for r in fails:
     msg = (r.get("Message") or "").strip().replace("\n", " | ")
-    mark = " (mới)" if r["FullName"] in new else (" (chưa có mốc)" if r["FullName"] in first else "")
+    old = since.get(r["FullName"])
+    mark = (" (mới, sau lượt %s)" % old if old else " (mới)") if r["FullName"] in new else (" (chưa có mốc)" if r["FullName"] in first else "")
     print("  %s: %s%s %s" % (r["FullName"], r["Status"], mark, msg[:300]))
 for name in sorted(prev - now):
     print("  hết fail: %s" % name)
@@ -372,7 +376,7 @@ head = subprocess.run(["git", "-C", project, "rev-parse", "--short", "HEAD"], ca
 with open(path, "w", encoding="utf8") as f:
     f.write("%s @%s\n" % (time.strftime("%Y-%m-%d %H:%M"), head or "?"))
     f.writelines(n + "\n" for n in kept)
-    f.writelines(("+" if r["FullName"] in new else "") + r["FullName"] + "\n" for r in fails)
+    f.writelines(("+%s\t%s" % (r["FullName"], since[r["FullName"]]) if r["FullName"] in new else r["FullName"]) + "\n" for r in fails)
 # Mã 1: có fail mới. Mã 2: chỉ còn fail có sẵn hoặc chưa có mốc.
 sys.exit(1 if new else (2 if fails else 0))' \
     "$PROJECT/Library/HorcruxVerify/$asm.fail" "$PROJECT" "$MERGED" "$asm" "$SCOPE" "$((SECONDS - step))"
