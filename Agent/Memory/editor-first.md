@@ -54,8 +54,3 @@
 `2026-11` · vấp 1 · đã đo · đúng với `script eval` của `com.unity.pipeline` 1.0
 **Thấy:** `JsonUtility.FromJson<T>` với class `[Serializable]` khai trong script eval trả object mà mọi field là mặc định, kèm cảnh báo CS0649; dòng dùng field ném `NullReferenceException`. **Vì:** class khai trong script eval là nested type của class script, `JsonUtility` không điền.
 **Làm:** kiểu dữ liệu đọc từ JSON đặt trong assembly của tool, eval chỉ gọi hàm; đo một lần thì đọc bằng regex.
-
-### `git status` hiện file trong `ProjectSettings/Packages/` mà task không chỉnh cài đặt nào
-`2026-12` · vấp 2 · đã đo · đúng với lệnh Unity CLI, MCP đổi cài đặt Editor (Run In Background, auto-tick)
-**Thấy:** subagent bật Run In Background qua MCP để vào Play kiểm wiring; sau đó `EditorPipelineConfig.json` hiện sửa, subagent không trả, agent chính phải trả lại trước commit. Lần 1 ở runner đo Play, đã sửa trong runner (`docs/Editor/Probe.md`). **Vì:** override cài đặt Editor của package pipeline lưu trong file của project, không ở prefs của máy.
-**Làm:** vào Play để kiểm thì qua runner của `Probe`, runner tự trả lại; gọi lệnh cài đặt lẻ thì đặt lại giá trị cũ cuối lượt và soát `git status` trước commit; brief subagent có bước Play ghi điều này. Đang đề xuất nâng ② máy canh: hook sau lệnh đổi cài đặt Editor nhắc trả lại.
