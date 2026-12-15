@@ -94,6 +94,29 @@ namespace Horcrux.Tests
             StringAssert.DoesNotContain("hidden", PrefabDump.Dump(root, "child"));
         }
 
+        [Test]
+        public void SignalMeter_SummarizesEachChannelAgainstLead()
+        {
+            float lead = 1f, dim = 1f, late = 0f, still = 3f;
+            var meter = new SignalMeter(("lead", () => lead), ("dim", () => dim), ("late", () => late), ("still", () => still));
+            // Hai nhịp tam giác, mẫu mỗi 0.1 s; dim đi xuống cùng pha, late trễ đúng một mẫu (nửa biên độ).
+            float[] wave = { 0.5f, 1f, 0.5f, 0f, 0.5f, 1f, 0.5f, 0f, 0f };
+            for (var i = 0; i < wave.Length; i++)
+            {
+                lead = 1f + 0.2f * wave[i];
+                dim = 1f - 0.5f * wave[i];
+                late = i > 0 ? 10f * wave[i - 1] : 0f;
+                Assert.AreEqual(wave[i] > 0f, meter.Sample(i * 0.1f));
+            }
+
+            var lines = meter.ToString().Split('\n');
+
+            Assert.AreEqual("lead: nghỉ=1.000 đỉnh=1.200 nhịp=2 dài=0.60s", lines[0]);
+            Assert.AreEqual("dim: nghỉ=1.000 đỉnh=0.500 nhịp=2 dài=0.60s lệch pha=0.000", lines[1]);
+            Assert.AreEqual("late: nghỉ=0.000 đỉnh=10.000 nhịp=2 dài=0.60s lệch pha=0.500", lines[2]);
+            Assert.AreEqual("đứng yên: still=3.000", lines[3]);
+        }
+
         private Texture2D Solid(int width, int height, Color32 color)
         {
             var texture = Track(new Texture2D(width, height, TextureFormat.RGBA32, false));

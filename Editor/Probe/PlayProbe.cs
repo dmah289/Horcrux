@@ -110,13 +110,14 @@ namespace Horcrux.Editor.Probe
         }
 
         /// <summary>
-        /// Tâm khung của target trên màn, theo toạ độ EventSystem (gốc dưới trái) — điểm đưa vào HitAt, Press. ScreenBox gốc
-        /// trên trái: tự đổi hay quên lật trục y. Gọi trong Play, sau khi layout chạy.
+        /// Điểm (u, v) của khung target trên màn, mặc định là tâm, theo toạ độ EventSystem (gốc dưới trái) — điểm đưa vào HitAt,
+        /// Press, FrameSheet.PixelAsync. u đi từ trái, v từ dưới, 0 tới 1. ScreenBox gốc trên trái: tự đổi hay quên lật trục y.
+        /// Gọi trong Play, sau khi layout chạy.
         /// </summary>
-        public static Vector2 PointerPosition(GameObject target)
+        public static Vector2 PointerPosition(GameObject target, float u = 0.5f, float v = 0.5f)
         {
             var box = ScreenBox.Of(target);
-            return new Vector2((box.Left + box.Right) / 2f, Screen.height - (box.Top + box.Bottom) / 2f);
+            return new Vector2(Mathf.Lerp(box.Left, box.Right, u), Screen.height - Mathf.Lerp(box.Bottom, box.Top, v));
         }
 
         /// <summary>Object trên cùng mà chạm thật tại point (gốc dưới trái) gặp, qua mọi raycaster của EventSystem; không trúng gì thì null.</summary>

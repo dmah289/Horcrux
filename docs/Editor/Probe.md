@@ -75,7 +75,7 @@ playrun.sh: thấy .done → nhớ cursor console → playmode stop → PrefsSna
 | `PlayProbe.Step(string what)` | ghi bước script đang làm; body ném hay bị huỷ thì `LOG` có dòng `probe: dừng ở bước "<what>" sau <n> s` trước exception. Mọi lỗi console lúc bước đang chạy mang nhãn `(<what>)` trong `LOG`: kịch bản nhiều ca gọi `Step` đầu mỗi ca thì biết lỗi thuộc ca nào, không cần tự bắt log. Hai hàm `WaitFor…` tự ghi bước; vòng chờ tự viết (`UniTask.WaitUntil`, `while`) gọi `Step` trước vòng |
 | `PlayProbe.Click(GameObject target)` | pointerDown, pointerUp, pointerClick vào handler gần nhất từ `target` lên cha; cần EventSystem |
 | `PlayProbe.ClickReceiver(GameObject target)` | raycast mọi raycaster tại tâm `ScreenBox.Of(target)`, trả `ok: <target> tại (x,y) trúng <hit> → <handler>` khi handler click của hit trên cùng là handler `Click(target)` tới, không thì `CHẶN: … trúng <hit> → <handler>, Click(target) tới <…>` (hay `không trúng gì`). Toạ độ gốc dưới trái như EventSystem. Không có EventSystem thì ném `InvalidOperationException` |
-| `PlayProbe.PointerPosition(GameObject target)` | tâm `ScreenBox.Of(target)` theo toạ độ EventSystem (gốc dưới trái), điểm đưa vào `HitAt`, `Press` |
+| `PlayProbe.PointerPosition(GameObject target, float u = 0.5f, float v = 0.5f)` | điểm `(u, v)` trong `ScreenBox.Of(target)`, mặc định tâm, theo toạ độ EventSystem (gốc dưới trái); `u` từ trái, `v` từ dưới. Đưa vào `HitAt`, `Press`, `FrameSheet.PixelAsync`. Khung đọc lúc gọi: vật đang đổi cỡ thì gọi lại ngay trước khi chụp |
 | `PlayProbe.HitAt(Vector2 point)` | object trên cùng mà chạm thật tại `point` gặp, qua mọi raycaster; không trúng gì thì `null`. Không có EventSystem thì ném `InvalidOperationException` |
 | `PlayProbe.Press(Vector2 point, int pointerId = 0)` · `Release(PointerEventData press)` | ngón đặt xuống và nhấc lên như thật, cho kịch bản giữ, kéo ngón khác, đa chạm: `Press` raycast tại `point`, gửi pointerDown vào handler gần nhất từ hit lên cha (không có thì handler click, như EventSystem), trả `PointerEventData` mà `pointerPress` là object nhận (`null` khi không ai nhận); `pointerId` khác nhau là ngón khác nhau. `Release` gửi pointerUp tới `pointerPress`, **không gửi pointerClick** |
 | `PrefsSnapshot.Take(string path)` · `Restore(string path)` | ngoài Play. `Take` ghi mọi key PlayerPrefs (int, float, string) ra JSON, trả `prefs: chụp N key`. `Restore` ghi lại key đã đổi hay đã mất, xoá key sinh sau lúc chụp, đọc lại để so, trả `prefs: trả N key, xoá M key mới, còn lệch K` — `K` khác 0 là có thứ ghi đè sau lệnh. Đọc registry qua `WindowsPlayerPrefsProvider` (Player Prefs Editor), nên chỉ Windows. Không lấy lại file trong `persistentDataPath` hay dữ liệu đã đẩy lên server. `playrun.sh` tự gọi; eval MCP rời vào Play thì gọi tay trước và sau |
@@ -90,6 +90,9 @@ playrun.sh: thấy .done → nhớ cursor console → playmode stop → PrefsSna
 | `ScreenBox.Of(Renderer renderer)` | khung của riêng renderer đó qua `Camera.main`, không gộp con: cho sprite nền có con nhô ra ngoài. Bounds gồm viền trong suốt của art: so với pixel demo thì lấy cột từ khung này rồi đo màu bằng `DemoCompare.Runs` trên cả demo lẫn ảnh chụp |
 | `StateLog.Start(StringBuilder sb, Func<string> state, CancellationToken ct)` | mỗi frame ở `PostLateUpdate` (sau Spine, Animator, tween) đọc `state()`, ghi `  t=<giây> <chuỗi>` vào `sb` khi chuỗi đổi; lần đọc đầu ở frame kế. Trả lời *chặng nào bắt đầu lúc nào* không cần ghi mỗi frame: chuỗi chỉ gồm thứ đổi theo chặng (tên clip, cờ, số đếm), không gồm vị trí. `state` ném thì ghi một dòng rồi dừng |
 | `StateLog.Restart()` · `Note(string)` · `Elapsed` · `Dispose()` | `Restart` đặt t=0 về bây giờ và ghi lại trạng thái ở lần đọc kế — gọi trong `begin` của `FrameRecorder.RecordAsync` thì t trùng số frame ảnh ÷ 30 · `Note` ghi `  t=… * <chữ>` lên cùng dòng thời gian (thao tác script vừa gõ, vật vừa chạm) · `Dispose` dừng, gọi lại không sao |
+| `new SignalMeter(params (string name, Func<float> read)[] channels)` | đo vài đại lượng (scale, màu, alpha…) qua một lượt diễn mà không viết vòng lấy mẫu. Giá trị nghỉ đọc ngay lúc tạo: tạo **trước** khi kích hoạt. Kênh đầu dẫn lượt diễn |
+| `SignalMeter.RecordAsync(float quietSeconds, CancellationToken ct)` | chờ kênh đầu rời nghỉ, lấy mẫu mỗi frame ở `PostLateUpdate` tới khi nó nghỉ liền `quietSeconds` (`Time.time`; phải dài hơn khoảng nghỉ giữa hai nhịp) |
+| `SignalMeter.ToString()` · `Sample(float time)` | mỗi kênh có đổi một dòng `<tên>: nghỉ= đỉnh= nhịp= dài= lệch pha=`, kênh không đổi gom vào `đứng yên: <tên>=<giá trị>`. Đỉnh là giá trị xa nghỉ nhất, cả chiều xuống. Nhịp là số lần vượt nửa biên độ. Lệch pha là chênh lớn nhất với kênh đầu sau khi đưa mỗi kênh về 0 (nghỉ) tới 1 (đỉnh của chính nó), nên đổi biên độ không phải sửa script. `Sample` cho test hay vòng lặp riêng |
 | `new FrameSheet(RectInt crop, int shrink = 2)` | `crop` theo pixel Game view, gốc dưới trái, `width` 0 là cả màn; `shrink` thu nhỏ nguyên lần |
 | `FrameSheet.CaptureAsync(CancellationToken ct)` | chờ cuối frame hiện tại rồi chụp Game view (gồm UI overlay). Gọi trong `Act` của FeelTrace là chụp đúng frame đó |
 | `FrameSheet.PixelAsync(Vector2 point, CancellationToken ct)` | static; chờ cuối frame rồi trả màu Game view tại `point` (pixel, gốc dưới trái như `PointerPosition`, `WorldToScreenPoint`). Cho câu hỏi *hiệu ứng có lên hình không*: chụp lúc nghỉ và lúc diễn tại cùng điểm rồi so; property block, material đọc lại đúng chưa chứng minh được renderer vẽ ra. Ngoài màn thì ném `ArgumentOutOfRangeException` |
@@ -186,8 +189,8 @@ Horcrux.Editor.Probe.PlayProbe.Run(outPath, async (sb, ct) =>
 return "playrun";
 ```
 
-Kết quả viết thành **bản tóm tắt** (vài dòng số đã tính), không đổ log mỗi frame: đo theo frame thì dùng FeelTrace rồi
-`feeltrace.py stat`.
+Kết quả viết thành **bản tóm tắt** (vài dòng số đã tính), không đổ log mỗi frame. Vài đại lượng của một lượt diễn (nhún mấy nhịp,
+sáng tới đâu, hai kênh có cùng pha không) thì `SignalMeter`; so trước–sau mọi entity thì FeelTrace rồi `feeltrace.py stat`.
 
 ## Đọc PrefabDump
 
@@ -270,6 +273,7 @@ mọi khối neo mép trên; tên máy sai thì runner dừng và in danh sách;
 `Press`, `Release`, `HitAt` kiểm bằng chạy thật: một probe giữ–nhả vùng phủ của popup (giữ, chạm nhanh, ngón thứ hai, tắt giữa lúc mờ,
 giữ trên nút) ra cùng object nhận, cùng hit và cùng trạng thái lúc mờ hẳn, lúc hiện lại với bản viết tay bằng `RaycastAll`, `ExecuteEvents` trước đó.
 `PixelAsync` và nhãn bước trong `LOG` kiểm bằng chạy thật: một probe năm ca trên sprite đổi màu qua property block ra cùng số với bản viết tay bằng `CaptureScreenshotAsTexture`, `logMessageReceived` trước đó; lỗi cố ý ở ca cuối mang đúng nhãn ca cuối.
+`SignalMeter` có test EditMode trên sóng tính tay (kênh tối đi, kênh trễ, kênh đứng yên); chạy thật trên hai hiệu ứng nhịp (sprite, UI) ra cùng đỉnh, số nhịp, lệch pha với hai vòng lấy mẫu viết tay trước đó, độ dài hơn đúng một frame (vòng viết tay dò lúc bắt đầu ở `Update`, trước khi tween ghi ở `LateUpdate`).
 `PrefsSnapshot` kiểm ngoài Play: chụp, đổi một key, thêm key int và float, trả — key đổi về giá trị cũ, key thêm bị xoá, còn lệch 0.
 Trong runner: một lượt vào Play từ scene đầu, ghi một key thử rồi thoát — `prefs: trả 10 key, xoá 1 key mới, còn lệch 0` (game boot đổi
 10 key), key thử không còn; hai `LogError` đặt ở `Application.quitting` và `exitCancellationToken` hiện ở `EXIT`, không ở `LOG`.

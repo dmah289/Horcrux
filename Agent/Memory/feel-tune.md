@@ -7,8 +7,8 @@
 
 ### Bàn giao "chỉ còn chơi thử cảm giác", mà một nhánh của hiệu ứng hỏng ở mọi lần chạy
 `2026-12` · vấp 1 · đã đo · đúng với hiệu ứng có nhiều đích hay nhiều lớp con, có đích chỉ chạy ở trạng thái hiếm
-**Thấy:** compile, test, review code theo Plan đều xanh; đích dùng ở trạng thái hiếm (hết tài nguyên) chưa chạy lần nào trên vật thật, guard của nó luôn đúng nên vật chỉ nhún, không sáng; developer gặp log lỗi khi chơi. **Vì:** test chỉ phủ phần thuần, review so code với Plan mà giả định sai nằm ngay trong Plan; cả hiệu ứng bị xếp vào "cảm giác" nên phần đúng–sai đo được (có chạy, màu có đổi, nghỉ có trả) không ai kiểm.
-**Làm:** trước khi giao chơi thử, tách phần đo được khỏi cảm giác và chạy mỗi đích, mỗi lớp con một lần trong Play: giả lập trạng thái hiếm trong bộ nhớ, đo lúc diễn, lúc nghỉ, và một pixel trên màn (`docs/Editor/Probe.md` › `PixelAsync`).
+**Thấy:** compile, test, review code theo Plan đều xanh; đích dùng ở trạng thái hiếm (hết tài nguyên) chưa chạy lần nào trên vật thật, guard của nó luôn đúng nên vật chỉ nhún, không sáng; developer gặp log lỗi khi chơi. Lượt đo bù xanh mà đo nhầm hình: kịch bản ép điều kiện chọn đích, vật vẫn mang hình theo save thật (hết lượt), hình đó không bao giờ đi cùng hiệu ứng. **Vì:** test chỉ phủ phần thuần, review so code với Plan mà giả định sai nằm ngay trong Plan; cả hiệu ứng bị xếp vào "cảm giác" nên phần đúng–sai đo được (có chạy, màu có đổi, nghỉ có trả) không ai kiểm.
+**Làm:** trước khi giao chơi thử, tách phần đo được khỏi cảm giác và chạy mỗi đích, mỗi lớp con một lần trong Play: in điều kiện thật trước, giả lập trạng thái hiếm trong bộ nhớ kèm cả hình của vật ở trạng thái đó, đo lúc diễn, lúc nghỉ (`SignalMeter`) và một pixel trên màn (`PixelAsync`, `docs/Editor/Probe.md`).
 
 ### GC vọt vài MB trong một frame lúc chữ mới hiện
 `2026-10` · vấp 1 · suy luận · đúng với font TMP atlas Dynamic
