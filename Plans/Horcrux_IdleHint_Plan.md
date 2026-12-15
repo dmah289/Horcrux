@@ -390,7 +390,7 @@ namespace Horcrux.Runtime.Utilities.Tweening
 | `Assets/_CategoryJam/Scripts/IdleHint/IdleHint.md` | dòng bản tạm → trỏ hai tài liệu Horcrux trên |
 | kiểm | `verify.sh` bộ đủ của dự án xanh · grep `class IdleCountdown`, `class APulseHighlight`, `Horcrux_IdleHint_Plan` trong `Assets` (`.cs`, `.md`) chỉ còn file Horcrux · Console không "Missing script" khi mở `Game.unity`, `BoxSlot.prefab` |
 | Plan này | xoá cùng `.meta` |
-| chơi thử | level đã mở ít nhất một booster và còn lượt: đứng yên 10 s → nút ưu tiên cao nhất nhún 5 nhịp, sáng nhẹ đúng lúc to nhất; nhặt một tile giữa nhịp → về nghỉ ngay; hết lượt mọi booster → ô thêm box nhún. Hỏng: không nhún (mất script, director thiếu dòng), nhún mà không sáng (Graphics trống, material riêng), nút kẹt to hay kẹt sáng sau khi nhặt tile |
+| chơi thử | bảng Kịch bản A, B; hành vi dự án theo bảng Chơi thử của `Assets/_CategoryJam/Scripts/IdleHint/IdleHint.md` |
 
 ## Không làm · Mở rộng sau
 
