@@ -16,6 +16,7 @@ Kiểm: `bash "<horcrux>/Editor/CompileCheck/Tools~/verify.sh" --csproj com.horc
 | `Tick(dt, false)` giữa chừng (popup, tutorial) | không cộng, giữ phần đã đếm | `false`; đếm tiếp khi `canCount` đúng lại |
 | `Restart()` giữa chừng (người chơi vừa làm gì đó) | về 0, bật | đếm lại từ đầu |
 | host đổi `ThresholdSeconds` lúc chạy | tick sau so với ngưỡng mới | chỉnh trong Inspector có tác dụng ngay |
+| host đọc `IsArmed` | `true` từ `Restart` tới tick báo | đã tắt thì host bỏ được việc chỉ để nuôi `Tick` (đọc trạng thái bận mỗi frame) |
 
 ### Flow
 
@@ -45,6 +46,9 @@ namespace Horcrux.Runtime.Utilities.Common
         public IdleCountdown(float thresholdSeconds) => ThresholdSeconds = thresholdSeconds;
 
         public float ThresholdSeconds { get; set; }
+
+        /// <summary>True from Restart until the tick that fires; lets the owner skip work that only feeds Tick.</summary>
+        public bool IsArmed => _isArmed;
 
         /// <summary>Arms the countdown and counts again from zero.</summary>
         public void Restart()
@@ -85,6 +89,7 @@ namespace Horcrux.Runtime.Utilities.Common
 |---|---|---|
 | host gọi `Play()` | một tween `t` 0 → 1 → 0, `pulseCount` lần; mỗi `t` đặt cả scale lẫn độ sáng | vật nhún `pulseCount` nhịp, sáng lên đúng lúc to nhất, rồi đứng yên như cũ |
 | `Play()` khi đang nhún | bỏ qua | nhịp đang chạy không bị giật về đầu |
+| `Play()` khi object hay component đang tắt | bỏ qua | không tween nào chạy trên vật ẩn; lần hiện sau đứng ở cỡ authored |
 | `Stop()` giữa nhịp | dừng tween, đặt ngay về nghỉ | vật đứng yên đúng cỡ, màu authored ngay frame đó |
 | `Stop()` khi đang nghỉ | không làm gì | — |
 | object bị tắt giữa nhịp | dừng tween, đặt ngay về nghỉ | lần hiện sau đứng ở cỡ, màu authored |
@@ -174,10 +179,11 @@ namespace Horcrux.Runtime.Utilities.Tweening
         public static (float scale, float brightness) PoseAt(float t, float peakScale, float peakBrightness) =>
             (Mathf.LerpUnclamped(1f, peakScale, t), 1f + peakBrightness * t);
 
-        /// <summary>Plays the beats once, then rests. Ignored while already pulsing.</summary>
+        /// <summary>Plays the beats once, then rests. Ignored while already pulsing or while inactive.</summary>
         public void Play()
         {
-            if (_tween.isAlive) return;
+            // Inactive: OnDisable would not stop the tween, and Awake may not have read the rest pose yet.
+            if (_tween.isAlive || !isActiveAndEnabled) return;
             // Yoyo: a beat is one rise cycle plus one fall cycle, so an even cycle count ends at rest.
             _tween = Tween.Custom(this, 0f, 1f, beatSeconds * 0.5f, (self, t) => self.Apply(t), ease,
                     cycles: pulseCount * 2, cycleMode: CycleMode.Yoyo)
