@@ -12,7 +12,7 @@ kiểm tĩnh trước: `PrefabDump` không cần vào Play.
 | Mục | Chốt |
 |---|---|
 | Người dùng | agent, khi chỉnh feeling, dò lỗi trình diễn, đo hiệu năng, dò một luồng runtime treo bằng trạng thái nội bộ; quy trình chọn công cụ ở `Agent/Skills/feel-tune/SKILL.md` |
-| Ranh giới | Horcrux giữ runner, ghi kết quả, sao lưu PlayerPrefs quanh lượt chạy, tóm console của phiên đang mở, reflection, chờ scene, bấm nút, dump prefab, ghép ảnh, cỡ Game view, máy trên Device Simulator, chạy lần lượt nhiều cỡ hay nhiều máy, file máy thật (`Editor/Probe/Devices/`), đo khung object trên màn, vào Play từ scene đầu. Dự án giữ **đường tắt vào trạng thái cần đo** (bấm menu, chờ level, chọn entity), một class Editor của dự án |
+| Ranh giới | Horcrux giữ runner, ghi kết quả, sao lưu PlayerPrefs quanh lượt chạy, tóm console của phiên đang mở, reflection, chờ scene, bấm nút, đặt và nhấc ngón qua raycast, dump prefab, ghép ảnh, cỡ Game view, máy trên Device Simulator, chạy lần lượt nhiều cỡ hay nhiều máy, file máy thật (`Editor/Probe/Devices/`), đo khung object trên màn, vào Play từ scene đầu. Dự án giữ **đường tắt vào trạng thái cần đo** (bấm menu, chờ level, chọn entity), một class Editor của dự án |
 | Chỗ đặt | C# ở `Editor/Probe/` (assembly `com.horcrux.editor`). Shell ở `Editor/Probe/Tools~/`: Unity không import, không vào build |
 | Quan hệ với FeelTrace | `feeltrace.sh` chạy qua `playrun.sh`; `FeelTraceRecorder` dùng chung cờ `.done` |
 
@@ -36,6 +36,7 @@ kiểm tĩnh trước: `PrefabDump` không cần vào Play.
 | `PlayFrom` nhớ scene khởi động cũ bằng `SessionState` | vào Play có domain reload: biến static mất, `SessionState` còn tới khi đóng Editor |
 | `PlayProbe.Click` gửi thẳng tới object, không raycast | bấm theo tên object không phụ thuộc toạ độ màn và thứ che phía trên; kiểm nút có bị che thì `ClickReceiver` |
 | `ClickReceiver` so handler của hit trên cùng với handler `Click(target)` tới, không so với chính target | chữ, ảnh con của nút là hit hợp lệ: bấm vào nhãn vẫn tới nút cha. Đã sai một lần: `onClick.Invoke()` xanh trong khi bàn phím PIN phủ cả panel, người bấm không tới |
+| `Release` không gửi pointerClick | kịch bản giữ–nhả hay nhả trên một nút thật (mua, xem quảng cáo): click lọt vào là tác dụng phụ ngoài lượt đo. Bấm thật thì `Click`, kiểm nút có bị che thì `ClickReceiver` |
 | `ScreenBox` gốc trên trái, trục y đi xuống | trùng hệ toạ độ ảnh chụp và ảnh demo: số đo so thẳng với `DemoCompare` (`docs/Editor/UIReskin.md`). Tự đổi bằng `WorldToScreenPoint` hay quên lật trục y |
 | `ScreenBox` của object có RectTransform là rect của chính nó, không gộp con | chữ world có RectTransform mà không có Renderer; khung là ô chữ, không phải nét chữ. Cần cả cụm thì đo object cha không có RectTransform |
 | `SIZES` đặt cỡ trước khi vào Play, mỗi cỡ một lần Play | game đọc cỡ màn lúc khởi động; đổi giữa Play thì phần tính theo màn lúc boot vẫn theo cỡ cũ |
@@ -74,6 +75,9 @@ playrun.sh: thấy .done → nhớ cursor console → playmode stop → PrefsSna
 | `PlayProbe.Step(string what)` | ghi bước script đang làm; body ném hay bị huỷ thì `LOG` có dòng `probe: dừng ở bước "<what>" sau <n> s` trước exception. Hai hàm `WaitFor…` tự ghi bước; vòng chờ tự viết (`UniTask.WaitUntil`, `while`) gọi `Step` trước vòng |
 | `PlayProbe.Click(GameObject target)` | pointerDown, pointerUp, pointerClick vào handler gần nhất từ `target` lên cha; cần EventSystem |
 | `PlayProbe.ClickReceiver(GameObject target)` | raycast mọi raycaster tại tâm `ScreenBox.Of(target)`, trả `ok: <target> tại (x,y) trúng <hit> → <handler>` khi handler click của hit trên cùng là handler `Click(target)` tới, không thì `CHẶN: … trúng <hit> → <handler>, Click(target) tới <…>` (hay `không trúng gì`). Toạ độ gốc dưới trái như EventSystem. Không có EventSystem thì ném `InvalidOperationException` |
+| `PlayProbe.PointerPosition(GameObject target)` | tâm `ScreenBox.Of(target)` theo toạ độ EventSystem (gốc dưới trái), điểm đưa vào `HitAt`, `Press` |
+| `PlayProbe.HitAt(Vector2 point)` | object trên cùng mà chạm thật tại `point` gặp, qua mọi raycaster; không trúng gì thì `null`. Không có EventSystem thì ném `InvalidOperationException` |
+| `PlayProbe.Press(Vector2 point, int pointerId = 0)` · `Release(PointerEventData press)` | ngón đặt xuống và nhấc lên như thật, cho kịch bản giữ, kéo ngón khác, đa chạm: `Press` raycast tại `point`, gửi pointerDown vào handler gần nhất từ hit lên cha (không có thì handler click, như EventSystem), trả `PointerEventData` mà `pointerPress` là object nhận (`null` khi không ai nhận); `pointerId` khác nhau là ngón khác nhau. `Release` gửi pointerUp tới `pointerPress`, **không gửi pointerClick** |
 | `PrefsSnapshot.Take(string path)` · `Restore(string path)` | ngoài Play. `Take` ghi mọi key PlayerPrefs (int, float, string) ra JSON, trả `prefs: chụp N key`. `Restore` ghi lại key đã đổi hay đã mất, xoá key sinh sau lúc chụp, đọc lại để so, trả `prefs: trả N key, xoá M key mới, còn lệch K` — `K` khác 0 là có thứ ghi đè sau lệnh. Đọc registry qua `WindowsPlayerPrefsProvider` (Player Prefs Editor), nên chỉ Windows. Không lấy lại file trong `persistentDataPath` hay dữ liệu đã đẩy lên server. `playrun.sh` tự gọi; eval MCP rời vào Play thì gọi tay trước và sau |
 | `GameViewSize.Set(int width, int height)` · `Restore()` · `Current()` | chọn cỡ cố định (chưa có thì thêm vào nhóm của platform đang chọn, lưu trong preference của máy), trả `index: nhãn`; `Restore` về cỡ trước lần `Set` đầu. Trong và ngoài Play; layout UI cập nhật vài frame sau |
 | `SimulatorDevice.Set(string name)` · `Restore()` · `Current()` · `List()` | đưa Device Simulator lên làm view Play chính và chọn máy theo tên (không phân biệt hoa thường, tên trần khớp máy mẫu Unity có đuôi `" (WxH)"`), trả `index: tên rộng×cao safe x,y,w,h`; không thấy tên thì ném `ArgumentException` kèm danh sách. `Restore` về view và máy trước lần `Set` đầu; `List` mọi máy Simulator thấy. `GameViewSize` tự đưa Game view về trước khi đổi cỡ |
@@ -262,6 +266,8 @@ level, tap, chụp bốn ảnh ghép một sheet, đọc field private, in kết
 khung sprite và ô chữ world khớp số tự tính bằng `WorldToScreenPoint`, rect UI Overlay co theo cỡ màn, Game view về cỡ cũ, `git status`
 của dự án sạch. `SimulatorDevice` và `DEVICES` kiểm bằng một máy đo từ ảnh chụp: ảnh Simulator trùng ảnh máy theo từng dải màu ở
 mọi khối neo mép trên; tên máy sai thì runner dừng và in danh sách; tên trần chọn đúng máy mẫu; view Play về Game view sau lần chạy.
+`Press`, `Release`, `HitAt` kiểm bằng chạy thật: một probe giữ–nhả vùng phủ của popup (giữ, chạm nhanh, ngón thứ hai, tắt giữa lúc mờ,
+giữ trên nút) ra cùng object nhận, cùng hit và cùng trạng thái lúc mờ hẳn, lúc hiện lại với bản viết tay bằng `RaycastAll`, `ExecuteEvents` trước đó.
 `PrefsSnapshot` kiểm ngoài Play: chụp, đổi một key, thêm key int và float, trả — key đổi về giá trị cũ, key thêm bị xoá, còn lệch 0.
 Trong runner: một lượt vào Play từ scene đầu, ghi một key thử rồi thoát — `prefs: trả 10 key, xoá 1 key mới, còn lệch 0` (game boot đổi
 10 key), key thử không còn; hai `LogError` đặt ở `Application.quitting` và `exitCancellationToken` hiện ở `EXIT`, không ở `LOG`.

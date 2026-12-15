@@ -20,3 +20,8 @@
 `2026-12` · vấp 1 · đã đo · đúng với UI Text cũ tràn dọc `Truncate`, cha có LayoutGroup điều khiển cỡ con
 **Thấy:** thêm icon vào hàng tiêu đề, prefab lưu sạch, wiring đúng; trong Play tiêu đề trống. **Vì:** đoán hàng xếp ngang theo hình, thật ra là `VerticalLayoutGroup` điều khiển cao con: icon thành một dòng nữa, chữ còn ~17 px, dưới cỡ một dòng, Text `Truncate` không vẽ dòng nào. Phép kiểm sau lưu chỉ in thứ tự con và wiring, không đo rect.
 **Làm:** trước khi thêm, dump loại LayoutGroup và cờ `childControl…`, `childForceExpand…` của cha; icon trang trí không chiếm chỗ thì `LayoutElement.ignoreLayout`, neo tay, nới padding; sau lưu nạp lại prefab, `LayoutRebuilder.ForceRebuildLayoutImmediate` rồi in rect mọi con anh em — chữ thấp hơn một dòng là hỏng. Chạm tới nút không: `PlayProbe.ClickReceiver` (`docs/Editor/Probe.md`).
+
+### Tắt `CanvasGroup.interactable` mà nút vẫn bấm được
+`2026-12` · vấp 1 · đã đo · đúng với nút tự viết nhận `IPointerClickHandler` thẳng, không kế thừa `Selectable`
+**Thấy:** thiết kế làm mờ một popup để nhìn xuyên định chặn nút bằng `interactable = false`; lớp nút của dự án nhận `IPointerClickHandler` thẳng, nên nút vô hình vẫn bấm được. **Vì:** chỉ `Selectable` (Button, Toggle…) đọc `interactable`; EventSystem vẫn raycast và gửi sự kiện tới mọi handler, chỉ `blocksRaycasts` cắt raycast.
+**Làm:** chặn bằng `blocksRaycasts = false` trên nhóm; vùng con vẫn phải nhận chạm (vùng giữ, nút đóng) mang CanvasGroup riêng `ignoreParentGroups = true` — nó cũng bỏ qua alpha của cha, nên vùng đó trong suốt sẵn (Image alpha 0, raycast bật). Kiểm bằng `PlayProbe.HitAt` tại tâm nút lúc đang chặn (`docs/Editor/Probe.md`).

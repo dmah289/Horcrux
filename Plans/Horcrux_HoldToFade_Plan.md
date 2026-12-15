@@ -179,7 +179,7 @@ namespace Horcrux.Runtime.Utilities.UI
 | `_Game/Scripts/Feature/Revive/PopupOfferRevive.cs` | `using CategoryJam.Gameplay.Utilities;` → `using Horcrux.Runtime.Utilities.UI;` |
 | `docs/Runtime/HoldToFade/HoldToFade.md`, `.html` | tạo: `Code: Runtime/Utilities/UI/HoldToFade.cs` · Flow · API (`enabled`, `Add`) · bảng Kịch bản · "Trước khi chạy" = Editor setup GĐ1 · `.html`: Kịch bản, Cách dùng, Flow, Lưu ý (vùng giữ nằm trong nhóm mà thiếu Ignore Parent Groups thì ngón thứ hai lọt xuống dưới; tắt host giữa anim ra ghi đè `blocksRaycasts` của anim); tên trung tính |
 | `Assets/_CategoryJam/Structure.md` | bỏ dòng bản tạm `HoldToFade` nếu có |
-| kiểm | `verify.sh` bộ đủ của dự án xanh · `grep -rn "CategoryJam.Gameplay.Utilities.HoldToFade\|Horcrux_HoldToFade_Plan" Assets --include=*.cs` rỗng · Console không "Missing script" |
+| kiểm | `verify.sh` bộ đủ của dự án xanh · `grep -rn "CategoryJam.Gameplay.Utilities.HoldToFade\|Horcrux_HoldToFade_Plan" Assets --include=*.cs` rỗng · Console không "Missing script" · category-jam `docs/tools/revive_probe/hold.cs` qua `playrun.sh` khớp bảng Đọc kết quả trong README cùng chỗ |
 | Plan này | xoá cùng `.meta` |
 | chơi thử | level bất kỳ, chơi tới khi khay đầy để mở popup hồi sinh; giữ vào vùng dim (dưới dải xanh) theo bảng Kịch bản; hỏng: popup không mờ (mất script, ô enabled kẹt tắt), dim không mờ (thiếu `Add`), bấm được nút khi đang mờ, popup kẹt mờ sau khi nhả |
 
