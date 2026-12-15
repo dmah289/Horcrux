@@ -14,6 +14,8 @@ Dùng:
   --match    file chỉ để so khối, không build — file thật chứa "đoạn cũ" của chỗ Plan viết cũ → mới.
   --csproj   csproj do Unity sinh ở gốc project, của assembly sẽ gọi code Plan; bỏ trống thì chỉ so khối.
   --project  gốc project; mặc định thư mục hiện tại.
+  --template khuôn Plan: mỗi dòng chỉ có `@@<tên file không đuôi>@@` thay bằng trọn file mẫu cùng tên (--sample, --replace,
+             --match), rồi ghi đè --plan và kiểm như thường. Văn của Plan sửa ở khuôn; Plan là kết quả.
 
 Build chạy trên bản chép csproj đặt cạnh bản gốc (đường dẫn tương đối vẫn đúng), output vào Temp/PlanCheck/, không build
 lại project tham chiếu — dll của chúng phải có sẵn: chạy verify.sh một lần trước. Builder lấy từ `verify.sh --print-builder`.
@@ -29,6 +31,8 @@ CODE_FENCE = re.compile(r"^```(?:csharp|cs)\s*$")
 MAX_ERRORS = 40
 # Trần văn xuôi của Plan (luật viết Plan): phần còn lại khi bỏ khối fence, dòng bảng, heading, chia tổng ký tự.
 MAX_PROSE_PERCENT = 20.0
+# Cả dòng, không giữa câu: `@@x@@` trong văn hay trong code của Plan không bị thay nhầm.
+PLACEHOLDER = re.compile(r"^@@([\w.-]+)@@$", re.M)
 
 
 def windows_path(raw):
@@ -79,6 +83,34 @@ def check_prose(plan_path):
     verdict = "ok" if within else "VƯỢT TRẦN — dời lý do vào comment, bảng, hoặc cắt"
     print(f"văn xuôi: {percent:.1f}% (trần {MAX_PROSE_PERCENT:.0f}%) {verdict}")
     return within
+
+
+def fill_template(template_path, plan_path, files):
+    """Ghi Plan từ khuôn: dòng `@@Tên@@` → nội dung file mẫu `Tên.*` (bỏ dòng trống cuối). Một chỗ hỏng thì không ghi gì."""
+    by_stem = {}
+    for path in files:
+        by_stem.setdefault(path.stem, []).append(path)
+    problems, used = [], []
+
+    def content(match):
+        name = match.group(1)
+        hits = by_stem.get(name, [])
+        if len(hits) != 1:
+            problems.append(f"khuôn: @@{name}@@ " + ("không có file mẫu cùng tên" if not hits else
+                            "trùng nhiều file: " + ", ".join(str(path) for path in hits)))
+            return match.group(0)
+        used.append(name)
+        return normalized(hits[0].read_text(encoding="utf-8-sig")).rstrip("\n")
+
+    text = PLACEHOLDER.sub(content, normalized(template_path.read_text(encoding="utf-8-sig")))
+    if not used and not problems:
+        problems.append(f"khuôn: {template_path.name} không có dòng @@Tên@@ nào")
+    if problems:
+        print("\n".join(problems))
+        return False
+    plan_path.write_text(text, encoding="utf-8", newline="\n")
+    print(f"khuôn: ghi {plan_path.name} từ {template_path.name}, {len(used)} chỗ")
+    return True
 
 
 def closest_mismatch(block, candidates):
@@ -205,10 +237,15 @@ def main():
     parser.add_argument("--sample", action="append", default=[])
     parser.add_argument("--replace", action="append", default=[])
     parser.add_argument("--match", action="append", default=[])
+    parser.add_argument("--template")
     args = parser.parse_args()
 
     project = windows_path(args.project)
     plan = windows_path(args.plan)
+    template = windows_path(args.template) if args.template else None
+    if template == plan:
+        print("--template phải khác --plan: Plan bị ghi đè từ khuôn")
+        return 2
     samples = [windows_path(path) for path in args.sample]
     replacements = []
     for pair in args.replace:
@@ -222,9 +259,11 @@ def main():
     # File vừa thay vừa khai --sample thì chỉ vào csproj một lần.
     samples = [path for path in samples if path not in {new for _, new in replacements}]
     files = samples + [new for _, new in replacements] + matched_only
-    missing = [str(path) for path in [plan, *files] if not path.is_file()]
+    missing = [str(path) for path in [template or plan, *files] if not path.is_file()]
     if missing:
         print("không có file: " + ", ".join(missing))
+        return 2
+    if template and not fill_template(template, plan, files):
         return 2
     # Khoá kèm thư mục cha: bản mẫu và bản thật thường trùng tên file.
     candidates = {f"{path.parent.name}/{path.name}": normalized(path.read_text(encoding="utf-8-sig")) for path in files}

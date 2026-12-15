@@ -155,6 +155,11 @@ chạm, tiêu chí nghiệm thu; thiếu thì báo về, không tự đi đọc 
 - **Báo cáo subagent cần giữ làm bằng chứng** (khảo sát, nghiên cứu mà quyết định sau dựa vào): trích nguyên văn từ
   transcript vào file trong repo bằng `Agent/Tools~/context_audit.py digest --show <#>`, đầu file ghi là output model
   chưa kiểm; không gõ lại qua model — tốn output, và bản gõ lại đã là bản tóm, mất câu trích.
+- **Brief nêu công cụ cho thao tác subagent sẽ làm:** subagent không đọc luật nên không biết công cụ Horcrux, tự viết
+  tay và vấp lại lỗi công cụ đã xử lý (đã đo 2026-12, một lượt Plan 15 subagent: heredoc thay chuỗi thay `text_edit.py`,
+  commit hỏng vì file mới chưa `git add`, Run In Background bật qua MCP không trả). Brief có dòng *Công cụ*: sửa chữ
+  nhiều chỗ `text_edit.py` · commit `partial_commit.py`, hay `git add` file mới trước · vào Play qua runner `Probe` ·
+  kiểm `verify.sh` (lệnh đầy đủ).
 
 ## Phiên mới
 
@@ -219,7 +224,8 @@ chạy trơn, chỉ một lỗi công cụ, lượt quét vẫn ra một bài h�
 > chục dòng ghi bằng Write rồi chạy file, hoặc sửa bằng Edit. Thay chữ ở nhiều chỗ, nhiều file thì ghi spec bằng Write
 > rồi chạy `text_edit.py` (`docs/Editor/TextEdit.md`), không viết script thay chuỗi tay: script tay ghi bằng
 > `Path.write_text` trên Windows đổi mọi LF của file thành CRLF (2026-12, bốn file một lượt, chỉ lộ qua cảnh báo
-> `CRLF will be replaced` của `git diff`).
+> `CRLF will be replaced` của `git diff`). Vẫn bị bỏ qua: một lượt chạy Plan 2026-12 có 11 heredoc tự viết hàm thay
+> chuỗi (agent chính 5, 4 trong 15 subagent) — script tay là dấu hiệu chưa mở mục này; subagent thì brief nêu (Subagent).
 
 > **Nền tảng** — bash đọc file script dần trong lúc chạy (đo 2026-12): file bị ghi đè giữa lượt (phiên khác sửa, `git`)
 > thì phần còn lại chạy lệch — lỗi cú pháp ở dòng không sai, lệnh đã chạy chạy lại. Kết quả in trước dòng lỗi vẫn dùng

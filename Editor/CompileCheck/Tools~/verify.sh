@@ -11,7 +11,7 @@
 #   --all-tests  chạy cả các assembly trong --tests, không chọn — trước merge, release, hoặc khi nghi bộ chọn sót.
 #   --timeout  giây chờ mỗi assembly test (mặc định 600). Lượt đầu chỉ chờ --first-timeout (mặc định 150): lượt treo
 #              (Editor không xử lý lệnh) thì huỷ rồi chạy lại một lần với --timeout, thay vì chờ đủ 600 s.
-#   --ready-wait  giây chờ Editor đang bận (import sau pull, merge) về ready trước bước Unity (mặc định 600). Không Editor nào mở project thì không chờ.
+#   --ready-wait  giây chờ Editor đang bận (import sau pull, merge) về ready trước bước Unity (mặc định 600). Editor đang nạp project (cửa sổ Opening project) cũng chờ. Không Editor nào mở project thì không chờ.
 #   Test fail ghi vào Library/HorcruxVerify/<assembly>.fail; lượt sau đánh dấu fail mới, in fail đã hết so với lượt đó.
 #   OK, hoặc chỉ còn fail có sẵn (0 fail mới), thì ghi Library/HorcruxVerify/last-ok (giờ epoch, kèm hậu tố khi bỏ bước
 #   Unity) — mốc cho hook Stop của Agent. Chỉ còn fail có sẵn vẫn thoát mã 1 và in tên assembly còn fail. Mọi lượt
@@ -138,15 +138,18 @@ wait_ready() {
   local s waited=0 absent_grace="${1:-0}"
   s="$(editor_state)"
   [ "$s" = "ready" ] && return 0
-  [ -z "$s" ] && [ "$absent_grace" -le 0 ] && return 1
+  if [ -z "$s" ] && [ "$absent_grace" -le 0 ]; then opening || return 1; s="mở project"; fi
   echo "unity: Editor đang ${s:-không trả lời}, chờ ready (tối đa $READY_WAIT s)"
   while [ $waited -lt "$READY_WAIT" ]; do
     sleep 5; waited=$((waited + 5)); s="$(editor_state)"
     [ "$s" = "ready" ] && { echo "unity: ready sau $waited s"; return 0; }
-    [ -z "$s" ] && [ $waited -ge "$absent_grace" ] && return 1
+    [ -z "$s" ] && [ $waited -ge "$absent_grace" ] && ! opening && return 1
   done
   return 1
 }
+# Editor vừa mở lại (sau crash, đổi nhánh) chưa nối CLI nên status trống như khi không có Editor; cửa sổ nạp project
+# phân biệt được: chờ nó, không báo FAIL unity ngay.
+opening() { editor_windows | grep -q '^Opening project'; }
 
 # 0. Editor mở thì Refresh trước build: file mới từ pull, merge chỉ vào csproj khi Editor nạp chúng — build csproj cũ báo CS0246 giả.
 # Editor không focus cũng chưa thấy file sửa từ ngoài: recompile trả up_to_date trên bản cũ.
@@ -190,6 +193,7 @@ fi
 if [ $EDITOR_READY -eq 0 ]; then
   s="$(editor_state)"; windows="$(editor_windows)"
   if [ -n "$s" ]; then echo "unity: Editor vẫn $s sau $READY_WAIT s (hộp thoại đang mở? import nặng thì tăng --ready-wait)"
+  elif echo "$windows" | grep -q '^Opening project'; then echo "unity: Editor vẫn đang mở project sau $READY_WAIT s — chờ cửa sổ chính hiện rồi chạy lại, hoặc tăng --ready-wait"
   elif [ -n "$windows" ]; then echo "unity: Editor đang mở project nhưng không trả lời CLI — hộp thoại chờ bấm thì developer bấm, không đi vòng"
   else echo "unity: Editor chưa mở project"; fi
   [ -n "$windows" ] && echo "$windows" | sed 's/^/  cửa sổ: /'
