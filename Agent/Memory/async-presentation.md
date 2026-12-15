@@ -38,3 +38,8 @@
 ### Hiệu ứng toàn bàn lệch khỏi giữa màn ở vài màn, trôi dần khi bàn vơi
 `2026-12` · vấp 1 · đã đo · đúng với vật tác động cả bàn (quạt, nam châm, vụ nổ) đặt theo vị trí các vật đang có
 **Thấy:** vật hiệu ứng đáp vào tâm khung bao các vật còn trên bàn; ở màn có kệ trượt nó lệch ngang, và bàn vơi thì tâm trôi. **Vì:** tập vật đổi lúc chơi: vật trượt ra ngoài màn vẫn được tính, vật đã đi thì không. **Làm:** đặt theo tâm bố cục, tức chính thứ dùng để canh màn (dải giữa các neo), không theo vật đang có; khảo sát thì thử ở màn có phần tử chuyển động và màn gần hết vật.
+
+### Hiệu ứng trên `SpriteRenderer` bỏ qua mọi sprite, log báo "đã có property block" dù không code nào gắn
+`2026-12` · vấp 1 · đã đo · đúng với Unity 6000.0, hiệu ứng mượn `MaterialPropertyBlock` lúc diễn
+**Thấy:** guard `HasPropertyBlock()` để khỏi đè block của code khác: 337/337 renderer có sprite trả `true`, 58 renderer không sprite trả `false`; vật chỉ nhún, không sáng. **Vì:** engine tự giữ `_MainTex` của sprite trong chính block đó, nên cờ này không cho biết ai khác có dùng hay không.
+**Làm:** hỏi đúng thuộc tính mình sắp ghi (`GetPropertyBlock` rồi `HasColor(id)`); ghi theo `GetPropertyBlock` → đặt → `SetPropertyBlock`; `SetPropertyBlock(null)` lúc nghỉ thì engine tự đặt lại `_MainTex`. Guard dựa trên trạng thái của engine thì chạy một lần trên vật thật trước khi giao: ca "vật thường" mà rơi vào nhánh bỏ qua là guard sai.

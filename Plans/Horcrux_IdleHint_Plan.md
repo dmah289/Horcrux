@@ -94,7 +94,8 @@ namespace Horcrux.Runtime.Utilities.Common
 | `Stop()` khi đang nghỉ | không làm gì | — |
 | object bị tắt giữa nhịp | dừng tween, đặt ngay về nghỉ | lần hiện sau đứng ở cỡ, màu authored |
 | UI: một `Graphic` dùng material riêng | bỏ qua graphic đó, `LogError` một lần mỗi nhịp | graphic đó chỉ nhún, không sáng |
-| sprite: renderer đã có property block | bỏ qua renderer đó, `LogError` một lần mỗi nhịp | renderer đó chỉ nhún, không sáng |
+| sprite: property block của renderer đã có `_Color` (code khác đang tô màu) | bỏ qua renderer đó, `LogError` một lần mỗi nhịp | renderer đó chỉ nhún, không sáng |
+| sprite: code khác gắn block không có `_Color` | vẫn sáng; lúc nghỉ block đó bị xoá | hiệu ứng của code kia mất: không kéo renderer đó vào Renderers |
 | lúc nghỉ | material, property block trả về như authored | batching như chưa gắn component |
 
 ### Flow
@@ -112,8 +113,8 @@ GraphicPulseHighlight : APulseHighlight                         Runtime/Utilitie
    RestoreRest ──► Graphic.material = null (về material mặc định)
 
 SpritePulseHighlight : APulseHighlight                          Runtime/Utilities/Tweening/SpritePulseHighlight.cs
-   ApplyBrightness ──► MaterialPropertyBlock._Color = (m, m, m, 1) ──► SpriteRenderer[]
-   RestoreRest ──► SetPropertyBlock(null)
+   ApplyBrightness ──► GetPropertyBlock (giữ _MainTex Unity đặt) ──► _Color = (m, m, m, 1) ──► SetPropertyBlock
+   RestoreRest ──► SetPropertyBlock(null); Unity tự đặt lại _MainTex
 ```
 
 ### Thuật toán
@@ -326,12 +327,12 @@ using UnityEngine;
 
 namespace Horcrux.Runtime.Utilities.Tweening
 {
-    /// <summary>Pulse for sprites: brightens through a property block on each renderer, removed again at rest.</summary>
+    /// <summary>Pulse for sprites: brightens through _Color in each renderer's property block; at rest the block is cleared.</summary>
     public sealed class SpritePulseHighlight : APulseHighlight
     {
         private static readonly int ColorId = Shader.PropertyToID("_Color");
 
-        [Tooltip("Sprites brightened by the pulse. A renderer already carrying a property block is skipped.")]
+        [Tooltip("Sprites brightened by the pulse. None may carry a property block of its own: it is cleared at rest.")]
         [SerializeField] private SpriteRenderer[] renderers;
 
         private readonly List<SpriteRenderer> _lent = new();
@@ -342,9 +343,15 @@ namespace Horcrux.Runtime.Utilities.Tweening
         protected override void ApplyBrightness(float multiplier)
         {
             if (!_isLent) Lend();
-            _block.SetColor(ColorId, new Color(multiplier, multiplier, multiplier, 1f));
+            var color = new Color(multiplier, multiplier, multiplier, 1f);
             foreach (var spriteRenderer in _lent)
-                if (spriteRenderer != null) spriteRenderer.SetPropertyBlock(_block);
+            {
+                if (spriteRenderer == null) continue;
+                // Read first: Unity keeps the sprite's _MainTex in this block, and setting replaces it whole.
+                spriteRenderer.GetPropertyBlock(_block);
+                _block.SetColor(ColorId, color);
+                spriteRenderer.SetPropertyBlock(_block);
+            }
         }
 
         protected override void RestoreRest()
@@ -362,10 +369,11 @@ namespace Horcrux.Runtime.Utilities.Tweening
             foreach (var spriteRenderer in renderers)
             {
                 if (spriteRenderer == null) continue;
-                // Clearing at rest would wipe a block someone else set.
-                if (spriteRenderer.HasPropertyBlock())
+                // HasPropertyBlock is true for every renderer with a sprite, so only a _Color means someone else tints it.
+                spriteRenderer.GetPropertyBlock(_block);
+                if (_block.HasColor(ColorId))
                 {
-                    Debug.LogError($"[{nameof(SpritePulseHighlight)}] {spriteRenderer.name} already has a property block, skipped.", this);
+                    Debug.LogError($"[{nameof(SpritePulseHighlight)}] {spriteRenderer.name} is already tinted by a property block, skipped.", this);
                     continue;
                 }
                 _lent.Add(spriteRenderer);
@@ -378,7 +386,7 @@ namespace Horcrux.Runtime.Utilities.Tweening
 **Editor setup** (dự án dùng):
 
 1. Trên object gốc của nhóm sprite, Add `Sprite Pulse Highlight`.
-2. Kéo các `SpriteRenderer` dùng `Sprites-Default` vào Renderers. Renderer đã có property block bị bỏ qua kèm `LogError`.
+2. Kéo các `SpriteRenderer` dùng `Sprites-Default` vào Renderers. Renderer đã có `_Color` trong property block bị bỏ qua kèm `LogError`; renderer mang property block riêng (cắt fill, viền) thì không kéo vào, vì block bị xoá lúc nghỉ.
 
 ## Chuyển dự án (agent)
 
