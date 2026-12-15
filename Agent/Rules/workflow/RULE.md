@@ -108,11 +108,7 @@ kiểm, ca còn lại nêu ở *Chưa kiểm*. Trăm ca dễ xanh không thay đ
 
 - **Đối chiếu kịch bản:** mỗi dòng kịch bản đã chốt ứng với một bằng chứng hoặc một kịch bản chơi thử đã giao; dòng không
   có gì là chưa xong.
-- **Soát phần thêm của diff** theo yêu cầu không phép kiểm nào khác bắt: **NT3** — mỗi phép tính mới khai được nhịp; ở
-  nhịp mỗi frame (`Update`, `LateUpdate`, `OnGUI`, vòng lặp hot path) không cấp phát (`new` class, LINQ, closure, nối
-  chuỗi, boxing) · **NT4, NT8** — phụ thuộc chỉ một chiều dự án → Horcrux, phần thêm vào Horcrux không gọi type, từ vựng
-  dự án (`Agent/Tools~/check_agent.py all` quét tên dự án) · **NT5** — grep `GetComponent|Find|AddComponent|Resources\.Load|Bind|Attach`
-  (dấu hiệu của `editor-first` › Editor-first), mỗi dòng trúng nêu *thời điểm biết được* hoặc chuyển sang Editor.
+- **Soát phần thêm của diff** theo NT3, NT4, NT8, NT5, thứ không phép kiểm nào khác bắt (tra cứu › Nghiệm thu).
 - **Đáp án độc lập với code đang kiểm:** giá trị mong đợi lấy từ kịch bản, tính tay hay một cách tính khác (vét cạn, bản
   cũ đã đúng); không gọi lại hàm đang kiểm, không chép công thức của nó — cùng một cách hiểu thì sai cùng nhau mà vẫn xanh.
 - **Phép kiểm phải đỏ được** khi bỏ bước nó canh, và **tất định**: không dựa vào giờ thật, frame thật, random không seed,
@@ -141,7 +137,13 @@ Không ghi       <khi phiên không có gì đáng ghi>
 
 **Chưng cất là bắt buộc, không đợi nhắc:** tìm tư tưởng, bài học dùng chung từ thứ developer yêu cầu, sửa, đồng ý — tách
 khỏi quyết định riêng, kèm vì sao — có thì ghi theo `lessons`. Tóm phiên để quét: `Agent/Tools~/context_audit.py digest`.
+
 Dòng Học chỉ đề xuất, không đọc `GameKnowledge~`; đồng ý thì brief theo `role-learn` › tra cứu › Brief.
+
+**Luật cứng — mọi bàn giao kết bằng đề xuất *Học cách triển khai*** (khác dòng Học), cả khi Không ghi: một câu hỏi
+một chạm, mời tổng hợp, đúc rút kinh nghiệm triển khai, tri thức, quy trình của task — phiên này và các phiên nó mở —
+vào Horcrux, lưu tool, script tái dùng được vào Horcrux. Đồng ý thì theo tra cứu › Học cách triển khai; lượt ấy không
+đề xuất lại.
 
 ## Tra cứu — `workflow/reference.md`
 
@@ -151,7 +153,8 @@ Dòng Học chỉ đề xuất, không đọc `GameKnowledge~`; đồng ý thì 
 | phỏng vấn, đọc code, asset, cấu hình để đối chiếu | Đối chiếu |
 | viết đề xuất, mở đầu tài liệu, Plan; đề xuất công cụ | Thiết kế |
 | đổi đơn vị, trục, công thức của số trong asset, bảng cấu hình, remote config | Config nháp |
-| chọn ca khó, viết test, đo, hướng dẫn developer tự làm, Play qua công cụ, vét cạn, cheat để kiểm, test trên asset nội dung | Nghiệm thu |
+| soát diff, chọn ca khó, viết test, đo, hướng dẫn developer tự làm, Play qua công cụ, vét cạn, cheat để kiểm, test trên asset nội dung | Nghiệm thu |
 | giao việc cho subagent, chạy Plan bằng subagent, soát chéo | Subagent |
 | chia việc sang phiên mới, phiên đã dài, viết brief bàn giao phiên | Phiên mới |
+| lượt Học cách triển khai: quét phiên, script tạm thành công cụ | Học cách triển khai |
 | chạy script Python, lệnh shell bị harness từ chối | Công cụ |

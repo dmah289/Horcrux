@@ -70,6 +70,11 @@ số là đại lượng gốc**, không phải đại lượng đã bị núm k
 
 ## Nghiệm thu
 
+- **Soát phần thêm của diff:** **NT3** — mỗi phép tính mới khai được nhịp; ở nhịp mỗi frame (`Update`, `LateUpdate`,
+  `OnGUI`, vòng lặp hot path) không cấp phát (`new` class, LINQ, closure, nối chuỗi, boxing) · **NT4, NT8** — phụ thuộc chỉ
+  một chiều dự án → Horcrux, phần thêm vào Horcrux không gọi type, từ vựng dự án (`Agent/Tools~/check_agent.py all` quét
+  tên dự án) · **NT5** — grep `GetComponent|Find|AddComponent|Resources\.Load|Bind|Attach` (dấu hiệu của `editor-first` ›
+  Editor-first), mỗi dòng trúng nêu *thời điểm biết được* hoặc chuyển sang Editor.
 - **Ca khó** — dò từng nhóm, giữ nhóm hệ có chạm: *biên dữ liệu* (rỗng, một phần tử, chạm giới hạn, trùng, ngoài dải,
   thứ tự đảo) · *thời điểm, vòng đời* (frame đầu, object huỷ hay tắt giữa chừng, ngắt giữa tween hay `await`, đổi scene,
   app vào nền hay bị giết) · *chồng và lặp* (hai sự kiện cùng frame, bấm liên tiếp, gọi lại sau khi xong, tái nhập) ·
@@ -178,6 +183,21 @@ phiên mới vượt ngưỡng ngay, tốn gấp nhiều lần. Nên tiêu chí 
   khối để developer dán. Phiên song song cùng checkout chỉ chạm file phần mình, commit bằng pathspec (Git); phép kiểm
   đỏ ở file phần khác thì ghi *file · sửa gì · phiên giữ* vào bàn giao và báo phiên đó, không sửa hộ — phiên giữ có thể
   đang viết lại file hay đã sửa ở commit riêng.
+
+## Học cách triển khai
+
+Lượt developer đồng ý ở cuối bàn giao (`workflow` › Bàn giao). Chưng cất lúc bàn giao nhìn chỗ vấp; lượt này quét cả thứ
+agent tự viết ra trong task: đoạn viết tay lặp lại là ứng viên công cụ dù không vấp lần nào (đã đo: task giữ vùng dim
+chạy trơn, chỉ một lỗi công cụ, lượt quét vẫn ra một bài học UGUI và bốn hàm giả lập chạm cho công cụ đo Play).
+
+- **Nguồn:** `Agent/Tools~/context_audit.py digest` của phiên này và từng phiên nó mở (`--session <id>`); mục *lỗi công
+  cụ* là chỗ vấp, mục *script tạm* là ứng viên công cụ. Phiên con đã archive thì đọc file bàn giao nó ghi trong repo.
+- **Mỗi điều qua cổng ghi `lessons`**, khái quát trước: cơ chế lên tầng chung, từ vựng dự án ở `docs/agent-memory/`.
+- **Mỗi script tạm qua `reuse-gate`:** phần cơ chế (khung đo, giả lập input, đọc trạng thái) thành API của công cụ Horcrux
+  đang có — mở rộng, không thêm file cạnh — kèm tài liệu tool; phần đưa game tới trạng thái cần đo thành kịch bản ở dự án
+  (thư mục công cụ của dự án, README có bảng đọc kết quả). Nghiệm thu: chạy lại kịch bản bằng API mới, kết quả khớp bản
+  viết tay.
+- **Plan của task còn chờ gõ** thì thêm bước chạy kịch bản đó vào khối Chuyển dự án.
 
 ## Công cụ
 
