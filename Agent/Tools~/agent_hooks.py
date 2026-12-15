@@ -470,18 +470,14 @@ def post_mcp(data):
 
 # ---------- dừng lượt ----------
 
-def compiled(path):
-    """File trong thư mục đuôi `~` (Tools~, Samples~) Unity không import, không compile."""
-    return not any(part.endswith("~") for part in pathlib.PurePath(path).parts)
-
-
-def in_project(data, path):
-    """Script đo ở thư mục tạm ngoài gốc dự án không vào assembly nào: verify của dự án không nói gì về nó."""
+def compiled(data, path):
+    """Unity chỉ compile file dưới `Assets/`, `Packages/` của dự án, trừ thư mục đuôi `~`. File khác (script probe trong
+    `docs/`, script ở thư mục tạm) không vào assembly nào: verify không nói gì về nó, nhắc chạy là báo giả."""
     try:
-        pathlib.Path(path).resolve().relative_to(project_dir(data).resolve())
-        return True
+        parts = pathlib.Path(path).resolve().relative_to(project_dir(data).resolve()).parts
     except (ValueError, OSError):
         return False
+    return parts[:1] in (("Assets",), ("Packages",)) and not any(part.endswith("~") for part in parts)
 
 
 def alive(pid):
@@ -526,7 +522,7 @@ def stop(data):
     marks = [state_dir(data) / name for name in ("last-ok", "last-run")]
     ok_time = max((m.stat().st_mtime for m in marks if m.exists()), default=0)
     stale = [p for p in log.read_text(encoding="utf-8").splitlines()
-             if compiled(p) and in_project(data, p) and os.path.exists(p) and os.path.getmtime(p) > ok_time]
+             if compiled(data, p) and os.path.exists(p) and os.path.getmtime(p) > ok_time]
     note = ""
     started = running_verify(data) if stale else None
     if started is not None:
@@ -804,7 +800,7 @@ def selftest():
         own.write_text(big, "utf-8")
         if not any("VƯỢT TRẦN" in e for e in agent_errors(top, [own], check)):
             bad.append("file Horcrux vượt trần mà không bị chặn")
-        bad += selftest_hand_replace() + selftest_editor_setting(project)
+        bad += selftest_hand_replace() + selftest_editor_setting(project) + selftest_stop(project)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     for b in bad:
@@ -825,6 +821,41 @@ def selftest_hand_replace():
     ]
     return [f"hand-replace {'sót' if want else 'bắt nhầm'}: {cmd[:50]!r}"
             for cmd, want in cases if bool(hand_replace(cmd)) != want]
+
+
+def selftest_stop(project):
+    """Chưa có mốc verify: file Unity compile thì chặn dừng lượt, file không vào assembly nào thì im lặng."""
+    import contextlib
+    import io
+    cases = [  # (đường dẫn từ gốc dự án, phải chặn)
+        ("Assets/Game/A.cs", True),
+        ("Packages/com.x/Editor/A.cs", True),
+        ("Assets/Lib/Tools~/A.cs", False),
+        ("docs/tools/x_probe/a.cs", False),
+        ("../ngoai_du_an/a.cs", False),
+    ]
+    bad, data = [], {"session_id": "stop"}
+    old_env = os.environ.get("CLAUDE_PROJECT_DIR")
+    os.environ["CLAUDE_PROJECT_DIR"] = str(project)
+    try:
+        for path, want in cases:
+            file = project / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text("// a\n", "utf-8")
+            log = state_dir(data) / "agent-edits" / "stop.txt"
+            log.parent.mkdir(parents=True, exist_ok=True)
+            log.write_text(str(file) + "\n", "utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                stop(data)
+            if bool(out.getvalue()) != want:
+                bad.append(f"dừng lượt {'sót' if want else 'chặn nhầm'}: {path}")
+    finally:
+        if old_env is None:
+            os.environ.pop("CLAUDE_PROJECT_DIR", None)
+        else:
+            os.environ["CLAUDE_PROJECT_DIR"] = old_env
+    return bad
 
 
 def selftest_editor_setting(project):
