@@ -41,6 +41,29 @@ namespace Horcrux.Editor.Probe
             Object.DestroyImmediate(screen);
         }
 
+        /// <summary>
+        /// Màu đang hiện trên Game view tại point (pixel, gốc dưới trái như PlayProbe.PointerPosition), sau khi frame hiện tại vẽ
+        /// xong. Trả lời "hiệu ứng có lên hình không": property block, material đọc lại từ code đúng mà renderer vẫn có thể
+        /// không vẽ. Ngoài màn thì ném ArgumentOutOfRangeException.
+        /// </summary>
+        public static async UniTask<Color> PixelAsync(Vector2 point, CancellationToken ct)
+        {
+            await UniTask.WaitForEndOfFrame(ct);
+            var screen = ScreenCapture.CaptureScreenshotAsTexture();
+            try
+            {
+                int x = Mathf.FloorToInt(point.x), y = Mathf.FloorToInt(point.y);
+                // GetPixel cuộn hay kẹp theo wrapMode: điểm ngoài màn trả màu của chỗ khác mà không báo
+                if (x < 0 || y < 0 || x >= screen.width || y >= screen.height)
+                    throw new ArgumentOutOfRangeException(nameof(point), point, $"outside the {screen.width}x{screen.height} Game view");
+                return screen.GetPixel(x, y);
+            }
+            finally
+            {
+                Object.DestroyImmediate(screen);
+            }
+        }
+
         public void Save(string pngPath, int columns)
         {
             var sheet = Compose(_shots, columns);

@@ -28,7 +28,7 @@ namespace Horcrux.Editor.Probe
 
         /// <summary>
         /// Chạy body trong đời phiên Play rồi ghi "kết quả + LOG" ra outPath và cờ .done, kể cả khi body ném hay thoát Play.
-        /// LOG gom lỗi console và exception của body.
+        /// LOG gom lỗi console và exception của body, mỗi lỗi kèm bước Step đang làm lúc đó.
         /// </summary>
         public static void Run(string outPath, Func<StringBuilder, CancellationToken, UniTask> body)
         {
@@ -189,7 +189,7 @@ namespace Horcrux.Editor.Probe
             Application.LogCallback onLog = (message, stackTrace, type) =>
             {
                 if (type is LogType.Error or LogType.Exception or LogType.Assert)
-                    log.Append('[').Append(type).Append("] ").Append(message).Append('\n').Append(stackTrace).Append('\n');
+                    log.Append('[').Append(type).Append("] ").Append(StepLabel()).Append(message).Append('\n').Append(stackTrace).Append('\n');
             };
             Application.logMessageReceived += onLog;
             try
@@ -210,6 +210,8 @@ namespace Horcrux.Editor.Probe
                 File.WriteAllText(DoneFlagPath(outPath), "1");
             }
         }
+
+        private static string StepLabel() => _step != null ? "(" + _step + ") " : "";
 
         private static FieldInfo FindField(Type type, string fieldName)
         {
