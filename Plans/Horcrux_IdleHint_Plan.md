@@ -402,7 +402,7 @@ namespace Horcrux.Runtime.Utilities.Tweening
 | `docs/Runtime/IdleCountdown/IdleCountdown.md`, `.html` | tạo: `Code: Runtime/Utilities/Common/IdleCountdown.cs` · API · bảng Kịch bản A · `.html`: Kịch bản, Cách dùng, Lưu ý (tạm dừng giữ phần đã đếm; báo xong tự tắt tới `Restart`) |
 | `docs/Runtime/PulseHighlight/PulseHighlight.md`, `.html` | tạo: `Code: Runtime/Utilities/Tweening/` · Flow · Thuật toán · bảng Kịch bản B · "Trước khi chạy" = Editor setup GĐ1, GĐ2 · `.html`: Kịch bản, Cách dùng, Flow, Lưu ý (gắn lên nhóm hình, không lên object có hiệu ứng ấn; material riêng, property block riêng thì chỉ nhún); tên trung tính |
 | `Assets/_CategoryJam/Scripts/IdleHint/IdleHint.md` | dòng bản tạm → trỏ hai tài liệu Horcrux trên |
-| kiểm | `verify.sh` bộ đủ của dự án xanh · grep `class IdleCountdown`, `class APulseHighlight`, `Horcrux_IdleHint_Plan` trong `Assets` (`.cs`, `.md`) chỉ còn file Horcrux · `docs/tools/idle_hint_probe/add_box.cs` của dự án (đổi namespace `IdleCountdown` trong script trước) chạy qua `playrun.sh`, số khớp bảng trong README cạnh nó · Console không "Missing script" khi mở `Game.unity`, `BoxSlot.prefab` |
+| kiểm | `verify.sh` bộ đủ của dự án xanh · grep `class IdleCountdown`, `class APulseHighlight`, `Horcrux_IdleHint_Plan` trong `Assets` (`.cs`, `.md`) chỉ còn file Horcrux · `add_box.cs`, `booster_button.cs` trong `docs/tools/idle_hint_probe/` của dự án (đổi namespace các type dời đi trong script trước) chạy qua `playrun.sh`, số khớp bảng trong README cạnh nó · Console không "Missing script" khi mở `Game.unity`, `BoxSlot.prefab` |
 | Plan này | xoá cùng `.meta` |
 | chơi thử | bảng Kịch bản A, B; hành vi dự án theo bảng Chơi thử của `Assets/_CategoryJam/Scripts/IdleHint/IdleHint.md` |
 
