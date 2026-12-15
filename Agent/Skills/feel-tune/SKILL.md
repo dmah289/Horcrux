@@ -27,6 +27,7 @@ Khi nào được vào Play, khi nào giao developer chơi thử:
 | vị trí, cỡ, sorting, bounds, override trong prefab | `PrefabDump` | không | `Probe.md` |
 | refactor có giữ nguyên chuyển động | FeelTrace quay mốc → sửa → quay lại → `diff` | có | `FeelTrace.md` |
 | chuyển động cao, lâu, vọt lố bao nhiêu | FeelTrace `stat` | có | `FeelTrace.md` |
+| một hiệu ứng nhịp có chạy đúng không: mấy nhịp, đỉnh tới đâu, scale và màu có cùng pha không | `SignalMeter` trong script `PlayProbe` | có | `Probe.md` |
 | GC, batches, renderer bật mà không vẽ lúc diễn | FeelTrace `--gc` | có | `FeelTrace.md` |
 | một hàm có cấp phát nhỏ | test PlayMode `Is.Not.AllocatingGCMemory`, không đọc GC theo frame (Editor có nền nhiễu) | có | `FeelTrace.md` |
 | trạng thái nội bộ sau một chuỗi thao tác; kiểm kịch bản hành vi nhiều ca; tái hiện một luồng sau khi sửa | `PlayProbe` qua `playrun.sh` | có | `Probe.md` |
