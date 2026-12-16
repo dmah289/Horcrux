@@ -219,6 +219,9 @@ for e in json.loads(sys.stdin.read() or "[]")[:40]:
   FAIL="$FAIL recompile"
 else echo "recompile: $status ($((SECONDS - step)) s)"; fi
 
+# Không có assembly nào để chạy thì dừng trước bước chọn: đi tiếp sẽ in "không test nào bị chạm" và dời mốc tested-at qua phần
+# chưa test.
+[ $RUN_TESTS -eq 1 ] && [ -z "$TESTS" ] && { echo "tests: không có --tests, CHƯA chạy test nào; mốc chọn test giữ nguyên"; RUN_TESTS=0; }
 { [ $RUN_TESTS -eq 1 ] && [ -z "$FAIL" ]; } || finish
 
 # Recompile xong còn domain reload: Pipeline ngắt vài giây, test run gửi lúc đó trả EDITOR_NOT_RUNNING. Đợi ready lại.
