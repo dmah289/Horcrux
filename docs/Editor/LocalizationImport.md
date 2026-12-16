@@ -1,4 +1,4 @@
-# LocalizationImport — nhập bản dịch từ CSV, kiểm, sinh hằng số key
+# LocalizationImport — nhập bản dịch từ CSV, kiểm, sinh hằng số key, cắt font
 
 Code: `Editor/Localization/` · sửa ô: `Editor/Localization/Tools~/sheet_cells.py` · đọc CSV: `Runtime/Utilities/Common/DelimitedText.cs` (`ReadCsv`).
 
@@ -10,8 +10,8 @@ Chọn file CSV tải từ bảng tính → xem danh sách lỗi và cảnh báo
 |---|---|
 | Người dùng | developer, mỗi lần bảng dịch đổi |
 | Đầu vào | CSV (dấu phẩy, UTF-8, ô có ngoặc kép). Cột `key`, cột ngôn ngữ dự phòng, `context` không bắt buộc, rồi mỗi ngôn ngữ một cột; thứ tự cột tự do |
-| Đầu ra | `<thư mục chữ>/<mã>.txt`, class hằng số key, `<thư mục chữ>/stale.tsv` khi có bản dịch cũ |
-| Ranh giới | không ghi lên bảng tính; không sửa câu trong ô; dự án giữ từ vựng (key nào là tên riêng, khung chữ, font) |
+| Đầu ra | `<thư mục chữ>/<mã>.txt`, class hằng số key, `<thư mục chữ>/stale.tsv` khi có bản dịch cũ, font cắt của từng nhóm ngôn ngữ (dự án có khai) |
+| Ranh giới | không ghi lên bảng tính; không sửa câu trong ô; dự án giữ từ vựng (key nào là tên riêng, khung chữ, ngôn ngữ nào dùng font nào) |
 | Chỗ đặt | `Editor/Localization/`, assembly `com.horcrux.editor`; dự án khai lớp nối và menu |
 
 **Cố ý KHÔNG làm**
@@ -21,6 +21,8 @@ Chọn file CSV tải từ bảng tính → xem danh sách lỗi và cảnh báo
 | Ghi phần dùng được khi còn lỗi chặn | một nửa bảng mới, một nửa bảng cũ thì không ai biết game đang chạy câu nào |
 | Tự cắt khoảng trắng thừa, sửa ký tự lạ | câu là của người dịch; chỉ báo |
 | Tải thẳng từ bảng tính | cần khoá truy cập và mạng; tải CSV bằng tay là một thao tác |
+| Tự kéo font mới vào bộ font của game | làm một lần khi thêm font; công cụ cảnh báo tới khi có |
+| Nạp font riêng từng ngôn ngữ lúc chạy | font cắt còn bộ chữ phổ thông, nhỏ hơn font đầy đủ nhiều lần; tách khi số đo bộ nhớ, cỡ build đòi |
 | Test "key trên prefab có trong bảng" | component giữ key nằm ngoài công cụ này; dự án tự viết, đọc ô key qua `SerializedObject` |
 
 ## Luồng dữ liệu
@@ -28,17 +30,18 @@ Chọn file CSV tải từ bảng tính → xem danh sách lỗi và cảnh báo
 ```
 CSV ─► DelimitedText.ReadCsv ─► LocalizationSheet.Read ─► LocalizationSheetChecks.CheckTexts
                                  │ ô → dạng viết (\n)          LocalizationConstants.Check
-                                 │ → project.TryRead           project.Check (tên, font, khung)
-                                 ▼                             so với file đang có, stale.tsv
-                          hỏng → Sheet = null                          │
+                                 │ → project.TryRead           LocalizationFonts.CheckGlyphs
+                                 ▼                             project.Check (tên, khung)
+                          hỏng → Sheet = null                  so với file đang có, stale.tsv
+                                                               LocalizationFonts.Cut
                                                                        ▼
-                              LocalizationImportPlan { Sheet, Issues, Files } ── có lỗi chặn → Files rỗng
+                       LocalizationImportPlan { Sheet, Issues, Files, Fonts } ── có lỗi chặn → Files, Fonts rỗng
                                                                        │ bấm Nhập: đọc và kiểm lại từ đầu
                                                                        ▼
-                                                         LocalizationImport.Write ─► ImportAsset
+                                              LocalizationImport.Write: font trước, file chữ sau
 ```
 
-`Files` chỉ chứa file có nội dung mới. Dòng xếp theo key nên đổi thứ tự dòng trên bảng tính không sinh diff.
+`Files`, `Fonts` chỉ chứa thứ có nội dung mới; `ChangedPaths` là đường dẫn của cả hai. Dòng xếp theo key nên đổi thứ tự dòng trên bảng tính không sinh diff.
 Câu trống không được ghi. Ngôn ngữ có cột mà chưa dịch câu nào: đã khai thì ra file rỗng, chưa khai thì không ra file.
 
 ## Các phép kiểm
@@ -54,6 +57,9 @@ Câu trống không được ghi. Ngôn ngữ có cột mà chưa dịch câu n�
 | hai key ra cùng hằng số, hoặc trùng tên class | chặn |
 | thừa khoảng trắng đầu cuối; ký tự không nhìn thấy | cảnh báo |
 | câu chưa dịch (gộp theo ngôn ngữ) | cảnh báo |
+| ký tự mà font chính lẫn font của ngôn ngữ đó đều không có, so với file font đầy đủ | chặn |
+| không thấy bộ font của game; không mở được file font đầy đủ của ngôn ngữ đang có câu | chặn |
+| font đã khai, không có `keys`, mà chưa nằm trong chuỗi **Fallback Stack** của game | cảnh báo |
 | câu gốc đã đổi mà bản dịch chưa đổi | cảnh báo, nhắc lại ở mọi lần nhập |
 | key hay câu đang có trong file mà bảng tính không còn | cảnh báo "nhập là mất" |
 | bảng thiếu dòng của `ExpectedTexts`, hoặc câu gốc khác game | cảnh báo |
@@ -80,10 +86,13 @@ dịch vẫn đúng thì xoá dòng đó bằng tay.
 | `TryRead(written, out text, out problem)` | gọi đúng hàm đọc file chữ của game | viết lại luật ở đây thì công cụ cho qua câu mà game bỏ |
 | `HasConstant(key)` | false cho key ghép lúc chạy | mặc định true: mỗi key như vậy ra một hằng số không ai dùng |
 | `ExpectedTexts` | key do nội dung game sinh ra, kèm câu gốc và ngữ cảnh | mặc định rỗng: bảng thiếu dòng mà không ai báo, *Chép dòng còn thiếu* chỉ chép key đang có trong file chữ |
-| `Check(sheet, issues)` | phép kiểm cần nội dung dự án: khung chữ, font, tên trùng | mặc định không kiểm gì |
+| `FontStackPath` | bộ font (`UniTextFontStack`) mà nhãn của game trỏ vào | mặc định null: không kiểm ký tự, không cắt font |
+| `Fonts` | mỗi font cắt một `LocalizationFont`: asset trong build, file font đầy đủ ngoài build, các ngôn ngữ dùng nó, bộ chữ luôn giữ | ngôn ngữ không thuộc font nào thì chỉ được dùng ký tự của font chính |
+| `Check(sheet, fonts, issues)` | phép kiểm cần nội dung dự án: khung chữ, tên trùng. `fonts` là bộ font của game kèm file font đầy đủ phía sau, chỉ sống tới hết lời gọi; null khi không khai `FontStackPath` | mặc định không kiểm gì. Đo chữ bằng font trong build thay vì `fonts` thì ký tự chưa nhập đo ra ô trống |
 
 2. Khai một lớp con của `ALocalizationImportWindow` có `[MenuItem]` gọi `GetWindow<…>()`, và `CreateProject()` trả lớp ở bước 1.
    Thiếu `[MenuItem]` → không có đường mở cửa sổ.
+3. Khi có ngôn ngữ mà font chính không đủ ký tự: mục *Font cắt*.
 
 ## Thao tác
 
@@ -95,6 +104,45 @@ dịch vẫn đúng thì xoá dòng đó bằng tay.
 | **Chép dòng còn thiếu** | dòng bảng tính chưa có, đúng thứ tự cột của CSV, vào clipboard; dán dưới dòng cuối. Chưa chọn CSV thì chép mọi dòng kèm tiêu đề |
 
 Câu mở đầu bằng dấu ngoặc kép, dấu `=` hay `+` thì bảng tính có thể hiểu khác khi dán: soát lại ô đó.
+
+## Font cắt
+
+Font đầy đủ của tiếng Hàn, tiếng Nhật nặng vài MB. Mỗi lần nhập, công cụ tính lại font cắt từ file đầy đủ:
+
+```
+  Characters: bộ chữ phổ thông của ngôn ngữ, ký hiệu chỉ code hiện
++ ký tự các câu dùng và bản viết hoa của chúng, trừ ký tự font chính đã có
+− ký tự file đầy đủ không có                     ─► UniTextFontEditorUtility.Subset ─► asset font, chỉ ghi khi dữ liệu khác
+```
+
+Câu mới chỉ dùng chữ trong `Characters` thì file font không đổi byte nào; có chữ hiếm hơn thì font được cắt lại, thêm đúng chữ đó. Asset đã có thì chỉ thay dữ liệu, GUID giữ nguyên.
+
+`LocalizationCharacterSets` có sẵn ba bộ, cộng với nhau được; bộ nào cũng kèm ASCII và dấu câu thường gặp:
+
+| Bộ | Gồm | Cỡ font cắt, đã nén (đo trên một font Noto và một font Nhật) |
+|---|---|---|
+| `Russian` | 33 chữ cái, hoa và thường | 0,04 MB |
+| `Korean` | 2350 âm tiết của KS X 1001 | 0,24 MB |
+| `Japanese` | kana, dấu câu của JIS X 0208, 2965 kanji bậc 1 | 1,0 MB |
+
+Ngôn ngữ khác: thêm một hằng số vào class đó, lấy theo chuẩn của nước đó. `Characters` trống thì font chỉ có ký tự các câu dùng: nhỏ nhất, đổi ở gần như mọi lần nhập. Cân một bộ chữ trước khi khai: `LocalizationFonts.CompressedBytes(<font đầy đủ>, <các ký tự>)` trả số byte đã nén (eval ngoài Play).
+
+**Thêm một font:**
+
+1. Chép file font đầy đủ vào một thư mục tên kết thúc bằng `~` trong `Assets/`. Đặt ở thư mục thường → Unity nhập nó thành asset.
+2. Thêm một `LocalizationFont` vào `Fonts`, `characters` là bộ chữ của các ngôn ngữ cộng ký tự không nằm trong bảng dịch mà game vẫn hiện, như ký hiệu tiền của giá trong store. Thiếu ký hiệu đó, hoặc file đầy đủ không có nó → ô vuông trên máy người chơi, công cụ không báo.
+3. Nhập bảng dịch có ít nhất một câu của ngôn ngữ đó: công cụ tạo asset font.
+4. Tạo một **UniText Font Stack** chứa asset đó, kéo vào ô **Fallback Stack** của bộ font game. Thiếu → chữ của ngôn ngữ đó hiện ô vuông; công cụ cảnh báo ở mọi lần nhập.
+
+**Font riêng cho scene nằm trong Player.** Font vừa được scene trong Build Settings trỏ tới, vừa nằm trong bundle thì build mang hai bản. Scene boot thường chỉ có một hai câu, nên cho nó font riêng:
+
+1. Thêm `LocalizationFont` thứ hai cùng file đầy đủ, asset khác tên, `keys` là các key scene đó hiện, `characters` bỏ trống. Font chỉ giữ ký tự của các câu ấy, cỡ vài KB.
+2. Nhập bảng dịch, rồi tạo một **UniText Font Stack** riêng gồm font chính và các font nhỏ, **Fallback Stack** để trống; trỏ chữ trong scene đó vào bộ này. Fallback Stack trỏ bộ font lớn → font lớn lại vào Player.
+3. Thêm chữ mới vào scene đó thì thêm key vào `keys`. Thiếu → ô vuông trên máy người chơi, công cụ không báo.
+
+Nên có hai test: `AssetBuildSize.PulledIntoPlayer(<các font lớn>)` rỗng (`docs/Editor/BuildSize.md`), và mọi `LocalizedText` trong scene của Player vẽ đủ chữ ở mọi ngôn ngữ bằng chính bộ font nó trỏ tới.
+
+Font đứng trước trong bộ được hỏi trước. Nhật và Hàn chung nhiều mã chữ Hán mà nét khác nhau: bảng tiếng Hàn có chữ Hán thì font Hàn đứng trước sẽ vẽ luôn chữ đó của tiếng Nhật.
 
 ## Sửa ô từ dòng lệnh
 
@@ -120,4 +168,7 @@ python -X utf8 -I "$T" selftest
 ## Nghiệm thu
 
 `Tests/EditMode/LocalizationImportTests.cs`: mỗi lỗi chặn một ca, đổi đúng một chỗ của một bảng sạch, khẳng định không file nào được tạo hay
-đổi — cả khi chưa có file lẫn khi đã nhập trước đó. `DelimitedTextTests` › `ReadCsv_…` cho phần đọc ngoặc kép.
+đổi — cả khi chưa có file lẫn khi đã nhập trước đó. `DelimitedTextTests` › `ReadCsv_…` cho phần đọc ngoặc kép. Nhóm *Fonts* cắt thật từ `arial.ttf` của máy:
+font được tạo, font có `keys` chỉ giữ chữ của các key đó, đọc lại từ đĩa vẫn đủ ký tự, cắt lại khi câu đổi, không đổi khi có lỗi chặn; máy không có `arial.ttf` thì bỏ qua.
+
+Dự án nên có một test quét mọi file chữ bằng bộ font trong build: công cụ chỉ canh lúc nhập, không canh người sửa tay file chữ hay asset font.

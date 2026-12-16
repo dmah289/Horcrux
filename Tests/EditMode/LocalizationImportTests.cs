@@ -4,7 +4,10 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using Horcrux.Editor.Localization;
+using LightSide;
 using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
 
 namespace Horcrux.Tests
 {
@@ -21,6 +24,11 @@ namespace Horcrux.Tests
             "item.1,Chair,a seat,Chaise,Stuhl\n" +
             "item.2,Table,,Table,Tisch\n";
 
+        private const string FontFolder = "Assets/HorcruxLocalizationFontTemp";
+        private const string MainFontPath = FontFolder + "/Main.asset";
+        private const string StackPath = FontFolder + "/Stack.asset";
+        private const string LanguageFontPath = FontFolder + "/Cyrillic.asset";
+
         private string _root;
         private Project _project;
 
@@ -33,7 +41,11 @@ namespace Horcrux.Tests
         }
 
         [TearDown]
-        public void TearDown() => Directory.Delete(_root, true);
+        public void TearDown()
+        {
+            Directory.Delete(_root, true);
+            AssetDatabase.DeleteAsset(FontFolder);
+        }
 
         #region Import
 
@@ -252,6 +264,139 @@ namespace Horcrux.Tests
 
         #endregion
 
+        #region Fonts
+
+        // The main font holds ASCII only, so every other character has to come from the font cut for French.
+        [Test]
+        public void Import_CreatesTheFontOfALanguage_ThenCutsItAgainWhenTextsChange()
+        {
+            AddFonts("€");
+            Assert.That(Messages(Import(Clean.Replace("Chaise", "Стул")), LocalizationSeverity.Warning), Has.Some.Contains("chưa nằm trong Fallback Stack"));
+            AssertFontHolds("СТУЛтул€", "Жжa");
+
+            string guid = AssetDatabase.AssetPathToGUID(LanguageFontPath);
+            LinkLanguageFont();
+            Assert.That(Check(Clean.Replace("Chaise", "Стул")).ChangedPaths, Is.Empty);
+
+            Assert.That(Import(Clean.Replace("Chaise", "Жук")).Issues.All, Is.Empty);
+            AssertFontHolds("ЖУКук€", "СТЛтл");
+            Assert.That(AssetDatabase.AssetPathToGUID(LanguageFontPath), Is.EqualTo(guid));
+        }
+
+        [Test]
+        public void TextsWithinTheCharactersOfAFont_LeaveItAsItIs_ARarerOneIsAdded()
+        {
+            AddFonts(LocalizationCharacterSets.Russian);
+            Import(Clean.Replace("Chaise", "Стул"));
+            AssertFontHolds("AЁёЩщ", "є");
+
+            string texts = _project.TextFolder + "/fr.txt";
+            Assert.That(Check(Clean.Replace("Chaise", "Жук")).ChangedPaths, Is.EqualTo(new[] { texts }));
+            Assert.That(Check(Clean.Replace("Chaise", "Моє")).ChangedPaths, Is.EquivalentTo(new[] { texts, LanguageFontPath }));
+
+            Import(Clean.Replace("Chaise", "Моє"));
+            AssertFontHolds("ЄєЁёЩщ", "");
+        }
+
+        // A scene in the player shows a few texts: its font stays tiny, and stands in a stack of its own.
+        [Test]
+        public void FontOfSomeTexts_HoldsOnlyThose_AndIsNotAskedForInTheFallbackStack()
+        {
+            AddFonts();
+            LocalizationFont whole = _project.LanguageFonts[0];
+            _project.LanguageFonts = new[] { new LocalizationFont(LanguageFontPath, whole.SourcePath, whole.Languages, keys: new[] { "item.1" }) };
+
+            string csv = Clean.Replace("Chaise", "Стул");
+            Assert.That(Import(csv).Issues.All, Is.Empty);
+            AssertFontHolds("СТУЛтул", "Жж");
+
+            string other = csv.Replace("Table,Tisch", "Жук,Tisch");
+            Assert.That(other, Is.Not.EqualTo(csv));
+            Assert.That(Messages(Check(other), LocalizationSeverity.Blocking), Has.Some.Contains("item.2 · fr: font của game không có: Жук"));
+        }
+
+        [TestCase(LocalizationCharacterSets.Russian, 'Ѐ', 'ӿ', 66, "Ёё", "є", TestName = "{m}(Russian letters)")]
+        [TestCase(LocalizationCharacterSets.Korean, '가', '힣', 2350, "가힝", "뷁", TestName = "{m}(Korean syllables)")]
+        [TestCase(LocalizationCharacterSets.Japanese, '一', '鿿', 2966, "亜腕仝", "鬱", TestName = "{m}(Japanese level 1 kanji, and the mark 仝)")]
+        [TestCase(LocalizationCharacterSets.Japanese, 'ぁ', 'ゖ', 86, "んゔ", "", TestName = "{m}(Japanese hiragana)")]
+        [TestCase(LocalizationCharacterSets.Japanese, 'ァ', 'ヺ', 90, "ンヴ", "", TestName = "{m}(Japanese katakana)")]
+        public void CharacterSet_HoldsWhatItsStandardLists(string set, char first, char last, int amount, string held, string left)
+        {
+            Assert.That(set.Where(symbol => symbol >= first && symbol <= last).Distinct().Count(), Is.EqualTo(amount));
+            Assert.That(held.Where(symbol => !set.Contains(symbol)), Is.Empty);
+            Assert.That(left.Where(symbol => set.Contains(symbol)), Is.Empty);
+        }
+
+        [TestCase("Tisch", "Стол", "dòng 5 · item.2 · de: font của game không có: Стол", Description = "only the French font has it")]
+        [TestCase("Chaise", "Ch\uE123ise", "dòng 4 · item.1 · fr: font của game không có: \uE123", Description = "no font has it")]
+        public void CharacterTheLanguageCannotDraw_IsBlocked_AndNoFontChanges(string from, string to, string expected)
+        {
+            AddFonts();
+            string csv = Clean.Replace("Table,Tisch", "Стол,Tisch");
+            Assert.That(Messages(Check(csv), LocalizationSeverity.Blocking), Is.Empty);
+
+            LocalizationImportPlan plan = Check(csv.Replace(from, to));
+
+            Assert.That(Messages(plan, LocalizationSeverity.Blocking), Is.EqualTo(new[] { expected }));
+            Assert.That(plan.ChangedPaths, Is.Empty);
+        }
+
+        [Test]
+        public void ProjectChecks_MeasureWithCharactersNotImportedYet()
+        {
+            AddFonts();
+            Check(Clean.Replace("Chaise", "Стул"));
+
+            Assert.That(_project.StackCouldDraw, Is.True);
+        }
+
+        [Test]
+        public void MissingCompleteFont_IsBlocked_OnlyWhenItsLanguageHasTexts()
+        {
+            AddFonts();
+            _project.LanguageFonts = new[] { new LocalizationFont(LanguageFontPath, _root + "/nope.ttf", new[] { "fr" }) };
+
+            Assert.That(Messages(Check(Clean), LocalizationSeverity.Blocking), Has.Some.Contains("không mở được file font đầy đủ"));
+            Assert.That(Messages(Check("key,en,de\nmenu.play.title,Play,Spielen\n"), LocalizationSeverity.Blocking), Is.Empty);
+        }
+
+        private void AddFonts(string characters = "")
+        {
+            string source = Array.Find(Font.GetPathsToOSFonts(), path => Path.GetFileName(path).Equals("arial.ttf", StringComparison.OrdinalIgnoreCase));
+            if (source == null)
+                Assert.Ignore("no arial.ttf on this machine");
+
+            AssetDatabase.CreateFolder("Assets", Path.GetFileName(FontFolder));
+            LocalizationFonts.Save(MainFontPath, UniTextFontEditorUtility.Subset(File.ReadAllBytes(source), Enumerable.Range(' ', '~' - ' ' + 1)));
+            var stack = ScriptableObject.CreateInstance<UniTextFontStack>();
+            stack.Families.Add(new FontFamily("Main", AssetDatabase.LoadAssetAtPath<UniTextFont>(MainFontPath)));
+            AssetDatabase.CreateAsset(stack, StackPath);
+
+            _project.StackPath = StackPath;
+            _project.LanguageFonts = new[] { new LocalizationFont(LanguageFontPath, source, new[] { "fr" }, characters) };
+        }
+
+        private static void LinkLanguageFont()
+        {
+            var fallback = ScriptableObject.CreateInstance<UniTextFontStack>();
+            fallback.Families.Add(new FontFamily("Cyrillic", AssetDatabase.LoadAssetAtPath<UniTextFont>(LanguageFontPath)));
+            AssetDatabase.CreateAsset(fallback, FontFolder + "/Fallback.asset");
+            AssetDatabase.LoadAssetAtPath<UniTextFontStack>(StackPath).FallbackStack = fallback;
+        }
+
+        // Read again from disk: data left out of the asset would only show up in the next session.
+        private static void AssertFontHolds(string held, string left)
+        {
+            foreach (UnityEngine.Object part in AssetDatabase.LoadAllAssetsAtPath(LanguageFontPath))
+                Resources.UnloadAsset(part);
+            UniTextFont font = UniTextFont.CreateFontAsset(AssetDatabase.LoadAssetAtPath<UniTextFont>(LanguageFontPath).CopyFontData());
+
+            Assert.That(held.Where(symbol => font.GetGlyphIndexForUnicode(symbol) == 0), Is.Empty);
+            Assert.That(left.Where(symbol => font.GetGlyphIndexForUnicode(symbol) != 0), Is.Empty);
+        }
+
+        #endregion
+
         private LocalizationImportPlan Check(string csv) => Check(Encoding.UTF8.GetBytes(csv));
 
         private LocalizationImportPlan Check(byte[] csv)
@@ -310,6 +455,9 @@ namespace Horcrux.Tests
             public Project(string root) => _root = root;
 
             public string OwnFinding { get; set; }
+            public string StackPath { get; set; }
+            public LocalizationFont[] LanguageFonts { get; set; } = Array.Empty<LocalizationFont>();
+            public bool StackCouldDraw { get; private set; }
 
             public override string FallbackCode => "en";
             public override IReadOnlyList<string> LanguageCodes { get; } = new[] { "en", "fr", "de" };
@@ -323,6 +471,9 @@ namespace Horcrux.Tests
                 new LocalizationExpectedText("item.2", "Table", ""),
             };
 
+            public override string FontStackPath => StackPath;
+            public override IReadOnlyList<LocalizationFont> Fonts => LanguageFonts;
+
             public override bool HasConstant(string key) => !IsItem(key);
 
             public override bool TryRead(string written, out string text, out string problem)
@@ -332,8 +483,9 @@ namespace Horcrux.Tests
                 return problem.Length == 0;
             }
 
-            public override void Check(LocalizationSheet sheet, LocalizationIssues issues)
+            public override void Check(LocalizationSheet sheet, UniTextFontStack fonts, LocalizationIssues issues)
             {
+                StackCouldDraw = fonts != null && fonts.FallbackStack.Families.Any(family => family.primary.GetGlyphIndexForUnicode('С') != 0);
                 LocalizationSheetChecks.CheckDistinct(sheet, IsItem, issues);
                 if (OwnFinding != null)
                     issues.Block(OwnFinding);

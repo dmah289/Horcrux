@@ -10,7 +10,10 @@
         "Unity.ResourceManager",
         "Unity.TextMeshPro",
         "LightSide.UniText",
+        "LightSide.UniText.Editor",
         "LightSide.Core",
+        "Unity.ScriptableBuildPipeline",
+        "Unity.ScriptableBuildPipeline.Editor",
         "Unity.2D.Sprite.Editor"
     ],
     "includePlatforms": [

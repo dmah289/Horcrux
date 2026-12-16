@@ -18,16 +18,23 @@ namespace Horcrux.Editor.Localization
         /// <summary>New content by path; files that would not change are left out.</summary>
         public IReadOnlyDictionary<string, string> Files { get; }
 
-        public LocalizationImportPlan(LocalizationSheet sheet, LocalizationIssues issues, IReadOnlyDictionary<string, string> files)
+        /// <summary>New data by font asset path; same rules as <see cref="Files"/>.</summary>
+        public IReadOnlyDictionary<string, byte[]> Fonts { get; }
+
+        public IEnumerable<string> ChangedPaths => Files.Keys.Concat(Fonts.Keys);
+
+        public LocalizationImportPlan(LocalizationSheet sheet, LocalizationIssues issues, IReadOnlyDictionary<string, string> files = null,
+            IReadOnlyDictionary<string, byte[]> fonts = null)
         {
             Sheet = sheet;
             Issues = issues;
-            Files = files;
+            Files = files ?? new Dictionary<string, string>();
+            Fonts = fonts ?? new Dictionary<string, byte[]>();
         }
     }
 
     /// <summary>
-    /// Turns a downloaded translation sheet into language files and key constants. Everything is checked before the first
+    /// Turns a downloaded translation sheet into language files, key constants and fonts. Everything is checked before the first
     /// write: one blocking finding means no file changes.
     /// </summary>
     public static class LocalizationImport
@@ -54,7 +61,7 @@ namespace Horcrux.Editor.Localization
                 issues.Block(exception is DecoderFallbackException
                     ? "file không phải UTF-8: tải lại từ Google Sheet bằng File › Download › CSV"
                     : "không mở được file: " + exception.Message);
-                return new LocalizationImportPlan(null, issues, new Dictionary<string, string>());
+                return new LocalizationImportPlan(null, issues);
             }
 
             return Check(csv, project);
@@ -63,26 +70,28 @@ namespace Horcrux.Editor.Localization
         public static LocalizationImportPlan Check(string csv, ALocalizationImportProject project)
         {
             var issues = new LocalizationIssues();
-            var files = new Dictionary<string, string>();
             LocalizationSheet sheet = LocalizationSheet.Read(csv, project, issues);
             if (sheet == null)
-                return new LocalizationImportPlan(null, issues, files);
+                return new LocalizationImportPlan(null, issues);
 
             if (sheet.Rows.Count == 0)
                 issues.Block("không có dòng nào dùng được dưới dòng tiêu đề");
 
             LocalizationSheetChecks.CheckTexts(sheet, project.FallbackCode, issues);
             LocalizationConstants.Check(sheet, project, issues);
-            project.Check(sheet, issues);
+
+            using var fonts = new LocalizationFonts(sheet, project, issues);
+            fonts.CheckGlyphs(issues);
+            project.Check(sheet, fonts.Stack, issues);
 
             Dictionary<string, Dictionary<string, string>> current = ReadCurrent(sheet, project);
             CheckExpected(sheet, project, issues);
             CheckLanguages(sheet, project, current, issues);
             Dictionary<(string, string), string> stale = FindStale(sheet, project, current, issues);
 
-            if (!issues.HasBlocking)
-                AddFiles(files, sheet, project, stale);
-            return new LocalizationImportPlan(sheet, issues, files);
+            return issues.HasBlocking
+                ? new LocalizationImportPlan(sheet, issues)
+                : new LocalizationImportPlan(sheet, issues, FormatFiles(sheet, project, stale), fonts.Cut());
         }
 
         /// <summary>Writes the plan's files. Throws on a plan with blocking findings.</summary>
@@ -94,6 +103,10 @@ namespace Horcrux.Editor.Localization
             // Folders first: a missing one must not stop the import halfway through its files.
             foreach (string path in plan.Files.Keys)
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+
+            // Fonts before texts: if one fails, the game still has every character its texts use.
+            foreach (var (path, data) in plan.Fonts)
+                LocalizationFonts.Save(path, data);
 
             foreach (var (path, content) in plan.Files)
                 File.WriteAllText(path, content, Utf8WithoutMark);
@@ -177,10 +190,10 @@ namespace Horcrux.Editor.Localization
             {
                 List<string> missing = sheet.Rows.Where(row => row.Written(language).Length == 0).Select(row => row.Key).ToList();
                 bool isKnown = project.LanguageCodes.Contains(language);
-                if (missing.Count == sheet.Rows.Count)
-                    issues.Warn("chưa dịch câu nào" + (isKnown ? "" : ", không ghi file"), language: language);
-                else if (missing.Count > 0)
-                    issues.Warn($"chưa dịch {missing.Count}/{sheet.Rows.Count} câu: {Preview(missing)}", language: language);
+                if (missing.Count > 0)
+                    issues.Warn(missing.Count < sheet.Rows.Count
+                        ? $"chưa dịch {missing.Count}/{sheet.Rows.Count} câu: {Preview(missing)}"
+                        : "chưa dịch câu nào" + (isKnown ? "" : ", không ghi file"), language: language);
 
                 if (!isKnown && missing.Count < sheet.Rows.Count)
                     issues.Warn("ngôn ngữ chưa khai trong game: file vẫn được ghi nhưng game chưa đọc", language: language);
@@ -223,9 +236,10 @@ namespace Horcrux.Editor.Localization
             return stale;
         }
 
-        private static void AddFiles(Dictionary<string, string> files, LocalizationSheet sheet, ALocalizationImportProject project,
+        private static Dictionary<string, string> FormatFiles(LocalizationSheet sheet, ALocalizationImportProject project,
             Dictionary<(string, string), string> stale)
         {
+            var files = new Dictionary<string, string>();
             foreach (string language in sheet.Languages)
             {
                 List<KeyValuePair<string, string>> texts = sheet.Rows
@@ -239,6 +253,7 @@ namespace Horcrux.Editor.Localization
             AddIfChanged(files, project.ConstantsPath, LocalizationConstants.Format(sheet, project));
             if (stale.Count > 0 || File.Exists(StalePath(project)))
                 AddIfChanged(files, StalePath(project), LocalizationTextFile.FormatStale(stale));
+            return files;
         }
 
         private static void AddIfChanged(Dictionary<string, string> files, string path, string content)

@@ -126,9 +126,9 @@ namespace Horcrux.Editor.UIReskin
 
         /// <summary>
         /// Đặt lần lượt từng chuỗi vào chữ UniText ở nodePath (đường dẫn như dòng của <see cref="TextFit"/>), để chính UniText co và
-        /// ngắt dòng trong khung chữ đó, rồi đọc kết quả. Prefab không bị lưu.
+        /// ngắt dòng trong khung chữ đó, rồi đọc kết quả. fonts khác null thì đo bằng bộ font đó. Prefab không bị lưu.
         /// </summary>
-        public static List<TextFitSample> FitTexts(string prefabPath, string nodePath, IEnumerable<string> texts)
+        public static List<TextFitSample> FitTexts(string prefabPath, string nodePath, IEnumerable<string> texts, UniTextFontStack fonts = null)
         {
             var samples = new List<TextFitSample>();
             ReadOnly(prefabPath, root =>
@@ -136,6 +136,8 @@ namespace Horcrux.Editor.UIReskin
                 var node = nodePath == root.name ? root.transform : PrefabEdit.Child(root, nodePath);
                 if (!node.TryGetComponent<UniTextBase>(out var text))
                     throw new ArgumentException(nodePath + " không có UniText");
+                if (fonts != null)
+                    text.FontStack = fonts;
                 foreach (var value in texts)
                     samples.Add(FitText(text, value));
             });

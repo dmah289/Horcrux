@@ -44,3 +44,8 @@
 `2026-12` · vấp 1 · đã đo · đúng với test runner chọn test theo file đổi
 **Thấy:** tạm bỏ hai bước trong code để hai test mới đỏ: verify báo `2/2 pass — 2 lớp bị chạm`, lớp mang hai test ấy không chạy; lượt xanh chạy 4 test, lượt đỏ chạy lại 9. Xoá hẳn một field thì lỗi biên dịch ở file khác dùng nó. Hai thay đổi một lượt: thay đổi thứ hai chưa được chứng minh. **Vì:** lớp thứ hai của một assembly không chạy (lỗi stdin của `verify.sh`, đã sửa); dòng pass chỉ đếm.
 **Làm:** đối chứng xanh thì soát tên test canh có trong kết quả; lượt xanh và lượt đỏ chạy cùng tập (`--all-tests` cả hai). Thay đổi đối chứng giữ chữ ký code khác dùng (`[NonSerialized]` thay vì xoá field). Mỗi điều cần chứng minh một lượt đỏ, hoặc nói điều nào chưa chứng minh.
+
+### Test chạy ngay sau một lần recompile lỗi vẫn xanh hoặc đỏ như code cũ
+`2026-12` · vấp 1 · đã đo · đúng với gọi `script recompile` rồi `test run` bằng tay, không qua `verify.sh`
+**Thấy:** recompile báo lỗi biên dịch ở assembly test, `test run` kế tiếp vẫn chạy và trả kết quả: thiếu test vừa thêm, đỏ ở luật vừa sửa. **Vì:** biên dịch hỏng thì Editor giữ assembly cũ đang nạp, Test Runner chạy trên đó, không báo gì.
+**Làm:** chỉ chạy test khi recompile trả `failed: false`, rồi so số test với lượt trước. Lượt đối chứng (cố ý làm hỏng code) càng phải soát: đỏ vì không biên dịch hay xanh vì assembly cũ đều không chứng minh gì.

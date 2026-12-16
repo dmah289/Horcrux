@@ -7,6 +7,7 @@ description: Dùng khi developer hỏi vì sao build nặng, muốn giảm size,
 
 Công cụ: `apk_report.py` — lệnh, mục theo câu hỏi,
 cách đọc ở `docs/Editor/BuildSize.md`. Công cụ hiện mổ APK Android; platform khác thì mở rộng nó trước khi đo (NT6).
+Chưa build mà cần biết một asset nặng bao nhiêu, có bị Player kéo theo không: `AssetBuildSize`, cùng tài liệu.
 
 - **Số của build là số trong gói build.** Không kết luận từ cỡ thư mục `Assets/` hay số file: asset không tham chiếu không
   vào build, asset tham chiếu hai đường vào hai lần.

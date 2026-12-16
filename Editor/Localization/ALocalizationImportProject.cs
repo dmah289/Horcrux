@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using LightSide;
 
 namespace Horcrux.Editor.Localization
 {
@@ -48,8 +49,17 @@ namespace Horcrux.Editor.Localization
         /// <summary>Keys owned by game content rather than typed in the sheet.</summary>
         public virtual IReadOnlyList<LocalizationExpectedText> ExpectedTexts => Array.Empty<LocalizationExpectedText>();
 
-        /// <summary>Checks that need project content: names, fonts, text frames. Runs only on a readable sheet.</summary>
-        public virtual void Check(LocalizationSheet sheet, LocalizationIssues issues)
+        /// <summary>Font stack every text of the game uses; null leaves characters unchecked.</summary>
+        public virtual string FontStackPath => null;
+
+        /// <summary>Fonts cut again on every import, in the order the stack falls back to them.</summary>
+        public virtual IReadOnlyList<LocalizationFont> Fonts => Array.Empty<LocalizationFont>();
+
+        /// <summary>
+        /// Checks that need project content: names, text frames. Runs only on a readable sheet. Measure with fonts, not with
+        /// the game's own stack, which lacks the characters this sheet brings; it is null without a <see cref="FontStackPath"/>.
+        /// </summary>
+        public virtual void Check(LocalizationSheet sheet, UniTextFontStack fonts, LocalizationIssues issues)
         {
         }
     }

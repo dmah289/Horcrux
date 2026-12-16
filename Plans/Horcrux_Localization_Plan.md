@@ -559,5 +559,5 @@ namespace Horcrux.Runtime.Abstractions.Localization
 | bỏ | gán `UniText.Text` từ component | ghi đè chữ đã author và làm prefab bẩn; resolver chỉ đổi chữ hiển thị |
 | bỏ | service tự lưu ngôn ngữ người chơi chọn | chưa có màn chọn; ai sở hữu lựa chọn thì lưu, rồi gọi `SetLanguageAsync` |
 | bỏ | câu chưa dịch thì ném | một câu sót không được chặn màn hình của người chơi |
-| sau | font riêng theo ngôn ngữ (chữ Hàn, Nhật, Trung) | `SetLanguageAsync` đã bất đồng bộ: chờ font xong rồi mới báo `LanguageChanged` |
+| sau | nạp font riêng từng ngôn ngữ lúc chạy | font cắt còn bộ chữ phổ thông (`docs/Editor/LocalizationImport.md` › Font cắt) nằm sẵn trong build. Số đo bộ nhớ, cỡ build đòi thì tách: `SetLanguageAsync` đã bất đồng bộ, chờ font xong rồi mới báo `LanguageChanged` |
 | sau | quy tắc số nhiều | khi có câu mà danh từ đổi theo số: thêm key đuôi `.one`, `.other` |

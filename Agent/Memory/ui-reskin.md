@@ -34,3 +34,8 @@
 `2026-12` · vấp 1 · đã đo · đúng với nút tự viết nhận `IPointerClickHandler` thẳng, không kế thừa `Selectable`
 **Thấy:** thiết kế làm mờ một popup để nhìn xuyên định chặn nút bằng `interactable = false`; lớp nút của dự án nhận `IPointerClickHandler` thẳng, nên nút vô hình vẫn bấm được. **Vì:** chỉ `Selectable` (Button, Toggle…) đọc `interactable`; EventSystem vẫn raycast và gửi sự kiện tới mọi handler, chỉ `blocksRaycasts` cắt raycast.
 **Làm:** chặn bằng `blocksRaycasts = false` trên nhóm; vùng con vẫn phải nhận chạm (vùng giữ, nút đóng) mang CanvasGroup riêng `ignoreParentGroups = true` — nó cũng bỏ qua alpha của cha, nên vùng đó trong suốt sẵn (Image alpha 0, raycast bật). Kiểm bằng `PlayProbe.HitAt` tại tâm nút lúc đang chặn (`docs/Editor/Probe.md`).
+
+### Ảnh Game view chụp ngoài Play không có thay đổi vừa làm
+`2026-12` · vấp 1 · đã đo · đúng với Editor không focus, chụp bằng lệnh chụp Game view của MCP
+**Thấy:** eval thêm chữ vào canvas của scene đang mở rồi chụp Game view: ảnh vẫn là hình trước khi thêm, trông như chữ không vẽ được. **Vì:** Game view ngoài Play chỉ vẽ lại khi Editor có focus; lệnh chụp trả khung cũ *(suy luận)*.
+**Làm:** ngoài Play chụp bằng `UICapture.Canvas` (`docs/Editor/UIReskin.md`): nó tự vẽ canvas qua camera tạm. Chụp xong mở lại scene từ đĩa, không lưu object thử.

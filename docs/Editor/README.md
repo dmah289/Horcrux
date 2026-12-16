@@ -35,7 +35,7 @@ không theo ngôn ngữ hay miền của việc: công cụ trả lời có th�
 | ảnh một cửa sổ Editor, Inspector khi Unity bị che | `Probe.md` (`WindowShot`) |
 | refactor có giữ nguyên chuyển động từng frame không | `FeelTrace.md` |
 | FPS, CPU, ảnh màn, phát lại thao tác, logcat, event analytics trên máy Android thật | `DeviceProbe.md` |
-| build Android nặng ở đâu | `BuildSize.md` |
+| build Android nặng ở đâu; thêm một asset thì nặng bao nhiêu, asset nào bị Player kéo theo | `BuildSize.md` |
 | khoá thêm tay trong project Xcode mất sau mỗi lần build iOS | `IosBuild.md` |
 | class dữ liệu JSON thiếu khoá có ném không, khoá ghi ra đúng bảng cột không | `JsonWireContract.md` |
 | asset remote config lệch template của console ở đâu | `RemoteConfigDiff.md` |

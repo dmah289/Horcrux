@@ -1,7 +1,7 @@
 {
     "name": "Horcrux.EditModeTests",
     "rootNamespace": "Horcrux.Tests",
-    "references": [ "com.horcrux.runtime", "com.horcrux.editor", "UniTask", "Unity.TextMeshPro", "UnityEngine.UI", "UnityEngine.TestRunner", "UnityEditor.TestRunner", "LightSide.UniText" ],
+    "references": [ "com.horcrux.runtime", "com.horcrux.editor", "UniTask", "Unity.TextMeshPro", "UnityEngine.UI", "UnityEngine.TestRunner", "UnityEditor.TestRunner", "LightSide.Core", "LightSide.UniText", "LightSide.UniText.Editor" ],
     "includePlatforms": [ "Editor" ],
     "overrideReferences": true,
     "precompiledReferences": [ "nunit.framework.dll", "Newtonsoft.Json.dll" ],

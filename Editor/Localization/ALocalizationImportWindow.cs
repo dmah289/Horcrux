@@ -14,7 +14,7 @@ namespace Horcrux.Editor.Localization
     {
         private static readonly GUIContent PickLabel = new("Chọn CSV…", "File tải từ Google Sheet: File › Download › Comma-separated values");
         private static readonly GUIContent CheckLabel = new("Kiểm lại", "Đọc lại đúng file đang chọn");
-        private static readonly GUIContent ImportLabel = new("Nhập", "Kiểm lại lần nữa rồi ghi file chữ và hằng số key");
+        private static readonly GUIContent ImportLabel = new("Nhập", "Kiểm lại lần nữa rồi ghi file chữ, hằng số key và font");
         private static readonly GUIContent CopyLabel = new("Chép dòng còn thiếu", "Đưa vào clipboard các dòng Sheet chưa có, để dán dưới dòng cuối của Sheet. Chưa chọn CSV thì chép đủ mọi dòng kèm dòng tiêu đề");
         private static readonly Color BlockingColor = new(1f, 0.4f, 0.35f);
         private static readonly Color WarningColor = new(1f, 0.8f, 0.35f);
@@ -104,12 +104,12 @@ namespace Horcrux.Editor.Localization
             // Blocking findings first: they are what stops the import.
             issues = plan.Issues.All.OrderByDescending(issue => issue.severity).ToList();
             _issueLabels = null;
-            canImport = !plan.Issues.HasBlocking && plan.Files.Count > 0;
+            canImport = !plan.Issues.HasBlocking && plan.ChangedPaths.Any();
 
             int blocking = issues.Count(IsBlocking);
             string counts = $"{blocking} lỗi chặn, {issues.Count - blocking} cảnh báo. ";
             status = counts + (blocking > 0 ? "Sửa trên Sheet rồi tải lại; chưa file nào bị ghi."
-                : plan.Files.Count == 0 ? "File trong dự án đã khớp Sheet, không có gì để nhập."
+                : !plan.ChangedPaths.Any() ? "File trong dự án đã khớp Sheet, không có gì để nhập."
                 : $"Sẽ ghi {FileNames(plan)}.");
             return plan;
         }
@@ -150,6 +150,6 @@ namespace Horcrux.Editor.Localization
 
         private static bool IsBlocking(LocalizationIssue issue) => issue.severity == LocalizationSeverity.Blocking;
 
-        private static string FileNames(LocalizationImportPlan plan) => string.Join(", ", plan.Files.Keys.Select(Path.GetFileName));
+        private static string FileNames(LocalizationImportPlan plan) => string.Join(", ", plan.ChangedPaths.Select(Path.GetFileName));
     }
 }
