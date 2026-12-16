@@ -20,11 +20,10 @@ xong · thứ mang sang*, để cả hai bên biết đang ở đâu. Việc nh�
 
 ## Chia phiên
 
-Context lớn dần làm mọi lượt sau đắt hơn; phiên mới trắng kèm brief cắt được phần đó, nhưng trả lại sàn cố định và phần
-nạp lại. Tách khi **brief ngắn gói được thứ phần sau cần**, không theo ngưỡng cứng. **Ở Thiết kế:** việc có phần độc lập —
-không cần kết quả của nhau, không chạm cùng file, không cùng chiếm Editor — thì đề xuất mỗi phần một phiên. **Ở mỗi cổng
-ra:** phiên đã dài mà phần còn lại còn nhiều lượt, cần ít thứ trong context, thì đề xuất phiên mới; không cắt giữa bước.
-Đề xuất, developer quyết. Đo, dấu hiệu, brief: tra cứu › Phiên mới.
+Tách khi **brief ngắn gói được thứ phần sau cần**, không theo ngưỡng cứng. **Ở Thiết kế:** việc có phần độc lập — không
+cần kết quả của nhau, không chạm cùng file, không cùng chiếm Editor — thì đề xuất mỗi phần một phiên. **Ở mỗi cổng ra:**
+phiên đã dài mà phần còn lại còn nhiều lượt, cần ít thứ trong context, thì đề xuất phiên mới; không cắt giữa bước.
+Đề xuất, developer quyết. Vì sao, đo, dấu hiệu, brief: tra cứu › Phiên mới.
 
 ## Dừng và hỏi
 
@@ -108,13 +107,11 @@ kiểm, ca còn lại nêu ở *Chưa kiểm*. Trăm ca dễ xanh không thay đ
 
 - **Đối chiếu kịch bản:** mỗi dòng kịch bản đã chốt ứng với một bằng chứng hoặc một kịch bản chơi thử đã giao; dòng không
   có gì là chưa xong.
-- **Soát phần thêm của diff** theo yêu cầu không phép kiểm nào khác bắt: NT3 nhịp và cấp phát · NT4, NT8 chiều phụ
-  thuộc, từ vựng dự án · NT5 code tự tìm, nối (tra cứu › Nghiệm thu › Soát diff).
+- **Soát phần thêm của diff** theo NT3, NT4, NT5, NT8 — không phép kiểm nào khác bắt (tra cứu › Nghiệm thu › Soát diff).
 - **Đáp án độc lập với code đang kiểm:** giá trị mong đợi lấy từ kịch bản, tính tay hay một cách tính khác (vét cạn, bản
   cũ đã đúng); không gọi lại hàm đang kiểm, không chép công thức của nó — cùng một cách hiểu thì sai cùng nhau mà vẫn xanh.
-- **Phép kiểm phải đỏ được** khi bỏ bước nó canh, và **tất định**: không dựa vào giờ thật, frame thật, random không seed,
-  state sót từ lượt trước, thứ tự chạy; đỏ chập chờn là lỗi phải tìm, không chạy lại tới khi xanh. **Số đo nằm trên đúng
-  vật được hỏi**, ở điều kiện nơi dùng thật.
+- **Phép kiểm phải đỏ được** khi bỏ bước nó canh, và **tất định**: đỏ chập chờn là lỗi phải tìm, không chạy lại tới khi
+  xanh. **Số đo nằm trên đúng vật được hỏi**, ở điều kiện nơi dùng thật.
 - **Cảm giác — dừng và giao, không dựng proxy.** Báo *"cần chơi thử"* kèm kịch bản: *vào đâu* · *làm gì* (chuỗi ngắn nhất) ·
   *nhìn gì* · *khác trước ra sao* · *dấu hiệu hỏng*. Play qua công cụ chỉ cho thứ developer **không cảm được** (trace, số
   đo, trạng thái nội bộ).

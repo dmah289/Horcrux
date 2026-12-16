@@ -92,6 +92,7 @@ số là đại lượng gốc**, không phải đại lượng đã bị núm k
   Không input nào thì bước đó thừa — bước khác đã bắt đúng tập ấy: bỏ code của bước cùng ca của nó; ca dựng để né bước
   kia là ca giả (đã đo: kiểm một trường của con trỏ nhiều phần sống sót, mọi giá trị sai của trường ấy đã đỏ ở bước tra
   đường dẫn ngay sau).
+- **Tất định:** phép kiểm không dựa vào giờ thật, frame thật, random không seed, state sót từ lượt trước, thứ tự chạy.
 - **Số đo:** mắt developer trái số đo thì nghi chỗ đo trước.
 - **Cách đo và ngưỡng của một heuristic chọn trên ca có đáp án**, không theo cảm tính trước khi có dữ liệu — cách nghĩ
   ra trước chưa thử với ca nào thường hỏng (đã đo hai lần: so nguyên văn từng vế bắt 15/39 khối memory đã nâng, theo cụm
