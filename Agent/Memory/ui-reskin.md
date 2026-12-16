@@ -13,8 +13,17 @@
 ### Hỏi font có glyph không thì ký tự nào cũng "có"
 `2026-12` · vấp 1 · đã đo · đúng với font động của UI Text cũ (`Font.dynamic`)
 **Thấy:** cần mũi tên, dấu đặc biệt trên chữ; `Font.HasCharacter` trả `true` cho cả chữ Hán trên font Latin. **Vì:** font động trả lời theo cả font dự phòng của hệ điều hành trên máy Editor; máy người chơi có thể không có font đó, glyph thành ô trống.
-**Làm:** không dùng `HasCharacter` làm phép kiểm glyph; icon (mũi tên, dấu) vẽ bằng sprite, ví dụ sprite dựng sẵn `UI/Skin/DropdownArrow.psd` (`AssetDatabase.GetBuiltinExtraResource<Sprite>`), xoay để đổi hướng.
+**Làm:** không dùng `HasCharacter` làm phép kiểm glyph; icon (mũi tên, dấu) vẽ bằng sprite, ví dụ sprite dựng sẵn `UI/Skin/DropdownArrow.psd` (`AssetDatabase.GetBuiltinExtraResource<Sprite>`), xoay để đổi hướng. Chữ UniText: `PrefabAudit.FitTexts` trả ký tự thiếu ở `Missing`, font hệ điều hành vẽ thay cũng tính là thiếu (`docs/Editor/UIReskin.md`).
 
+### Từ dài ngắt ở chỗ đặt ngắt mềm mà cuối dòng không có dấu gạch
+`2026-12` · vấp 1 · đã đo · đúng với UniText 3 và U+00AD
+**Thấy:** đặt U+00AD giữa từ ghép để chữ không bị co; UniText ngắt đúng chỗ, nhưng ảnh chụp ra hai nửa từ không dấu gạch, đọc như viết sai. Tài liệu đã ghi "gạch chỉ hiện khi ngắt thật" và script đo đã cộng bề rộng dấu gạch. **Vì:** chuẩn chữ quy định vẽ dấu gạch ở đó, nên cả tài liệu lẫn script lấy theo chuẩn mà chưa nhìn hình; bộ dàn chữ chỉ làm nửa "cho phép ngắt" và ẩn ký tự đó.
+**Làm:** tính năng chữ lấy từ chuẩn (ngắt mềm, dấu cách không ngắt, chữ ghép) thì chụp một câu có dùng nó bằng `UICapture` trước khi viết vào tài liệu. Khi đo cỡ cho từ sẽ có dấu gạch, thay U+00AD bằng `-` để chừa chỗ. Trong code viết `\u00AD`, không dán ký tự vô hình.
+
+### Tên ngắn hơn lại hiện nhỏ hơn tên dài trong cùng một khung
+`2026-12` · vấp 1 · đã đo · đúng với UniText autosize có xuống dòng
+**Thấy:** một từ 9 chữ cái bị co còn 80%, trong khi tên ba từ dài 12 ký tự vẫn đủ cỡ; ước theo tổng số chữ thì sai cả hai. **Vì:** autosize co tới khi từ dài nhất nằm nguyên trên một dòng; tổng độ dài chỉ ảnh hưởng số dòng.
+**Làm:** muốn chữ to lên thì rút ngắn hay cho ngắt từ dài nhất. Nghiệm thu nhiều chuỗi bằng `PrefabAudit.FitTexts` (cỡ còn lại, từng dòng, tràn), không viết lại thuật toán co và không tự so `MeasureText` với khung: nó làm tròn bề rộng lên số nguyên, nên chữ đặt trong world (rộng một hai đơn vị) thì chuỗi nào cũng thành tràn.
 
 ### Thêm con vào hàng do LayoutGroup xếp, lưu xong chữ cạnh nó biến mất
 `2026-12` · vấp 1 · đã đo · đúng với UI Text cũ tràn dọc `Truncate`, cha có LayoutGroup điều khiển cỡ con

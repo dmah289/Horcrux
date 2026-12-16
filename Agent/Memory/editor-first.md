@@ -54,3 +54,8 @@
 `2026-11` · vấp 1 · đã đo · đúng với `script eval` của `com.unity.pipeline` 1.0
 **Thấy:** `JsonUtility.FromJson<T>` với class `[Serializable]` khai trong script eval trả object mà mọi field là mặc định, kèm cảnh báo CS0649; dòng dùng field ném `NullReferenceException`. **Vì:** class khai trong script eval là nested type của class script, `JsonUtility` không điền.
 **Làm:** kiểu dữ liệu đọc từ JSON đặt trong assembly của tool, eval chỉ gọi hàm; đo một lần thì đọc bằng regex.
+
+### Scene vừa lưu có thêm object gốc lạ mang tên object của một test EditMode
+`2026-12` · vấp 1 · đã đo · đúng với test EditMode gọi API Editor có ghi Undo (`ComponentUtility.PasteComponentAsNew`, `Undo.*`) trên object tạm
+**Thấy:** test xanh và đã `DestroyImmediate` object trong `finally`, mà sau lượt chạy object đó nằm ở gốc scene đang mở, `isDirty` vẫn false; lần lưu scene kế tiếp ghi luôn nó vào file. **Vì:** Test Runner hoàn tác Undo sau khi chạy, dựng lại object mà thao tác Undo đó từng chạm *(suy luận; chạy riêng test ấy thì lặp lại được)*.
+**Làm:** trước khi lưu scene sau một lượt test, nạp lại scene từ đĩa rồi mới sửa, và đọc diff tìm object gốc mới. Test dùng API có ghi Undo thì `Undo.ClearUndo` object tạm trước khi huỷ.

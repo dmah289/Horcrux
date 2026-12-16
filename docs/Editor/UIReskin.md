@@ -70,7 +70,17 @@ Cách dùng chúng trong một task reskin ở `Agent/Skills/ui-reskin/SKILL.md`
 | `RevertOverrides(string prefabPath, Func<string, bool> select, bool apply = false)` | gỡ override có dòng được `select` chọn; `apply` false chỉ in. Override bắt buộc không bao giờ gỡ |
 | `PruneNoise(string prefabPath, bool apply = false)` | `RevertOverrides` với mọi dòng `~` |
 | `TextFit(string folder)` | soát chữ đổi theo dữ liệu có co trong vùng art: mỗi prefab có UniText một khối, mỗi chữ `node \| size s \| auto min-max` (hay `auto off`) `\| set by Type.field`. Chữ do code ghi là chữ có script giữ reference tới nó hay GameObject của nó, hoặc script không phải UI cùng object. Dòng nghi mở đầu `!`: `fixed` (code ghi mà tắt autosize) · `image rect` (autosize mà phủ đúng rect Image cha, co trong cả art nên đè viền). Script ở prefab khác, scene, hay ghi qua `Find` thì không thấy: chữ không cờ chưa chắc tĩnh |
+| `FitTexts(string prefabPath, string nodePath, IEnumerable<string> texts)` | đặt từng chuỗi vào chữ UniText ở `nodePath` (đường dẫn như dòng của `TextFit`), để chính UniText co và ngắt dòng, trả `List<TextFitSample>` theo đúng thứ tự; prefab không lưu. Dùng khi một khung nhận nhiều chuỗi: tên dài nhất, bản dịch. Không có UniText ở đó thì `ArgumentException` |
 | `ApplyOverrides(string prefabPath, Func<string, bool> select, string targetPath, bool apply = false)` | đẩy override có dòng được `select` chọn lên `targetPath` trong chuỗi gốc (variant lên base, base tầng giữa): override rời `prefabPath`, mọi variant khác của target nhận giá trị. `apply` false chỉ in. `targetPath` ngoài chuỗi gốc của một dòng được chọn thì `ArgumentException` trước khi ghi. Sửa cho một nhóm variant thì đẩy lên gốc hẹp nhất phủ đúng nhóm; reference tới object chỉ có ở variant không đẩy được |
+
+`TextFitSample`:
+
+| Field | Nghĩa |
+|---|---|
+| `Scale` | cỡ vẽ ra chia cỡ author (cỡ tối đa khi autosize). UniText co tới khi **từ dài nhất** nguyên trên một dòng, nên một từ 15 chữ nhỏ hơn câu ba từ ngắn |
+| `Lines` | chữ từng dòng. Dòng kết bằng U+00AD không được vẽ dấu gạch; cần chừa chỗ cho dấu gạch thì đo chuỗi đã thay U+00AD bằng `-` |
+| `Overflows` | khối chữ vẫn lớn hơn khung dù đã co, đúng cả với chữ trong world chỉ rộng một hai đơn vị. |
+| `Missing` | ký tự không font nào trong font stack có; font hệ điều hành vẽ thay cũng tính là thiếu, vì máy người chơi có thể không có font đó |
 
 Dòng override: `~ variant | boosters/booster_1:RectTransform.m_AnchoredPosition.x = 12`
 
@@ -211,7 +221,8 @@ nhau, `exclude` tính trong khối, vùng ra ngoài ảnh thì ném, phóng khô
 chép PPU, border, override Android, gọi lại sau khi art đổi giữ GUID, nguồn đặc thì ném. Asset tạm ở
 `Assets/HorcruxUIReskinTestTemp`, xoá sau mỗi test. `Tests/EditMode/TextFitAuditTests.cs`: `InnerRegion` ra đúng lòng gradient
 trong viền (so với seed thay vì pixel kề thì lòng bị cắt), seed trên viền ra dải viền, seed ngoài ảnh thì ném; `TextFit` chỉ đánh
-dấu chữ autosize phủ rect Image và chữ script giữ mà cỡ cố định, chữ autosize thụt vào và nhãn tĩnh không cờ. `Tests/EditMode/HiddenArtTests.cs`: `List` gom theo object tắt ngoài cùng;
+dấu chữ autosize phủ rect Image và chữ script giữ mà cỡ cố định, chữ autosize thụt vào và nhãn tĩnh không cờ; `FitTexts` co từ rộng hơn khung
+mà không ngắt giữa từ, tách ở U+00AD, báo tràn và ký tự thiếu font, không báo tràn oan ở chữ cỡ world, không lưu prefab. Máy không có `arial.ttf` thì ca `FitTexts` bị bỏ qua. `Tests/EditMode/HiddenArtTests.cs`: `List` gom theo object tắt ngoài cùng;
 `Clear` chạy thử không đổi, gỡ thật chỉ thành override của variant, từ chối gốc đang bật; art đã gỡ trên variant không còn trong
 `AtlasAudit.Usage`.
 

@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using Horcrux.Editor.Common;
+using Horcrux.Editor.Probe;
 using LightSide;
 using UnityEditor;
 using UnityEngine;
@@ -120,6 +122,24 @@ namespace Horcrux.Editor.UIReskin
                 ReadOnly(path, root => AppendTextFit(sb, path, root));
             }
             return sb.ToString();
+        }
+
+        /// <summary>
+        /// Đặt lần lượt từng chuỗi vào chữ UniText ở nodePath (đường dẫn như dòng của <see cref="TextFit"/>), để chính UniText co và
+        /// ngắt dòng trong khung chữ đó, rồi đọc kết quả. Prefab không bị lưu.
+        /// </summary>
+        public static List<TextFitSample> FitTexts(string prefabPath, string nodePath, IEnumerable<string> texts)
+        {
+            var samples = new List<TextFitSample>();
+            ReadOnly(prefabPath, root =>
+            {
+                var node = nodePath == root.name ? root.transform : PrefabEdit.Child(root, nodePath);
+                if (!node.TryGetComponent<UniTextBase>(out var text))
+                    throw new ArgumentException(nodePath + " không có UniText");
+                foreach (var value in texts)
+                    samples.Add(FitText(text, value));
+            });
+            return samples;
         }
 
         /// <summary>
@@ -267,6 +287,69 @@ namespace Horcrux.Editor.UIReskin
             }
         }
 
+        // UniText ngừng co khi chiều cao còn lố dưới 0.01 đơn vị; chặt hơn thì chữ nó coi là vừa bị báo tràn.
+        private const float FitTolerance = 0.011f;
+
+        private static TextFitSample FitText(UniTextBase text, string value)
+        {
+            text.Text = value;
+            // Lượt co và ngắt dòng của chính UniText; MeasureText chỉ trả cỡ khối chữ, không trả cỡ chữ và từng dòng.
+            PlayProbe.Call(text, "EnsureLayoutFit");
+
+            // Đọc hết buffer trước MeasureText: lượt đo chạy lại layout trên cùng buffer. Bề rộng lấy từ dòng vì MeasureText
+            // làm tròn nó lên số nguyên, chữ đặt trong world chỉ rộng một hai đơn vị thì chuỗi nào cũng thành tràn.
+            var scale = text.CurrentFontSize / (text.AutoSize ? text.MaxFontSize : text.FontSize);
+            var lines = ReadLines(text.Buffers);
+            var missing = MissingGlyphs(text);
+            var width = LineWidth(text.Buffers, text.CurrentFontSize) + text.Padding.x + text.Padding.z;
+
+            var rect = text.rectTransform.rect;
+            var height = text.MeasureText(new TextMeasureOptions { maxWidth = rect.width, maxHeight = rect.height }).y;
+            return new TextFitSample(value, scale, lines,
+                width > rect.width + FitTolerance || height > rect.height + FitTolerance, missing);
+        }
+
+        private static float LineWidth(UniTextBuffers buffers, float fontSize)
+        {
+            var width = 0f;
+            for (var i = 0; i < buffers.lines.count; i++)
+                width = Mathf.Max(width, buffers.lines[i].width + buffers.lines[i].startMargin);
+            return width * buffers.GetGlyphScale(fontSize);
+        }
+
+        private static string[] ReadLines(UniTextBuffers buffers)
+        {
+            var lines = new string[buffers.lines.count];
+            for (var i = 0; i < lines.Length; i++)
+            {
+                var range = buffers.lines[i].range;
+                var line = new StringBuilder();
+                for (var c = range.start; c < range.End; c++)
+                    line.Append(char.ConvertFromUtf32(buffers.codepoints[c]));
+                lines[i] = line.ToString().TrimEnd();
+            }
+            return lines;
+        }
+
+        // font hệ điều hành vẽ thay thì máy người chơi ra hình khác hay ô trống, nên tính là thiếu
+        private static string MissingGlyphs(UniTextBase text)
+        {
+            var missing = "";
+            var provider = text.FontProvider;
+            var codepoints = text.Buffers.codepoints;
+            for (var i = 0; i < codepoints.count; i++)
+            {
+                var symbol = char.ConvertFromUtf32(codepoints[i]);
+                if (missing.Contains(symbol) || char.IsWhiteSpace(symbol, 0) ||
+                    CharUnicodeInfo.GetUnicodeCategory(symbol, 0) is UnicodeCategory.Control or UnicodeCategory.Format)
+                    continue;
+                var font = provider.GetFont(provider.FindFontForCodepoint(codepoints[i]));
+                if (font == null || PlayProbe.Field<bool>(font, "isSystemFont") || font.GetGlyphIndexForUnicode((uint)codepoints[i]) == 0)
+                    missing += symbol;
+            }
+            return missing;
+        }
+
         // script không phải UI cùng object (bản địa hoá, bộ đếm) thường ghi chữ qua GetComponent, không qua ô kéo thả
         private static string ScriptOnSameObject(GameObject go)
         {
@@ -412,5 +495,32 @@ namespace Horcrux.Editor.UIReskin
 
         private static string PathOf(GameObject root, Transform t) =>
             t == root.transform ? root.name : AnimationUtility.CalculateTransformPath(t, root.transform);
+    }
+
+    /// <summary>Một chuỗi sau khi UniText co và ngắt dòng trong khung chữ của prefab.</summary>
+    public readonly struct TextFitSample
+    {
+        public readonly string Text;
+
+        /// <summary>Cỡ chữ vẽ ra chia cỡ author (cỡ tối đa khi autosize); 1 là không bị co.</summary>
+        public readonly float Scale;
+
+        /// <summary>Chữ từng dòng, để thấy từ bị ngắt giữa chừng. Dòng kết bằng U+00AD không được vẽ dấu gạch.</summary>
+        public readonly string[] Lines;
+
+        /// <summary>Chữ vẫn lớn hơn khung dù đã co.</summary>
+        public readonly bool Overflows;
+
+        /// <summary>Ký tự không font nào trong font stack có; rỗng là đủ.</summary>
+        public readonly string Missing;
+
+        public TextFitSample(string text, float scale, string[] lines, bool overflows, string missing)
+        {
+            Text = text;
+            Scale = scale;
+            Lines = lines;
+            Overflows = overflows;
+            Missing = missing;
+        }
     }
 }

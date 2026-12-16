@@ -88,7 +88,79 @@ namespace Horcrux.Tests
                 PrefabAudit.TextFit(Folder));
         }
 
-        private static UniTextBase AddText(Transform parent, string name, Vector2 inset, bool autoSize)
+        // Khung 200x120, cỡ 40: bốn chữ m vừa một dòng, mười chữ m rộng hơn khung, hai dòng vừa chiều cao, năm dòng thì không.
+        [Test]
+        public void FitTexts_ReadsShrinkLinesAndOverflowFromUniTextItself()
+        {
+            var prefab = Folder + "/tag.prefab";
+            var root = new GameObject("tag", typeof(RectTransform));
+            try
+            {
+                var font = CreateFont();
+                ((RectTransform)root.transform).sizeDelta = new Vector2(200, 120);
+                SetFont(AddText(root.transform, "auto", Vector2.zero, true), font);
+                SetFont(AddText(root.transform, "fixed", Vector2.zero, false), font);
+                // chữ đặt trong world: khung 1.5x1.2 đơn vị, cỡ 0.4
+                SetFont(AddText(root.transform, "world", new Vector2(99.25f, 59.4f), true, 0.4f), font);
+                PrefabUtility.SaveAsPrefabAsset(root, prefab);
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+            }
+            var written = File.ReadAllText(prefab);
+
+            var auto = PrefabAudit.FitTexts(prefab, "auto", new[] { "mmmm", "mmmm mmmm", "mmmmmmmmmm", "mmmm\u00ADmmmm" });
+            AssertFit(auto[0], 1f, "mmmm");
+            AssertFit(auto[1], 1f, "mmmm", "mmmm");
+            Assert.That(auto[2].Scale, Is.InRange(0.25f, 0.95f), "từ rộng hơn khung thì co");
+            Assert.AreEqual(new[] { "mmmmmmmmmm" }, auto[2].Lines, "co chứ không ngắt giữa từ");
+            AssertFit(auto[3], 1f, "mmmm\u00AD", "mmmm");
+
+            var world = PrefabAudit.FitTexts(prefab, "world", new[] { "mmmm", "mmmm mmmm", "mmmmmmmmmm" });
+            AssertFit(world[0], 1f, "mmmm");
+            AssertFit(world[1], 1f, "mmmm", "mmmm");
+            Assert.IsFalse(world[2].Overflows, "co xong thì vừa khung");
+
+            var tooTall = PrefabAudit.FitTexts(prefab, "fixed", new[] { "mmmm mmmm mmmm mmmm mmmm" })[0];
+            Assert.AreEqual(1f, tooTall.Scale);
+            Assert.AreEqual(5, tooTall.Lines.Length);
+            Assert.IsTrue(tooTall.Overflows);
+
+            // U+E123 thuộc vùng dùng riêng, font chữ thường không có
+            Assert.AreEqual("", auto[3].Missing, "ngắt mềm không phải ký tự thiếu");
+            Assert.AreEqual("\uE123", PrefabAudit.FitTexts(prefab, "auto", new[] { "m\uE123m\uE123" })[0].Missing);
+            Assert.AreEqual(written, File.ReadAllText(prefab), "prefab không bị lưu");
+            Assert.Throws<System.ArgumentException>(() => PrefabAudit.FitTexts(prefab, "tag", new[] { "m" }));
+        }
+
+        // UniText không gán font thì không dàn dòng nào. Lấy font của máy để test không cần asset font trong repo.
+        private static UniTextFont CreateFont()
+        {
+            var path = System.Array.Find(Font.GetPathsToOSFonts(),
+                p => Path.GetFileName(p).Equals("arial.ttf", System.StringComparison.OrdinalIgnoreCase));
+            if (path == null)
+                Assert.Ignore("máy không có arial.ttf");
+            var font = UniTextFont.CreateFontAsset(File.ReadAllBytes(path));
+            AssetDatabase.CreateAsset(font, Folder + "/font.asset");
+            return font;
+        }
+
+        private static void SetFont(UniTextBase text, UniTextFont font)
+        {
+            var so = new SerializedObject(text);
+            so.FindProperty("font").objectReferenceValue = font;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static void AssertFit(TextFitSample sample, float scale, params string[] lines)
+        {
+            Assert.AreEqual(scale, sample.Scale, 1e-3f, sample.Text);
+            Assert.AreEqual(lines, sample.Lines);
+            Assert.IsFalse(sample.Overflows, sample.Text);
+        }
+
+        private static UniTextBase AddText(Transform parent, string name, Vector2 inset, bool autoSize, float size = 40)
         {
             var go = new GameObject(name, typeof(RectTransform));
             var rect = (RectTransform)go.transform;
@@ -99,10 +171,10 @@ namespace Horcrux.Tests
             rect.offsetMax = -inset;
             var text = go.AddComponent<UniText>();
             var so = new SerializedObject(text);
-            so.FindProperty("fontSize").floatValue = 40;
+            so.FindProperty("fontSize").floatValue = size;
             so.FindProperty("autoSize").boolValue = autoSize;
-            so.FindProperty("minFontSize").floatValue = 10;
-            so.FindProperty("maxFontSize").floatValue = 40;
+            so.FindProperty("minFontSize").floatValue = size / 4;
+            so.FindProperty("maxFontSize").floatValue = size;
             so.ApplyModifiedPropertiesWithoutUndo();
             return text;
         }
