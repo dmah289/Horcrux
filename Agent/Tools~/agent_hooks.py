@@ -113,6 +113,12 @@ def segments(command):
     return [[restore(t) for t in seg.split()] for seg in SEP.split(text) if seg.strip()]
 
 
+def native(path):
+    """Đường dẫn trong lệnh shell về dạng của hệ điều hành: Git Bash viết ổ đĩa là `/d/x`, pathlib trên Windows hiểu thành
+    `D:/d/x` — thư mục không có, mọi câu hỏi git ở đó trả rỗng và phép kiểm im lặng bỏ qua."""
+    return re.sub(r"^/([a-zA-Z])(?=/|$)", r"\1:/", path) if os.name == "nt" else path
+
+
 def git_calls(command, cwd):
     """(thư mục chạy, lệnh con, tham số) cho mỗi lần gọi git; theo `cd`, `Set-Location`, `-C`."""
     here = pathlib.Path(cwd)
@@ -120,14 +126,14 @@ def git_calls(command, cwd):
         if not toks:
             continue
         if toks[0] in ("cd", "Set-Location", "pushd") and len(toks) > 1:
-            here = (here / toks[-1]).resolve()
+            here = (here / native(toks[-1])).resolve()
             continue
         if pathlib.PurePath(toks[0]).name.lower() not in ("git", "git.exe"):
             continue
         i, where = 1, here
         while i < len(toks) and toks[i].startswith("-"):
             if toks[i] == "-C" and i + 1 < len(toks):
-                where = (where / toks[i + 1]).resolve()
+                where = (where / native(toks[i + 1])).resolve()
             i += 2 if toks[i] in GIT_OPT_VALUE else 1
         if i < len(toks):
             yield where, toks[i], toks[i + 1:]
@@ -266,7 +272,7 @@ def pre_shell(data):
             return deny(data, "git-commit-all", command,
                         "`git commit -a` lấy mọi file đã sửa. Commit theo pathspec: `git commit -m … -- <paths>`.")
         if "--" in args:
-            paths = [where / p for p in args[args.index("--") + 1:]]
+            paths = [where / native(p) for p in args[args.index("--") + 1:]]
         elif any(a.startswith("--pathspec-from-file") for a in args) or in_merge(where):
             continue
         else:
@@ -801,6 +807,7 @@ def selftest():
         if not any("VƯỢT TRẦN" in e for e in agent_errors(top, [own], check)):
             bad.append("file Horcrux vượt trần mà không bị chặn")
         bad += selftest_hand_replace() + selftest_editor_setting(project) + selftest_stop(project)
+        bad += selftest_git_dir(top)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     for b in bad:
@@ -821,6 +828,23 @@ def selftest_hand_replace():
     ]
     return [f"hand-replace {'sót' if want else 'bắt nhầm'}: {cmd[:50]!r}"
             for cmd, want in cases if bool(hand_replace(cmd)) != want]
+
+
+def selftest_git_dir(top):
+    """Thư mục chạy git phải là `top` dù lệnh viết đường dẫn kiểu Windows hay Git Bash: sai thì commit merge bị chặn nhầm
+    và commit thường lọt qua lệnh kiểm bộ Agent/ mà không báo gì."""
+    win = top.resolve().as_posix()
+    forms = [win]
+    if os.name == "nt":
+        forms.append(f"/{win[0].lower()}{win[2:]}")
+    bad = []
+    for form in forms:
+        for cmd in (f"cd {form} && git commit -m x", f'cd "{form}" && git commit -m x', f"git -C {form} commit -m x",
+                    f"cd {form}/Agent && cd .. && git commit -m x"):
+            got = [where for where, _, _ in git_calls(cmd, str(top.parent))]
+            if got != [top.resolve()]:
+                bad.append(f"thư mục git, {cmd[:60]!r}: {got}")
+    return bad
 
 
 def selftest_stop(project):
