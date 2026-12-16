@@ -283,6 +283,11 @@ run_filter() {
     echo "tests $label: chưa xong sau $TIMEOUT s. Editor có hộp thoại đang mở (scene chưa lưu thì Test Runner hỏi lưu và đứng chờ)? Không có thì tăng --timeout"; FAIL="$FAIL tests"; return 1
   fi
   if [ -z "$(echo "$RAW" | jfield Summary.Total)" ]; then echo "tests $label: không đọc được kết quả"; echo "$RAW" | head -c 600; echo; FAIL="$FAIL tests"; return 1; fi
+  # Vào Play giữa lượt test: Test Runner ném trước khi có cây test, CLI vẫn trả lượt "xong" với 0 test. Đi tiếp thì in 0 fail,
+  # và mốc fail bị ghi đè bằng danh sách rỗng. Bộ lọc theo lớp thì 0 test là thật (lớp helper trong file test).
+  if [ "$ftype" = "assembly" ] && [ "$(echo "$RAW" | jfield Summary.Total)" = "0" ]; then
+    echo "tests $label: 0 test chạy — Editor vào Play giữa lượt, hoặc assembly không có test. Dừng Play rồi chạy lại"; FAIL="$FAIL tests"; return 1
+  fi
 }
 
 # Lựa chọn: dòng "all<TAB>asm" hoặc "class<TAB>asm<TAB>lớp"; "note" in ra cho người đọc.
