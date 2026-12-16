@@ -1,9 +1,9 @@
 # workflow — kinh nghiệm
 
-### Một check nối qua `| tail` rồi `&&` không chặn được lệnh sau nó
-`2026-11` · vấp 1 · đã đo · đúng với check và commit chung một chuỗi `&&`
-**Thấy:** `check_agent.py all | tail -1 && git commit …` commit một file vượt trần trong khi check in `lỗi: 1`. **Vì:** exit status của pipeline là của lệnh cuối (`tail`, luôn 0), mà check in lỗi chứ không thoát khác 0.
-**Làm:** chạy check riêng, đọc dòng `lỗi:`, rồi commit ở lệnh khác.
+### Lệnh kiểm nối qua `| tail`, `| grep` báo như xanh trong khi có ca đỏ
+`2026-12` · vấp 2 · đã đo
+**Thấy:** `check_agent.py all | tail -1 && git commit …` commit file vượt trần. Vấp 2: `selftests.py run | grep -v "^ok"` chỉ in `Binary file … matches`, che ca đỏ. **Vì:** mã thoát của pipeline là của lệnh cuối · output có một byte NUL thì `grep` coi là nhị phân, giấu dòng khớp, vẫn thoát 0 (chữ Việt UTF-8 thì không).
+**Làm:** ghi output ra file, đọc mã thoát của lệnh kiểm, lọc file bằng `grep -a`; commit ở lệnh khác. Đề xuất nâng ②: hook nhắc khi lệnh kiểm nối vào `tail`, `grep`.
 
 ### Tiến trình con `&` trong một lệnh shell nền chết cùng lệnh
 `2026-11` · vấp 1 · đã đo
