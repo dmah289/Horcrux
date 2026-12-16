@@ -64,6 +64,15 @@ namespace Horcrux.Editor.Probe
             }
         }
 
+        /// <summary>Chụp cả màn một ảnh, thu nhỏ nguyên lần rồi ghi ra pngPath; thư mục chưa có thì tạo.</summary>
+        public static async UniTask ShootAsync(string pngPath, int shrink, CancellationToken ct)
+        {
+            using var sheet = new FrameSheet(default, shrink);
+            await sheet.CaptureAsync(ct);
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(pngPath)));
+            sheet.Save(pngPath, 1);
+        }
+
         public void Save(string pngPath, int columns)
         {
             var sheet = Compose(_shots, columns);

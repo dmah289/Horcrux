@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Horcrux.Editor.Probe;
+using LightSide;
 using NUnit.Framework;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -115,6 +116,31 @@ namespace Horcrux.Tests
             Assert.AreEqual("dim: nghỉ=1.000 đỉnh=0.500 nhịp=2 dài=0.60s lệch pha=0.000", lines[1]);
             Assert.AreEqual("late: nghỉ=0.000 đỉnh=10.000 nhịp=2 dài=0.60s lệch pha=0.500", lines[2]);
             Assert.AreEqual("đứng yên: still=3.000", lines[3]);
+        }
+
+        [Test]
+        public void TextDump_ListsEnabledTextsByPath_AndSkips()
+        {
+            var root = Track(new GameObject("text_dump_root"));
+            AddText(root, "b", "second");
+            AddText(root, "a", "first");
+            AddText(root, "debug", "skipped");
+            AddText(root, "off", "inactive").gameObject.SetActive(false);
+            AddText(root, "disabled", "disabled").enabled = false;
+
+            var found = TextDump.Active("debug").FindAll(shown => shown.Path.StartsWith("text_dump_root"));
+
+            Assert.AreEqual("text_dump_root/a=first, text_dump_root/b=second",
+                string.Join(", ", found.ConvertAll(shown => shown.Path + "=" + shown.Text)));
+        }
+
+        private static UniText AddText(GameObject parent, string name, string value)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent.transform, false);
+            var text = go.AddComponent<UniText>();
+            text.Text = value;
+            return text;
         }
 
         private Texture2D Solid(int width, int height, Color32 color)

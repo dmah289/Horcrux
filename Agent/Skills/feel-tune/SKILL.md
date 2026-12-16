@@ -34,6 +34,7 @@ Khi nào được vào Play, khi nào giao developer chơi thử:
 | luồng dừng giữa chừng, Play còn giữ nguyên | `console_digest.py` + `PlayProbe.Field` | đang Play | `Probe.md` |
 | mất hình, lệch lớp, nháy ở một frame | `FrameSheet` | có | `Probe.md` |
 | vật đứng đâu trên màn, cách mép bao nhiêu, ở nhiều cỡ màn, nhiều máy | `ScreenBox` | có | `Probe.md` |
+| màn đang hiện những chữ gì, chữ nào không qua bảng dịch | `TextDump` | có | `Probe.md` |
 | một look ở vài giá trị thông số | `UICapture.Variants` | không | `UIReskin.md` |
 | tiếng "không phát", to nhỏ lệch nhau | nguồn đang phát chưa (`PlayProbe.Field`), rồi audit độ to của catalog audio — file nhỏ hơn mặt bằng hàng chục dB nghe như không phát: sửa file, không sửa code | không | tài liệu hệ audio |
 | FPS, giật, nóng máy chỉ thấy trên máy thật; build đang cài có bản sửa chưa | DeviceProbe `play --fps-out`, `summary`, `threads` | trên máy | `DeviceProbe.md` |

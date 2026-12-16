@@ -30,7 +30,7 @@ không theo ngôn ngữ hay miền của việc: công cụ trả lời có th�
 | dựng, soát, chụp prefab UI theo demo; lệch so với ảnh demo theo khối, theo lớp | `UIReskin.md` (`DemoCompare`) |
 | video demo thành khung hình, đoạn động, đường vị trí kèm ease; lệch nhịp với bản quay | `VideoDemo.md` |
 | thư mục ảnh thành atlas; màn nạp atlas nào, texture nào lẻ, thứ gì chép vào nhiều bundle | `SpriteAtlasBuilder.md` |
-| trạng thái nội bộ, số đo, bố cục, ảnh chụp trong Play | `Probe.md` |
+| trạng thái nội bộ, số đo, bố cục, ảnh chụp, chữ đang hiện trong Play; chữ nào không qua bảng dịch | `Probe.md` |
 | ảnh một cửa sổ Editor, Inspector khi Unity bị che | `Probe.md` (`WindowShot`) |
 | refactor có giữ nguyên chuyển động từng frame không | `FeelTrace.md` |
 | FPS, CPU, ảnh màn, phát lại thao tác, logcat, event analytics trên máy Android thật | `DeviceProbe.md` |

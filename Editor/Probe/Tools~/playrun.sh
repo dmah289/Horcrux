@@ -8,6 +8,8 @@
 # Dùng: bash playrun.sh <script .cs> <file ra> [marker] [token] [timeout giây]
 #   marker  chuỗi trong script được thay bằng đường dẫn file ra kiểu Windows, đúng một lần (mặc định __OUT__)
 #   token   chuỗi script trả về ở dòng cuối, để biết eval đã chạy tới cuối (mặc định playrun)
+# VARS="LANG=vi;LEVEL=12" thay __LANG__, __LEVEL__ trong script, cách nhau bằng ;. Script không có chỗ đó, hay còn __TÊN__ chưa
+#   có giá trị, thì dừng trước khi vào Play.
 # KEEP_SAVE=1 giữ PlayerPrefs lượt chạy để lại; mặc định chụp trước Play và trả sau khi thoát Play (PrefsSnapshot).
 # In đường dẫn và cỡ file, phần kết quả trước LOG (tối đa 4 KB, trace thì bỏ), LOG đã bỏ stack trace và gộp dòng lặp, rồi
 # EXIT: lỗi console từ lúc script xong tới khi thoát Play hẳn (OnDestroy, dọn lúc thoát) — LOG không bắt được đoạn này.
@@ -67,12 +69,21 @@ fi
 WORK="$(mktemp -d)"
 OUT="$WORK/out.txt"
 python -X utf8 -I -c '
-import io, sys
+import io, os, re, sys
 script, out, dest, marker, size = sys.argv[1:6]
 src = io.open(script, encoding="utf8").read()
 if src.count(marker) != 1:
     sys.exit("%s phải chứa %s đúng một lần" % (script, marker))
-io.open(dest, "w", encoding="utf8").write(src.replace(marker, out).replace("__SIZE__", size))
+src = src.replace("__SIZE__", size)
+for pair in filter(None, (p.strip() for p in os.environ.get("VARS", "").split(";"))):
+    name, sep, value = pair.partition("=")
+    if not sep or "__%s__" % name not in src:
+        sys.exit("VARS: %s không có chỗ __%s__ (viết TÊN=giá trị)" % (script, name))
+    src = src.replace("__%s__" % name, value)
+left = sorted(set(re.findall("__[A-Z][A-Z0-9_]*?__", src.replace(marker, ""))))
+if left:
+    sys.exit("%s còn %s chưa có giá trị, thêm vào VARS" % (script, ", ".join(left)))
+io.open(dest, "w", encoding="utf8").write(src.replace(marker, out))
 ' "$SCRIPT" "$(cygpath -w "$OUT")" "$WORK/run.cs" "$MARKER" "${SIZE:-${PLAYRUN_SLUG:-}}" || exit 1
 
 cli() { "$U" cmd --project-path "$P" "$@" >/dev/null 2>&1; }

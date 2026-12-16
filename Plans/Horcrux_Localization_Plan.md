@@ -538,6 +538,7 @@ namespace Horcrux.Runtime.Abstractions.Localization
 | code dự án | không đổi dòng `using` nào |
 | kiểm | `verify.sh` bộ đủ của dự án xanh · `Launcher.unity` › `localization_service` còn ô Config · `popup_footer.prefab` còn hai `Localized Text` đủ ô · Console không "Missing script" |
 | đổi ngôn ngữ trong Play | chạy `docs/tools/localization_probe/switch.cs` của dự án (lệnh, bảng đọc kết quả ở `README.md` cạnh nó) trước và sau khi chuyển: hai file ra giống nhau |
+| chữ ở mọi màn | chạy `docs/tools/localization_probe/texts.cs` với `VARS="LANG=en"` trước và sau khi chuyển: `texts_en.tsv` chỉ khác đồng hồ. Script đọc `_fallback`, `_current`, `_texts`, `LanguageChanged` bằng tên: gõ khác tên thì sửa script |
 | Plan này | xoá cùng `.meta`; sửa con trỏ trong `Structure.md` |
 | chơi thử | bảng Kịch bản, qua cheat đổi ngôn ngữ |
 
