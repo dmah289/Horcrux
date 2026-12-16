@@ -12,6 +12,7 @@ Kiểm: `bash "<horcrux>/Editor/CompileCheck/Tools~/verify.sh" --csproj com.horc
 | máy đặt ngôn ngữ không hỗ trợ, hoặc có nhưng chưa phát hành | dùng ngôn ngữ dự phòng | chữ tiếng dự phòng |
 | một câu chưa dịch | lấy câu của tiếng dự phòng, `LogWarning` tên key | câu tiếng dự phòng, không ô trống |
 | key không có ở đâu cả | trả chính key, `LogError` | tên key hiện trên màn: lỗi lộ ra lúc test |
+| caller hỏi bằng `TryGet` key không có ở đâu cả | trả `false`, không log | caller hiện chữ của nó: nội dung mới thêm vẫn có tên trước khi được dịch |
 | câu có `{0}`, caller đưa đủ tham số | `string.Format` | câu đã điền |
 | bản dịch viết hỏng `{0` | trả câu chưa điền, `LogError` | câu còn dấu ngoặc, game không ném |
 | `SetLanguageAsync` mã có trong danh sách, kể cả chưa phát hành | đọc file, đổi ngôn ngữ, báo `LanguageChanged` | nhãn gắn `LocalizedText` đổi ngay |
@@ -32,6 +33,7 @@ LocalizationService ── LocalizationTable.Parse ─► bảng hiện tại + 
       │                                            Implementations/…/LocalizationService.cs
       │                                            Abstractions/…/LocalizationTable.cs
       ├─ Get(key) · Get(key, args) ◄── code: tiêu đề, câu có số
+      ├─ TryGet(key) ◄── code: nội dung có sẵn tên gốc
       ├─ Get(key) ◄── LocalizedText.TryResolve ◄── UniText lúc dựng lại chữ
       │                                            Implementations/…/LocalizedText.cs
       └─ LanguageChanged ──► LocalizedText.Refresh ──► UniText.SetDirty(Text)
@@ -54,14 +56,12 @@ using System.Text;
 namespace Horcrux.Runtime.Abstractions.Localization
 {
     /// <summary>
-    /// Texts of one language, read from a file with one "key, tab, text" per line. In the text, \n is a line break,
-    /// \- an optional hyphenation point, \\ a backslash.
+    /// Texts of one language, read from a file with one "key, tab, text" per line. In the text, \n is a line break
+    /// and \\ a backslash.
     /// </summary>
     public sealed class LocalizationTable
     {
         public static readonly LocalizationTable Empty = new();
-
-        private const char SoftHyphen = '\u00AD';
 
         private readonly Dictionary<string, string> _texts = new();
 
@@ -99,7 +99,7 @@ namespace Horcrux.Runtime.Abstractions.Localization
                 string key = line.Substring(0, tab);
                 if (!TryUnescape(line, tab + 1, buffer, out string text))
                 {
-                    problems.Add($"line {i + 1}: '{key}' has a backslash not followed by n, - or another backslash");
+                    problems.Add($"line {i + 1}: '{key}' has a backslash not followed by n or another backslash");
                     continue;
                 }
 
@@ -131,7 +131,6 @@ namespace Horcrux.Runtime.Abstractions.Localization
                 switch (escaped)
                 {
                     case 'n': buffer.Append('\n'); break;
-                    case '-': buffer.Append(SoftHyphen); break;
                     case '\\': buffer.Append('\\'); break;
                     default: return false;
                 }
@@ -148,10 +147,10 @@ namespace Horcrux.Runtime.Abstractions.Localization
 |---|---|
 | `a.b⇥One` · dòng trống · `c.d⇥Two words`, xuống dòng kiểu Windows | hai key, không problem, chữ không dính `\r` |
 | `key⇥two\nlines` | hai dòng |
-| `key⇥Heißluft\-ballon` | có U+00AD giữa hai mảnh |
+| `key⇥Klima-\nanlage` | `Klima-`, xuống dòng, `anlage` |
 | `key⇥not a break: \\n` | chữ `\n` nguyên văn, không xuống dòng |
 | `good⇥First` · một dòng hỏng · `last⇥Last` | còn `good`, `last`; đúng một problem mở đầu `line 2:` |
-| dòng hỏng là: không có tab · không có key · `\t` · kết bằng `\` · lặp lại `good` | mỗi loại một problem như trên; `good` giữ câu đầu |
+| dòng hỏng là: không có tab · không có key · `\t` · `\-` · kết bằng `\` · lặp lại `good` | mỗi loại một problem như trên; `good` giữ câu đầu |
 | `todo⇥` | không problem, `TryGet` trả `false` |
 
 ## GĐ2 — xong thì code lấy được chữ theo ngôn ngữ máy và đổi ngôn ngữ lúc chạy
@@ -183,6 +182,9 @@ namespace Horcrux.Runtime.Abstractions.Localization
         event Action LanguageChanged;
 
         string Get(string key);
+
+        /// <summary>False when no table has the key, without a log: for content that has its own name until it is translated.</summary>
+        bool TryGet(string key, out string text);
 
         /// <summary>Fills {0}, {1}… A text with broken placeholders comes back unfilled, with an error log.</summary>
         string Get(string key, params object[] args);
@@ -246,17 +248,23 @@ namespace Horcrux.Runtime.Implementations.Localization
 
         public string Get(string key)
         {
-            if (_current.TryGet(key, out string text))
+            if (TryGet(key, out string text))
                 return text;
-
-            if (_fallback.TryGet(key, out text))
-            {
-                Debug.LogWarning($"[Localization]: '{key}' is not translated to '{CurrentLanguage}'", this);
-                return text;
-            }
 
             Debug.LogError($"[Localization]: unknown key '{key}'", this);
             return key;
+        }
+
+        public bool TryGet(string key, out string text)
+        {
+            if (_current.TryGet(key, out text))
+                return true;
+
+            if (!_fallback.TryGet(key, out text))
+                return false;
+
+            Debug.LogWarning($"[Localization]: '{key}' is not translated to '{CurrentLanguage}'", this);
+            return true;
         }
 
         public string Get(string key, params object[] args)
@@ -552,5 +560,4 @@ namespace Horcrux.Runtime.Abstractions.Localization
 | bỏ | service tự lưu ngôn ngữ người chơi chọn | chưa có màn chọn; ai sở hữu lựa chọn thì lưu, rồi gọi `SetLanguageAsync` |
 | bỏ | câu chưa dịch thì ném | một câu sót không được chặn màn hình của người chơi |
 | sau | font riêng theo ngôn ngữ (chữ Hàn, Nhật, Trung) | `SetLanguageAsync` đã bất đồng bộ: chờ font xong rồi mới báo `LanguageChanged` |
-| sau | dấu gạch ở chỗ ngắt `\-` | UniText ngắt ở U+00AD mà không vẽ dấu gạch; cần trước khi phát hành ngôn ngữ đầu tiên có câu dùng `\-` |
 | sau | quy tắc số nhiều | khi có câu mà danh từ đổi theo số: thêm key đuôi `.one`, `.other` |

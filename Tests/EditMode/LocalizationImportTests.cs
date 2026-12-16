@@ -21,9 +21,6 @@ namespace Horcrux.Tests
             "item.1,Chair,a seat,Chaise,Stuhl\n" +
             "item.2,Table,,Table,Tisch\n";
 
-        private static readonly string SoftHyphen = ((char)0x00AD).ToString();
-        private static readonly string ZeroWidthSpace = ((char)0x200B).ToString();
-
         private string _root;
         private Project _project;
 
@@ -58,11 +55,11 @@ namespace Horcrux.Tests
         }
 
         [Test]
-        public void LineBreaksAndSoftHyphens_AreWrittenEscaped()
+        public void LineBreaks_AreWrittenEscaped()
         {
-            Import(Clean.Replace("Stuhl", "\"Holz,\r\nSt" + SoftHyphen + "uhl\""));
+            Import(Clean.Replace("Stuhl", "\"Holz,\r\nSt-\nuhl\""));
 
-            Assert.That(Text("de"), Does.Contain(@"item.1" + "\t" + @"Holz,\nSt\-uhl" + "\n"));
+            Assert.That(Text("de"), Does.Contain(@"item.1" + "\t" + @"Holz,\nSt-\nuhl" + "\n"));
         }
 
         [Test]
@@ -115,7 +112,7 @@ namespace Horcrux.Tests
         [TestCase("item.2,", "menu.play_title,", "hằng số MenuPlayTitle trùng với menu.play.title")]
         [TestCase("item.2,", "text.keys,", "hằng số TextKeys trùng với tên class")]
         [TestCase("Tisch", "STUHL", "\"STUHL\" trùng với item.1 ở dòng 4")]
-        [TestCase("Tisch", @"St\-uhl", "trùng với item.1")]
+        [TestCase("Tisch", @"St-\nuhl", "trùng với item.1")]
         public void BrokenSheet_IsBlocked_AndNoFileChanges(string from, string to, string expected)
         {
             Assert.That(Clean, Does.Contain(from));
@@ -164,9 +161,10 @@ namespace Horcrux.Tests
             AssertWarned(Clean.Replace(from, to), expected);
         }
 
-        [Test]
-        public void InvisibleCharacter_IsWarnedAbout() =>
-            AssertWarned(Clean.Replace("Tisch", "Ti" + ZeroWidthSpace + "sch"), "có ký tự không nhìn thấy U+200B");
+        [TestCase(0x200B, "U+200B", Description = "zero width space")]
+        [TestCase(0x00AD, "U+00AD", Description = "soft hyphen")]
+        public void InvisibleCharacter_IsWarnedAbout(int symbol, string name) =>
+            AssertWarned(Clean.Replace("Tisch", "Ti" + (char)symbol + "sch"), "có ký tự không nhìn thấy " + name);
 
         [Test]
         public void UnknownLanguageWithoutTexts_WritesNoFile()
@@ -329,7 +327,7 @@ namespace Horcrux.Tests
 
             public override bool TryRead(string written, out string text, out string problem)
             {
-                text = written.Replace(@"\n", "\n").Replace(@"\-", SoftHyphen);
+                text = written.Replace(@"\n", "\n");
                 problem = text.Contains(@"\") ? "unknown escape" : "";
                 return problem.Length == 0;
             }

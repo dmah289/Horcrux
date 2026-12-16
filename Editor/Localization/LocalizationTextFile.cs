@@ -12,14 +12,11 @@ namespace Horcrux.Editor.Localization
     /// </summary>
     public static class LocalizationTextFile
     {
-        private const char SoftHyphen = (char)0x00AD;
-
-        /// <summary>Puts a sheet cell on one line: line breaks become \n, invisible soft hyphens become \-.</summary>
+        /// <summary>Puts a sheet cell on one line: line breaks become \n.</summary>
         public static string Escape(string cell) => cell
             .Replace("\r\n", "\n")
             .Replace('\r', '\n')
-            .Replace("\n", @"\n")
-            .Replace(SoftHyphen.ToString(), @"\-");
+            .Replace("\n", @"\n");
 
         /// <summary>Written text per key; empty when the file does not exist.</summary>
         public static Dictionary<string, string> ReadTexts(string path)

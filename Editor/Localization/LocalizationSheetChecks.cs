@@ -10,7 +10,6 @@ namespace Horcrux.Editor.Localization
     /// <summary>Checks on the texts of a sheet that hold for any game. Pure: findings only go into the caller's list.</summary>
     public static class LocalizationSheetChecks
     {
-        private const char SoftHyphen = (char)0x00AD;
         private const int MaxArguments = 16;
 
         private static readonly Regex ArgumentPattern = new(@"\{\d+[^{}]*\}", RegexOptions.CultureInvariant);
@@ -46,7 +45,7 @@ namespace Horcrux.Editor.Localization
 
         /// <summary>
         /// Among the keys picked by owns, blocks two equal texts in one language and warns about two that differ only in
-        /// accents, spaces or punctuation. Letter case never tells texts apart.
+        /// accents, spaces or punctuation. Letter case, or a long word split by a hyphen and a line break, never tells texts apart.
         /// </summary>
         public static void CheckDistinct(LocalizationSheet sheet, Func<string, bool> owns, LocalizationIssues issues)
         {
@@ -109,8 +108,9 @@ namespace Horcrux.Editor.Localization
             if (text.Trim().Length != text.Length)
                 issues.Warn("thừa khoảng trắng ở đầu hoặc cuối câu", row.Line, row.Key, language);
 
+            // Not char.GetUnicodeCategory: it calls the soft hyphen a dash, so one pasted into the sheet would pass unseen.
             var invisible = text
-                .Where(symbol => symbol != SoftHyphen && char.GetUnicodeCategory(symbol) is
+                .Where(symbol => CharUnicodeInfo.GetUnicodeCategory(symbol) is
                     UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator)
                 .Distinct()
                 .Select(symbol => "U+" + ((int)symbol).ToString("X4"))
@@ -121,7 +121,7 @@ namespace Horcrux.Editor.Localization
 
         private static string ExactForm(string text)
         {
-            string visible = text.Replace(SoftHyphen.ToString(), "").Normalize(NormalizationForm.FormC);
+            string visible = text.Replace("-\n", "").Normalize(NormalizationForm.FormC);
             return string.Join(" ", visible.Split((char[])null, StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();
         }
 

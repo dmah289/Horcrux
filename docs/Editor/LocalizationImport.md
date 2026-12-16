@@ -1,6 +1,6 @@
 # LocalizationImport — nhập bản dịch từ CSV, kiểm, sinh hằng số key
 
-Code: `Editor/Localization/` · đọc CSV: `Runtime/Utilities/Common/DelimitedText.cs` (`ReadCsv`).
+Code: `Editor/Localization/` · sửa ô: `Editor/Localization/Tools~/sheet_cells.py` · đọc CSV: `Runtime/Utilities/Common/DelimitedText.cs` (`ReadCsv`).
 
 Chọn file CSV tải từ bảng tính → xem danh sách lỗi và cảnh báo → Nhập. Một lỗi chặn thì không file nào bị ghi.
 
@@ -27,7 +27,7 @@ Chọn file CSV tải từ bảng tính → xem danh sách lỗi và cảnh báo
 
 ```
 CSV ─► DelimitedText.ReadCsv ─► LocalizationSheet.Read ─► LocalizationSheetChecks.CheckTexts
-                                 │ ô → dạng viết (\n, \-)      LocalizationConstants.Check
+                                 │ ô → dạng viết (\n)          LocalizationConstants.Check
                                  │ → project.TryRead           project.Check (tên, font, khung)
                                  ▼                             so với file đang có, stale.tsv
                           hỏng → Sheet = null                          │
@@ -58,7 +58,7 @@ Câu trống không được ghi. Ngôn ngữ có cột mà chưa dịch câu n�
 | key hay câu đang có trong file mà bảng tính không còn | cảnh báo "nhập là mất" |
 | bảng thiếu dòng của `ExpectedTexts`, hoặc câu gốc khác game | cảnh báo |
 | cột không phải mã ngôn ngữ; ngôn ngữ chưa khai; ngôn ngữ đã khai mà không có cột | cảnh báo |
-| `LocalizationSheetChecks.CheckDistinct`, dự án gọi cho nhóm key phải khác nhau | trùng (bỏ hoa thường, `\-`, khoảng trắng): chặn; chỉ khác dấu: cảnh báo |
+| `LocalizationSheetChecks.CheckDistinct`, dự án gọi cho nhóm key phải khác nhau | trùng (bỏ hoa thường, dấu gạch kèm xuống dòng, khoảng trắng): chặn; chỉ khác dấu: cảnh báo |
 
 **Tham số khác câu gốc:** `context` nhắc tới `{1}` thì bản dịch được dùng `{1}` thay `{0}`; số lượng tham số vẫn phải bằng câu gốc.
 
@@ -95,6 +95,27 @@ dịch vẫn đúng thì xoá dòng đó bằng tay.
 | **Chép dòng còn thiếu** | dòng bảng tính chưa có, đúng thứ tự cột của CSV, vào clipboard; dán dưới dòng cuối. Chưa chọn CSV thì chép mọi dòng kèm tiêu đề |
 
 Câu mở đầu bằng dấu ngoặc kép, dấu `=` hay `+` thì bảng tính có thể hiểu khác khi dán: soát lại ô đó.
+
+## Sửa ô từ dòng lệnh
+
+Cho agent: lấy câu cần dịch, điền bản dịch vào CSV theo key. Thay chuỗi thẳng trên CSV dễ hỏng ở ô có dấu phẩy, ngoặc kép, xuống dòng.
+
+```bash
+T="<horcrux>/Editor/Localization/Tools~/sheet_cells.py"
+python -X utf8 -I "$T" get <sheet.csv> --cols key,en,context [--missing fr] [--prefix menu.] > cells.tsv
+python -X utf8 -I "$T" set <sheet.csv> <cells.tsv> [--dry-run]
+python -X utf8 -I "$T" selftest
+```
+
+| Điều | Nghĩa |
+|---|---|
+| dạng TSV | dòng đầu là tên cột, cột đầu của `set` là `key`; xuống dòng trong ô viết `\n` |
+| ô trống khi `set` | giữ nguyên ô đang có; xoá một bản dịch thì sửa trên bảng tính |
+| key, cột lạ, dòng sai số ô | in `LỖI …`, không ghi gì, thoát 1 |
+| dịch ngược mù | `get --cols key,fr,context`: người dịch ngược không thấy câu gốc |
+
+**Nhập không mở cửa sổ** (eval ngoài Play): `var plan = LocalizationImport.CheckFile(csv, new <lớp nối>());` → đọc `plan.Issues.All`,
+`plan.Issues.HasBlocking` → không chặn thì `LocalizationImport.Write(plan)`. `Write` nạp lại asset nên đặt timeout eval từ 120 s.
 
 ## Nghiệm thu
 
