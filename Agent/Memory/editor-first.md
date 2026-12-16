@@ -54,3 +54,8 @@
 `2026-12` · vấp 1 · đã đo · đúng với test EditMode gọi API Editor có ghi Undo (`ComponentUtility.PasteComponentAsNew`, `Undo.*`) trên object tạm
 **Thấy:** test xanh và đã `DestroyImmediate` object trong `finally`, mà sau lượt chạy object đó nằm ở gốc scene đang mở, `isDirty` vẫn false; lần lưu scene kế tiếp ghi luôn nó vào file. **Vì:** Test Runner hoàn tác Undo sau khi chạy, dựng lại object mà thao tác Undo đó từng chạm *(suy luận; chạy riêng test ấy thì lặp lại được)*.
 **Làm:** trước khi lưu scene sau một lượt test, nạp lại scene từ đĩa rồi mới sửa, và đọc diff tìm object gốc mới. Test dùng API có ghi Undo thì `Undo.ClearUndo` object tạm trước khi huỷ.
+
+### Test hay tool quét mọi scene xanh mà sót scene có lỗi
+`2026-12` · vấp 1 · đã đo · đúng với dự án nạp scene qua Addressables hay bundle
+**Thấy:** test soát ô config trong scene xanh; gỡ cố ý dữ liệu mà ba scene dùng thì chỉ một scene bị báo. **Vì:** danh sách lấy từ `EditorBuildSettings.scenes`, ở đó chỉ có scene boot; scene nạp qua Addressables không nằm trong đó. Đòi "quét được ít nhất một ô" vẫn qua nhờ scene boot.
+**Làm:** lấy scene bằng `FindAssets("t:Scene", <thư mục của game>)`; lượt đối chứng gỡ dữ liệu của mọi scene phải quét, rồi soát báo cáo có đủ tên từng scene.
