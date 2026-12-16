@@ -49,3 +49,8 @@
 `2026-12` · vấp 1 · đọc tài liệu · đúng với trạng thái mà nhiều nơi tự phát sự kiện (tutorial, popup, trình diễn)
 **Thấy:** Plan cho hệ gợi ý dừng đếm bằng cờ bật ở sự kiện bắt đầu, tắt ở sự kiện kết thúc của tutorial; review lần theo mọi nơi phát: một luồng thoát sớm chỉ phát bắt đầu (cờ kẹt bật, gợi ý không bao giờ hiện), các luồng cùng loại khác không phát gì (cờ không bật). **Vì:** mỗi nơi phát tự lo cặp của nó; đường thoát sớm, ngoại lệ, huỷ không đi qua lệnh phát kết thúc, và không ai sở hữu trạng thái.
 **Làm:** hỏi trạng thái từ chủ của nó — service bật đồng bộ lúc bắt đầu, tắt trong `finally`; chủ chưa có thì thêm cờ ở chủ, không dựng lại từ sự kiện. Buộc dùng sự kiện thì grep mọi nơi phát và soát từng đường ra (return, ngoại lệ, huỷ) có phát kết thúc.
+
+### Lọc ký tự không nhìn thấy mà dấu ngắt mềm lọt qua
+`2026-12` · vấp 1 · đã đo · đúng với Mono của Unity 6000.0
+**Thấy:** `char.GetUnicodeCategory` trả `DashPunctuation` cho U+00AD, nên phép lọc `Format` bỏ sót; U+200B thì đúng. **Vì:** `char` dùng bảng Latin-1 riêng, lệch Unicode.
+**Làm:** gọi `CharUnicodeInfo.GetUnicodeCategory` (trả `Format`), và cho U+00AD một ca test.

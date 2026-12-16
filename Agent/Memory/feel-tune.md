@@ -49,3 +49,8 @@
 `2026-12` · vấp 1 · đã đo · đúng với Unity 6 Editor (Mono) và đo FPS theo giây trên máy thật
 **Thấy:** FPS tụt đúng lúc bắn nhiều event; eval Editor đo `GC.GetAllocatedBytesForCurrentThread`, `GC.GetTotalMemory` ra 0 byte dù có boxing. **Vì:** mốc bắn trùng popup, chuyển level nên FPS đo popup; Mono của Editor không đếm byte theo luồng.
 **Làm:** trên máy A/B ở màn tĩnh, cùng nhịp chạm: nút có event với chỗ trống, mỗi bên ≥ 7 s, hai vòng. Editor đếm cấp phát bằng `Recorder.Get("GC.Alloc")` (`FilterToCurrentThread`, `sampleBlockCount`).
+
+### Kịch bản Play mở level kế mà đứng ở màn chính
+`2026-12` · vấp 1 · đã đo · đúng với game tự chuyển màn khi đóng popup kết quả
+**Thấy:** nạp level ngay sau khi đóng popup thì kẹt. **Vì:** đóng popup đã gọi chuyển màn, hai lượt tranh nhau; popup hiện muộn hơn cờ hết level.
+**Làm:** chờ popup → đóng → chờ màn chính xong → nạp.

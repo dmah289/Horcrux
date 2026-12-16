@@ -2,6 +2,8 @@ Code: `Editor/VideoDemo/Tools~/video_demo.py`
 
 # VideoDemo — đọc video demo thành ảnh và số
 
+Lệnh `images` ghép ảnh có sẵn thành lưới có nhãn, không cần video.
+
 Biến một video demo (mp4 quay màn hay xuất từ tool dựng) thành thứ agent đọc rẻ: ảnh lưới khung hình có nhãn giây, bảng
 đoạn động và chu kỳ lặp, đường vị trí, scale, alpha của một vật kèm ease PrimeTween gần nhất, mốc xuất hiện của từng lớp, và độ
 lệch nhịp giữa demo với bản quay Unity. Dùng để dựng và chỉnh animation, hiệu ứng theo demo; nghiệm thu cảm giác vẫn là developer chơi thử.
@@ -41,6 +43,7 @@ lệch nhịp giữa demo với bản quay Unity. Dùng để dựng và chỉnh
 
 ```
 video ──► đọc tuần tự (OpenCV) ──┬─► sheet   : khung ở N mốc → cắt roi → ô có nhãn "giây #frame" → lưới PNG
+ảnh, thư mục ảnh ────────────────┼─► images  : cắt roi → ô có nhãn "số tên file" → lưới PNG
                                  ├─► frame   : khung ở mốc → cắt roi → đổi cỡ (--size) → PNG ──► DemoCompare.Diff / SideBySide
                                  ├─► extent  : khung ở mốc − khung nền (--bg) trong roi → pixel lệch > --diff → phân vị cắt mép → khung px
                                  ├─► motion  : ảnh xám rộng 160 px → lệch trung bình giữa hai frame liền e[k] (0–255)
@@ -68,6 +71,7 @@ trên demo thật.
 ```bash
 T="<horcrux>/Editor/VideoDemo/Tools~/video_demo.py"
 python -X utf8 -P "$T" sheet   <video> --out <png> [--from s] [--to s] [--count 12 | --step s] [--cols 6] [--cell 180] [--roi R]
+python -X utf8 -P "$T" images  <ảnh | thư mục> [...] --out <png> [--prefix a,b] [--cols 6] [--cell 250] [--roi R]
 python -X utf8 -P "$T" frame   <video> --at 1.2,3.4 --out-dir <dir> [--size 1080x2340] [--roi R]
 python -X utf8 -P "$T" extent  <video> --at 1.2,3.4 --bg 0.1 [--roi R] [--diff 40] [--trim 1]
 python -X utf8 -P "$T" motion  <video> [--from s] [--to s] [--roi R] [--bin 0.1] [--threshold v]
@@ -81,6 +85,8 @@ python -X utf8 -P "$T" layers  <a> [<b>] --layer tên:R:màu [--layer …] [--a-
 | `--roi x,y,w,h` | vùng gốc trên trái. Số nguyên là pixel video; cả bốn số `<= 1` và có dấu chấm là phần của khung — dùng cho `compare` vì hai video khác cỡ |
 | `--from`, `--to` | khoảng giây đọc |
 | `sheet --step` | giây giữa hai ô; `--step 0.0334` ở video 30 fps là mọi frame — xem từng frame quanh một mốc |
+| `images` | xem nhiều ảnh chụp trong một lần đọc. File chỉ định thẳng giữ thứ tự đã gõ: một màn ở nhiều bản (ngôn ngữ, cỡ màn) cùng `--roi`, `--cols 1` thì chỗ lệch nằm thẳng hàng. Chạy được khi Editor bận; đang dựng trong Editor thì `DemoCompare.ContactSheet` |
+| `images --prefix` | chỉ ảnh trong thư mục có tên mở đầu bằng một trong các chữ này |
 | `frame --size` | đổi cỡ khung xuất ra, ví dụ cỡ Game view để `Diff` |
 | `extent --bg` | giây khung nền: cùng cảnh, vật đo chưa có. Mọi thứ khác nền trong `--roi` đều tính vào khung, nên vùng chỉ ôm vật đo; vật khác cũng đổi (hạt, vật bị lắc) thì thu vùng hoặc chọn mốc chúng đứng yên |
 | `extent --diff`, `--trim` | lệch kênh tối thiểu để tính là khác nền · phần trăm cắt mỗi mép theo phân vị, bỏ chấm hạt, nhiễu nén; `--trim 0` là khung đủ |
@@ -218,7 +224,7 @@ $t_B = k\,t_A + c$ để in nhịp.
 
 ## Nghiệm thu
 
-`selftest` phải xanh hết. Video tổng hợp có các đáp án sau.
+`selftest` phải xanh hết. `images`: lọc và xếp theo tên, đọc tên file có dấu, chỗ trong suốt thành xám, `--roi` theo phần ảnh. Video tổng hợp có các đáp án sau.
 
 **Dựng video:**
 - Vật 80×50 hiện ở 0.3 s: scale 0.2→1 bằng OutBack trong 0.5 s, alpha bằng Linear trong 0.2 s.

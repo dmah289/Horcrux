@@ -7,6 +7,7 @@
   video_demo.py track   <video> --roi R --ref t [--bg t] [--from s] [--to s] [--csv <file>]
   video_demo.py compare <a> <b> [--roi R] [--out <png>] [--count N] [--max-lag s] [--tempo k]
   video_demo.py layers  <a> [<b>] --layer tên:R:màu [--layer …] [--a-from s] [--a-zero s] [--b-from s] [--b-zero s]
+  video_demo.py images  <ảnh | thư mục> [...] --out <png> [--prefix a,b] [--cols C] [--cell W] [--roi R]
   video_demo.py selftest
 
 R là vùng x,y,w,h gốc trên trái: số nguyên là pixel của video, cả bốn số <= 1 là phần của khung (dùng chung cho hai video khác cỡ).
@@ -188,6 +189,48 @@ def cmd_sheet(args):
     print(v.header())
     print('sheet: %s  %d ô, %dx%d, roi %s' % (args.out, len(cells), sheet.shape[1], sheet.shape[0], ','.join(map(str, roi))))
     print('mốc: ' + ' '.join('%.2f' % (i / v.fps) for i in idx if i in frames))
+
+
+def read_image(path):
+    """Ảnh BGR; nền trong suốt ghép lên xám. Qua imdecode vì cv2.imread trên Windows không mở được tên file có dấu."""
+    img = cv2.imdecode(np.fromfile(path, np.uint8), cv2.IMREAD_UNCHANGED)
+    if img is None:
+        sys.exit('video_demo: không đọc được ảnh %s' % path)
+    if img.ndim == 2:
+        return cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
+    if img.shape[2] == 4:
+        alpha = img[:, :, 3:].astype(np.float32) / 255
+        return (img[:, :, :3] * alpha + 128 * (1 - alpha)).round().astype(np.uint8)
+    return img
+
+
+def image_paths(sources, prefixes):
+    """Thư mục mở thành mọi ảnh trong nó theo tên; file chỉ định thẳng thì giữ thứ tự và không lọc."""
+    out = []
+    for source in sources:
+        if not os.path.isdir(source):
+            out.append(source)
+            continue
+        names = sorted(n for n in os.listdir(source) if n.lower().endswith(('.png', '.jpg', '.jpeg')))
+        out += [os.path.join(source, n) for n in names if not prefixes or n.startswith(tuple(prefixes))]
+    return out
+
+
+def cmd_images(args):
+    paths = image_paths(args.sources, [p for p in args.prefix.split(',') if p])
+    if not paths:
+        sys.exit('video_demo: không có ảnh nào khớp')
+    cells = []
+    for i, path in enumerate(paths):
+        img = read_image(path)
+        name = os.path.splitext(os.path.basename(path))[0]
+        # putText chỉ vẽ được ASCII: tên có dấu thì nhãn còn số thứ tự, tên đọc ở danh sách in ra
+        label = '%d %s' % (i, name) if name.isascii() else '%d' % i
+        cells.append(label_cell(crop(img, parse_roi(args.roi, img.shape[1], img.shape[0])), label, args.cell))
+        print('%d: %s %dx%d' % (i, path, img.shape[1], img.shape[0]))
+    sheet = compose(cells, args.cols)
+    write_png(args.out, sheet)
+    print('images: %s  %d ô, %dx%d' % (args.out, len(cells), sheet.shape[1], sheet.shape[0]))
 
 
 def cmd_frame(args):
@@ -1293,6 +1336,34 @@ def test_layers():
     print('layers: mọi phép kiểm khớp đáp án dựng sẵn')
 
 
+def test_images():
+    import tempfile
+    fails = []
+
+    def check(cond, msg):
+        print('  %s %s' % ('ok  ' if cond else 'SAI ', msg))
+        if not cond:
+            fails.append(msg)
+
+    with tempfile.TemporaryDirectory(prefix='video_demo_') as root:
+        def save(name, img):
+            cv2.imencode('.png', img)[1].tofile(os.path.join(root, name))
+
+        half = np.zeros((40, 20, 4), np.uint8)
+        half[:20] = (0, 0, 255, 255)
+        save('b.png', half)
+        save('a_đỏ.png', np.full((40, 20, 3), (255, 0, 0), np.uint8))
+        save('c.png', half)
+        got = [os.path.basename(p) for p in image_paths([root], ['a', 'b'])]
+        check(got == ['a_đỏ.png', 'b.png'], 'images: lọc theo đầu tên, xếp theo tên (%s)' % got)
+        check(read_image(os.path.join(root, 'a_đỏ.png'))[0, 0].tolist() == [255, 0, 0], 'images: đọc được tên file có dấu')
+        img = read_image(os.path.join(root, 'b.png'))
+        check(img[0, 0].tolist() == [0, 0, 255] and img[30, 0].tolist() == [128] * 3, 'images: chỗ trong suốt thành xám')
+        check(crop(img, parse_roi('0,0.5,1.0,0.5', 20, 40)).shape[:2] == (20, 20), 'images: --roi theo phần ảnh')
+    if fails:
+        sys.exit('images: %d phép kiểm sai' % len(fails))
+
+
 # ---------------------------------------------------------------- CLI
 
 def main():
@@ -1313,6 +1384,15 @@ def main():
     sp.add_argument('--cols', type=int, default=6)
     sp.add_argument('--cell', type=int, default=180, help='bề rộng mỗi ô (px)')
     sp.set_defaults(fn=cmd_sheet)
+
+    sp = sub.add_parser('images', help='ghép ảnh có sẵn thành lưới có nhãn tên file')
+    sp.add_argument('sources', nargs='+', help='ảnh, hoặc thư mục ảnh')
+    sp.add_argument('--out', required=True)
+    sp.add_argument('--prefix', default='', help='chỉ ảnh trong thư mục có tên mở đầu bằng một trong các chữ này, cách nhau dấu phẩy')
+    sp.add_argument('--roi', default=None, help='cắt cùng một vùng ở mọi ảnh')
+    sp.add_argument('--cols', type=int, default=6)
+    sp.add_argument('--cell', type=int, default=250, help='bề rộng mỗi ô (px)')
+    sp.set_defaults(fn=cmd_images)
 
     sp = sub.add_parser('frame', help='xuất khung hình PNG ở các mốc giây')
     sp.add_argument('video')
@@ -1380,7 +1460,7 @@ def main():
     sp.set_defaults(fn=cmd_layers)
 
     sp = sub.add_parser('selftest', help='đối chiếu bảng ease với PrimeTween, rồi đo video tổng hợp đã biết đáp án')
-    sp.set_defaults(fn=lambda a: (test_eases(), test_video(), test_layers(), test_extent()))
+    sp.set_defaults(fn=lambda a: (test_eases(), test_video(), test_layers(), test_extent(), test_images()))
 
     args = p.parse_args()
     args.fn(args)

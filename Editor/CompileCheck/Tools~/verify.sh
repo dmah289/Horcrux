@@ -324,7 +324,7 @@ while IFS= read -r asm; do
   # Fail có sẵn từ trước task không phân biệt được với fail task gây ra nếu chỉ đọc số: so tên với lượt trước, ghi lượt này.
   # Chạy theo lớp thì chỉ so và ghi đè tên fail trong các lớp vừa chạy; fail của lớp không chạy giữ nguyên.
   python -X utf8 -I -c '
-import json, os, subprocess, sys, time
+import json, os, re, subprocess, sys, time
 path, project, merged, label, scope = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], [s for s in sys.argv[5].splitlines() if s]
 raw = open(merged, encoding="utf8").read()
 results, pos, dec = [], 0, json.JSONDecoder()
@@ -357,12 +357,21 @@ if os.path.exists(path):
     kept = [n for n in names if not in_scope(bare(n))]
 # Tên mọi test từng chạy (pass hay fail). Test fail mà chưa từng chạy thì mốc không biết nó có sẵn hay do task:
 # test đã có ở HEAD là "chưa có mốc" (dữ liệu commit trước đó làm đỏ thì không chặn hook mãi), test task vừa viết là mới.
+# File test đang sửa thì không tính là có ở HEAD: task thêm TestCase vào hàm cũ ra tên test mới mà tên hàm vẫn có ở HEAD.
 seen_path = path[:-len(".fail")] + ".seen"
 seen = set(open(seen_path, encoding="utf8").read().splitlines()) if os.path.exists(seen_path) else set()
 def at_head(name):
-    method = name.split("(")[0].rsplit(".", 1)[-1]
-    return subprocess.run(["git", "-C", project, "grep", "--recurse-submodules", "-q", "-w", "-e", method, "HEAD", "--", "*.cs"],
-                          capture_output=True).returncode == 0
+    owner, method = name.split("(")[0].rsplit(".", 2)[-2:]
+    hits = subprocess.run(["git", "-C", project, "grep", "--recurse-submodules", "-l", "-w", "-e", method, "HEAD", "--", "*.cs"],
+                          capture_output=True, text=True, encoding="utf8").stdout.splitlines()
+    for hit in hits:
+        file = os.path.join(project, hit.partition(":")[2])
+        if not os.path.exists(file) or not re.search(r"\bclass %s\b" % re.escape(owner.split("+")[-1]), open(file, encoding="utf-8-sig").read()):
+            continue
+        folder, leaf = os.path.split(file)
+        if subprocess.run(["git", "-C", folder, "diff", "--quiet", "HEAD", "--", leaf], capture_output=True).returncode == 0:
+            return True
+    return False
 prev = prev or set()
 now = {r["FullName"] for r in fails}
 first = {n for n in now - prev - set(prev_new) if n not in seen and at_head(n)}
