@@ -74,7 +74,9 @@
 
 > **Nền tảng** — lệnh tới Editor qua pipeline (MCP, CLI) xếp một hàng: lệnh chờ quá 60 s sau lệnh khác (verify, Play, eval
 > dài, session khác dùng chung Editor) trả 504 *"did not start … waiting for another command to finish"* và **không chạy** —
-> gửi lại không trùng tác dụng (đo 2026-11, 2026-12).
+> gửi lại không trùng tác dụng (đo 2026-11, 2026-12). Eval gửi ngay sau recompile thì rớt (`Connection reset`, `No Pipeline
+> instance found`), MCP có lúc rút hết tool của Editor: `script_recompile` báo `completed` trước khi domain reload xong. Chờ
+> `unity status` ra `ready` rồi gửi lại, đừng kết luận Editor đã tắt (đo 2026-12).
 
 **Sổ tay** — gặp 504 thì tìm ai giữ hàng (lệnh nền của chính mình, `editor status` có `compiling`, `git status` có session
 khác đang sửa) rồi chờ; câu hỏi YAML trả lời được thì đọc tĩnh, không chờ — đường dẫn Hierarchy: `docs/Editor/PrefabYaml.md`
@@ -117,8 +119,9 @@ override, ô tham chiếu và soát bằng mở prefab lồng nó.
 > đã lưu tới lần lưu kế. Excel ở locale dùng dấu phẩy thập phân (vi-VN, de-DE…) lưu CSV phân cách bằng `;`.
 
 **Sổ tay** — ghi nhiều asset: một Undo group; so bản serialize trước–sau, chỉ `RecordObject` và lưu asset đổi; Manual nói
-phải lưu lại sau Ctrl+Z. Đọc CSV người dùng gửi: tách dòng, ô bằng `DelimitedText` (`Runtime/Utilities/Common`, nhận tab và phẩy), lỗi tách cột thì
-nêu dấu phân cách đang thấy.
+phải lưu lại sau Ctrl+Z. Đọc CSV người dùng gửi: tách dòng, ô bằng `DelimitedText` (`Runtime/Utilities/Common`):
+`ReadLines` cho bảng dán hay CSV đơn giản (nhận tab và phẩy), `ReadCsv` khi ô có ngoặc kép, phẩy hay xuống dòng (CSV tải từ
+bảng tính); lỗi tách cột thì nêu dấu phân cách đang thấy.
 
 ## IMGUI
 

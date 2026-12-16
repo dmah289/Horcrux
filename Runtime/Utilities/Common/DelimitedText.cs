@@ -1,5 +1,6 @@
 #if UNITY_EDITOR
 using System.Collections.Generic;
+using System.Text;
 
 namespace Horcrux.Runtime.Utilities.Common
 {
@@ -20,13 +21,15 @@ namespace Horcrux.Runtime.Utilities.Common
 
     /// <summary>
     /// Splits text pasted from a sheet or saved as CSV into lines and cells. Header, comments and cell rules stay with the
-    /// caller. No quoting: a cell cannot hold its separator.
+    /// caller. ReadLines knows no quotes; a downloaded CSV, whose cells may hold commas and line breaks, goes through ReadCsv.
     /// </summary>
     /// <remarks>Editor authoring only, like the importers that call it.</remarks>
     public static class DelimitedText
     {
         private const char Tab = '\t';
         private const char Comma = ',';
+        private const char Quote = '"';
+        private const char ByteOrderMark = (char)0xFEFF;
 
         /// <summary>
         /// Non-blank lines in source order, trailing empty cells kept. A line holding a tab splits on tabs, since a copy
@@ -49,6 +52,67 @@ namespace Horcrux.Runtime.Utilities.Common
             }
 
             return lines;
+        }
+
+        /// <summary>
+        /// Rows of a comma-separated file with quoted cells, which may hold commas, line breaks, and "" for one quote. Cells
+        /// keep their spaces; a row's Number is the line it starts on. Broken quoting adds a message to problems.
+        /// </summary>
+        public static List<DelimitedLine> ReadCsv(string text, List<string> problems)
+        {
+            var rows = new List<DelimitedLine>();
+            if (string.IsNullOrEmpty(text)) return rows;
+
+            text = text.TrimStart(ByteOrderMark).Replace("\r\n", "\n").Replace('\r', '\n');
+            var cells = new List<string>();
+            var cell = new StringBuilder();
+            int line = 1, rowLine = 1, rowStart = 0;
+            bool isQuoted = false, isQuoteClosed = false;
+            string problem = null;
+
+            // One step past the end closes the last row, which has no line break of its own.
+            for (int i = 0; i <= text.Length; i++)
+            {
+                bool isEnd = i == text.Length;
+                char current = isEnd ? '\n' : text[i];
+                if (current == '\n') line++;
+
+                if (isQuoted && !isEnd)
+                {
+                    if (current != Quote) cell.Append(current);
+                    else if (i + 1 < text.Length && text[i + 1] == Quote) cell.Append(text[i++]);
+                    else (isQuoted, isQuoteClosed) = (false, true);
+                    continue;
+                }
+
+                if (isQuoted) problem = "a quoted cell never closes";
+
+                if (current == Comma || current == '\n')
+                {
+                    cells.Add(cell.ToString());
+                    cell.Clear();
+                    isQuoteClosed = false;
+                    if (current == Comma) continue;
+
+                    string raw = text.Substring(rowStart, i - rowStart).Trim();
+                    if (raw.Length > 0) rows.Add(new DelimitedLine(rowLine, raw, cells.ToArray()));
+                    if (problem != null) problems.Add($"line {rowLine}: {problem}");
+                    cells.Clear();
+                    problem = null;
+                    (rowLine, rowStart) = (line, i + 1);
+                }
+                else if (current == Quote && cell.Length == 0 && !isQuoteClosed)
+                {
+                    isQuoted = true;
+                }
+                else
+                {
+                    if (isQuoteClosed) problem = "text follows a closing quote";
+                    cell.Append(current);
+                }
+            }
+
+            return rows;
         }
     }
 }

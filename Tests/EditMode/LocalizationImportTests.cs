@@ -1,0 +1,347 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Horcrux.Editor.Localization;
+using NUnit.Framework;
+
+namespace Horcrux.Tests
+{
+    /// <summary>
+    /// The translation importer from a CSV on disk to the files it writes. Each rejected or warned sheet differs from a clean
+    /// one by a single change.
+    /// </summary>
+    public sealed class LocalizationImportTests
+    {
+        private const string Clean =
+            "key,en,context,fr,de\n" +
+            "menu.play.title,Play,,Jouer,Spielen\n" +
+            "shop.price.label,Buy {0} <b>now</b>,,Acheter {0} <b>vite</b>,Kaufe {0} <b>jetzt</b>\n" +
+            "item.1,Chair,a seat,Chaise,Stuhl\n" +
+            "item.2,Table,,Table,Tisch\n";
+
+        private static readonly string SoftHyphen = ((char)0x00AD).ToString();
+        private static readonly string ZeroWidthSpace = ((char)0x200B).ToString();
+
+        private string _root;
+        private Project _project;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _root = Path.Combine(Path.GetTempPath(), "LocalizationImportTests_" + Guid.NewGuid().ToString("N")).Replace('\\', '/');
+            Directory.CreateDirectory(_root);
+            _project = new Project(_root);
+        }
+
+        [TearDown]
+        public void TearDown() => Directory.Delete(_root, true);
+
+        #region Import
+
+        [Test]
+        public void CleanSheet_HasNoFinding_AndWritesSortedFilesAndConstants()
+        {
+            LocalizationImportPlan plan = Import(Clean);
+
+            Assert.That(plan.Issues.All, Is.Empty);
+            Assert.That(Written(), Is.EquivalentTo(new[] { "Code/TextKeys.cs", "Texts/de.txt", "Texts/en.txt", "Texts/fr.txt" }));
+            Assert.That(Text("fr"), Is.EqualTo(
+                "item.1\tChaise\nitem.2\tTable\nmenu.play.title\tJouer\nshop.price.label\tAcheter {0} <b>vite</b>\n"));
+            Assert.That(File.ReadAllText(_project.ConstantsPath), Does.Contain("namespace Sample.Keys"));
+            Assert.That(File.ReadAllText(_project.ConstantsPath), Does.Contain(
+                "    public static class TextKeys\n    {\n" +
+                "        public const string MenuPlayTitle = \"menu.play.title\";\n" +
+                "        public const string ShopPriceLabel = \"shop.price.label\";\n    }\n"));
+            Assert.That(File.ReadAllBytes(_project.TextFolder + "/en.txt")[0], Is.EqualTo((byte)'i'), "no byte order mark");
+        }
+
+        [Test]
+        public void LineBreaksAndSoftHyphens_AreWrittenEscaped()
+        {
+            Import(Clean.Replace("Stuhl", "\"Holz,\r\nSt" + SoftHyphen + "uhl\""));
+
+            Assert.That(Text("de"), Does.Contain(@"item.1" + "\t" + @"Holz,\nSt\-uhl" + "\n"));
+        }
+
+        [Test]
+        public void SameSheetAgain_ChangesNothing_EvenWithWindowsLineEndsOnDisk()
+        {
+            Import(Clean);
+            foreach (string path in Directory.GetFiles(_root, "*.*", SearchOption.AllDirectories).Where(path => !path.EndsWith(".csv")))
+                File.WriteAllText(path, File.ReadAllText(path).Replace("\n", "\r\n"));
+
+            Assert.That(Check(Clean).Files, Is.Empty);
+        }
+
+        [Test]
+        public void MovingRowsAndColumns_ChangesNothing()
+        {
+            Import(Clean);
+            string[] rows = Clean.TrimEnd('\n').Split('\n').Select(row =>
+            {
+                string[] cells = row.Split(',');
+                return string.Join(",", cells[4], cells[2], cells[0], cells[3], cells[1]);
+            }).ToArray();
+
+            Assert.That(Check(string.Join("\n", rows.Take(1).Concat(rows.Skip(1).Reverse()))).Files, Is.Empty);
+        }
+
+        #endregion
+
+        #region Blocking
+
+        [TestCase(",", ";", "phân cách bằng dấu phẩy")]
+        [TestCase("Jouer", "\"Jouer", "CSV hỏng dấu ngoặc kép")]
+        [TestCase("Jouer", "\"Jouer\"x", "CSV hỏng dấu ngoặc kép")]
+        [TestCase("key,en", "name,en", "thiếu cột \"key\"")]
+        [TestCase("key,en", "key,english", "thiếu cột \"en\"")]
+        [TestCase("fr,de", "fr,FR", "cột \"fr\" có 2 lần")]
+        [TestCase("item.2,", "item.1,", "dòng 5 · item.1: key đã có ở dòng 4")]
+        [TestCase("item.2,", ",", "dòng 5: có chữ mà ô key trống")]
+        [TestCase("item.2,", "Item 2,", "dòng 5 · Item 2: key phải có dạng")]
+        [TestCase("item.2,", "item.2 ,", "key phải có dạng")]
+        [TestCase("Play,", ",", "dòng 2 · menu.play.title · en: câu gốc trống")]
+        [TestCase("Tisch", "Tisch,more", "ngoài các cột")]
+        [TestCase("Tisch", "Ti\tsch", "ký tự tab")]
+        [TestCase("Tisch", @"Ti\tsch", "dòng 5 · item.2 · de: game không đọc được câu này: unknown escape")]
+        [TestCase("Acheter {0}", "Acheter", "dòng 3 · shop.price.label · fr: tham số (không có) khác câu gốc {0}")]
+        [TestCase("Acheter {0}", "Acheter {1}", "tham số {1} khác câu gốc {0}")]
+        [TestCase("Acheter {0}", "Acheter {0} {", "dấu { } viết hỏng")]
+        [TestCase("Buy {0}", "Buy {0} {", "shop.price.label · en: dấu { } viết hỏng")]
+        [TestCase("<b>vite</b>", "vite", "thẻ (không có) khác câu gốc </b> <b>")]
+        [TestCase("<b>vite</b>", "<b>vite<b>", "thẻ <b> <b> khác câu gốc")]
+        [TestCase("item.2,", "menu.play_title,", "hằng số MenuPlayTitle trùng với menu.play.title")]
+        [TestCase("item.2,", "text.keys,", "hằng số TextKeys trùng với tên class")]
+        [TestCase("Tisch", "STUHL", "\"STUHL\" trùng với item.1 ở dòng 4")]
+        [TestCase("Tisch", @"St\-uhl", "trùng với item.1")]
+        public void BrokenSheet_IsBlocked_AndNoFileChanges(string from, string to, string expected)
+        {
+            Assert.That(Clean, Does.Contain(from));
+            AssertBlocked(Encoding.UTF8.GetBytes(Clean.Replace(from, to)), expected);
+        }
+
+        [TestCase("", "không có dòng nào")]
+        [TestCase("key,en\n", "không có dòng nào dùng được")]
+        public void SheetWithoutRows_IsBlocked(string csv, string expected) => AssertBlocked(Encoding.UTF8.GetBytes(csv), expected);
+
+        [Test]
+        public void OtherEncoding_IsBlocked() =>
+            AssertBlocked(Encoding.GetEncoding("iso-8859-1").GetBytes(Clean.Replace("Tisch", "Tür")), "không phải UTF-8");
+
+        [Test]
+        public void MissingFile_IsBlocked()
+        {
+            LocalizationImportPlan plan = LocalizationImport.CheckFile(_root + "/nope.csv", _project);
+
+            Assert.That(Messages(plan, LocalizationSeverity.Blocking), Has.Some.Contains("không mở được file"));
+            Assert.That(plan.Files, Is.Empty);
+        }
+
+        [Test]
+        public void FindingOfTheProject_IsBlocked()
+        {
+            _project.OwnFinding = "does not fit its frame";
+            AssertBlocked(Encoding.UTF8.GetBytes(Clean), "does not fit its frame");
+        }
+
+        #endregion
+
+        #region Warnings
+
+        [TestCase("Tisch", " Tisch", "dòng 5 · item.2 · de: thừa khoảng trắng")]
+        [TestCase("Tisch", "Stühl", "\"Stühl\" chỉ khác \"Stuhl\" (item.1, dòng 4)")]
+        [TestCase("Tisch", "", "de: chưa dịch 1/4 câu: item.2")]
+        [TestCase("Table,,", "Desk,,", "item.2 · en: Sheet ghi \"Desk\", game đang dùng \"Table\"")]
+        [TestCase("item.2,", "item.9,", "Sheet thiếu 1 dòng game cần, bấm \"Chép dòng còn thiếu\": item.2")]
+        [TestCase("fr,de", "fr,it", "it: ngôn ngữ chưa khai trong game")]
+        [TestCase("fr,de", "fr,it", "de: Sheet không có cột này")]
+        [TestCase("context", "Old notes", "cột thứ 3 \"Old notes\" không phải key, context hay mã ngôn ngữ")]
+        public void OddSheet_IsWarnedAbout_ButStillImports(string from, string to, string expected)
+        {
+            Assert.That(Clean, Does.Contain(from));
+            AssertWarned(Clean.Replace(from, to), expected);
+        }
+
+        [Test]
+        public void InvisibleCharacter_IsWarnedAbout() =>
+            AssertWarned(Clean.Replace("Tisch", "Ti" + ZeroWidthSpace + "sch"), "có ký tự không nhìn thấy U+200B");
+
+        [Test]
+        public void UnknownLanguageWithoutTexts_WritesNoFile()
+        {
+            string csv = string.Join("\n", Clean.TrimEnd('\n').Split('\n').Select((row, i) => row + (i == 0 ? ",it" : ",")));
+            AssertWarned(csv, "it: chưa dịch câu nào, không ghi file");
+
+            Assert.That(File.Exists(_project.TextFolder + "/it.txt"), Is.False);
+        }
+
+        [Test]
+        public void TextsTheSheetNoLongerHas_AreWarnedAbout()
+        {
+            Import(Clean);
+            AssertWarned(Clean.Replace("item.2,Table,,Table,Tisch\n", ""), "1 key đang có trong game mà Sheet không có, nhập là mất: item.2");
+
+            Import(Clean);
+            AssertWarned(Clean.Replace("Tisch", ""), "de: 1 câu đã dịch trong game mà ô trên Sheet trống, nhập là mất: item.2");
+        }
+
+        [Test]
+        public void ContextCanOfferAnotherArgument_ButTheAmountStaysTheSame()
+        {
+            string offered = Clean.Replace("<b>now</b>,,", "<b>now</b>,use {1} for a capital letter,");
+
+            Assert.That(Check(offered.Replace("Kaufe {0}", "Kaufe {1}")).Issues.All, Is.Empty);
+            AssertBlocked(Encoding.UTF8.GetBytes(offered.Replace("Kaufe {0}", "Kaufe {0} {1}")), "tham số {0} {1} khác câu gốc {0}, context cho thêm {1}");
+            AssertBlocked(Encoding.UTF8.GetBytes(offered.Replace("Kaufe {0}", "Kaufe {2}")), "tham số {2} khác câu gốc {0}");
+        }
+
+        [Test]
+        public void OutdatedTranslation_IsRemembered_UntilItChanges()
+        {
+            const string expected = "item.1 · fr: câu gốc đã đổi từ \"Chair\" sang \"Armchair\" mà bản dịch \"Chaise\" chưa đổi";
+            string changed = Clean.Replace("Chair", "Armchair");
+            Import(Clean);
+
+            Assert.That(Messages(Import(changed), LocalizationSeverity.Warning), Has.Some.Contains(expected));
+            Assert.That(File.ReadAllText(_project.TextFolder + "/stale.tsv"), Is.EqualTo("de\titem.1\tChair\nfr\titem.1\tChair\n"));
+            Assert.That(Messages(Import(changed), LocalizationSeverity.Warning), Has.Some.Contains(expected), "still there on the next import");
+
+            Import(changed.Replace("Chaise", "Fauteuil"));
+            Assert.That(File.ReadAllText(_project.TextFolder + "/stale.tsv"), Is.EqualTo("de\titem.1\tChair\n"), "a new translation clears it");
+
+            Import(Clean.Replace("Chaise", "Fauteuil"));
+            Assert.That(File.ReadAllText(_project.TextFolder + "/stale.tsv"), Is.EqualTo("fr\titem.1\tArmchair\n"),
+                "the old text is back: it clears de, and leaves fr translated from the text that went away");
+        }
+
+        [Test]
+        public void OutdatedTranslation_IsForgotten_WhenItsLineIsDeleted()
+        {
+            string changed = Clean.Replace("Chair", "Armchair");
+            Import(Clean);
+            Import(changed);
+            File.WriteAllText(_project.TextFolder + "/stale.tsv", "");
+
+            Assert.That(Messages(Check(changed), LocalizationSeverity.Warning), Has.None.Contains("câu gốc đã đổi"));
+        }
+
+        #endregion
+
+        #region Missing rows
+
+        [Test]
+        public void MissingRows_FollowTheColumnsOfTheSheet_AndKeepWhatIsTranslated()
+        {
+            Import(Clean);
+            const string partial = "key,de,context,en\nshop.price.label,Kaufe {0} <b>jetzt</b>,,Buy {0} <b>now</b>\n";
+
+            string rows = LocalizationImport.FormatMissingRows(Check(partial).Sheet, _project, out int amount);
+
+            Assert.That(amount, Is.EqualTo(3));
+            Assert.That(rows, Is.EqualTo("item.1\tStuhl\ta seat\tChair\nitem.2\tTisch\t\tTable\nmenu.play.title\tSpielen\t\tPlay\n"));
+        }
+
+        [Test]
+        public void MissingRows_WithoutASheet_AreEveryRowUnderAHeader()
+        {
+            string rows = LocalizationImport.FormatMissingRows(null, _project, out int amount);
+
+            Assert.That(amount, Is.EqualTo(2));
+            Assert.That(rows, Is.EqualTo("key\ten\tcontext\tfr\tde\nitem.1\tChair\ta seat\t\t\nitem.2\tTable\t\t\t\n"));
+        }
+
+        #endregion
+
+        private LocalizationImportPlan Check(string csv) => Check(Encoding.UTF8.GetBytes(csv));
+
+        private LocalizationImportPlan Check(byte[] csv)
+        {
+            File.WriteAllBytes(_root + "/sheet.csv", csv);
+            return LocalizationImport.CheckFile(_root + "/sheet.csv", _project);
+        }
+
+        private LocalizationImportPlan Import(string csv)
+        {
+            LocalizationImportPlan plan = Check(csv);
+            Assert.That(Messages(plan, LocalizationSeverity.Blocking), Is.Empty);
+            LocalizationImport.Write(plan);
+            return plan;
+        }
+
+        // Once with no files yet and once over an earlier import: neither may create or change a file.
+        private void AssertBlocked(byte[] csv, string expected)
+        {
+            for (int pass = 0; pass < 2; pass++)
+            {
+                Dictionary<string, string> before = Snapshot();
+                LocalizationImportPlan plan = Check(csv);
+
+                Assert.That(Messages(plan, LocalizationSeverity.Blocking), Has.Some.Contains(expected));
+                Assert.That(plan.Files, Is.Empty);
+                Assert.Throws<InvalidOperationException>(() => LocalizationImport.Write(plan));
+                Assert.That(Snapshot(), Is.EquivalentTo(before));
+
+                string finding = _project.OwnFinding;
+                _project.OwnFinding = null;
+                Import(Clean);
+                _project.OwnFinding = finding;
+            }
+        }
+
+        private void AssertWarned(string csv, string expected) =>
+            Assert.That(Messages(Import(csv), LocalizationSeverity.Warning), Has.Some.Contains(expected));
+
+        private static List<string> Messages(LocalizationImportPlan plan, LocalizationSeverity severity) =>
+            plan.Issues.All.Where(issue => issue.severity == severity).Select(issue => issue.ToString()).ToList();
+
+        private string Text(string language) => File.ReadAllText(_project.TextFolder + "/" + language + ".txt");
+
+        private List<string> Written() => Snapshot().Keys.ToList();
+
+        private Dictionary<string, string> Snapshot() => Directory.GetFiles(_root, "*.*", SearchOption.AllDirectories)
+            .Select(path => path.Replace('\\', '/').Substring(_root.Length + 1))
+            .Where(path => !path.EndsWith(".csv"))
+            .ToDictionary(path => path, path => File.ReadAllText(_root + "/" + path));
+
+        private sealed class Project : ALocalizationImportProject
+        {
+            private readonly string _root;
+
+            public Project(string root) => _root = root;
+
+            public string OwnFinding { get; set; }
+
+            public override string FallbackCode => "en";
+            public override IReadOnlyList<string> LanguageCodes { get; } = new[] { "en", "fr", "de" };
+            public override string TextFolder => _root + "/Texts";
+            public override string ConstantsPath => _root + "/Code/TextKeys.cs";
+            public override string ConstantsNamespace => "Sample.Keys";
+
+            public override IReadOnlyList<LocalizationExpectedText> ExpectedTexts { get; } = new[]
+            {
+                new LocalizationExpectedText("item.1", "Chair", "a seat"),
+                new LocalizationExpectedText("item.2", "Table", ""),
+            };
+
+            public override bool HasConstant(string key) => !IsItem(key);
+
+            public override bool TryRead(string written, out string text, out string problem)
+            {
+                text = written.Replace(@"\n", "\n").Replace(@"\-", SoftHyphen);
+                problem = text.Contains(@"\") ? "unknown escape" : "";
+                return problem.Length == 0;
+            }
+
+            public override void Check(LocalizationSheet sheet, LocalizationIssues issues)
+            {
+                LocalizationSheetChecks.CheckDistinct(sheet, IsItem, issues);
+                if (OwnFinding != null)
+                    issues.Block(OwnFinding);
+            }
+
+            private static bool IsItem(string key) => key.StartsWith("item.", StringComparison.Ordinal);
+        }
+    }
+}

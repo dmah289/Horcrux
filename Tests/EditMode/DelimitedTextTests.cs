@@ -54,6 +54,55 @@ namespace Horcrux.Tests
             Assert.IsEmpty(DelimitedText.ReadLines(text));
         }
 
+        [TestCase("a,\"b, c\",d", new[] { "a", "b, c", "d" }, Description = "comma in quotes")]
+        [TestCase("a,\"say \"\"hi\"\"\"", new[] { "a", "say \"hi\"" }, Description = "doubled quote")]
+        [TestCase("a,\"\",", new[] { "a", "", "" }, Description = "empty quoted and empty last cell")]
+        [TestCase(" a , b", new[] { " a ", " b" }, Description = "spaces belong to the cell")]
+        [TestCase("5\" pipe,b", new[] { "5\" pipe", "b" }, Description = "quote inside a plain cell")]
+        [TestCase("a\tb,c", new[] { "a\tb", "c" }, Description = "tab is not a separator")]
+        public void ReadCsv_SplitsOneRow(string text, string[] expected)
+        {
+            var problems = new List<string>();
+            var rows = DelimitedText.ReadCsv(text, problems);
+
+            Assert.IsEmpty(problems);
+            Assert.AreEqual(1, rows.Count);
+            CollectionAssert.AreEqual(expected, rows[0].Cells);
+        }
+
+        [TestCase("\n")]
+        [TestCase("\r\n")]
+        [TestCase("\r")]
+        public void ReadCsv_LineBreakInQuotes_StaysInTheCell_AndCountsAsALine(string lineBreak)
+        {
+            var problems = new List<string>();
+            string text = string.Join(lineBreak, (char)0xFEFF + "a,\"one", "two\"", "", "b,c", "");
+            var rows = DelimitedText.ReadCsv(text, problems);
+
+            Assert.IsEmpty(problems);
+            CollectionAssert.AreEqual(new[] { 1, 4 }, rows.Select(row => row.Number));
+            CollectionAssert.AreEqual(new[] { "a", "one\ntwo" }, rows[0].Cells);
+            CollectionAssert.AreEqual(new[] { "b", "c" }, rows[1].Cells);
+        }
+
+        [TestCase("a,b\n\"c,d\ne", "line 2: a quoted cell never closes")]
+        [TestCase("a,b\n\"c\"d,e\nf", "line 2: text follows a closing quote")]
+        public void ReadCsv_BrokenQuotes_AreReportedWithTheRowsFirstLine(string text, string expected)
+        {
+            var problems = new List<string>();
+            DelimitedText.ReadCsv(text, problems);
+
+            CollectionAssert.AreEqual(new[] { expected }, problems);
+        }
+
+        [TestCase(null)]
+        [TestCase("")]
+        [TestCase("\n \r\n\t\n")]
+        public void ReadCsv_NothingButWhitespace_ReturnsNoRow(string text)
+        {
+            Assert.IsEmpty(DelimitedText.ReadCsv(text, new List<string>()));
+        }
+
         [Serializable]
         public class Row
         {

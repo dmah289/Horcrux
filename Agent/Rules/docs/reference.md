@@ -35,8 +35,8 @@ trong demo cũng là "bản chết" nếu không đối chiếu `.md`. Kịch b�
 một game. `.md` đổi ở luật, "Trước khi chạy", luồng, bẫy hay API consumer gọi thì `.html` đổi
 theo.
 
-**Sổ tay** — quét máy: bỏ thẻ, giải entity; mọi chuỗi trong `<code>` của `.html` có trong `.md` · mọi dòng "Trước khi chạy"
-của `.md` có trong `.html` · mục lục khớp `id` section.
+**Sổ tay** — quét máy: `repo_audit.py pages <trang>` (`docs/Editor/RepoAudit.md`): mọi chuỗi trong `<code>` của `.html` có
+trong `.md`, mục lục khớp `id` section, không ký tự vô hình. Đọc tay: mọi dòng "Trước khi chạy" của `.md` có trong `.html`.
 
 **Trang là chương trình:**
 - **Thư viện ngoài được dùng** khi làm trang rõ, đẹp hơn mà tự viết thì tốn: sơ đồ (Mermaid), công thức (KaTeX), tô màu

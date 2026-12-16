@@ -1,6 +1,6 @@
 # Plan — `Localization`: chữ theo key, theo ngôn ngữ máy, đổi được lúc chạy
 
-Bản tạm: category-jam `Assets/_CategoryJam/Scripts/Localization/Core/` (namespace Horcrux sẵn), phần Editor `Assets/_CategoryJam/Editor/Localization/`.
+Bản tạm: category-jam `Assets/_CategoryJam/Scripts/Localization/Core/` (namespace Horcrux sẵn), ô chọn key `Assets/_CategoryJam/Editor/Localization/LocKey*.cs`.
 **Phụ thuộc:** không — gõ lúc nào cũng được.
 Kiểm: `bash "<horcrux>/Editor/CompileCheck/Tools~/verify.sh" --csproj com.horcrux.runtime.csproj,com.horcrux.editor.csproj,Horcrux.EditModeTests.csproj --tests Horcrux.EditModeTests`.
 
@@ -532,7 +532,7 @@ namespace Horcrux.Runtime.Abstractions.Localization
 | Unity, trước dòng `.meta` | đóng Prefab Mode, đóng Unity (sửa `.meta` khi Editor mở thì Unity ghi đè) |
 | `.meta` của `LocalizationConfig.cs`, `LocalizationService.cs`, `LocalizedText.cs` ở Horcrux | `guid:` ← GUID trong `.meta` bản tạm cùng tên — config, `Launcher.unity` và các prefab trỏ script theo GUID |
 | `Assets/_CategoryJam/Scripts/Localization/Core/` + `.meta` | xoá, cùng lần với dòng `.meta` trên |
-| `Assets/_CategoryJam/Editor/Localization/` (`LocKeyCatalog.cs`, `LocKeyDrawer.cs`, `LocKeyDropdown.cs`) | dời kèm `.meta` sang `Assets/Horcrux/Editor/Localization/`; namespace giữ nguyên |
+| `Assets/_CategoryJam/Editor/Localization/` (`LocKeyCatalog.cs`, `LocKeyDrawer.cs`, `LocKeyDropdown.cs`) | dời kèm `.meta` sang `Assets/Horcrux/Editor/Localization/`, cạnh công cụ nhập; namespace giữ nguyên. Các file khác trong thư mục (lớp nối công cụ nhập) và `Scripts/Localization/LocKeys.cs` ở lại dự án |
 | `Tests/EditMode/LocalizationTests.cs` | `LocalizationTableTests`, `LocalizationServiceTests` dời sang `Assets/Horcrux/Tests/EditMode/`; `LocalizationConfigAssetTests` ở lại vì đọc bảng chữ thật của dự án |
 | `Scripts/Localization/Localization.md`, `.html` | dời sang `docs/Runtime/Localization/`, đổi ví dụ sang tên trung tính; `Translation.md` và phần nối scene ở lại dự án |
 | code dự án | không đổi dòng `using` nào |
@@ -553,4 +553,3 @@ namespace Horcrux.Runtime.Abstractions.Localization
 | sau | font riêng theo ngôn ngữ (chữ Hàn, Nhật, Trung) | `SetLanguageAsync` đã bất đồng bộ: chờ font xong rồi mới báo `LanguageChanged` |
 | sau | dấu gạch ở chỗ ngắt `\-` | UniText ngắt ở U+00AD mà không vẽ dấu gạch; cần trước khi phát hành ngôn ngữ đầu tiên có câu dùng `\-` |
 | sau | quy tắc số nhiều | khi có câu mà danh từ đổi theo số: thêm key đuôi `.one`, `.other` |
-| sau | công cụ nhập từ bảng tính, sinh hằng số key | code Editor, agent viết thẳng; không chạm phần chạy |

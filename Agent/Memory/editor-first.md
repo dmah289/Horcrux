@@ -15,11 +15,6 @@
 **Thấy:** mở scene bằng script, object do tool Editor vẽ lại vẫn ở trạng thái mặc định của prefab — trông như tool hỏng. **Vì:** `EditorApplication.delayCall` xếp hàng mà không chạy khi Editor không focus, kể cả đã bật auto-tick; developer dùng Editor có focus thì hàng chạy bình thường.
 **Làm:** trước khi kết luận, đọc `EditorApplication.delayCall.GetInvocationList()`; muốn kiểm hình vẽ thì gọi thẳng API vẽ của tool, không invoke cả hàng vì trong đó có callback của hệ khác.
 
-### Cần ảnh Inspector mà cửa sổ Unity bị che
-`2026-10` · vấp 1 · suy luận · đúng với dự án dùng Odin
-**Thấy:** soát lỗi bố cục Inspector trong khi cửa sổ Unity bị che hoặc không focus, chụp màn hình không ra Inspector. **Vì:** chụp màn hình lấy thứ đang hiện trên màn; `GUIView.GrabPixels` (internal, gọi qua reflection) đọc pixel của chính view.
-**Làm:** script tạm mở InspectorWindow nổi, mở foldout Odin qua state của property tree, chụp bằng `GrabPixels`; so với component không có khối Init (`editor-first` › tra cứu › IMGUI).
-
 ### Tool nhập ghi theo bản xem trước dựng từ lúc nạp file
 `2026-11` · vấp 1 · suy luận · đúng với tool xem trước rồi mới ghi
 **Thấy:** bản xem trước (id, số lượng, hộp thoại xác nhận) dựng lúc nạp file; cửa sổ để dock, ai đó sửa asset đích hay Ctrl+Z rồi bấm Nhập — tool ghi theo bản cũ, phép kiểm khớp số bị bỏ qua. **Vì:** asset đích đổi được trong lúc cửa sổ mở; bản xem trước chỉ đúng ở lúc dựng.

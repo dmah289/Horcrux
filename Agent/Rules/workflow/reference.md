@@ -232,6 +232,10 @@ chạy trơn, chỉ một lỗi công cụ, lượt quét vẫn ra một bài h�
 > thì phần còn lại chạy lệch — lỗi cú pháp ở dòng không sai, lệnh đã chạy chạy lại. Kết quả in trước dòng lỗi vẫn dùng
 > được, bước sau đó không chạy. Script chạy lâu bọc thân sau `set -u` trong `{ … exit; }` để bash đọc hết trước khi chạy.
 
+> **Nền tảng** — mã thoát của một pipeline là của lệnh cuối: `<check> | tail -1 && git commit` vẫn commit khi check đỏ (đã đo
+> 2026-11). Check chạy riêng, đọc dòng kết quả, rồi commit ở lệnh khác. Tiến trình con `&` trong một lệnh chạy nền chết cùng
+> lệnh đó, để lại log rỗng: mỗi việc dài một lệnh `run_in_background` riêng.
+
 > **Nền tảng** — Git Bash (MSYS2) đổi đối số mở đầu bằng `/` thành đường dẫn Windows trước khi chuyển cho file `.exe`:
 > lệnh gạch chéo của một CLI (`<cli> -p /quota`) tới nơi thành `D:/Program Files/Git/quota`. Với CLI agent, lời gọi đó
 > thành một câu hỏi thường và tốn một lượt hạn mức. Gõ `MSYS_NO_PATHCONV=1` trước lệnh; script gọi qua `subprocess`
