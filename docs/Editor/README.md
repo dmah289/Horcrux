@@ -40,6 +40,7 @@ không theo ngôn ngữ hay miền của việc: công cụ trả lời có th�
 | class dữ liệu JSON thiếu khoá có ném không, khoá ghi ra đúng bảng cột không | `JsonWireContract.md` |
 | asset remote config lệch template của console ở đâu | `RemoteConfigDiff.md` |
 | nhập bản dịch từ bảng tính, câu nào lỗi, sinh hằng số key; lấy câu chưa dịch, điền bản dịch vào CSV theo key; ô nào khác giữa hai bản bảng; người không thấy câu gốc hiểu bản dịch thế nào | `LocalizationImport.md` |
+| build mang những chữ nào, nhãn nào bị code ghi đè, trước khi gắn key; ô key nào trên prefab, config, scene trống hay trỏ key không có | `LocalizationAudit.md` |
 | camp khớp tập nào, pool kế thừa gì, dữ liệu phân tập hợp lệ chưa | `UserSegmentationSimulator.md` |
 | xem, sửa, xoá PlayerPrefs | `PLayerPrefsEditor.md` |
 | xem một ảnh ngoài `Assets/` ở cỡ thật, phóng, kèm hộp khoanh, từ một tool Editor khác | `ImageViewer.md` |

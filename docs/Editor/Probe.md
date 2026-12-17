@@ -276,7 +276,8 @@ Run In Background và auto-tick runner tự bật, và trả lại khi thoát �
    dịch thức dậy: chữ code gán một lần lúc vào màn cũng phải mang dấu.
 2. Mở từng màn, `TextDump.Active`: bỏ thẻ định dạng, còn từ hai chữ cái liền nhau mà không mang dấu là chữ không lấy từ bảng.
 
-Ảnh chụp cùng lượt vẫn là chữ thật vì dấu không vẽ ra. Màn script không mở thì không được soát: danh sách màn là của dự án.
+Ảnh chụp cùng lượt vẫn là chữ thật vì dấu không vẽ ra. Màn script không mở thì không được soát: danh sách màn là của dự án; chữ của
+mọi màn trong build, kể cả màn chưa mở, lấy bằng `TextInventory` (`LocalizationAudit.md`).
 
 ## Kiểm thử
 

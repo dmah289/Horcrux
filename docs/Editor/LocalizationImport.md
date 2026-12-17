@@ -23,7 +23,7 @@ Chọn file CSV tải từ bảng tính → xem danh sách lỗi và cảnh báo
 | Tải thẳng từ bảng tính | cần khoá truy cập và mạng; tải CSV bằng tay là một thao tác |
 | Tự kéo font mới vào bộ font của game | làm một lần khi thêm font; công cụ cảnh báo tới khi có |
 | Nạp font riêng từng ngôn ngữ lúc chạy | font cắt còn bộ chữ phổ thông, nhỏ hơn font đầy đủ nhiều lần; tách khi số đo bộ nhớ, cỡ build đòi |
-| Test "key trên prefab có trong bảng" | component giữ key nằm ngoài công cụ này; dự án tự viết, đọc ô key qua `SerializedObject` |
+| Soát key trên prefab, config, scene | lúc nhập chỉ có bảng chữ; dự án viết test gọi `LocKeyAudit` (`LocalizationAudit.md`) |
 
 ## Luồng dữ liệu
 
