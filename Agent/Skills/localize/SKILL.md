@@ -1,12 +1,21 @@
 ---
 name: localize
-description: Dùng khi dịch chữ trong game sang ngôn ngữ khác, soát bản dịch, đổi tên vật hay câu giao diện đã dịch, mà không có người bản ngữ duyệt — dịch theo thứ người chơi thấy, kiểm bằng người không biết câu gốc, đo trên khung chữ thật.
+description: Dùng khi đưa chữ của game vào bảng dịch (kiểm kê chữ viết cứng, gắn key), khi dịch sang ngôn ngữ khác, soát bản dịch, đổi tên vật hay câu giao diện đã dịch mà không có người bản ngữ duyệt — kiểm kê từ thứ build kéo theo, dịch theo thứ người chơi thấy, kiểm bằng người không biết câu gốc, đo trên khung chữ thật.
 ---
 
 # localize — bản dịch đúng khi người chơi làm đúng
 
 Không có người bản ngữ duyệt thì người dịch không tự chấm được bài mình: đọc lại chỉ thấy ý đã biết. Bản dịch đạt khi **một
 người không thấy câu gốc hiểu ra đúng việc phải làm**, không phải khi người dịch thấy ổn.
+
+## Đưa chữ vào bảng dịch
+
+- **Kiểm kê từ thứ build kéo theo**, không từ màn đã mở: prefab, scene, config, câu ghép trong code, chữ vẽ trong ảnh. Màn chưa mở là màn sót.
+- **Mỗi chữ có một nơi quyết định:** nhãn cố định thì key nằm trên nhãn; chữ theo dữ liệu thì dữ liệu giữ key; câu có số thì code điền. Hai nơi
+  cùng ghi một nhãn thì một nơi thắng mà không gì báo.
+- **Tên gửi ra ngoài tách khỏi tên hiển thị:** tracking, save, khoá tra cứu giữ giá trị cũ, không đổi theo ngôn ngữ.
+- **Xong khi có đủ hai bằng chứng:** chữ ngôn ngữ gốc ở mọi màn giống hệt trước khi gắn, và mọi chữ trên màn đều đến từ bảng dịch. Có một thì chưa
+  xong: chữ viết cứng sót lại vẫn giống hệt bản cũ.
 
 ## Dịch từ thứ người chơi thấy
 
@@ -15,6 +24,8 @@ người không thấy câu gốc hiểu ra đúng việc phải làm**, không 
 - **Từ người thường nói khi thấy vật**, không phải từ điển. Va nhau thì ưu tiên: đúng với mọi hình → không lẫn với tên khác →
   thường nói → vừa khung. Ngắn mà sai hay gây lẫn thì không dùng.
 - **Câu gốc cũng sai được:** nó gọi nhầm thứ trên màn thì dịch theo màn, báo developer, và soát lại mọi ngôn ngữ đã dịch theo nó.
+- **Chốt danh sách ngôn ngữ và font trước khi dịch:** ngân sách chữ đo bằng chính font sẽ phát hành; font còn tạm thì ghi ngôn ngữ nào phải
+  đo lại khi thay.
 - **Chốt thuật ngữ và giọng trước câu đầu tiên:** một khái niệm một từ, một lối xưng hô cho cả ngôn ngữ.
 - **Câu có chỗ chèn phải đúng với mọi giá trị chèn vào**, ở dạng gốc của nó: viết câu né giống, cách, trợ từ.
 - **Biết khung rộng bao nhiêu trước khi dịch**, thành ngân sách chữ cho từ dài nhất và số dòng; dịch xong mới đo thì phải dịch lại.
@@ -42,7 +53,7 @@ Không có cách nói vừa đúng vừa đủ chỗ thì giữ bản đúng, gh
 tắt thứ người ta không viết tắt. Các vòng này không chắc bắt được từ đúng nghĩa mà lạ tai theo vùng: nói rõ điều đó khi báo đủ điều
 kiện phát hành. Bật phát hành một ngôn ngữ là việc của developer.
 
-Công cụ: nhập, sửa ô, kiểm mù `docs/Editor/LocalizationImport.md` · đo chữ trong khung so với câu gốc `docs/Editor/UIReskin.md` (`FitProblems`) ·
+Công cụ: kiểm kê chữ build mang, soát ô key `docs/Editor/LocalizationAudit.md` · nhập, sửa ô, kiểm mù `docs/Editor/LocalizationImport.md` · đo chữ trong khung so với câu gốc `docs/Editor/UIReskin.md` (`FitProblems`) ·
 chữ nào trên màn không từ bảng dịch `docs/Editor/Probe.md` (`TextDump`) · màn cạnh màn `docs/Editor/VideoDemo.md` (`images --pair`).
 
 ## Tra cứu — `localize/reference.md`

@@ -12,6 +12,7 @@ Kiểm: `bash "<horcrux>/Editor/CompileCheck/Tools~/verify.sh" --csproj com.horc
 | máy đặt ngôn ngữ không hỗ trợ, hoặc có nhưng chưa phát hành | dùng ngôn ngữ dự phòng | chữ tiếng dự phòng |
 | một câu chưa dịch | lấy câu của tiếng dự phòng, `LogWarning` tên key | câu tiếng dự phòng, không ô trống |
 | key không có ở đâu cả | trả chính key, `LogError` | tên key hiện trên màn: lỗi lộ ra lúc test |
+| key `null` (config dự phòng dựng bằng code, chưa đặt key) | như key không có ở đâu cả, `Get` trả chuỗi rỗng | nhãn trống, màn vẫn mở |
 | caller hỏi bằng `TryGet` key không có ở đâu cả | trả `false`, không log | caller hiện chữ của nó: nội dung mới thêm vẫn có tên trước khi được dịch |
 | câu có `{0}`, caller đưa đủ tham số | `string.Format` | câu đã điền |
 | bản dịch viết hỏng `{0` | trả câu chưa điền, `LogError` | câu còn dấu ngoặc, game không ném |
@@ -71,7 +72,12 @@ namespace Horcrux.Runtime.Abstractions.Localization
 
         public IReadOnlyCollection<string> Keys => _texts.Keys;
 
-        public bool TryGet(string key, out string text) => _texts.TryGetValue(key, out text);
+        // Dictionary throws on null, and a config built in code leaves its key fields null.
+        public bool TryGet(string key, out string text)
+        {
+            text = null;
+            return key != null && _texts.TryGetValue(key, out text);
+        }
 
         /// <summary>
         /// Keeps every readable line and adds one message per unreadable one to problems. A key with an empty text is
@@ -152,6 +158,7 @@ namespace Horcrux.Runtime.Abstractions.Localization
 | `good⇥First` · một dòng hỏng · `last⇥Last` | còn `good`, `last`; đúng một problem mở đầu `line 2:` |
 | dòng hỏng là: không có tab · không có key · `\t` · `\-` · kết bằng `\` · lặp lại `good` | mỗi loại một problem như trên; `good` giữ câu đầu |
 | `todo⇥` | không problem, `TryGet` trả `false` |
+| bảng có key, `TryGet(null)` | `false`, không ném |
 
 ## GĐ2 — xong thì code lấy được chữ theo ngôn ngữ máy và đổi ngôn ngữ lúc chạy
 
@@ -172,7 +179,7 @@ namespace Horcrux.Runtime.Abstractions.Localization
 {
     /// <summary>
     /// Text of the current language by key. Never returns null: a missing translation gives the fallback language's text,
-    /// an unknown key gives the key itself.
+    /// an unknown key gives the key itself, a null key an empty text.
     /// </summary>
     public interface ILocalizationService : IService<ILocalizationService>
     {
@@ -252,7 +259,7 @@ namespace Horcrux.Runtime.Implementations.Localization
                 return text;
 
             Debug.LogError($"[Localization]: unknown key '{key}'", this);
-            return key;
+            return key ?? string.Empty;
         }
 
         public bool TryGet(string key, out string text)
@@ -416,6 +423,7 @@ namespace Horcrux.Runtime.Abstractions.Localization
 | `SetLanguageAsync("xx")` khi đang `vi` | vẫn `vi`, một `LogError` |
 | key chỉ có ở `en`, đang `vi` | câu tiếng Anh, một `LogWarning` |
 | key lạ | chính key, một `LogError` |
+| key `null`, có hay không có tham số | chuỗi rỗng, một `LogError`, không ném |
 | `Score {0} of {1}` với 3, 9 | `Score 3 of 9` |
 | bản dịch `Điểm {0` với 3, 9 | `Điểm {0`, một `LogError`, không ném |
 

@@ -64,7 +64,8 @@
 > **Nền tảng** — `script_eval`, `eval_file` của MCP biên dịch bằng Roslyn ở assembly riêng (đo 2026-12, Unity 6000.0 +
 > `com.unity.pipeline`): hàm cục bộ, `out var`, pattern matching, tuple dùng được; thân eval không phải hàm async — `await`
 > thẳng thì lỗi, chờ bằng hàm cục bộ `async UniTaskVoid` hoặc bằng lượt eval sau. Type `internal` (của dự án hay package)
-> không gọi được; mọi type viết đủ namespace; `Object` mơ hồ giữa `System` và `UnityEngine` — luôn viết
+> không gọi được; script là thân một hàm nên `using` ở đầu báo `Identifier expected`: mọi type viết đủ namespace, LINQ gọi
+> qua `System.Linq.Enumerable`; `Object` mơ hồ giữa `System` và `UnityEngine` — luôn viết
 > `UnityEngine.Object`. Component vắng trả object giả-null: `?.`, `??` bỏ qua phép so null của Unity, dùng
 > `TryGetComponent` hoặc `x != null`.
 
