@@ -130,6 +130,16 @@ namespace Horcrux.Tests
             // U+E123 thuộc vùng dùng riêng, font chữ thường không có
             Assert.AreEqual("", auto[3].Missing, "ngắt mềm không phải ký tự thiếu");
             Assert.AreEqual("\uE123", PrefabAudit.FitTexts(prefab, "auto", new[] { "m\uE123m\uE123" })[0].Missing);
+            Assert.AreEqual("", PrefabAudit.FitTexts(prefab, "auto", new[] { "m\uFFFC" })[0].Missing, "chỗ của icon không phải ký tự thiếu");
+
+            Assert.AreEqual("", PrefabAudit.FitProblems(prefab, "auto", "mmmm", new[] { "mmmm mmmm", "mm" }, 0.96f));
+            StringAssert.IsMatch(@"^mmmmmmmmmm \| size \d\d%\nm\uE123 \| size 100% \| missing \uE123\n$",
+                PrefabAudit.FitProblems(prefab, "auto", "mmmm", new[] { "mmmmmmmmmm", "m\uE123" }, 0.96f));
+            Assert.AreEqual("", PrefabAudit.FitProblems(prefab, "auto", "mmmmmmmmmm", new[] { "mmmmmmmmmm" }, 0.96f), "so với câu gốc, không so với cỡ author");
+            Assert.AreEqual("mmmm⏎mmmm⏎mmmm⏎mmmm⏎mmmm | size 100% | overflow\n",
+                PrefabAudit.FitProblems(prefab, "fixed", "mmmm", new[] { tooTall.Text }, 0.96f));
+            Assert.AreEqual("", PrefabAudit.FitProblems(prefab, "fixed", tooTall.Text, new[] { tooTall.Text }, 0.96f), "câu gốc cũng tràn thì không báo");
+
             Assert.AreEqual(written, File.ReadAllText(prefab), "prefab không bị lưu");
             Assert.Throws<System.ArgumentException>(() => PrefabAudit.FitTexts(prefab, "tag", new[] { "m" }));
         }

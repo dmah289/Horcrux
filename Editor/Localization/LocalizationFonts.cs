@@ -16,6 +16,8 @@ namespace Horcrux.Editor.Localization
     {
         public string AssetPath { get; }
         public string SourcePath { get; }
+
+        /// <summary>Empty for a font of signs no text holds, such as currency signs: it holds its <see cref="Characters"/> and nothing more.</summary>
         public IReadOnlyList<string> Languages { get; }
 
         /// <summary>
@@ -80,7 +82,7 @@ namespace Horcrux.Editor.Localization
                 inGame.UnionWith(stack.Families.Select(family => AssetDatabase.GetAssetPath(family.primary)));
 
             // Reading a complete font is slow, so one whose languages have no text yet is skipped.
-            foreach (LocalizationFont font in project.Fonts.Where(font => TextsOf(font).Any()))
+            foreach (LocalizationFont font in project.Fonts.Where(font => font.Languages.Count == 0 || TextsOf(font).Any()))
             {
                 AddSource(font, issues);
                 if (font.Keys == null && !inGame.Contains(font.AssetPath))
@@ -204,7 +206,15 @@ namespace Horcrux.Editor.Localization
             try
             {
                 byte[] data = File.ReadAllBytes(font.SourcePath);
-                _sources.Add((font, UniTextFont.CreateFontAsset(data), data));
+                UniTextFont source = UniTextFont.CreateFontAsset(data);
+                _sources.Add((font, source, data));
+
+                // Cut leaves these out, and no text of the sheet would show the gap.
+                string lacking = string.Concat(CodepointsOf(font.Characters).Distinct()
+                    .Where(codepoint => !IsInvisible(codepoint) && source.GetGlyphIndexForUnicode((uint)codepoint) == 0)
+                    .Select(char.ConvertFromUtf32));
+                if (lacking.Length > 0)
+                    issues.Warn("file font đầy đủ không có ký tự đã khai: " + lacking + " (" + font.SourcePath + ")");
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {

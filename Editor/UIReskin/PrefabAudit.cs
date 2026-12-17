@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 using Horcrux.Editor.Common;
 using Horcrux.Editor.Probe;
@@ -142,6 +143,26 @@ namespace Horcrux.Editor.UIReskin
                     samples.Add(FitText(text, value));
             });
             return samples;
+        }
+
+        /// <summary>
+        /// So từng chuỗi với source trong cùng khung: nhỏ hơn minRatio lần source, tràn mà source không tràn, hay thiếu ký tự
+        /// thì ra một dòng <c>chữ | size 61% | overflow | missing č</c>. Rỗng là đạt.
+        /// </summary>
+        public static string FitProblems(string prefabPath, string nodePath, string source, IEnumerable<string> texts, float minRatio)
+        {
+            var fits = FitTexts(prefabPath, nodePath, new[] { source }.Concat(texts));
+            var sb = new StringBuilder();
+            foreach (var fit in fits.Skip(1))
+            {
+                var ratio = fit.Scale / fits[0].Scale;
+                var overflows = fit.Overflows && !fits[0].Overflows;
+                if (ratio >= minRatio && !overflows && fit.Missing.Length == 0)
+                    continue;
+                sb.Append(string.Join("⏎", fit.Lines)).Append(" | size ").Append(Mathf.RoundToInt(ratio * 100)).Append('%')
+                    .Append(overflows ? " | overflow" : "").Append(fit.Missing.Length > 0 ? " | missing " + fit.Missing : "").Append('\n');
+            }
+            return sb.ToString();
         }
 
         /// <summary>
@@ -333,7 +354,7 @@ namespace Horcrux.Editor.UIReskin
             return lines;
         }
 
-        // font hệ điều hành vẽ thay thì máy người chơi ra hình khác hay ô trống, nên tính là thiếu
+        // font hệ điều hành vẽ thay thì máy người chơi ra hình khác hay ô trống, nên tính là thiếu; U+FFFC là chỗ của icon
         private static string MissingGlyphs(UniTextBase text)
         {
             var missing = "";
@@ -342,7 +363,7 @@ namespace Horcrux.Editor.UIReskin
             for (var i = 0; i < codepoints.count; i++)
             {
                 var symbol = char.ConvertFromUtf32(codepoints[i]);
-                if (missing.Contains(symbol) || char.IsWhiteSpace(symbol, 0) ||
+                if (codepoints[i] == 0xFFFC || missing.Contains(symbol) || char.IsWhiteSpace(symbol, 0) ||
                     CharUnicodeInfo.GetUnicodeCategory(symbol, 0) is UnicodeCategory.Control or UnicodeCategory.Format)
                     continue;
                 var font = provider.GetFont(provider.FindFontForCodepoint(codepoints[i]));

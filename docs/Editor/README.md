@@ -28,7 +28,7 @@ không theo ngôn ngữ hay miền của việc: công cụ trả lời có th�
 | skeleton Spine có xương, anim, event gì; atlas straight hay PMA | `SpineJson.md` |
 | chữ TMP chuyển sang UniText mà giữ viền, bóng | `TmpToUniText.md` |
 | dựng, soát, chụp prefab UI theo demo; lệch so với ảnh demo theo khối, theo lớp | `UIReskin.md` (`DemoCompare`) |
-| xem nhiều ảnh chụp trong một ảnh lưới có nhãn, cắt cùng một vùng ở mọi ảnh | `VideoDemo.md` (`images`) |
+| xem nhiều ảnh chụp trong một ảnh lưới có nhãn, cắt cùng một vùng ở mọi ảnh; hai bộ ảnh cùng các màn đặt cạnh nhau | `VideoDemo.md` (`images`) |
 | video demo thành khung hình, đoạn động, đường vị trí kèm ease; lệch nhịp với bản quay | `VideoDemo.md` |
 | thư mục ảnh thành atlas; màn nạp atlas nào, texture nào lẻ, thứ gì chép vào nhiều bundle | `SpriteAtlasBuilder.md` |
 | trạng thái nội bộ, số đo, bố cục, ảnh chụp, chữ đang hiện trong Play; chữ nào không qua bảng dịch | `Probe.md` |
@@ -39,7 +39,7 @@ không theo ngôn ngữ hay miền của việc: công cụ trả lời có th�
 | khoá thêm tay trong project Xcode mất sau mỗi lần build iOS | `IosBuild.md` |
 | class dữ liệu JSON thiếu khoá có ném không, khoá ghi ra đúng bảng cột không | `JsonWireContract.md` |
 | asset remote config lệch template của console ở đâu | `RemoteConfigDiff.md` |
-| nhập bản dịch từ bảng tính, câu nào lỗi, sinh hằng số key; lấy câu chưa dịch, điền bản dịch vào CSV theo key | `LocalizationImport.md` |
+| nhập bản dịch từ bảng tính, câu nào lỗi, sinh hằng số key; lấy câu chưa dịch, điền bản dịch vào CSV theo key; ô nào khác giữa hai bản bảng; người không thấy câu gốc hiểu bản dịch thế nào | `LocalizationImport.md` |
 | camp khớp tập nào, pool kế thừa gì, dữ liệu phân tập hợp lệ chưa | `UserSegmentationSimulator.md` |
 | xem, sửa, xoá PlayerPrefs | `PLayerPrefsEditor.md` |
 | xem một ảnh ngoài `Assets/` ở cỡ thật, phóng, kèm hộp khoanh, từ một tool Editor khác | `ImageViewer.md` |

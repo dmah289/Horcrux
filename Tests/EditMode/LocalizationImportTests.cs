@@ -360,6 +360,29 @@ namespace Horcrux.Tests
             Assert.That(Messages(Check("key,en,de\nmenu.play.title,Play,Spielen\n"), LocalizationSeverity.Blocking), Is.Empty);
         }
 
+        [Test]
+        public void FontOfNoLanguage_HoldsItsCharactersOnly()
+        {
+            AddFonts();
+            _project.LanguageFonts = new[] { new LocalizationFont(LanguageFontPath, _project.LanguageFonts[0].SourcePath, Array.Empty<string>(), "€£") };
+
+            LocalizationImport.Write(Check(Clean));
+
+            AssertFontHolds("€£", "Cc");
+        }
+
+        [Test]
+        public void CharacterTheSourceFontLacks_IsWarned()
+        {
+            AddFonts("€\uE123");
+
+            string[] warnings = Check(Clean).Issues.All.Select(issue => issue.message).Where(message => message.Contains("ký tự đã khai")).ToArray();
+
+            Assert.AreEqual(1, warnings.Length);
+            StringAssert.Contains("\uE123", warnings[0]);
+            StringAssert.DoesNotContain("€", warnings[0]);
+        }
+
         private void AddFonts(string characters = "")
         {
             string source = Array.Find(Font.GetPathsToOSFonts(), path => Path.GetFileName(path).Equals("arial.ttf", StringComparison.OrdinalIgnoreCase));
