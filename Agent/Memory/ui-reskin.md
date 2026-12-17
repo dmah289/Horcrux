@@ -39,3 +39,8 @@
 `2026-12` · vấp 1 · đã đo · đúng với Editor không focus, chụp bằng lệnh chụp Game view của MCP
 **Thấy:** eval thêm chữ vào canvas của scene đang mở rồi chụp Game view: ảnh vẫn là hình trước khi thêm, trông như chữ không vẽ được. **Vì:** Game view ngoài Play chỉ vẽ lại khi Editor có focus; lệnh chụp trả khung cũ *(suy luận)*.
 **Làm:** ngoài Play chụp bằng `UICapture.Canvas` (`docs/Editor/UIReskin.md`): nó tự vẽ canvas qua camera tạm. Chụp xong mở lại scene từ đĩa, không lưu object thử.
+
+### Dấu câu hay một từ ngắn rơi một mình xuống dòng sau
+`2026-12` · vấp 1 · đã đo · đúng với UniText, nhãn tự xuống dòng
+**Thấy:** câu dịch kết bằng một từ ngắn, xuống dòng ngay trước nó; khung chữ và cỡ đều đạt nên phép đo không báo, chỉ ảnh chụp lộ ra. **Vì:** dấu cách thường là chỗ được ngắt; dấu cách trước `!`, `?` của tiếng Pháp cũng vậy.
+**Làm:** thay bằng dấu cách không ngắt: U+202F, vẽ hẹp bằng nửa dấu cách, trước dấu câu; U+00A0, rộng như dấu cách thường, giữa hai từ phải đi cùng nhau. Ký tự không nhìn thấy dễ rơi khi chép ô: bảng dịch CSV thì sửa và soát bằng `sheet_cells.py` (`docs/Editor/LocalizationImport.md`), nó in chúng thành mã.

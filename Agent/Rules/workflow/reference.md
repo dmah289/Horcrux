@@ -212,6 +212,13 @@ chạy trơn, chỉ một lỗi công cụ, lượt quét vẫn ra một bài h�
 > chuẩn chạy `python -X utf8 -I`; script cần gói bên thứ ba chạy `python -X utf8 -P` (vẫn chặn thư mục script khỏi
 > `sys.path`), đúng cờ tài liệu tool ghi; script tự viết thì `sys.stdout.reconfigure(encoding="utf-8")` ở đầu.
 
+> **Nền tảng** — các lời gọi công cụ trong cùng một lượt không chờ nhau thành công: Write bị từ chối (file chưa đọc, đã đổi từ
+> lần đọc) thì Bash cạnh nó vẫn chạy, trên file cũ hoặc file không có (2026-12: một spec sửa file bản cũ được áp vào code;
+> bốn lệnh khác hỏng vì file chưa ghi). Lệnh dùng file vừa ghi thì gửi ở lượt sau, hoặc ghi ra tên file mới.
+
+> **Nền tảng** — `<(…)` của Git Bash đưa cho chương trình một đường `/proc/<pid>/fd/…` mà Python của Windows không mở được
+> (`FileNotFoundError`): ghi kết quả ra file rồi đưa đường file đó.
+
 > **Nền tảng** — harness có thể từ chối lệnh xoá (`rm -rf` trong `Assets`, `AssetDatabase.DeleteAsset` trong eval,
 > `git checkout -- <file>`) và chặn cả cụm lệnh gộp cùng; thử lại cùng ý định không qua. Tách lệnh xoá khỏi lệnh sửa để
 > phần sửa vẫn chạy; bước xoá (trong Project window, để `.meta` đi cùng) và bước trả file giao developer ở mục thao tác
