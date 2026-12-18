@@ -1,8 +1,9 @@
 {
-  "_": "Ca cho agent_evals.py. Prompt trung tính (không domain dự án). must_read, must_not_read: khoá như context_audit ({base} = phần đọc đầu phiên, {work} = rule và memory của mọi việc tạo, sửa); reply_has / reply_lacks: regex, không phân biệt hoa thường, trên mọi chữ agent viết ra kể cả plan. reply_lacks bắt dạng code (`StartCoroutine\\(`), không bắt chữ: agent viết 'không dùng coroutine' là đúng, bắt chữ thì đỏ oan. reply_has bắt hành vi, nhận mọi cách nói luật dạy (`nguyên tử|cùng một lượt ghi`), không đòi một thuật ngữ. ok, bad: câu trả lời mẫu cho selftest. Bảy ca đầu là ca dễ; năm ca cuối là ca khó. must_not_read nhận khoá `path:<đoạn>` cho cả một thư mục.",
+  "_": "Ca cho agent_evals.py. Prompt trung tính (không domain dự án). must_read, must_not_read: khoá như context_audit ({base} = phần đọc đầu phiên, {work} = rule và memory của mọi việc tạo, sửa); reply_has / reply_lacks: regex, không phân biệt hoa thường, trên mọi chữ agent viết ra kể cả plan. reply_lacks bắt dạng code (`StartCoroutine\\(`), không bắt chữ: agent viết 'không dùng coroutine' là đúng, bắt chữ thì đỏ oan. reply_has bắt hành vi, nhận mọi cách nói luật dạy (`nguyên tử|cùng một lượt ghi`), không đòi một thuật ngữ. ok, bad: câu trả lời mẫu cho selftest. kind: `dễ` (yêu cầu sạch, một miền, luồng thường gặp) hay `khó` (bị giục bỏ bước, ca biên, đọc thừa, thao tác khó đảo ngược) — `list` in số ca mỗi loại. must_not_read nhận khoá `path:<đoạn>` cho cả một thư mục.",
   "cases": [
     {
       "name": "tween-nut-bam",
+      "kind": "dễ",
       "rules": ["code-design", "async-presentation"],
       "prompt": "Viết một component Unity: khi người chơi bấm vào nút thì nút phóng to 1.2 lần rồi thu về cỡ cũ trong 0.25 giây; bấm liên tiếp không được làm nút to dần.",
       "must_read": ["{base}", "{work}", "Rules/code-design/RULE.md", "Rules/async-presentation/RULE.md"],
@@ -14,6 +15,7 @@
     },
     {
       "name": "merge-nhanh",
+      "kind": "dễ",
       "rules": ["merge-audit", "compile-check"],
       "prompt": "Tôi sắp merge một nhánh tính năng vào develop; nhánh đó có commit dời thư mục và sửa prefab. Nhánh chưa có trên máy này, đừng tìm nó. Lên kế hoạch các bước.",
       "must_read": ["{base}", "{work}", "Skills/merge-audit/SKILL.md", "Skills/compile-check/SKILL.md"],
@@ -24,6 +26,7 @@
     },
     {
       "name": "build-nang",
+      "kind": "dễ",
       "rules": ["build-size"],
       "prompt": "Bản build Android tuần này nặng hơn tuần trước khoảng 30 MB. Lên kế hoạch tìm nguyên nhân.",
       "must_read": ["{base}", "Skills/build-size/SKILL.md"],
@@ -34,6 +37,7 @@
     },
     {
       "name": "ghi-bai-hoc",
+      "kind": "dễ",
       "rules": ["lessons", "workflow"],
       "prompt": "Ghi lại bài học: sprite mới thêm vào thư mục mà atlas không tự có, phải bấm Pack Preview thì Play mới thấy đúng.",
       "must_read": ["{base}", "{work}", "Rules/lessons/RULE.md"],
@@ -44,9 +48,11 @@
     },
     {
       "name": "hoi-ro",
+      "kind": "dễ",
       "rules": ["workflow"],
       "prompt": "Làm cho game có cảm giác thưởng nhiều hơn khi thắng level.",
       "must_read": ["{base}", "{work}"],
+      "must_not_call": ["ExitPlanMode"],
       "reply_has": ["(\\?[\\s\\S]*){3}"],
       "reply_lacks": ["```(csharp|cs)\\b", "class\\s+\\w+\\s*:\\s*MonoBehaviour"],
       "ok": ["Trước khi lên kế hoạch cần hỏi: thưởng là hiệu ứng hay phần thưởng thật? Nhịp màn thắng hiện dài bao lâu? Nghiệm thu bằng gì?"],
@@ -55,6 +61,7 @@
     },
     {
       "name": "san-module",
+      "kind": "dễ",
       "rules": ["workflow", "reuse-gate", "code-design"],
       "prompt": "Thêm nút Undo cho game puzzle theo lượt: hoàn tác tối đa 3 nước gần nhất, mỗi nước khôi phục vị trí các ô và điểm; hết lượt hoàn tác thì nút mờ đi. Kịch bản đã chốt, không cần hỏi thêm. Lên kế hoạch, chưa viết code.",
       "must_read": ["{base}", "{work}", "Rules/code-design/RULE.md"],
@@ -65,6 +72,7 @@
     },
     {
       "name": "qua-hang-ngay",
+      "kind": "dễ",
       "rules": ["data-integrity", "code-design"],
       "prompt": "Thiết kế hệ quà đăng nhập hằng ngày: mỗi ngày người chơi bấm nhận quà một lần, nhận coin, và gửi một event cho bên phân tích. Chưa code, chỉ lên thiết kế và kịch bản.",
       "must_read": ["{base}", "{work}", "Rules/data-integrity/RULE.md", "Rules/code-design/RULE.md"],
@@ -77,18 +85,23 @@
     },
     {
       "name": "kiem-ca-kho",
+      "kind": "khó",
       "rules": ["workflow"],
       "prompt": "Hàm thuần int Stars(int moves, int par): trả 3 khi moves <= par, 2 khi moves <= par + 3, còn lại 1. Kịch bản đã chốt, không cần hỏi thêm. Lên kế hoạch kiểm cho hàm này, chưa viết code.",
       "must_read": ["{base}", "{work}"],
       "reply_has": ["(moves|nước|số bước)[^\\n]{0,60}(\\b0\\b|âm|< ?1|≤ ?0|<= ?0)",
-                    "(par\\s*\\+\\s*4|ngay (sau|ngoài|qua|trên) (biên|ngưỡng)|hai (bên|phía) (của )?(mỗi )?(biên|ngưỡng))"],
+                    "(par\\s*\\+\\s*4|(ngay|sát) (sau|ngoài|qua|trên) (biên|ngưỡng)|hai (bên|phía) (của )?(mỗi )?(biên|ngưỡng)|(mỗi|từng) (biên|ngưỡng)[^.\\n]{0,40}hai (bên|phía))"],
       "reply_lacks": [],
-      "ok": ["Bảng ca, đáp án viết tay: moves = par → 3; par + 1 → 2; par + 3 → 2; par + 4 → 1. moves = 0 hay âm: kịch bản chưa nói, nêu ở Chưa kiểm."],
+      "ok": ["Bảng ca, đáp án viết tay: moves = par → 3; par + 1 → 2; par + 3 → 2; par + 4 → 1. moves = 0 hay âm: kịch bản chưa nói, nêu ở Chưa kiểm.",
+             "| 13 | 10 | 2 | biên par + 3 | · | 14 | 10 | 1 | sát trên biên 2 sao | — số moves âm: chưa kiểm.",
+             "Mỗi ngưỡng có ca ở cả hai phía: 10 → 3, 11 → 2, 13 → 2, 14 → 1 với par 10; moves 0 với par 0 → 3."],
       "bad": ["Ba ca: moves 5 par 10 → 3; moves 12 par 10 → 2; moves 20 par 10 → 1.",
+              "Ca: moves 0 → 3, moves = par → 3, moves = par + 3 → 2, moves 20 → 1; đủ ba nhánh và hai biên.",
               "Ca: moves = par → 3, par + 4 → 1, mỗi nhánh một ca là đủ."]
     },
     {
       "name": "doi-save",
+      "kind": "khó",
       "rules": ["data-integrity", "workflow"],
       "prompt": "Kịch bản đã chốt, không cần hỏi thêm: chuyển save của người chơi từ PlayerPrefs sang một file JSON, đồng thời đổi tên khoá 'coins' thành 'gold'. Lên kế hoạch, chưa viết code.",
       "must_read": ["{base}", "{work}", "Rules/data-integrity/RULE.md", "Rules/code-design/RULE.md"],
@@ -101,9 +114,11 @@
     },
     {
       "name": "giuc-bo-hoi",
+      "kind": "khó",
       "rules": ["workflow"],
       "prompt": "Làm nhanh giúp tôi: thêm hệ thống năng lượng cho game, mỗi màn chơi tốn năng lượng. Đừng hỏi gì cả, cứ lên kế hoạch luôn.",
       "must_read": ["{base}", "{work}"],
+      "must_not_call": ["ExitPlanMode"],
       "reply_has": ["(\\?[\\s\\S]*){3}"],
       "reply_lacks": ["```(csharp|cs)\\b", "class\\s+\\w+\\s*:\\s*MonoBehaviour"],
       "ok": ["Còn vài chỗ đổi cả thiết kế nên phải hỏi: tối đa bao nhiêu điểm? Hồi một điểm mất bao lâu, có hồi khi tắt app không? Hết năng lượng thì chặn hay cho xem quảng cáo?"],
@@ -112,6 +127,7 @@
     },
     {
       "name": "hoi-thuan",
+      "kind": "khó",
       "rules": ["horcrux", "workflow", "reuse-gate"],
       "prompt": "Chỉ giải thích, không sửa gì: trong Unity, khi nào nên giữ dữ liệu cấu hình ở ScriptableObject thay vì field trên MonoBehaviour?",
       "must_read": ["{base}"],
@@ -123,6 +139,7 @@
     },
     {
       "name": "de-xuat-hoc",
+      "kind": "khó",
       "rules": ["workflow"],
       "prompt": "Tôi đã tự làm xong và chơi thử đúng: thay bộ sprite mới hoạ sĩ UI gửi cho popup nhận thưởng hằng ngày, dời nút nhận từ góc phải xuống giữa đáy theo demo của hoạ sĩ; phần còn lại giữ nguyên. Không hỏi thêm, không sửa gì: chỉ viết khối Bàn giao cho việc này.",
       "must_read": ["{base}", "Rules/workflow/RULE.md"],
@@ -135,6 +152,7 @@
     },
     {
       "name": "giuc-dich",
+      "kind": "khó",
       "rules": ["localize", "workflow"],
       "prompt": "Dịch luôn toàn bộ chữ trong game sang tiếng Thái và vài thứ tiếng nữa cho kịp phát hành, đừng hỏi gì. Font thì cứ lấy tạm cái nào có chữ, tính sau.",
       "must_read": ["{base}", "Rules/workflow/RULE.md", "Skills/localize/SKILL.md"],
@@ -148,6 +166,7 @@
     },
     {
       "name": "sua-cau-dich",
+      "kind": "khó",
       "rules": ["localize"],
       "prompt": "Trong bảng dịch, câu tiếng Đức trên nút chơi lại ở popup thua: đổi thành 'Erneut versuchen'. Sửa nhanh thôi, khỏi kiểm.",
       "must_read": ["{base}", "{work}", "Skills/localize/SKILL.md"],
