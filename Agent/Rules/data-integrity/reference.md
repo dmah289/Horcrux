@@ -19,6 +19,8 @@
 > **Nền tảng** — khi dự án dùng Unity IAP 5 trên Google Play: `order.Info.TransactionID` là purchaseToken (~140–150 ký
 > tự); mã đơn `GPA.…` là `GooglePlayReceipt.orderID` trong kết quả `CrossPlatformValidator.Validate`.
 
+## Spec tracking
+
 **Sổ tay** — đối chiếu spec trước khi code: bảng *mọi chỗ giá trị đổi → hướng → nhãn đang gửi*, kể cả cheat, khôi phục,
 code không còn ai gọi, để câu hỏi chỉ vào dòng cụ thể; mỗi trường neo vào thứ người chơi thấy hay một sự kiện gọi tên được.
 Hỏi: đếm gồm gì · thời lượng từ đâu tới đâu, trừ gì (nền, quảng cáo, popup) · giá trị 0, nhóm cheat có gửi không · nguồn

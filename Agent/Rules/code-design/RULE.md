@@ -113,10 +113,13 @@ không gọi tên được lượt kiểm nào bắt nó → guard.
 
 | Chạm | Mục |
 |---|---|
-| DI, `Init`, `[Service]`, thứ tự khởi tạo, `ScriptableObject`, callback Unity, region, quy ước code | Stack và quy ước |
+| DI, `Init`, `[Service]`, thứ tự khởi tạo, `ScriptableObject`, callback Unity, region | Stack và quy ước |
+| quy ước code: partial, extension, attribute, field, log | Quy ước code |
 | thư mục và namespace Horcrux, `partial`/`abstract` qua ranh assembly, code di sản không asmdef, kế thừa, type parameter cho từ vựng dự án, hàm kiểm dữ liệu của framework | Module |
 | cấp phát, cache, vòng lặp nóng, đo GC | Hiệu năng |
 | guard, default của field, DTO, `null` trong asset, cấu hình ngoài lúc boot, view vẽ ô lỗi | Guard |
-| viết cửa ghi, sự kiện, bộ đếm, định danh chia sẻ với asset, vật world kề canvas; thứ tự từ cấu hình, mặc định của enum, nguồn ngẫu nhiên; mua, trả, thưởng, đếm tiến độ, lệnh gửi hệ ngoài (SDK, service) | Bất biến |
+| viết cửa ghi, định danh chia sẻ với asset, vật world kề canvas; thứ tự từ cấu hình, mặc định của enum, nguồn ngẫu nhiên; mua, trả, thưởng, lệnh gửi hệ ngoài (SDK, service) | Bất biến |
+| sự kiện, bộ đếm, đếm tiến độ, danh sách vừa là lệnh vừa để vẽ | Sự kiện và bộ đếm |
 | đặt tên member, GameObject, namespace; đổi tên file, asset, khoá | Naming |
 | viết cheat, lệnh debug, panel cho QA | Cheat |
+| cheat trên SRDebugger | Cheat trên SRDebugger |

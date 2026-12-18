@@ -44,7 +44,7 @@ trên thì vẫn dừng trước khi lên plan hay làm, hỏi gom một lượt
 Mặc định tự chọn rồi làm tiếp, chờ duyệt cả gói, không thay được câu hỏi: đoán sai phạm vi là bỏ cả phần đã làm.
 
 **Đề xuất không phải chỗ dừng** — module hoá, công cụ, hướng developer chưa nghĩ tới: nêu một dòng kèm giá rồi làm tiếp
-phần đã chốt. Vào output khi nào: Phân xử NT1 × NT7 (chờ duyệt), NT1 × NT6 (cải tiến Horcrux việc đang cần thì áp luôn).
+phần đã chốt. Vào output khi nào: `horcrux.md` › Phân xử NT1 × NT7, NT1 × NT6.
 
 ## Hỏi rõ
 
@@ -80,7 +80,7 @@ thao tác, hoặc biết sẽ làm lại); mặc định ở Horcrux, dự án g
 
 ## Triển khai
 
-Mỗi thay đổi truy về một dòng kịch bản; thay đổi không có dòng nào là phạm vi mới — dừng và hỏi. **Số config là nháp của
+Thay đổi không truy về dòng kịch bản nào là phạm vi mới — dừng và hỏi. **Số config là nháp của
 developer** tới khi developer nói chốt: đổi đơn vị, trục, công thức thì giữ hành vi thuật toán, không tự ánh xạ giá trị cũ
 (tra cứu › Config nháp). Commit chỉ mang phần việc mình, theo pathspec; việc đã xác nhận xong thì đề xuất gộp
 commit, cả dự án và submodule (tra cứu › Git).
@@ -88,10 +88,10 @@ commit, cả dự án và submodule (tra cứu › Git).
 ## Nghiệm thu
 
 **Kiểm vừa đủ:** developer còn tự chơi thử, QA còn kiểm logic, nên agent kiểm thứ hai bước đó không thấy hoặc thấy muộn.
-Không chạy lại phép kiểm đã xanh khi phần đổi sau không chạm nó; không dựng phép kiểm cho thứ chơi thử thấy ngay.
+Không chạy lại phép kiểm đã xanh khi phần đổi sau không chạm nó.
 
 **Ca dễ phủ hết, ca khó chọn có chủ đích.** Đường chính của mỗi dòng kịch bản là chỗ người chơi gặp nhiều nhất: phủ hết,
-gom trong một phép kiểm dạng bảng cho rẻ. Lỗi thật hay nằm ở ca khó: trước khi viết phép kiểm, liệt kê chỗ hệ dễ sai
+bằng một phép kiểm dạng bảng cho rẻ, hoặc bằng kịch bản chơi thử khi chơi thử thấy ngay. Lỗi thật hay nằm ở ca khó: trước khi viết phép kiểm, liệt kê chỗ hệ dễ sai
 (tra cứu › Nghiệm thu › Ca khó); ca mà sai thì hỏng dữ liệu ghi ra, thuật toán lõi hay tiến độ người chơi phải có phép
 kiểm, ca còn lại nêu ở *Chưa kiểm*. Trăm ca dễ xanh không thay được một ca khó.
 
@@ -148,12 +148,16 @@ vào Horcrux, lưu tool, script tái dùng được vào Horcrux. Đồng ý th�
 
 | Chạm | Mục |
 |---|---|
-| commit, working tree có sửa dở, submodule, file nhiễu, worktree, file đổi giữa phiên, developer thao tác git song song | Git |
+| commit, working tree có sửa dở, submodule, file đổi giữa phiên, developer thao tác git song song | Git |
+| file nhiễu, worktree | File nhiễu, worktree |
 | phỏng vấn, đọc code, asset, cấu hình để đối chiếu | Đối chiếu |
 | viết đề xuất, mở đầu tài liệu, Plan; đề xuất công cụ | Thiết kế |
 | đổi đơn vị, trục, công thức của số trong asset, bảng cấu hình, remote config | Config nháp |
-| soát diff, chọn ca khó, viết test, đo, hướng dẫn developer tự làm, Play qua công cụ, vét cạn, cheat để kiểm, test trên asset nội dung | Nghiệm thu |
+| soát diff, chọn ca khó, viết test, đối chứng | Nghiệm thu |
+| chọn cách đo, ngưỡng; vét cạn | Heuristic, vét cạn |
+| hướng dẫn developer tự làm, Play qua công cụ, cheat để kiểm, wire format, test trên asset nội dung | Kiểm trên dữ liệu thật |
 | giao việc cho subagent, chạy Plan bằng subagent, soát chéo | Subagent |
-| chia việc sang phiên mới, phiên đã dài, viết brief bàn giao phiên | Phiên mới |
+| chia việc sang phiên mới, phiên đã dài, viết brief | Phiên mới |
 | lượt Học cách triển khai: quét phiên, script tạm thành công cụ | Học cách triển khai |
-| chạy script Python, lệnh shell bị harness từ chối | Công cụ |
+| chạy script Python, lệnh bị harness từ chối | Công cụ |
+| heredoc, script bash, pipeline, Git Bash | Shell trên Windows |

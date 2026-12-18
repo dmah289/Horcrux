@@ -69,6 +69,7 @@ Chất liệu quyết *cái gì được biến dạng*; phần vui đến từ 
 | Chạm | Mục |
 |---|---|
 | UniTask, token, `await`, Addressables, PrimeTween, pool, pause/quit | Stack async |
-| thiết kế anim một sự kiện (ba mốc), viết luồng trình diễn, mốc đã thấy, Sequence, phản hồi, chỉ dẫn, dạy thao tác, điều phối màn | Trình diễn |
+| thiết kế anim một sự kiện (ba mốc), viết luồng trình diễn, mốc đã thấy, Sequence, phản hồi, chỉ dẫn, dạy thao tác | Trình diễn |
+| service overlay, điều phối màn, nhiều module cùng mất gì ở một sự kiện | Điều phối nhiều module |
 | vật bay, đáp, chuyển chủ, thu vào đích, đi vào vật chứa, bản sao UI ↔ world, sprite có cạnh dày | Vật thể |
 | chữ autosize, lớp vẽ, sorting, mask, `SpriteRenderer` | Renderer và chữ |

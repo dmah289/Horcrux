@@ -60,10 +60,15 @@ thuẫn thì theo `docs` › Kỷ luật viết.
 
 ## Trần và đo
 
-`horcrux.md` 19 KB · mỗi `RULE.md` 13 KB · mỗi `SKILL.md` 8 KB · mỗi file memory 9 KB; vượt thì không ghi thêm
+`horcrux.md` 19 KB · mỗi `RULE.md` 13 KB · mỗi `SKILL.md` 8 KB · mỗi file memory 9 KB · mỗi mục `## ` của
+`reference.md` 4 KB, vì agent đọc theo mục — vượt thì tách theo chủ đề con, thêm hàng Tra cứu; vượt thì không ghi thêm
 tới khi dọn hoặc dời bớt — `RULE.md`, `SKILL.md` vượt trần là dấu hiệu chi tiết chưa dời sang tra cứu, tài liệu tool.
 Dọn, dời xong mà còn chạm trần thì cân nhắc **nâng trần** kèm số đo context trước–sau; không gọt chữ đang tốt để nhét
 thêm, vì chất lượng tệ đi.
 `horcrux.md` là phần duy nhất đọc đầu phiên: thêm vào thì cắt chỗ khác. Kiểm bằng
 `Agent/Tools~/check_agent.py all`. **Sửa luật thì đo** (`Agent/Tools~/`): context nạp trước–sau (`context_audit.py plan`) ·
-ca hành vi chạm luật đó (`agent_evals.py run --rule <tên>`); dọn hay đề xuất nâng lấy số từ `context_audit.py hooks`, `files`.
+ca hành vi chạm luật đó (`agent_evals.py run --rule <tên>`, hỏi developer trước vì tốn hạn mức gói, kèm số ca và token
+ước tính); dọn hay đề xuất nâng lấy số từ `context_audit.py hooks`, `files`. Ca cũ xanh chỉ chứng minh hành vi cũ không
+hỏng: báo tách *không hỏng hành vi cũ* · *hành vi mới đã kiểm* · *chưa kiểm*. Hành vi mới đáng giữ thì thêm ca vào
+`evals.json` — có ca khó, kèm câu `ok`, `bad` để `selftest` chứng minh phép chấm đỏ được. Sửa phép chấm (`check_agent.py`,
+`agent_evals.py`) thì `selftest` của nó phải đỏ khi bỏ bước vừa thêm.

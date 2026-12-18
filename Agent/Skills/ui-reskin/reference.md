@@ -32,6 +32,9 @@
   đó. Màn hẹp hơn bề rộng thiết kế thì thu nhỏ đều, rộng hơn (tablet) thì nằm giữa. Art vẽ sẵn chi tiết (bóng
   sàn, khe) thì con đặt theo pixel của ảnh và phóng cùng ảnh. Fitter chạy trong Editor khai giá trị nó ghi là driven
   (`DrivenRectTransformTracker`, `overrideSprite`) để đổi Game view không làm bẩn asset.
+
+## Soát prefab
+
 - **Nhìn trước khi sửa:** dump cây và override (`PrefabDump`, `PrefabAudit.ListOverrides`), contact sheet art
   (`DemoCompare.ContactSheet`), báo cáo sprite (`SpriteSlicing.Report`). Sau khi thay khối (`PrefabEdit.ReplaceWithPrefab`)
   hay ghép prefab, soát wiring bằng `PrefabDump.Refs`: ô trỏ sai chỗ không lỗi nào báo tới lúc bấm.
@@ -86,20 +89,25 @@ số dải, màu và bề dày từng dải khớp (`DemoCompare.LayerDiff`). Kh
 | Đường dẫn của sprite đã pack là file `.spriteatlasv2` | `sprite.texture` trả trang atlas · lấy nguồn bằng `AssetDatabase.GetAssetPath(sprite)` |
 | Art đã vào atlas mà bundle vẫn chứa texture nguồn | RawImage, material, sprite asset TMP giữ thẳng texture, không qua atlas · chấp nhận khi nhỏ, hoặc tách art đó ra |
 | Sprite lấy ra là mảnh vụn | `LoadAssetAtPath<Sprite>` trả mảnh đầu · `SpriteSlicing.LargestSlice`; art một mảnh mà importer Multiple tự cắt thì `SpriteSlicing.MakeSingle` — đổi mode tay để lại bảng mảnh cũ trong `.meta` |
+| Số đo pixel lệch đều một tỉ lệ | texture nguồn vượt Max Size nên bị thu lúc import · `SpriteSlicing.Report` báo `SHRUNK`, nâng Max Size |
+| Diff prefab sau khi lưu qua `PrefabEdit` có dòng mình không sửa | Unity ghi lại field mới có mặc định, cờ nội bộ (`m_WasSpriteAssigned`) · đọc diff trước khi commit để biết, không gỡ tay |
+| Đổi `SpriteRenderer` từ Sliced, Tiled sang Simple qua script, sprite phóng méo gấp nhiều lần | Editor quy `size` cũ vào `localScale` khi đổi `drawMode` · đặt scale sau khi đổi mode, đọc `bounds` trước khi lưu |
+| Ghi giá trị vào SerializedProperty ném lỗi kiểu, hoặc lưu xong giá trị vẫn như cũ | property là Float mà ghi `intValue`; Vector2 mà ghi `vector3Value` thì bỏ qua im lặng, lần lưu prefab vẫn kéo theo nhiễu serialize · đọc `propertyType` trước, đọc lại giá trị sau khi lưu |
+| Atlas đã dựng mà màn vẫn vẽ từ texture lẻ; `AtlasAudit.Atlases` không có dòng `page` | Sprite Packer của dự án đang `Disabled` · Project Settings › Editor › Sprite Packer › Mode `Sprite Atlas V2 - Enabled` |
+| Atlas variant: sprite biến mất, hay lúc chạy Unity chọn bản ngẫu nhiên | cả master và variant bật Include in Build thì Unity chọn một bản ngẫu nhiên · tắt ở bản không dùng; tắt Include in Build mà không cấp atlas qua `SpriteAtlasManager.atlasRequested` thì sprite biến mất |
+
+## Hành vi hạt, shader, chữ, Canvas
+
+| Triệu chứng | Nguyên nhân · cách tránh |
+|---|---|
 | Hạt trên canvas vẽ thành khối màu đặc ở Play, Prefab Mode và ảnh chụp canvas vẫn đúng | material hạt dùng shader không dành cho UI, cần dữ liệu camera mà canvas Overlay không có · hạt bake vào canvas (UIParticle) dùng shader UI, kiểm trong Play ở đúng chế độ render của game |
 | Hạt UI phải phủ một khối rộng mà vẫn bung từ một điểm; đổi Shape sang Box thì hạt như đứng yên | Shape tính theo đơn vị thế giới, nhân scale bake (UIParticle) và scale các node — đổi ra px theo khung cần phủ trước khi đặt · Box phát dọc trục Z của shape, nhìn từ camera là bay vào màn: Spherical Direction để hạt toả trong mặt phẳng màn |
 | Console báo material "doesn't have a texture property '_MainTex'" từ `Canvas.SendWillRenderCanvases` | Graphic gán texture của nó vào `_MainTex` mỗi lần canvas dựng lại, kể cả khi shader không lấy mẫu texture · shader UI viết tay khai `[PerRendererData] _MainTex`; nằm dưới Mask, RectMask2D thì cần thêm khối stencil, `_ColorMask` và `_ClipRect` như `UI/Default`, thiếu thì không bị cắt |
 | Lớp phủ màu đặt cùng sprite với art ra bản tối của art, không ra màu phủ | shader UI mặc định nhân màu Image với texture · phủ bằng bản trắng của art giữ nguyên alpha (`SpriteSilhouette.Create`, art đổi thì gọi lại), hoặc shader thay màu giữ alpha — material khác thì tách batch; màu + % hoạ sĩ fit lại theo `Memory/demo-compare.md` |
 | Glow màu trên nền màu đậm ra trắng, hồng | blend cộng cộng cả màu nền · glow cần giữ màu dùng alpha blend; cộng chỉ cho ánh sáng trên nền tối |
-| Số đo pixel lệch đều một tỉ lệ | texture nguồn vượt Max Size nên bị thu lúc import · `SpriteSlicing.Report` báo `SHRUNK`, nâng Max Size |
 | Chữ TMP có `<sprite=0>` không hiện gì, không lỗi | sprite asset có face info bằng 0 · `TmpSpriteAssetBuilder.Create` |
 | Không chữ UniText nào được vẽ, ảnh chụp có số batches thấp bất thường | plugin GPU của UniText tách khi package cập nhật lúc Editor chạy · khởi động lại Editor trước mọi phép chụp, đo |
 | Ảnh chụp ngay sau đổi cỡ Game view vẫn bố cục cũ | layout và fitter cập nhật vài frame sau · chờ vài frame, hoặc chụp canvas ngoài Play |
-| Diff prefab sau khi lưu qua `PrefabEdit` có dòng mình không sửa | Unity ghi lại field mới có mặc định, cờ nội bộ (`m_WasSpriteAssigned`) · đọc diff trước khi commit để biết, không gỡ tay |
-| Đổi `SpriteRenderer` từ Sliced, Tiled sang Simple qua script, sprite phóng méo gấp nhiều lần | Editor quy `size` cũ vào `localScale` khi đổi `drawMode` · đặt scale sau khi đổi mode, đọc `bounds` trước khi lưu |
-| Ghi giá trị vào SerializedProperty ném lỗi kiểu, hoặc lưu xong giá trị vẫn như cũ | property là Float mà ghi `intValue`; Vector2 mà ghi `vector3Value` thì bỏ qua im lặng, lần lưu prefab vẫn kéo theo nhiễu serialize · đọc `propertyType` trước, đọc lại giá trị sau khi lưu |
-| Atlas đã dựng mà màn vẫn vẽ từ texture lẻ; `AtlasAudit.Atlases` không có dòng `page` | Sprite Packer của dự án đang `Disabled` · Project Settings › Editor › Sprite Packer › Mode `Sprite Atlas V2 - Enabled` |
 | Một phần tử đổi làm cả Canvas dựng lại | Canvas dựng lại mọi Graphic của nó khi một phần tử đổi · phần tử động (đồng hồ, thanh chạy) đặt trên sub-Canvas riêng |
 | Graphic không tương tác vẫn chặn raycast, tốn chi phí input | `Raycast Target` mặc định bật · tắt trên mọi Graphic không tương tác |
 | Image Sliced vẽ cả phần giữa dù đã bị che; `Use Sprite Mesh` không có tác dụng | `Use Sprite Mesh` chỉ chạy khi sprite import Mesh Type = Tight (ít vùng trong suốt hơn, nhiều đỉnh hơn), sprite 9-slice vẫn cần Full Rect *(tên field chưa kiểm trên Unity 6)* · tắt `Fill Center` trên Image Sliced có phần giữa bị che *(chưa kiểm)* |
-| Atlas variant: sprite biến mất, hay lúc chạy Unity chọn bản ngẫu nhiên | cả master và variant bật Include in Build thì Unity chọn một bản ngẫu nhiên · tắt ở bản không dùng; tắt Include in Build mà không cấp atlas qua `SpriteAtlasManager.atlasRequested` thì sprite biến mất |

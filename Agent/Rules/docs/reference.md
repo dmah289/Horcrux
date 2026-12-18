@@ -71,6 +71,8 @@ thị tĩnh. Trang: header → mục lục trỏ `id` → `<main>` → footer gh
 
 Khối không có nội dung thì bỏ, không ghi "không". Tên dự án nguồn chỉ ở dòng mở và Chuyển dự án.
 
+## Viết Plan
+
 - **Tự chứa:** code lại được từ đầu tới cuối không suy đoán, không mở tài liệu khác.
 - **Theo luồng:** mỗi giai đoạn xuyên qua mọi file chặng đó cần, kết ở một mốc compile sạch và một commit; trong giai đoạn,
   call site trước, phần được gọi sau. Thứ tự theo luồng, không theo cây phụ thuộc type — lá trước gốc là gõ class chưa biết

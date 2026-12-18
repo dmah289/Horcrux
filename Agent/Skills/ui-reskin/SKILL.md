@@ -52,7 +52,9 @@ dự án dùng hai thư viện đó: `docs/ToolUsage/UIParticle.md`, `Spine.md`.
 
 | Chạm | Mục |
 |---|---|
-| tắt cây skin cũ, variant, override, layout, chữ co, thanh co giãn, 9-slice, Edit mode hay Play | Dựng prefab |
+| tắt cây skin cũ, variant, override, layout, chữ co, thanh co giãn, 9-slice | Dựng prefab |
+| dump cây trước khi sửa, Edit mode hay Play, hình đúng ở Prefab Mode mà sai ở Play | Soát prefab |
 | tách lớp chữ art, đo màu và bề dày | Chữ art |
 | chia atlas, pack hay để lẻ, Addressables, gỡ art cũ | Atlas |
-| dựng, lưu, apply prefab; sprite, border, atlas, bundle; hạt và shader trên canvas; chữ TMP, UniText; SerializedProperty; ảnh chụp lệch, diff có dòng lạ | Hành vi UGUI, prefab, sprite cần biết |
+| dựng, lưu, apply prefab; sprite, border, atlas, bundle; SerializedProperty; diff có dòng lạ | Hành vi UGUI, prefab, sprite cần biết |
+| hạt và shader trên canvas; chữ TMP, UniText; Canvas dựng lại, raycast; ảnh chụp lệch | Hành vi hạt, shader, chữ, Canvas |

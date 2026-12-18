@@ -3,7 +3,7 @@
 ### Helper ở class con làm overload của engine biến mất
 `2026-11` · vấp 1 · chuyển sang, chưa kiểm lại
 **Thấy:** helper cùng tên trong class con che **mọi** overload của `UnityEngine.Object`. **Vì:** tên trùng ở class con che mọi overload cùng tên của base.
-**Làm:** đưa ra extension method thì hết, vì extension không che instance method (`code-design` › tra cứu › Bất biến).
+**Làm:** đưa ra extension method thì hết, vì extension không che instance method (`code-design` › tra cứu › Quy ước code).
 
 ### Service tiêm qua `Init` null lúc chạy, compile chỉ có warning CS0108
 `2026-10` · vấp 1 · đã đo
