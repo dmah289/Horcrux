@@ -549,12 +549,15 @@ namespace Horcrux.Runtime.Abstractions.Localization
 | `.meta` của `LocalizationConfig.cs`, `LocalizationService.cs`, `LocalizedText.cs` ở Horcrux | `guid:` ← GUID trong `.meta` bản tạm cùng tên — config, `Launcher.unity` và các prefab trỏ script theo GUID |
 | `Assets/_CategoryJam/Scripts/Localization/Core/` + `.meta` | xoá, cùng lần với dòng `.meta` trên |
 | `Assets/_CategoryJam/Editor/Localization/` (`LocKeyCatalog.cs`, `LocKeyDrawer.cs`, `LocKeyDropdown.cs`) | dời kèm `.meta` sang `Assets/Horcrux/Editor/Localization/`, cạnh công cụ nhập; namespace giữ nguyên. Các file khác trong thư mục (lớp nối công cụ nhập) và `Scripts/Localization/LocKeys.cs` ở lại dự án |
-| `Tests/EditMode/LocalizationTests.cs` | `LocalizationTableTests`, `LocalizationServiceTests` dời sang `Assets/Horcrux/Tests/EditMode/`; `LocalizationConfigAssetTests` ở lại vì đọc bảng chữ thật của dự án |
-| `Scripts/Localization/Localization.md`, `.html` | dời sang `docs/Runtime/Localization/`, đổi ví dụ sang tên trung tính; `Translation.md` và phần nối scene ở lại dự án |
+| `Tests/EditMode/LocalizationTests.cs` | `LocalizationTableTests`, `LocalizationServiceTests` (gồm ca của `LocalizedText`, `LocalizationProbe`) dời sang `Assets/Horcrux/Tests/EditMode/`; `LocalizationConfigAssetTests` ở lại vì đọc bảng chữ thật của dự án |
+| `Tests/EditMode/Horcrux.EditModeTests.asmdef` của Horcrux | thêm tham chiếu `InitArgs` nếu chưa có: `LocalizedText` kế thừa `MonoBehaviour<>` của nó, thiếu thì CS0012 |
+| `LocalizationConfigAssetTests` | phần soát không gọi tên dự án dời thành một hàm nhận `LocalizationConfig` ở `LocalizationAudit` của Horcrux; test ở dự án chỉ còn nạp asset và gọi hàm |
+| `Tests/EditMode/CategoryDisplayNameTests.cs` | gọi `LocalizationServiceTests.Boot`, `SetLanguage` của lớp vừa dời: thay bằng một `ILocalizationService` giả vài dòng trong file này |
+| `docs/Runtime/Localization/Localization.md`, `.html` | bỏ câu, nhãn "Phần chạy chờ gõ"; gõ lệch Plan thì sửa theo code thật. Mục *Kiểm thử* trỏ các lớp test vừa dời. Trang của dự án ở lại, đổi dòng `Code:` và bỏ câu "Bản tạm Horcrux" |
 | code dự án | không đổi dòng `using` nào |
 | kiểm | `verify.sh` bộ đủ của dự án xanh · `Launcher.unity` › `localization_service` còn ô Config · `popup_footer.prefab` còn hai `Localized Text` đủ ô · Console không "Missing script" |
 | đổi ngôn ngữ trong Play | chạy `docs/tools/localization_probe/switch.cs` của dự án (lệnh, bảng đọc kết quả ở `README.md` cạnh nó) trước và sau khi chuyển: hai file ra giống nhau |
-| chữ ở mọi màn | chạy `docs/tools/localization_probe/texts.cs` với `VARS="LANG=en"` trước và sau khi chuyển: `texts_en.tsv` chỉ khác đồng hồ. Script đọc `_fallback`, `_current`, `_texts`, `LanguageChanged` bằng tên: gõ khác tên thì sửa script |
+| chữ ở mọi màn | chạy `docs/tools/localization_probe/texts.cs` với `VARS="LANG=en"` trước và sau khi chuyển: `texts_en.tsv` chỉ khác đồng hồ. `LocalizationProbe` (`Editor/Localization/`) đọc `_fallback`, `_current`, `_texts`, `LanguageChanged` bằng tên: gõ khác tên thì ca `LocalizationProbe_MarksEveryText_BeforeListenersHear` đỏ, sửa ở đó |
 | Plan này | xoá cùng `.meta`; sửa con trỏ trong `Structure.md` |
 | chơi thử | bảng Kịch bản, qua cheat đổi ngôn ngữ |
 

@@ -26,6 +26,12 @@ namespace Horcrux.Editor.Localization
 
         public string message = "";
 
+        /// <summary>
+        /// The fallback text changed after this translation was made. <see cref="LocalizationImport.ConfirmTranslation"/>
+        /// settles it when the translation is still right.
+        /// </summary>
+        public bool isOutdatedTranslation;
+
         public override string ToString()
         {
             var parts = new List<string>();
@@ -50,6 +56,12 @@ namespace Horcrux.Editor.Localization
 
         public void Warn(string message, int line = 0, string key = "", string language = "") =>
             Add(LocalizationSeverity.Warning, message, line, key, language);
+
+        public void WarnOutdated(string message, int line, string key, string language)
+        {
+            Warn(message, line, key, language);
+            _all[^1].isOutdatedTranslation = true;
+        }
 
         public void Add(LocalizationSeverity severity, string message, int line = 0, string key = "", string language = "") =>
             _all.Add(new LocalizationIssue { severity = severity, line = line, key = key, language = language, message = message });

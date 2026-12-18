@@ -11,11 +11,13 @@ namespace Horcrux.Editor.Probe
     {
         public readonly string Path;
         public readonly string Text;
+        public readonly UniTextBase Label;
 
-        public ShownText(string path, string text)
+        public ShownText(string path, string text, UniTextBase label)
         {
             Path = path;
             Text = text;
+            Label = label;
         }
     }
 
@@ -41,7 +43,7 @@ namespace Horcrux.Editor.Probe
 
                 // Chữ chưa dựng lần nào thì RenderedText rỗng.
                 var rendered = label.RenderedText.ToString();
-                found.Add(new ShownText(path, rendered.Length > 0 ? rendered : label.Text ?? ""));
+                found.Add(new ShownText(path, rendered.Length > 0 ? rendered : label.Text ?? "", label));
             }
 
             found.Sort((a, b) =>

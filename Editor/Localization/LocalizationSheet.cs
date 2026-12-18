@@ -34,7 +34,7 @@ namespace Horcrux.Editor.Localization
         internal void SetText(string language, string text) => _texts[language] = text;
     }
 
-    /// <summary>A downloaded translation sheet: key, fallback text, context, then one column per language.</summary>
+    /// <summary>The translation sheet, a CSV: key, fallback text, context, then one column per language.</summary>
     public sealed class LocalizationSheet
     {
         public const string KeyColumn = "key";
@@ -44,7 +44,9 @@ namespace Horcrux.Editor.Localization
         private static readonly Regex KeyPattern = new(@"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$", RegexOptions.CultureInvariant);
         private static readonly Regex LanguagePattern = new(@"^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$", RegexOptions.CultureInvariant);
 
-        /// <summary>Column names in sheet order, for rows pasted back into the sheet.</summary>
+        private static readonly char[] QuotedCharacters = { ',', '"', '\n', '\r' };
+
+        /// <summary>Column names in sheet order, for rows added to the sheet.</summary>
         public IReadOnlyList<string> Header { get; private set; }
 
         /// <summary>Language columns in sheet order, fallback included.</summary>
@@ -84,6 +86,10 @@ namespace Horcrux.Editor.Localization
                 Rows = ReadRows(lines, header, languageOfColumn, project, issues),
             };
         }
+
+        /// <summary>One CSV line that <see cref="Read"/> takes apart into the same cells.</summary>
+        public static string FormatRow(IEnumerable<string> cells) => string.Join(",", cells.Select(cell =>
+            cell.IndexOfAny(QuotedCharacters) < 0 ? cell : "\"" + cell.Replace("\"", "\"\"") + "\""));
 
         /// <summary>The language of each column, null for a column without texts. Null when the sheet cannot be read by column.</summary>
         private static string[] ReadHeader(string[] header, List<DelimitedLine> lines, ALocalizationImportProject project, LocalizationIssues issues)

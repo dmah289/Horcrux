@@ -162,10 +162,10 @@ namespace Horcrux.Tests
         [TestCase("Tisch", " Tisch", "dòng 5 · item.2 · de: thừa khoảng trắng")]
         [TestCase("Tisch", "Stühl", "\"Stühl\" chỉ khác \"Stuhl\" (item.1, dòng 4)")]
         [TestCase("Tisch", "", "de: chưa dịch 1/4 câu: item.2")]
-        [TestCase("Table,,", "Desk,,", "item.2 · en: Sheet ghi \"Desk\", game đang dùng \"Table\"")]
-        [TestCase("item.2,", "item.9,", "Sheet thiếu 1 dòng game cần, bấm \"Chép dòng còn thiếu\": item.2")]
+        [TestCase("Table,,", "Desk,,", "item.2 · en: bảng ghi \"Desk\", game đang dùng \"Table\"")]
+        [TestCase("item.2,", "item.9,", "bảng thiếu 1 dòng game cần, bấm \"Thêm dòng còn thiếu\": item.2")]
         [TestCase("fr,de", "fr,it", "it: ngôn ngữ chưa khai trong game")]
-        [TestCase("fr,de", "fr,it", "de: Sheet không có cột này")]
+        [TestCase("fr,de", "fr,it", "de: bảng không có cột này")]
         [TestCase("context", "Old notes", "cột thứ 3 \"Old notes\" không phải key, context hay mã ngôn ngữ")]
         public void OddSheet_IsWarnedAbout_ButStillImports(string from, string to, string expected)
         {
@@ -191,10 +191,10 @@ namespace Horcrux.Tests
         public void TextsTheSheetNoLongerHas_AreWarnedAbout()
         {
             Import(Clean);
-            AssertWarned(Clean.Replace("item.2,Table,,Table,Tisch\n", ""), "1 key đang có trong game mà Sheet không có, nhập là mất: item.2");
+            AssertWarned(Clean.Replace("item.2,Table,,Table,Tisch\n", ""), "1 key đang có trong game mà bảng không có, nhập là mất: item.2");
 
             Import(Clean);
-            AssertWarned(Clean.Replace("Tisch", ""), "de: 1 câu đã dịch trong game mà ô trên Sheet trống, nhập là mất: item.2");
+            AssertWarned(Clean.Replace("Tisch", ""), "de: 1 câu đã dịch trong game mà ô trong bảng trống, nhập là mất: item.2");
         }
 
         [Test]
@@ -226,15 +226,75 @@ namespace Horcrux.Tests
                 "the old text is back: it clears de, and leaves fr translated from the text that went away");
         }
 
-        [Test]
-        public void OutdatedTranslation_IsForgotten_WhenItsLineIsDeleted()
+        // Confirmed before the import, the game still holds the old fallback text; confirmed after it, the new one.
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ConfirmedTranslation_IsNotWarnedAbout_UntilTheFallbackTextChangesAgain(bool isImportedFirst)
         {
+            const string warning = "item.1 · fr: câu gốc đã đổi";
             string changed = Clean.Replace("Chair", "Armchair");
             Import(Clean);
-            Import(changed);
-            File.WriteAllText(_project.TextFolder + "/stale.tsv", "");
+            LocalizationImportPlan plan = isImportedFirst ? Import(changed) : Check(changed);
+            Assert.That(plan.Issues.All.Where(issue => issue.isOutdatedTranslation).Select(issue => issue.language), Is.EquivalentTo(new[] { "fr", "de" }));
 
-            Assert.That(Messages(Check(changed), LocalizationSeverity.Warning), Has.None.Contains("câu gốc đã đổi"));
+            LocalizationImport.ConfirmTranslation(plan.Sheet, _project, "fr", "item.1");
+
+            for (int pass = 0; pass < 2; pass++)
+            {
+                List<string> warnings = Messages(Import(changed), LocalizationSeverity.Warning);
+                Assert.That(warnings, Has.None.Contains(warning));
+                Assert.That(warnings, Has.Some.Contains("item.1 · de: câu gốc đã đổi"), "only the confirmed one is settled");
+            }
+
+            Assert.That(Messages(Check(Clean.Replace("Chair", "Stool")), LocalizationSeverity.Warning),
+                Has.Some.Contains(warning + " từ \"Armchair\" sang \"Stool\""));
+        }
+
+        #endregion
+
+        #region Changes
+
+        [Test]
+        public void EveryCellAboutToChange_IsListed_OldTextFirst()
+        {
+            Import(Clean);
+            string csv = Clean.Replace("Stuhl", "Sessel").Replace("Jouer", "").Replace("item.2,Table,,Table,Tisch\n", "item.3,Lamp,,Lampe,\n");
+
+            Assert.That(Check(csv).Changes.Select(change => change.ToString()), Is.EquivalentTo(new[]
+            {
+                "item.1 · de: \"Stuhl\" → \"Sessel\"",
+                "menu.play.title · fr: \"Jouer\" → (trống)",
+                "item.2 · en: \"Table\" → (trống)", "item.2 · fr: \"Table\" → (trống)", "item.2 · de: \"Tisch\" → (trống)",
+                "item.3 · en: (trống) → \"Lamp\"", "item.3 · fr: (trống) → \"Lampe\"",
+            }));
+
+            Import(csv);
+            Assert.That(Check(csv).Changes, Is.Empty);
+        }
+
+        // Downloaded before the last edits here: what was written since would go back to the old text, or be lost.
+        [Test]
+        public void OlderDownload_ListsWhatItTakesBack_EvenEditsNotImportedYet_AndBecomesTheOriginal()
+        {
+            Import(Clean.Replace("Stuhl", "Sessel"));
+            string edited = Clean.Replace("Stuhl", "Sessel").Replace("Jouer", "Lancer").Replace("a seat", "a seat with arms");
+            File.WriteAllText(_project.SheetPath, edited);
+            string download = _root + "/download.csv";
+            File.WriteAllText(download, Clean.Replace("\n", "\r\n"));
+
+            LocalizationImportPlan plan = LocalizationImport.CheckFile(download, _project);
+
+            Assert.That(plan.Changes.Select(change => change.ToString()), Is.EquivalentTo(new[]
+            {
+                "item.1 · de: \"Sessel\" → \"Stuhl\"",
+                "menu.play.title · fr: \"Lancer\" → \"Jouer\"",
+                "item.1 · context: \"a seat with arms\" → \"a seat\"",
+            }));
+            Assert.That(File.ReadAllText(_project.SheetPath), Is.EqualTo(edited), "nothing is written before the import");
+
+            LocalizationImport.Write(plan);
+            Assert.That(File.ReadAllText(_project.SheetPath), Is.EqualTo(Clean));
+            Assert.That(LocalizationImport.CheckFile(download, _project).ChangedPaths, Is.Empty);
         }
 
         #endregion
@@ -244,22 +304,35 @@ namespace Horcrux.Tests
         [Test]
         public void MissingRows_FollowTheColumnsOfTheSheet_AndKeepWhatIsTranslated()
         {
-            Import(Clean);
-            const string partial = "key,de,context,en\nshop.price.label,Kaufe {0} <b>jetzt</b>,,Buy {0} <b>now</b>\n";
+            Import(Clean.Replace("Tisch", "\"Tisch, groß\""));
+            const string partial = "key,de,context,en\nshop.price.label,Kaufe {0} <b>jetzt</b>,,Buy {0} <b>now</b>";
+            File.WriteAllText(_project.SheetPath, partial);
 
-            string rows = LocalizationImport.FormatMissingRows(Check(partial).Sheet, _project, out int amount);
+            Assert.That(LocalizationImport.TryAddMissingRows(_project, out int amount), Is.True);
 
             Assert.That(amount, Is.EqualTo(3));
-            Assert.That(rows, Is.EqualTo("item.1\tStuhl\ta seat\tChair\nitem.2\tTisch\t\tTable\nmenu.play.title\tSpielen\t\tPlay\n"));
+            Assert.That(File.ReadAllText(_project.SheetPath), Is.EqualTo(
+                partial + "\nitem.1,Stuhl,a seat,Chair\nitem.2,\"Tisch, groß\",,Table\nmenu.play.title,Spielen,,Play\n"));
+            Assert.That(LocalizationImport.TryAddMissingRows(_project, out amount), Is.True);
+            Assert.That(amount, Is.Zero);
         }
 
         [Test]
-        public void MissingRows_WithoutASheet_AreEveryRowUnderAHeader()
+        public void MissingRows_WithoutASheet_CreateIt()
         {
-            string rows = LocalizationImport.FormatMissingRows(null, _project, out int amount);
+            Assert.That(LocalizationImport.TryAddMissingRows(_project, out int amount), Is.True);
 
             Assert.That(amount, Is.EqualTo(2));
-            Assert.That(rows, Is.EqualTo("key\ten\tcontext\tfr\tde\nitem.1\tChair\ta seat\t\t\nitem.2\tTable\t\t\t\n"));
+            Assert.That(File.ReadAllText(_project.SheetPath), Is.EqualTo("key,en,context,fr,de\nitem.1,Chair,a seat,,\nitem.2,Table,,,\n"));
+        }
+
+        [Test]
+        public void MissingRows_LeaveAnUnreadableSheetAsItIs()
+        {
+            File.WriteAllText(_project.SheetPath, "name,en\nitem.1,Chair\n");
+
+            Assert.That(LocalizationImport.TryAddMissingRows(_project, out _), Is.False);
+            Assert.That(File.ReadAllText(_project.SheetPath), Is.EqualTo("name,en\nitem.1,Chair\n"));
         }
 
         #endregion
@@ -424,8 +497,8 @@ namespace Horcrux.Tests
 
         private LocalizationImportPlan Check(byte[] csv)
         {
-            File.WriteAllBytes(_root + "/sheet.csv", csv);
-            return LocalizationImport.CheckFile(_root + "/sheet.csv", _project);
+            File.WriteAllBytes(_project.SheetPath, csv);
+            return LocalizationImport.CheckFile(_project.SheetPath, _project);
         }
 
         private LocalizationImportPlan Import(string csv)
@@ -484,6 +557,7 @@ namespace Horcrux.Tests
 
             public override string FallbackCode => "en";
             public override IReadOnlyList<string> LanguageCodes { get; } = new[] { "en", "fr", "de" };
+            public override string SheetPath => _root + "/sheet.csv";
             public override string TextFolder => _root + "/Texts";
             public override string ConstantsPath => _root + "/Code/TextKeys.cs";
             public override string ConstantsNamespace => "Sample.Keys";

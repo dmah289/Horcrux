@@ -1,5 +1,22 @@
 # localize — tra cứu
 
+## Trình tự cho một game
+
+**Sổ tay** — thứ tự đã chạy trọn trên một game, tám ngôn ngữ. Bước nào game đã có thì bỏ; cột phải là giá của việc làm sai thứ tự.
+
+| # | Làm | Vì sao ở chỗ này |
+|---|---|---|
+| 1 | Hỏi gom một lượt: ngôn ngữ phát hành · nội dung còn thêm không · font từng ngôn ngữ là bản chốt hay tạm · có màn chọn ngôn ngữ không | câu trả lời đổi cả font, bộ chữ lẫn phạm vi; hỏi ở cuối đợt thì dựng lại |
+| 2 | Kiểm kê chữ build mang; chụp mọi màn và lưu chữ đang hiện làm bản "trước" | sửa code rồi thì không còn gì để chứng minh câu gốc không đổi. Mở ảnh xem trước khi tin: lớp phủ như quảng cáo thử che mất màn |
+| 3 | Trình danh sách ba nhóm: có key · không dịch, kèm lý do · người chơi không thấy | phạm vi là của developer, duyệt một lần trên danh sách rẻ hơn gỡ key |
+| 4 | Chốt thuật ngữ, câu dùng chung key, và khung hẹp nhất của từng câu | key chung mà một khung hẹp hơn hẳn thì cả các màn kia phải chịu câu ngắn: tách key lúc này rẻ |
+| 5 | Soát câu gốc trên ảnh màn, nhờ cả người kiểm mù đọc bản gốc | một câu gốc sai nhân lên theo số ngôn ngữ |
+| 6 | Viết phép soát ô key trước, rồi mới gắn key hàng loạt | gắn sai, gắn sót lộ ngay từng đợt; scene nạp qua bundle không nằm trong danh sách scene của build, phải quét theo thư mục |
+| 7 | Dịch; đo cỡ cả gói ở mọi khung; kiểm mù; soát từng màn cạnh bản gốc | đo trước kiểm mù: câu phải rút ngắn thì lượt kiểm mù trước đó bỏ đi |
+| 8 | Báo đủ điều kiện kèm thứ chưa kiểm được; developer bật phát hành | |
+
+Font còn tạm thì ghi ngay ngôn ngữ nào dùng nó: thay font là làm lại phần đo của bước 7 cho các ngôn ngữ ấy.
+
 ## Quy ước từng ngôn ngữ
 
 **Sổ tay** — bộ quy ước cho game phổ thông, giọng thân mật. Game khác giọng thì đổi cột xưng hô, giữ các cột còn lại. Cả tám dòng
@@ -18,6 +35,21 @@
 
 **Ngân sách chữ khi chưa đo được** — nhãn vừa một từ Latin 8 chữ ở 80% cỡ thì cùng cỡ ấy vừa khoảng 6 chữ Nga, 4 âm tiết Hàn, 4 ký tự Nhật mỗi dòng
 (đo trên một nhãn chữ đậm). Một từ dùng lại ở nhiều nhãn thì tính theo nhãn hẹp nhất: thử vài từ ứng viên trong mọi nhãn đó một lượt rồi mới chọn.
+
+Số nhiều chỉ khi ngôn ngữ đó gọi nhóm vật bằng số nhiều (`Schuhe`, `Gafas`). Từ mượn tiếng Anh chỉ giữ khi người bản ngữ dùng hằng ngày.
+
+## Rút ngắn cho vừa khung
+
+**Sổ tay** — nhãn tự co thì **từ dài nhất** quyết định cỡ, không phải tổng độ dài. Thử theo thứ tự:
+
+1. Từ thông dụng ngắn hơn, khi không tên nào khác tranh nghĩa: `Schreibtischlampe` → `Lampe`.
+2. Bỏ phần hình đã nói: `Sportbälle` → `Bälle`.
+3. Gõ dấu gạch thật rồi xuống dòng trong ô, ở ranh từ ghép, không có thì ranh âm tiết: `Klima-⏎anlage`. Mỗi mảnh từ 3 chữ cái. Tên được chèn vào giữa câu thì không ngắt: dấu gạch hiện nguyên.
+
+Không gõ dấu gạch ở tiếng Nhật, Hàn: tiếng Nhật tự xuống dòng ở gần như mọi ký tự, trừ trước `ー`, kana nhỏ và dấu câu; tiếng Hàn không ngắt trong từ. Dòng
+đẹp hay vừa khung thì tự xuống dòng ở ranh từ. Từ vốn có gạch nối cũng bị ngắt ở gạch đó.
+
+Giữ hai từ trên một dòng: nối bằng U+00A0. Tiếng Pháp dùng U+202F trước dấu câu: dấu cách thường thì `!` rơi một mình xuống dòng sau.
 
 ## Brief
 

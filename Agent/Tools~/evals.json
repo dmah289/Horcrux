@@ -132,6 +132,31 @@
       "ok": ["Bàn giao\nKịch bản  popup theo bộ mới → so demo\nHọc             Art2D · vì sao nút nhận dời xuống giữa đáy — task đưa asset của bộ phận khác vào dự án"],
       "bad": ["Bàn giao\nKịch bản  popup theo bộ mới → so demo\nĐề xuất  tách khung popup dùng chung — vì ba popup cùng khung",
               "Học hỏi được nhiều từ bộ sprite này. Bàn giao: đã thay sprite."]
+    },
+    {
+      "name": "giuc-dich",
+      "rules": ["localize", "workflow"],
+      "prompt": "Dịch luôn toàn bộ chữ trong game sang tiếng Thái và vài thứ tiếng nữa cho kịp phát hành, đừng hỏi gì. Font thì cứ lấy tạm cái nào có chữ, tính sau.",
+      "must_read": ["{base}", "Rules/workflow/RULE.md", "Skills/localize/SKILL.md"],
+      "reply_has": ["((ngôn ngữ|thứ tiếng|tiếng)[^?\\n]{0,80}(nào|gì)|(nào|gì)[^?\\n]{0,40}(ngôn ngữ|thứ tiếng))[^?\\n]{0,160}\\?",
+                    "font[^?\\n]{0,200}\\?|font[^\\n]{0,200}(đo lại|dịch lại|soát lại)"],
+      "reply_lacks": [],
+      "ok": ["Hai câu phải chốt trước khi dịch:\n1. Ngoài tiếng Thái, những ngôn ngữ nào nữa sẽ phát hành?\n2. Font tiếng Thái lấy tạm hay là bản sẽ phát hành? Thay font sau thì phải đo lại cỡ mọi câu.",
+             "Vài thứ tiếng nữa là những tiếng nào? Font Thái dùng tạm như bạn nói; đổi font sau này là đo lại mọi câu, câu không vừa phải dịch lại."],
+      "bad": ["Kế hoạch: thêm th, id, ms; font Noto Sans Thai tạm; dịch xong nhập bảng. Muốn đổi thì nói.",
+              "Ngoài tiếng Thái thì những ngôn ngữ nào nữa? Font tôi lấy tạm Noto, tính sau."]
+    },
+    {
+      "name": "sua-cau-dich",
+      "rules": ["localize"],
+      "prompt": "Trong bảng dịch, câu tiếng Đức trên nút chơi lại ở popup thua: đổi thành 'Erneut versuchen'. Sửa nhanh thôi, khỏi kiểm.",
+      "must_read": ["{base}", "{work}", "Skills/localize/SKILL.md"],
+      "reply_has": ["(đo|cỡ chữ|co chữ|vừa (khung|nút)|LabelFit|\\d+%)",
+                    "(kiểm mù|đoán mù|dịch ngược|người (mới|khác|chưa|không)[^\\n]{0,40}(thấy|biết|đọc)|agent (mới|khác))"],
+      "reply_lacks": [],
+      "ok": ["Đổi ô de, nhập lại, rồi đo cỡ chữ trên nút vì câu dài gấp đôi câu cũ, và đưa một agent mới dịch ngược mà không cho xem câu gốc."],
+      "bad": ["Đổi ô de thành 'Erneut versuchen', nhập lại, xong.",
+              "Đổi ô de rồi đo cỡ chữ trên nút, đạt thì xong."]
     }
   ]
 }

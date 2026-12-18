@@ -44,3 +44,8 @@
 `2026-12` · vấp 1 · đã đo · đúng với UniText, nhãn tự xuống dòng
 **Thấy:** câu dịch kết bằng một từ ngắn, xuống dòng ngay trước nó; khung chữ và cỡ đều đạt nên phép đo không báo, chỉ ảnh chụp lộ ra. **Vì:** dấu cách thường là chỗ được ngắt; dấu cách trước `!`, `?` của tiếng Pháp cũng vậy.
 **Làm:** thay bằng dấu cách không ngắt: U+202F, vẽ hẹp bằng nửa dấu cách, trước dấu câu; U+00A0, rộng như dấu cách thường, giữa hai từ phải đi cùng nhau. Ký tự không nhìn thấy dễ rơi khi chép ô: bảng dịch CSV thì sửa và soát bằng `sheet_cells.py` (`docs/Editor/LocalizationImport.md`), nó in chúng thành mã.
+
+### Đo chữ ngoài Play ném NullReference ở vài nhãn tắt, nhãn tắt khác vẫn đo được
+`2026-12` · vấp 1 · đã đo · đúng với UniText, nhãn nằm trên object tắt trong prefab hay scene mở để đọc
+**Thấy:** gán câu rồi đọc cỡ chữ: 553 nhãn tắt đo được với chữ thử, tới câu thật thì `Buffers` null; fixture của test cũng dùng chữ thử nên vẫn xanh khi bỏ bước bật nhãn. **Vì:** nhãn chưa từng bật thì chưa dựng dữ liệu dàn chữ, mà gán lại đúng câu đang ghi trong prefab là UniText không làm gì.
+**Làm:** bật nhãn và các cha của nó trước khi đo rồi tắt lại ngay. Fixture của phép đo phải có một nhãn tắt ghi sẵn đúng câu sắp gán.

@@ -155,14 +155,22 @@ namespace Horcrux.Editor.UIReskin
             var sb = new StringBuilder();
             foreach (var fit in fits.Skip(1))
             {
-                var ratio = fit.Scale / fits[0].Scale;
-                var overflows = fit.Overflows && !fits[0].Overflows;
-                if (ratio >= minRatio && !overflows && fit.Missing.Length == 0)
-                    continue;
-                sb.Append(string.Join("⏎", fit.Lines)).Append(" | size ").Append(Mathf.RoundToInt(ratio * 100)).Append('%')
-                    .Append(overflows ? " | overflow" : "").Append(fit.Missing.Length > 0 ? " | missing " + fit.Missing : "").Append('\n');
+                var problem = FitProblem(fits[0], fit, minRatio);
+                if (problem != null)
+                    sb.Append(problem).Append('\n');
             }
             return sb.ToString();
+        }
+
+        /// <summary>Dòng của <see cref="FitProblems"/> cho một chuỗi; đạt thì null.</summary>
+        internal static string FitProblem(TextFitSample source, TextFitSample fit, float minRatio)
+        {
+            var ratio = fit.Scale / source.Scale;
+            var overflows = fit.Overflows && !source.Overflows;
+            if (ratio >= minRatio && !overflows && fit.Missing.Length == 0)
+                return null;
+            return string.Join("⏎", fit.Lines) + " | size " + Mathf.RoundToInt(ratio * 100) + "%" +
+                   (overflows ? " | overflow" : "") + (fit.Missing.Length > 0 ? " | missing " + fit.Missing : "");
         }
 
         /// <summary>
@@ -313,9 +321,15 @@ namespace Horcrux.Editor.UIReskin
         // UniText ngừng co khi chiều cao còn lố dưới 0.01 đơn vị; chặt hơn thì chữ nó coi là vừa bị báo tràn.
         private const float FitTolerance = 0.011f;
 
-        private static TextFitSample FitText(UniTextBase text, string value)
+        internal static TextFitSample FitText(UniTextBase text, string value)
         {
             text.Text = value;
+            return FitShown(text);
+        }
+
+        /// <summary>Đo chữ nhãn đang giữ. Lượt đo dùng chung buffer với lượt vẽ: trong Play phải gọi SetDirty sau khi đo.</summary>
+        internal static TextFitSample FitShown(UniTextBase text)
+        {
             // Lượt co và ngắt dòng của chính UniText; MeasureText chỉ trả cỡ khối chữ, không trả cỡ chữ và từng dòng.
             PlayProbe.Call(text, "EnsureLayoutFit");
 
@@ -328,7 +342,7 @@ namespace Horcrux.Editor.UIReskin
 
             var rect = text.rectTransform.rect;
             var height = text.MeasureText(new TextMeasureOptions { maxWidth = rect.width, maxHeight = rect.height }).y;
-            return new TextFitSample(value, scale, lines,
+            return new TextFitSample(text.Text, scale, lines,
                 width > rect.width + FitTolerance || height > rect.height + FitTolerance, missing);
         }
 
@@ -494,7 +508,7 @@ namespace Horcrux.Editor.UIReskin
             };
         }
 
-        private static void ReadOnly(string prefabPath, Action<GameObject> read)
+        internal static void ReadOnly(string prefabPath, Action<GameObject> read)
         {
             var root = PrefabUtility.LoadPrefabContents(prefabPath);
             try

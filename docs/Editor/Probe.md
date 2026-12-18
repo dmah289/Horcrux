@@ -91,7 +91,7 @@ playrun.sh: thấy .done → nhớ cursor console → playmode stop → PrefsSna
 | `ScreenBox.Of(Renderer renderer)` | khung của riêng renderer đó qua `Camera.main`, không gộp con: cho sprite nền có con nhô ra ngoài. Bounds gồm viền trong suốt của art: so với pixel demo thì lấy cột từ khung này rồi đo màu bằng `DemoCompare.Runs` trên cả demo lẫn ảnh chụp |
 | `StateLog.Start(StringBuilder sb, Func<string> state, CancellationToken ct)` | mỗi frame ở `PostLateUpdate` (sau Spine, Animator, tween) đọc `state()`, ghi `  t=<giây> <chuỗi>` vào `sb` khi chuỗi đổi; lần đọc đầu ở frame kế. Trả lời *chặng nào bắt đầu lúc nào* không cần ghi mỗi frame: chuỗi chỉ gồm thứ đổi theo chặng (tên clip, cờ, số đếm), không gồm vị trí. `state` ném thì ghi một dòng rồi dừng |
 | `StateLog.Restart()` · `Note(string)` · `Elapsed` · `Dispose()` | `Restart` đặt t=0 về bây giờ và ghi lại trạng thái ở lần đọc kế — gọi trong `begin` của `FrameRecorder.RecordAsync` thì t trùng số frame ảnh ÷ 30 · `Note` ghi `  t=… * <chữ>` lên cùng dòng thời gian (thao tác script vừa gõ, vật vừa chạm) · `Dispose` dừng, gọi lại không sao |
-| `TextDump.Active(params string[] skipPaths)` | mọi UniText đang bật trong các scene đã nạp, `List<ShownText>`: `Path` từ object gốc, `Text` là chữ người chơi thấy kèm thẻ định dạng. Xếp theo đường dẫn rồi theo chữ nên hai lượt so được bằng `diff`. Bỏ chữ có đường dẫn chứa một trong `skipPaths`. Không biết chữ bị che, canvas tắt, alpha 0 |
+| `TextDump.Active(params string[] skipPaths)` | mọi UniText đang bật trong các scene đã nạp, `List<ShownText>`: `Path` từ object gốc, `Text` là chữ người chơi thấy kèm thẻ định dạng, `Label` là chính UniText đó để đo tiếp. Xếp theo đường dẫn rồi theo chữ nên hai lượt so được bằng `diff`. Bỏ chữ có đường dẫn chứa một trong `skipPaths`. Không biết chữ bị che, canvas tắt, alpha 0 |
 | `new SignalMeter(params (string name, Func<float> read)[] channels)` | đo vài đại lượng (scale, màu, alpha…) qua một lượt diễn mà không viết vòng lấy mẫu. Giá trị nghỉ đọc ngay lúc tạo: tạo **trước** khi kích hoạt. Kênh đầu dẫn lượt diễn |
 | `SignalMeter.RecordAsync(float quietSeconds, CancellationToken ct)` | chờ kênh đầu rời nghỉ, lấy mẫu mỗi frame ở `PostLateUpdate` tới khi nó nghỉ liền `quietSeconds` (`Time.time`; phải dài hơn khoảng nghỉ giữa hai nhịp) |
 | `SignalMeter.ToString()` · `Sample(float time)` | mỗi kênh có đổi một dòng `<tên>: nghỉ= đỉnh= nhịp= dài= lệch pha=`, kênh không đổi gom vào `đứng yên: <tên>=<giá trị>`. Đỉnh là giá trị xa nghỉ nhất, cả chiều xuống. Nhịp là số lần vượt nửa biên độ. Lệch pha là chênh lớn nhất với kênh đầu sau khi đưa mỗi kênh về 0 (nghỉ) tới 1 (đỉnh của chính nó), nên đổi biên độ không phải sửa script. `Sample` cho test hay vòng lặp riêng |
@@ -270,14 +270,8 @@ Run In Background và auto-tick runner tự bật, và trả lại khi thoát �
 
 ## Tìm chữ viết cứng, không qua bảng dịch
 
-Đọc prefab hay grep code đều sót: chữ có thể đến từ asset config, từ code ghép chuỗi, từ scene. Đọc thẳng thứ đang hiện:
-
-1. Trong bộ nhớ, gắn một ký tự không vẽ (`U+2060`) vào đầu mọi câu của bảng dịch đang dùng, rồi báo đổi ngôn ngữ. Gắn ngay khi hệ
-   dịch thức dậy: chữ code gán một lần lúc vào màn cũng phải mang dấu.
-2. Mở từng màn, `TextDump.Active`: bỏ thẻ định dạng, còn từ hai chữ cái liền nhau mà không mang dấu là chữ không lấy từ bảng.
-
-Ảnh chụp cùng lượt vẫn là chữ thật vì dấu không vẽ ra. Màn script không mở thì không được soát: danh sách màn là của dự án; chữ của
-mọi màn trong build, kể cả màn chưa mở, lấy bằng `TextInventory` (`LocalizationAudit.md`).
+Đọc prefab hay grep code đều sót: chữ có thể đến từ asset config, từ code ghép chuỗi, từ scene. `LocalizationProbe`
+(`LocalizationAudit.md`) đọc thẳng thứ đang hiện. Chữ của mọi màn trong build, kể cả màn chưa mở: `TextInventory`.
 
 ## Kiểm thử
 

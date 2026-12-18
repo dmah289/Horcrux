@@ -210,9 +210,7 @@ namespace Horcrux.Editor.Localization
                 _sources.Add((font, source, data));
 
                 // Cut leaves these out, and no text of the sheet would show the gap.
-                string lacking = string.Concat(CodepointsOf(font.Characters).Distinct()
-                    .Where(codepoint => !IsInvisible(codepoint) && source.GetGlyphIndexForUnicode((uint)codepoint) == 0)
-                    .Select(char.ConvertFromUtf32));
+                string lacking = MissingFrom(new[] { source }, font.Characters);
                 if (lacking.Length > 0)
                     issues.Warn("file font đầy đủ không có ký tự đã khai: " + lacking + " (" + font.SourcePath + ")");
             }
@@ -237,6 +235,10 @@ namespace Horcrux.Editor.Localization
                 }
             }
         }
+
+        /// <summary>Characters of the text none of the fonts has, each once.</summary>
+        internal static string MissingFrom(IReadOnlyCollection<UniTextFont> fonts, string text) => string.Concat(CodepointsOf(text).Distinct()
+            .Where(codepoint => !IsInvisible(codepoint) && !Has(fonts, codepoint)).Select(char.ConvertFromUtf32));
 
         private static bool Has(IEnumerable<UniTextFont> fonts, int codepoint) =>
             fonts.Any(font => font.GetGlyphIndexForUnicode((uint)codepoint) != 0);

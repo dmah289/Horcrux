@@ -30,6 +30,11 @@ namespace Horcrux.Editor.Localization
         /// <summary>Codes the game reads, fallback included.</summary>
         public abstract IReadOnlyList<string> LanguageCodes { get; }
 
+        /// <summary>
+        /// The CSV every text comes from, kept in version control. A spreadsheet is only a place to look at it or have it edited.
+        /// </summary>
+        public abstract string SheetPath { get; }
+
         /// <summary>Folder of the text files; one "code.txt" per language.</summary>
         public abstract string TextFolder { get; }
 

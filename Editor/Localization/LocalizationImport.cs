@@ -7,13 +7,18 @@ using UnityEditor;
 
 namespace Horcrux.Editor.Localization
 {
-    /// <summary>What one check found and the files an import would change. Files is empty when anything blocks.</summary>
+    /// <summary>What one check found and what an import would change. Nothing changes when anything blocks.</summary>
     public sealed class LocalizationImportPlan
     {
         /// <summary>Null when the file could not be read as a sheet.</summary>
         public LocalizationSheet Sheet { get; }
 
         public LocalizationIssues Issues { get; }
+
+        /// <summary>
+        /// Cells that change against the texts the game has now, and against the original sheet when another one is checked.
+        /// </summary>
+        public IReadOnlyList<LocalizationTextChange> Changes { get; }
 
         /// <summary>New content by path; files that would not change are left out.</summary>
         public IReadOnlyDictionary<string, string> Files { get; }
@@ -24,18 +29,19 @@ namespace Horcrux.Editor.Localization
         public IEnumerable<string> ChangedPaths => Files.Keys.Concat(Fonts.Keys);
 
         public LocalizationImportPlan(LocalizationSheet sheet, LocalizationIssues issues, IReadOnlyDictionary<string, string> files = null,
-            IReadOnlyDictionary<string, byte[]> fonts = null)
+            IReadOnlyDictionary<string, byte[]> fonts = null, IReadOnlyList<LocalizationTextChange> changes = null)
         {
             Sheet = sheet;
             Issues = issues;
             Files = files ?? new Dictionary<string, string>();
             Fonts = fonts ?? new Dictionary<string, byte[]>();
+            Changes = changes ?? Array.Empty<LocalizationTextChange>();
         }
     }
 
     /// <summary>
-    /// Turns a downloaded translation sheet into language files, key constants and fonts. Everything is checked before the first
-    /// write: one blocking finding means no file changes.
+    /// Turns the translation sheet into language files, key constants and fonts. Everything is checked before the first write: one
+    /// blocking finding means no file changes. Importing another CSV also makes it the project's original.
     /// </summary>
     public static class LocalizationImport
     {
@@ -59,7 +65,7 @@ namespace Horcrux.Editor.Localization
             {
                 var issues = new LocalizationIssues();
                 issues.Block(exception is DecoderFallbackException
-                    ? "file không phải UTF-8: tải lại từ Google Sheet bằng File › Download › CSV"
+                    ? "file không phải UTF-8: lưu lại bằng UTF-8, hay tải lại từ Google Sheet bằng File › Download › CSV"
                     : "không mở được file: " + exception.Message);
                 return new LocalizationImportPlan(null, issues);
             }
@@ -89,9 +95,23 @@ namespace Horcrux.Editor.Localization
             CheckLanguages(sheet, project, current, issues);
             Dictionary<(string, string), string> stale = FindStale(sheet, project, current, issues);
 
-            return issues.HasBlocking
-                ? new LocalizationImportPlan(sheet, issues)
-                : new LocalizationImportPlan(sheet, issues, FormatFiles(sheet, project, stale), fonts.Cut());
+            if (issues.HasBlocking)
+                return new LocalizationImportPlan(sheet, issues);
+
+            var changes = new LocalizationTextChanges(sheet);
+            foreach (string language in sheet.Languages)
+                changes.Compare(language, current[language]);
+
+            Dictionary<string, string> files = FormatFiles(sheet, project, stale);
+            if (IsAnotherSheet(csv, project, out string content, out LocalizationSheet original))
+            {
+                files.Add(project.SheetPath, content);
+                // An edit of the original that was never imported is in no language file: only this comparison shows it going away.
+                if (original != null)
+                    changes.Compare(original);
+            }
+
+            return new LocalizationImportPlan(sheet, issues, files, fonts.Cut(), changes.All);
         }
 
         /// <summary>Writes the plan's files. Throws on a plan with blocking findings.</summary>
@@ -102,7 +122,7 @@ namespace Horcrux.Editor.Localization
 
             // Folders first: a missing one must not stop the import halfway through its files.
             foreach (string path in plan.Files.Keys)
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
 
             // Fonts before texts: if one fails, the game still has every character its texts use.
             foreach (var (path, data) in plan.Fonts)
@@ -112,17 +132,51 @@ namespace Horcrux.Editor.Localization
                 File.WriteAllText(path, content, Utf8WithoutMark);
 
             foreach (string path in plan.Files.Keys)
-            {
-                if (path.StartsWith("Assets/", StringComparison.Ordinal))
-                    AssetDatabase.ImportAsset(path);
-            }
+                Refresh(path);
         }
 
         /// <summary>
-        /// Rows the sheet lacks, tab-separated in its column order, ready to paste under its last row: keys the project
-        /// expects, then keys only the language files have. Without a sheet: every row, with a header.
+        /// Records that a translation is still right for the fallback text in the sheet, which ends the warning about it.
         /// </summary>
-        public static string FormatMissingRows(LocalizationSheet sheet, ALocalizationImportProject project, out int amount)
+        public static void ConfirmTranslation(LocalizationSheet sheet, ALocalizationImportProject project, string language, string key)
+        {
+            string fallback = sheet.Rows.First(row => row.Key == key).Written(project.FallbackCode);
+            Dictionary<(string, string), string> sources = LocalizationTextFile.ReadStale(StalePath(project));
+
+            // Before the import the new fallback text has to be remembered as the source; after it, having no line says the same.
+            LocalizationTextFile.ReadTexts(TextPath(project, project.FallbackCode)).TryGetValue(key, out string imported);
+            if (imported == fallback)
+                sources.Remove((language, key));
+            else
+                sources[(language, key)] = fallback;
+
+            File.WriteAllText(StalePath(project), LocalizationTextFile.FormatStale(sources), Utf8WithoutMark);
+            Refresh(StalePath(project));
+        }
+
+        /// <summary>
+        /// Adds under the last row of the original sheet the keys the project expects, then the keys only the language files
+        /// have. Creates the sheet when there is none. False when the sheet cannot be read by column.
+        /// </summary>
+        public static bool TryAddMissingRows(ALocalizationImportProject project, out int amount)
+        {
+            amount = 0;
+            string csv = File.Exists(project.SheetPath) ? File.ReadAllText(project.SheetPath) : "";
+            LocalizationSheet sheet = csv.Length == 0 ? null : LocalizationSheet.Read(csv, project, new LocalizationIssues());
+            if (sheet == null && csv.Length > 0)
+                return false;
+
+            string rows = FormatMissingRows(sheet, project, out amount);
+            if (amount == 0)
+                return true;
+
+            // Appended, so a checkout with other line ends keeps every byte it has.
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(project.SheetPath))!);
+            File.AppendAllText(project.SheetPath, (csv.Length == 0 || csv.EndsWith('\n') ? "" : "\n") + rows, Utf8WithoutMark);
+            return true;
+        }
+
+        private static string FormatMissingRows(LocalizationSheet sheet, ALocalizationImportProject project, out int amount)
         {
             IReadOnlyList<string> header = sheet?.Header ?? new[] { LocalizationSheet.KeyColumn, project.FallbackCode, LocalizationSheet.ContextColumn }
                 .Concat(project.LanguageCodes.Where(code => code != project.FallbackCode)).ToArray();
@@ -136,10 +190,10 @@ namespace Horcrux.Editor.Localization
 
             var table = new StringBuilder();
             if (sheet == null)
-                table.Append(string.Join("\t", header)).Append('\n');
+                table.Append(LocalizationSheet.FormatRow(header)).Append('\n');
             foreach (LocalizationExpectedText text in missing)
             {
-                table.Append(string.Join("\t", header.Select(column =>
+                table.Append(LocalizationSheet.FormatRow(header.Select(column =>
                     Is(column, LocalizationSheet.KeyColumn) ? text.Key :
                     Is(column, project.FallbackCode) ? LocalizationTextFile.Escape(text.Fallback) :
                     Is(column, LocalizationSheet.ContextColumn) ? text.Context :
@@ -149,9 +203,25 @@ namespace Horcrux.Editor.Localization
             return table.ToString();
         }
 
-        private static string TextPath(ALocalizationImportProject project, string language) => project.TextFolder + "/" + language + ".txt";
+        internal static string TextPath(ALocalizationImportProject project, string language) => project.TextFolder + "/" + language + ".txt";
 
         private static string StalePath(ALocalizationImportProject project) => project.TextFolder + "/" + StaleFileName;
+
+        private static void Refresh(string path)
+        {
+            if (path.StartsWith("Assets/", StringComparison.Ordinal))
+                AssetDatabase.ImportAsset(path);
+        }
+
+        /// <summary>False when the checked CSV is the original itself. The original is null when there is none to read.</summary>
+        private static bool IsAnotherSheet(string csv, ALocalizationImportProject project, out string content, out LocalizationSheet original)
+        {
+            content = csv.TrimStart('\uFEFF').Replace("\r\n", "\n");
+            string before = LocalizationTextFile.ReadContent(project.SheetPath);
+            bool isAnother = content != before;
+            original = isAnother && before != null ? LocalizationSheet.Read(before, project, new LocalizationIssues()) : null;
+            return isAnother;
+        }
 
         private static bool Is(string column, string name) => string.Equals(column, name, StringComparison.OrdinalIgnoreCase);
 
@@ -168,11 +238,11 @@ namespace Horcrux.Editor.Localization
                 if (!rows.TryGetValue(expected.Key, out LocalizationRow row))
                     missing.Add(expected.Key);
                 else if (row.TryGetText(project.FallbackCode, out string text) && text != expected.Fallback)
-                    issues.Warn($"Sheet ghi \"{text}\", game đang dùng \"{expected.Fallback}\"", row.Line, row.Key, project.FallbackCode);
+                    issues.Warn($"bảng ghi \"{text}\", game đang dùng \"{expected.Fallback}\"", row.Line, row.Key, project.FallbackCode);
             }
 
             if (missing.Count > 0)
-                issues.Warn($"Sheet thiếu {missing.Count} dòng game cần, bấm \"Chép dòng còn thiếu\": {Preview(missing)}");
+                issues.Warn($"bảng thiếu {missing.Count} dòng game cần, bấm \"Thêm dòng còn thiếu\": {Preview(missing)}");
         }
 
         private static void CheckLanguages(LocalizationSheet sheet, ALocalizationImportProject project,
@@ -181,10 +251,10 @@ namespace Horcrux.Editor.Localization
             var keys = new HashSet<string>(sheet.Rows.Select(row => row.Key));
             List<string> dropped = current[project.FallbackCode].Keys.Where(key => !keys.Contains(key)).ToList();
             if (dropped.Count > 0)
-                issues.Warn($"{dropped.Count} key đang có trong game mà Sheet không có, nhập là mất: {Preview(dropped)}");
+                issues.Warn($"{dropped.Count} key đang có trong game mà bảng không có, nhập là mất: {Preview(dropped)}");
 
             foreach (string language in project.LanguageCodes.Except(sheet.Languages))
-                issues.Warn("Sheet không có cột này: file chữ giữ nguyên", language: language);
+                issues.Warn("bảng không có cột này: file chữ giữ nguyên", language: language);
 
             foreach (string language in sheet.Languages.Where(language => language != project.FallbackCode))
             {
@@ -200,7 +270,7 @@ namespace Horcrux.Editor.Localization
 
                 List<string> lost = missing.Where(current[language].ContainsKey).ToList();
                 if (lost.Count > 0)
-                    issues.Warn($"{lost.Count} câu đã dịch trong game mà ô trên Sheet trống, nhập là mất: {Preview(lost)}", language: language);
+                    issues.Warn($"{lost.Count} câu đã dịch trong game mà ô trong bảng trống, nhập là mất: {Preview(lost)}", language: language);
             }
         }
 
@@ -229,7 +299,7 @@ namespace Horcrux.Editor.Localization
                         continue;
 
                     stale[(language, row.Key)] = source;
-                    issues.Warn($"câu gốc đã đổi từ \"{source}\" sang \"{fallback}\" mà bản dịch \"{before}\" chưa đổi", row.Line, row.Key, language);
+                    issues.WarnOutdated($"câu gốc đã đổi từ \"{source}\" sang \"{fallback}\" mà bản dịch \"{before}\" chưa đổi", row.Line, row.Key, language);
                 }
             }
 
