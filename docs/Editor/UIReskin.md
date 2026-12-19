@@ -45,7 +45,7 @@ Cách dùng chúng trong một task reskin ở `Agent/Skills/ui-reskin/SKILL.md`
 
 | Member | Hợp đồng |
 |---|---|
-| `Edit(string prefabPath, Action<GameObject> edit)` | nạp nội dung prefab vào scene cô lập, gọi `edit(root)`, lưu, dỡ. `edit` ném thì không lưu, exception đi tiếp. Trả đường dẫn |
+| `Edit(string prefabPath, Action<GameObject> edit)` | nạp nội dung prefab vào scene cô lập, gọi `edit(root)`, lưu, dỡ. `edit` ném thì không lưu, exception đi tiếp. Trả đường dẫn. Lưu là Unity ghi lại cả file: field không còn trong class bị xoá, object stripped của prefab lồng đổi fileID, khối `m_Modifications` đổi chỗ — diff có dòng xoá ngoài phần sửa. Cần diff chỉ mang phần sửa thì lấy bản HEAD, chèn khối object mới cùng dòng ref, dòng `m_Children` từ bản đã lưu, import lại rồi đọc ref qua engine |
 | `CreateVariant(string basePath, string variantPath, Action<GameObject> edit = null)` | variant mới (tạo thư mục nếu thiếu), rồi `Edit` nếu có `edit`. Đã có file thì ném |
 | `Child(GameObject root, string path)` | `Transform.Find` kể cả object tắt; không có thì ném kèm tên các con của cha gần nhất |
 | `ReplaceWithPrefab(Transform old, GameObject prefab)` | gọi trong `edit`: instance của `prefab` thế chỗ `old` — cùng cha, tên, thứ tự, transform (rect đủ anchor, pivot, cỡ, vị trí), trạng thái bật; mọi ô trong cây (trừ `Transform`) trỏ vào `old` hay con của nó nối sang object cùng đường dẫn, cùng kiểu trên instance mới, rồi xoá `old`. Trả log `replace`/`remap`/`unmapped`; ô `unmapped` để trống — instance mới thiếu đích, đọc log trước khi lưu. Object mới lấy lại bằng `Child` cùng đường dẫn |

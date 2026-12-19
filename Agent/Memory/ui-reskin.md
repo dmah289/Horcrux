@@ -49,3 +49,7 @@
 `2026-12` · vấp 1 · đã đo · đúng với UniText, nhãn nằm trên object tắt trong prefab hay scene mở để đọc
 **Thấy:** gán câu rồi đọc cỡ chữ: 553 nhãn tắt đo được với chữ thử, tới câu thật thì `Buffers` null; fixture của test cũng dùng chữ thử nên vẫn xanh khi bỏ bước bật nhãn. **Vì:** nhãn chưa từng bật thì chưa dựng dữ liệu dàn chữ, mà gán lại đúng câu đang ghi trong prefab là UniText không làm gì.
 **Làm:** bật nhãn và các cha của nó trước khi đo rồi tắt lại ngay. Fixture của phép đo phải có một nhãn tắt ghi sẵn đúng câu sắp gán.
+
+### Shader vẽ hình theo UV của sprite ra méo hay lệch
+`2026-12` · vấp 1 · đọc tài liệu · đúng với sprite nằm trong Sprite Atlas
+**Thấy:** shader glow bo góc tính hình từ UV quad. **Vì:** sprite trong atlas mang UV của vùng nó trong texture atlas, không chạy 0..1. **Làm:** sprite cho shader kiểu đó đặt ở thư mục ngoài mọi atlas, Mesh Type Full Rect; in `sprite.uv` để kiểm.
