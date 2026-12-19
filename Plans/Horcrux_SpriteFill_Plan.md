@@ -136,6 +136,7 @@ Editor setup phía caller:
 | lúc chạy, thiếu vạch | chép thêm từ vạch đầu | đủ vạch |
 | ngoài Play, thiếu vạch | `LogError`, đặt số vạch đang có | Console đỏ; scene không thêm object |
 | `SetSegments(1)` | không vạch | chỉ ruột |
+| caller cần chỗ của một đoạn (đặt hiệu ứng lên đoạn đó) | `SegmentSpan(i)` trả mép trái, phải của đoạn i, đếm từ trái, theo đơn vị local của ruột | cùng phép chia với vạch: hiệu ứng nằm đúng giữa hai vạch |
 | scale vạch đổi lúc chạy | — | caller gọi lại `SetSegments` |
 | tool Editor vẽ thanh ngoài Play mỗi lần mở scene | ghi `enabled`, vị trí vạch chỉ khi khác | scene không bẩn; bản xem trước giống game |
 | renderer B | material riêng, mỗi renderer một MPB | không batch với renderer khác |
@@ -456,6 +457,10 @@ namespace Horcrux.Runtime.Utilities.Sprites
             }
         }
 
+        /// <summary>Mép trái, mép phải của đoạn index (0 là đoạn trái nhất) theo đơn vị local của renderer ruột.</summary>
+        public (float left, float right) SegmentSpan(int index) =>
+            (fill.Left + fill.Width * index / _segments, fill.Left + fill.Width * (index + 1) / _segments);
+
         /// <summary>Ghi tỉ lệ lên ruột và bật vạch nằm trọn trên phần ruột. Gọi mỗi lần tỉ lệ đổi, kể cả mỗi frame tween.</summary>
         public void Show(float amount)
         {
@@ -493,6 +498,7 @@ Case thêm vào `SpriteHorizontalFillTests.cs` (agent), hàng chép vạch ở f
 | PlayMode, ô một vạch: `SetSegments(5)` rồi `SetSegments(2)`, `Show(1)` | vạch 1 bật, vạch 2…4 tắt; tổng 4 renderer |
 | ngoài Play, ô một vạch: `SetSegments(3)` | `LogError` một lần, không thêm renderer, vạch 1 ở x = −0.1667 |
 | `SetSegments(1)`, `Show(1)` | không vạch nào bật |
+| `SetSegments(4)`, `SegmentSpan(2)` | (0, 0.25) — đỏ khi chỉ số đếm từ phải hay lệch một đoạn |
 
 ---
 
