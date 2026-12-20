@@ -189,7 +189,9 @@ phiên mới vượt ngưỡng ngay, tốn gấp nhiều lần. Nên tiêu chí 
 > **Nền tảng** — Python trên Windows: console mặc định cp1252 nên in tiếng Việt ném lỗi encode giữa lượt; `-I` bỏ qua
 > `PYTHONIOENCODING` và bỏ site-packages của user (nơi `pip install --user` đặt OpenCV, numpy). Script chỉ dùng thư viện
 > chuẩn chạy `python -X utf8 -I`; script cần gói bên thứ ba chạy `python -X utf8 -P` (vẫn chặn thư mục script khỏi
-> `sys.path`), đúng cờ tài liệu tool ghi; script tự viết thì `sys.stdout.reconfigure(encoding="utf-8")` ở đầu.
+> `sys.path`), đúng cờ tài liệu tool ghi; script tự viết thì `sys.stdout.reconfigure(encoding="utf-8")` ở đầu. Stdin
+> cũng cp1252: tiến trình con Python đọc lời gửi qua stdin (CLI giả trong selftest, script nhận prompt) thì chữ Việt vỡ
+> mà không báo lỗi, ca so chữ đỏ hay xanh sai; thêm `sys.stdin.reconfigure(encoding="utf-8")` (đo 2026-12).
 
 > **Nền tảng** — harness có thể từ chối lệnh xoá (`rm -rf` trong `Assets`, `AssetDatabase.DeleteAsset` trong eval,
 > `git checkout -- <file>`) và chặn cả cụm lệnh gộp cùng; thử lại cùng ý định không qua. Tách lệnh xoá khỏi lệnh sửa để
