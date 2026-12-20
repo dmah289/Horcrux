@@ -22,10 +22,10 @@ split     tách phiên có đáng không, trên N phiên gần nhất: tổng to
           context mỗi lượt thêm vào, bỏ cú tụt do compact: cận dưới của giá tách, vì phiên mới còn phải khảo sát lại.
 hooks     số lần hook chặn theo luật, từ `Library/HorcruxVerify/hook-log.jsonl` (`agent_hooks.py` ghi).
 digest    một phiên (mặc định phiên ghi gần nhất, kể cả phần trước compact) cho bước quét cuối chat (`workflow` › Bàn
-          giao): lời developer · lỗi công cụ gộp theo dấu hiệu, lặp trước (ứng viên memory) · script viết ngoài dự án,
-          heredoc trong lệnh shell từ 8 dòng, `eval_file` (ứng viên công cụ). Bản tóm cắt theo `--width`; `--show` in
-          trọn những mục `#` cần đọc kỹ, thay vì viết script tạm lục transcript. Phiên mở từ phiên này (side session)
-          có transcript riêng: gọi lại với `--session` của nó.
+          giao): lời developer, kể cả lựa chọn bấm trong hộp hỏi (dòng `[hỏi]`) · lỗi công cụ gộp theo dấu hiệu, lặp
+          trước (ứng viên memory) · script viết ngoài dự án, heredoc trong lệnh shell từ 8 dòng, `eval_file` (ứng viên
+          công cụ). Bản tóm cắt theo `--width`; `--show` in trọn những mục `#` cần đọc kỹ, thay vì viết script tạm lục
+          transcript. Phiên mở từ phiên này (side session) có transcript riêng: gọi lại với `--session` của nó.
 
 Token = byte ÷ tỉ lệ byte/token đo trên chính transcript: lượt chỉ đọc một file .md ≥ 8 KB, lấy phần context tăng ở lượt
 sau so với byte kết quả. Dưới 3 mẫu thì dùng 2.3 (tài liệu tiếng Việt của Horcrux, 2026-11). Ước lượng, lệch cỡ ±10%.
@@ -392,6 +392,9 @@ ERROR_WORD = re.compile(r"error|exception|fail|not found|no such|cannot|denied|t
 NOT_SPEECH = ("<system-reminder>", "<local-command", "<command-", "Caveat:", "Base directory for this skill",
               "Tool loaded.", "This session is being continued")
 HEREDOC = re.compile(r"""(?:\bcat\s*>\s*["']?(?P<file>[^"'\s]+)["']?\s*)?<<-?\s*["']?\w+["']?[^\n]*\n(?P<body>.*)""", re.S)
+# lời harness bọc quanh câu trả lời của hộp hỏi
+ANSWER_WRAP = re.compile(r"^\s*(?:Your questions have been answered|The user answered):\s*"
+                         r"|\s*(?:You can now continue|Read the answers carefully).*$", re.S)
 HEREDOC_LINES = 8  # dưới mức này là lệnh nhỏ gõ tại chỗ, không phải script đáng thành công cụ
 SHOW_CHARS = 4000  # một mục --show: đủ một lời developer dài hay một script tạm, không đổ cả log
 NOISE = [(re.compile(r"[A-Za-z]:[\\/][^\s'\"]*|/[\w.~-]+(?:/[\w.~%-]+)+"), "<path>"),
@@ -486,7 +489,13 @@ def cmd_digest(args):
                     if len(body) >= HEREDOC_LINES:
                         scripts.append((idx, "heredoc", m["file"] or f"(chạy thẳng) {body[0].strip()[:60]}", body[0].strip()))
             elif kind == "tool_result":
-                err = error_of(result_text(c))
+                result = result_text(c)
+                err = error_of(result)
+                # Lựa chọn developer bấm trong hộp hỏi là lời chốt như lời gõ, nhưng nằm trong kết quả công cụ.
+                if names.get(c.get("tool_use_id")) == "AskUserQuestion" and err is None:
+                    answer = "[hỏi] " + " ".join(ANSWER_WRAP.sub("", result).split())
+                    if answer not in (u for _, u in users):
+                        users.append((idx, answer))
                 if err is not None:
                     key = (names.get(c.get("tool_use_id"), "?"), signature(err))
                     hit = errors.setdefault(key, [0, idx, err])
