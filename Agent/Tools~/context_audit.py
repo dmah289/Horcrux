@@ -139,7 +139,7 @@ def entry_files(project):
         entries = [("AGENTS.md", size(agents_md))]
         if claude_md.exists():
             try:
-                lines = [ln.strip() for ln in claude_md.read_text(encoding="utf-8").splitlines() if ln.strip()]
+                lines = [ln.strip() for ln in claude_md.read_text(encoding="utf-8-sig").splitlines() if ln.strip()]
             except OSError:
                 lines = []
             is_bridge = bool(lines) and any(ln == "@AGENTS.md" for ln in lines) and all(ln.startswith("@") for ln in lines)
@@ -258,24 +258,45 @@ def claude_transcript_files(project, last):
     return files[:last]
 
 
-def agy_transcript_files(project, last):
-    seen, found = set(), []
+def _prefer_compact_transcript(p):
+    """Nếu trỏ vào `transcript_full.jsonl` mà bên cạnh có `transcript.jsonl`, ưu tiên bản gọn (`parse_agy` tự bù khi cắt)."""
+    if p.name == "transcript_full.jsonl":
+        sib = p.with_name("transcript.jsonl")
+        try:
+            if sib.is_file():
+                return sib
+        except OSError:
+            pass
+    return p
 
-    def add(p):
+
+def agy_transcript_files(project, last, extra_paths=None):
+    by_sid, found = {}, []
+
+    def add(p, sid_hint=""):
+        p = _prefer_compact_transcript(p)
         try:
             if not p.is_file():
                 return
-            key = str(p.resolve()).lower() if os.name == "nt" else str(p.resolve())
+            sid = sid_hint or session_id_of(p)
         except OSError:
             return
-        if key not in seen:
-            seen.add(key)
+        prev = by_sid.get(sid)
+        if prev is None:
+            by_sid[sid] = p
             found.append(p)
+        elif prev.name == "transcript_full.jsonl" and p.name == "transcript.jsonl":
+            idx = found.index(prev)
+            found[idx] = p
+            by_sid[sid] = p
 
     for sid, (tpath, root_id) in agy_sessions_index(project).items():
         if root_id and root_id != sid:
             continue  # subagent được tính riêng qua subagent_reads()
-        add(pathlib.Path(tpath))
+        add(pathlib.Path(tpath), sid)
+
+    for ep in extra_paths or ():
+        add(pathlib.Path(ep))
 
     cid = os.environ.get("ANTIGRAVITY_CONVERSATION_ID")
     if cid:
@@ -284,8 +305,8 @@ def agy_transcript_files(project, last):
             logs = home / ".gemini" / app / "brain" / cid / ".system_generated" / "logs"
             for name in ("transcript.jsonl", "transcript_full.jsonl"):
                 cand = logs / name
-                add(cand)
-                if cand in found:
+                add(cand, cid)
+                if by_sid.get(cid) == cand:
                     break
 
     found.sort(key=_safe_mtime, reverse=True)
@@ -295,15 +316,26 @@ def agy_transcript_files(project, last):
 def transcript_files(override, project, last, harness="all"):
     if override:
         d = pathlib.Path(override)
-        try:
-            files = list(d.glob("*.jsonl"))
-        except OSError:
-            return []
+        files = []
+        for pat in ("*.jsonl", "*/.system_generated/logs/transcript*.jsonl"):
+            try:
+                files.extend(d.glob(pat))
+            except OSError:
+                continue
         files = [f for f in files if not (f.name == "transcript_full.jsonl" and f.with_name("transcript.jsonl").is_file())]
+        seen, uniq = set(), []
+        for f in files:
+            try:
+                key = str(f.resolve()).lower() if os.name == "nt" else str(f.resolve())
+            except OSError:
+                key = str(f)
+            if key not in seen:
+                seen.add(key)
+                uniq.append(f)
         if harness != "all":
-            files = [f for f in files if detect_format(f) == harness]
-        files.sort(key=_safe_mtime, reverse=True)
-        return files[:last]
+            uniq = [f for f in uniq if detect_format(f) == harness]
+        uniq.sort(key=_safe_mtime, reverse=True)
+        return uniq[:last]
     files = []
     if harness in ("claude", "all"):
         files += claude_transcript_files(project, last)
@@ -608,7 +640,8 @@ def cmd_sessions(args):
     harness = getattr(args, "harness", "all")
     files = transcript_files(args.transcripts, project, args.last, harness)
     if not files:
-        print("không có transcript ở", transcript_dir(project))
+        where = (project / "Library" / "HorcruxVerify" / "agy-sessions.json") if harness == "agy" else transcript_dir(project)
+        print("không có transcript ở", where)
         return 1
     ratio, n = calibrate(files)
     base_keys = {file_key(f, project) for f in base_files(project)}
@@ -677,7 +710,8 @@ def cmd_split(args):
         if len(c) > 1:
             sessions.append(c)
     if not sessions:
-        print("không có transcript ở", transcript_dir(project))
+        where = (project / "Library" / "HorcruxVerify" / "agy-sessions.json") if harness == "agy" else transcript_dir(project)
+        print("không có transcript ở", where)
         return 1
     real = sum(map(sum, sessions))
     floor = statistics.median(c[0] for c in sessions)
@@ -1158,6 +1192,26 @@ def cmd_selftest(args):
                     check(a_path not in cl_found, f"agy-sessions.json bị lẫn vào harness=claude: {cl_found}")
                     ov_found = transcript_files(str(agy_logs), proj, 10, harness="agy")
                     check(ov_found == [a_path], f"override --transcripts trùng transcript_full.jsonl: {ov_found}")
+                    brain_found = transcript_files(str(root / "brain"), proj, 10, harness="agy")
+                    check(brain_found == [a_path], f"override --transcripts brain/ không tìm thấy transcript: {brain_found}")
+                    # agy-sessions.json trỏ transcript_full.jsonl + ANTIGRAVITY_CONVERSATION_ID -> không đếm đôi
+                    (proj / "Library" / "HorcruxVerify" / "agy-sessions.json").write_text(
+                        json.dumps({agy_conv: {"transcript": str(a_full), "root": "", "updated": "2026-12-20T13:02:03"}}),
+                        encoding="utf-8",
+                    )
+                    old_cid = os.environ.get("ANTIGRAVITY_CONVERSATION_ID")
+                    os.environ["ANTIGRAVITY_CONVERSATION_ID"] = agy_conv
+                    try:
+                        # giả lập cũng có bản trong agy-sessions lẫn cùng session_id
+                        dedup_found = agy_transcript_files(proj, 10, extra_paths=[a_path])
+                        check(dedup_found == [a_path], f"agy_transcript_files đếm đôi transcript_full + transcript: {dedup_found}")
+                    except TypeError as ex:
+                        check(False, f"agy_transcript_files chưa dedup theo session_id: {ex}")
+                    finally:
+                        if old_cid is None:
+                            os.environ.pop("ANTIGRAVITY_CONVERSATION_ID", None)
+                        else:
+                            os.environ["ANTIGRAVITY_CONVERSATION_ID"] = old_cid
                 except TypeError as ex:
                     check(False, f"transcript_files chưa nhận harness=: {ex}")
 

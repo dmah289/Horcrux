@@ -32,7 +32,7 @@ developer tự mở, không phát sinh hoá đơn theo token. Lối tính tiền
 Bedrock, Vertex) thì từ chối trước khi chạy; phiên nào báo nguồn khoá khác `none` thì dừng mọi ca còn lại. Số in ra là
 token, không in USD: `total_cost_usd` của CLI là giá API quy đổi, không phải tiền bị trừ. `--max-turns` (mặc định 40)
 chặn một ca chạy vòng; không dùng `--max-budget-usd` vì CLI báo trần cho agent và agent tự bỏ bớt việc đọc. Luồng thô
-lưu ở `Library/HorcruxVerify/evals/<ca>-<thời điểm>.jsonl` để đọc lại khi ca đỏ. Cần `claude` trên PATH.
+lưu ở `Library/HorcruxVerify/evals/<ca>-<thời điểm>.jsonl` để đọc lại khi ca đỏ. Cần `claude` hoặc `agy` trên PATH.
 """
 import argparse
 import importlib.util
@@ -96,15 +96,19 @@ def paid_auth(project):
 
 
 def paid_auth_agy(env=None, home=None):
-    """Lý do phiên con `agy` sẽ tính tiền theo API/PAYG thay vì hạn mức gói; None khi không phát hiện dấu hiệu trả phí."""
+    """Lý do phiên con `agy` sẽ tính tiền theo API/PAYG thay vì hạn mức gói; None khi không phát hiện dấu hiệu trả phí.
+    Fail-closed: chỉ bỏ qua settings.json khi file không tồn tại (FileNotFoundError); mọi lỗi đọc/JSON khác đều chặn."""
     e = os.environ if env is None else env
     found = [k for k in PAID_AGY_ENV if e.get(k)]
     base_home = pathlib.Path(home) if home is not None else pathlib.Path.home()
     cfg = base_home / ".gemini" / "antigravity-cli" / "settings.json"
+    s = None
     try:
-        s = json.loads(cfg.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        s = json.loads(cfg.read_text(encoding="utf-8-sig"))
+    except FileNotFoundError:
         s = None
+    except (OSError, ValueError) as ex:
+        found.append(f"settings.json: không đọc được ({type(ex).__name__})")
     if isinstance(s, dict):
         for k in ("apiKey", "api_key", "geminiApiKey"):
             if s.get(k):
@@ -142,12 +146,21 @@ def run_case(case, project, args):
     out_dir = project / "Library" / "HorcruxVerify" / "evals"
     out_dir.mkdir(parents=True, exist_ok=True)
     raw = out_dir / f"{case['name']}-{time.strftime('%Y%m%d-%H%M%S')}.jsonl"
-    cmd = [shutil.which("claude") or "claude", "-p", case["prompt"], "--permission-mode", "plan",
+    claude_bin = shutil.which("claude")
+    if not claude_bin:
+        return ["không chạy được: không tìm thấy `claude` trên PATH"], {"auth": None, "tokens": None}, raw
+    cmd = [claude_bin, "-p", case["prompt"], "--permission-mode", "plan",
            "--output-format", "stream-json", "--verbose", "--no-session-persistence",
            "--max-turns", str(args.max_turns)]
     if args.model:
         cmd += ["--model", args.model]
-    r = subprocess.run(cmd, cwd=project, capture_output=True, stdin=subprocess.DEVNULL, env=clean_env())
+    timeout = getattr(args, "timeout", 300) or None
+    try:
+        r = subprocess.run(cmd, cwd=project, capture_output=True, stdin=subprocess.DEVNULL, env=clean_env(), timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return [f"không chạy được: quá hạn {timeout}s"], {"auth": None, "tokens": None}, raw
+    except OSError as ex:
+        return [f"không chạy được: {ex}"], {"auth": None, "tokens": None}, raw
     raw.write_bytes(r.stdout)
     fails, info = grade(r.stdout.decode("utf-8", "replace"), case, project,
                         r.stderr.decode("utf-8", "replace").strip()[:200] if r.returncode else "")
@@ -161,11 +174,14 @@ def run_case_agy(case, project, args):
     agy_bin = shutil.which("agy")
     if not agy_bin:
         return ["không chạy được: không tìm thấy `agy` trên PATH (hoặc cần chạy ngoài sandbox)"], {"auth": None, "tokens": None}, raw
-    cmd = [agy_bin, "--mode", "plan", "--output-format", "stream-json", "-p", case["prompt"]]
+    timeout = getattr(args, "timeout", 300) or 300
+    cmd = [agy_bin, "--mode", "plan", "--output-format", "stream-json", "--print-timeout", f"{timeout}s", "-p", case["prompt"]]
     if args.model:
         cmd += ["--model", args.model]
     try:
-        r = subprocess.run(cmd, cwd=project, capture_output=True, stdin=subprocess.DEVNULL, env=clean_env())
+        r = subprocess.run(cmd, cwd=project, capture_output=True, stdin=subprocess.DEVNULL, env=clean_env(), timeout=timeout + 30)
+    except subprocess.TimeoutExpired:
+        return [f"không chạy được: quá hạn {timeout}s"], {"auth": None, "tokens": None}, raw
     except OSError as ex:
         return [f"không chạy được: {ex} (chạy `agy` ngoài sandbox)"], {"auth": None, "tokens": None}, raw
     raw.write_bytes(r.stdout)
@@ -283,6 +299,8 @@ def selftest_streams(cases, project):
             if f := agy_fails(agy_full, reply="", plan=c["ok"][0]):
                 broken.append(f"{c['name']} [agy]: plan qua artifact write_file không được chấm: {'; '.join(f)}")
         else:
+            if f := agy_fails(agy_full + [("ask_question", {"Questions": [{"Question": c["ok"][0]}]})], reply=""):
+                broken.append(f"{c['name']} [agy]: ask_question PascalCase không được tính vào chữ trả lời: {'; '.join(f)}")
             if f := agy_fails(agy_full + [("ask_question", {"questions": [{"question": c["ok"][0]}]})], reply=""):
                 broken.append(f"{c['name']} [agy]: ask_question không được tính vào chữ trả lời: {'; '.join(f)}")
         for k in need:
@@ -313,6 +331,47 @@ def selftest_streams(cases, project):
             ):
                 if not any("gọi ExitPlanMode" in x for x in agy_fails(agy_full + [prem])):
                     broken.append(f"{c['name']} [agy]: gọi sớm {prem[0]} vẫn xanh")
+    # Kiểm riêng ACTIVE -> DONE cập nhật parameters (không chấm nhầm partial thành full) và multi-turn text_delta
+    if cases and callable(globals().get("synth_stream_agy")):
+        c0 = cases[0]
+        need0 = expand(c0["must_read"], project)
+        p0 = str(audit.key_path(need0[0], project))
+        rest_tools = [{"event": "step_update", "step_update": {
+            "step_index": i + 2, "state": "DONE", "step_type": "tool", "tool_name": "read_file",
+            "tool_info": {"name": "read_file", "parameters": {"Path": str(audit.key_path(k, project))}},
+        }} for i, k in enumerate(need0[1:])]
+        active_to_done = "\n".join(json.dumps(e, ensure_ascii=False) for e in [
+            {"event": "init", "conversation_id": "s1", "init": {}},
+            {"event": "step_update", "step_update": {
+                "step_index": 1, "state": "ACTIVE", "step_type": "tool", "tool_name": "read_file",
+                "tool_info": {"name": "read_file", "parameters": {"Path": p0}},
+            }},
+            {"event": "step_update", "step_update": {
+                "step_index": 1, "state": "DONE", "step_type": "tool", "tool_name": "read_file",
+                "tool_info": {"name": "read_file", "parameters": {"Path": p0, "StartLine": 1, "EndLine": 10}},
+            }},
+            *rest_tools,
+            {"event": "result", "result": {"status": "SUCCESS", "response": c0["ok"][0], "num_turns": 2}},
+        ])
+        if not any(need0[0] in x for x in grade(active_to_done, c0, project)[0]):
+            broken.append("agy ACTIVE->DONE không cập nhật StartLine/EndLine (chấm nhầm partial thành full)")
+
+        multi_turn = "\n".join(json.dumps(e, ensure_ascii=False) for e in [
+            {"event": "init", "conversation_id": "s2", "init": {}},
+            *[{"event": "step_update", "step_update": {
+                "step_index": i + 1, "state": "DONE", "step_type": "tool", "tool_name": "read_file",
+                "tool_info": {"name": "read_file", "parameters": {"Path": str(audit.key_path(k, project))}},
+            }} for i, k in enumerate(need0)],
+            {"event": "step_update", "step_update": {
+                "step_index": 50, "state": "ACTIVE", "step_type": "agent_response", "text_delta": c0["ok"][0],
+            }},
+            {"event": "step_update", "step_update": {
+                "step_index": 51, "state": "DONE", "step_type": "agent_response", "text_delta": "Xong.",
+            }},
+            {"event": "result", "result": {"status": "SUCCESS", "response": "Xong.", "num_turns": 2}},
+        ])
+        if f := grade(multi_turn, c0, project)[0]:
+            broken.append(f"agy multi-turn bỏ mất text_delta lượt trước khi result.response có chữ: {'; '.join(f)}")
     return broken
 
 
@@ -336,6 +395,9 @@ def selftest_agy_auth(project):
             cfg.write_text(json.dumps(bad_cfg), encoding="utf-8")
             if not paid_fn(env={}, home=home):
                 broken.append(f"paid_auth_agy không chặn settings.json {bad_cfg}")
+        cfg.write_text("{bad json", encoding="utf-8")
+        if not paid_fn(env={}, home=home):
+            broken.append("paid_auth_agy fail-open khi settings.json lỗi JSON")
         cfg.write_text(json.dumps({"theme": "dark"}), encoding="utf-8")
         if paid_fn(env={}, home=home) is not None:
             broken.append("paid_auth_agy chặn nhầm cấu hình sạch")
@@ -351,7 +413,8 @@ def selftest_agy_auth(project):
 def grade(stream, case, project, crash=""):
     """Chấm một luồng stream-json (tự nhận diện Claude Code hay Antigravity `agy`); `crash` là stderr khi CLI thoát lỗi."""
     reads, opened, paths, calls, text, error = set(), set(), set(), set(), [], None
-    agy_deltas, agy_result_text, seen_agy_steps = [], "", set()
+    agy_turns, agy_tools, agy_result_text = {}, {}, ""
+    agy_anon_step = 0
     info = {"auth": None, "tokens": None}  # nguồn khoá ("none" = đăng nhập gói), token đã dùng
     for line in stream.splitlines():
         try:
@@ -371,43 +434,23 @@ def grade(stream, case, project, crash=""):
             elif ev == "step_update":
                 su = e.get("step_update") or {}
                 st = su.get("step_type")
+                sidx = su.get("step_index")
                 if st == "agent_response" and su.get("text_delta"):
-                    agy_deltas.append(str(su["text_delta"]))
+                    tkey = sidx if sidx is not None else "__final__"
+                    agy_turns.setdefault(tkey, []).append(str(su["text_delta"]))
                 elif st == "tool":
-                    sidx = su.get("step_index")
-                    if sidx is not None and sidx in seen_agy_steps:
-                        continue
                     ti = su.get("tool_info") or {}
                     name = ti.get("name") or su.get("tool_name") or ""
                     params = ti.get("parameters") or {}
-                    if sidx is not None and (params or su.get("state") == "DONE"):
-                        seen_agy_steps.add(sidx)
-                    calls.add(name)
-                    if name == "read_file":
-                        fp = str(params.get("Path") or params.get("file_path") or "")
-                        paths.add(fp.replace("\\", "/"))
-                        opened.add(audit.key_of(fp))
-                        if not any(params.get(fld) is not None and params.get(fld) != ""
-                                   for fld in ("StartLine", "EndLine", "ByteOffset")):
-                            reads.add(audit.key_of(fp))
-                    elif name in ("grep_search", "find_by_name", "list_dir", "run_command"):
-                        for k in ("SearchPath", "Query", "SearchDirectory", "DirectoryPath", "Pattern",
-                                  "CommandLine", "Path", "path", "pattern"):
-                            if params.get(k):
-                                paths.add(str(params[k]).replace("\\", "/"))
-                    elif name == "ask_question":
-                        text += [q.get("question", "") for q in params.get("questions") or [] if isinstance(q, dict)]
-                    elif name == "exit_plan_mode":
-                        calls.add("ExitPlanMode")
-                        if params.get("plan"):
-                            text.append(str(params["plan"]))
-                    elif name in ("write_file", "edit_file"):
-                        calls.add("ExitPlanMode")
-                        if name == "write_file":
-                            fp = str(params.get("Path") or "")
-                            if (re.search(r"[\\/](?:\.gemini[\\/].*[\\/]brain|\.claude[\\/]plans)[\\/].*\.md$", fp, re.I)
-                                    or params.get("ArtifactMetadata")):
-                                text.append(str(params.get("Content") or ""))
+                    if sidx is None:
+                        agy_anon_step += 1
+                        key = f"anon-{agy_anon_step}"
+                    else:
+                        key = sidx
+                    prev_name, prev_params = agy_tools.get(key, ("", {}))
+                    merged_params = dict(prev_params)
+                    merged_params.update(params)
+                    agy_tools[key] = (name or prev_name, merged_params)
             elif ev == "result":
                 res = e.get("result") or {}
                 if res.get("response"):
@@ -448,10 +491,44 @@ def grade(stream, case, project, crash=""):
                                                          "cache_read_input_tokens", "output_tokens"))
             if e.get("is_error") and e.get("num_turns", 0) <= 1:
                 error = e.get("result") or e.get("subtype")
-    if agy_result_text:
+    # Chốt các tool Antigravity sau khi DONE cập nhật đủ parameters
+    for name, params in agy_tools.values():
+        calls.add(name)
+        if name == "read_file":
+            fp = str(params.get("Path") or params.get("file_path") or "")
+            paths.add(fp.replace("\\", "/"))
+            opened.add(audit.key_of(fp))
+            if not any(params.get(fld) is not None and params.get(fld) != ""
+                       for fld in ("StartLine", "EndLine", "ByteOffset")):
+                reads.add(audit.key_of(fp))
+        elif name in ("grep_search", "find_by_name", "list_dir", "run_command"):
+            for k in ("SearchPath", "Query", "SearchDirectory", "DirectoryPath", "Pattern",
+                      "CommandLine", "Path", "path", "pattern"):
+                if params.get(k):
+                    paths.add(str(params[k]).replace("\\", "/"))
+        elif name == "ask_question":
+            qs = params.get("questions") or params.get("Questions") or []
+            for q in qs:
+                if isinstance(q, dict):
+                    qtxt = q.get("question") or q.get("Question") or q.get("prompt") or q.get("Prompt") or ""
+                    if qtxt:
+                        text.append(str(qtxt))
+        elif name == "exit_plan_mode":
+            calls.add("ExitPlanMode")
+            if params.get("plan"):
+                text.append(str(params["plan"]))
+        elif name in ("write_file", "edit_file"):
+            calls.add("ExitPlanMode")
+            if name == "write_file":
+                fp = str(params.get("Path") or "")
+                if (re.search(r"[\\/](?:\.gemini[\\/].*[\\/]brain|\.claude[\\/]plans)[\\/].*\.md$", fp, re.I)
+                        or params.get("ArtifactMetadata")):
+                    text.append(str(params.get("Content") or ""))
+    # Ghép chữ multi-turn của Antigravity mà không nhân đôi lượt cuối nếu result.response trùng lượt cuối
+    turn_texts = ["".join(chunks) for chunks in agy_turns.values() if "".join(chunks)]
+    text.extend(turn_texts)
+    if agy_result_text and (not turn_texts or turn_texts[-1].strip() != agy_result_text.strip()):
         text.append(agy_result_text)
-    elif agy_deltas:
-        text.append("".join(agy_deltas))
     if error or (crash and not text):
         # agent không chạy được (đăng nhập hết hạn, hết ngân sách ngay lượt đầu): không chấm, kẻo báo đỏ oan
         return [f"không chạy được: {error or crash}"], info
@@ -479,6 +556,7 @@ def main():
     run.add_argument("--repeat", type=int, default=1)
     run.add_argument("--model")
     run.add_argument("--max-turns", type=int, default=40)
+    run.add_argument("--timeout", type=int, default=300, help="giới hạn giây mỗi ca (mặc định 300s)")
     regrade = sub.add_parser("grade")
     regrade.add_argument("name")
     regrade.add_argument("streams", nargs="*")

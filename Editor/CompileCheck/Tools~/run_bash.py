@@ -12,7 +12,7 @@ import tempfile
 
 sys.dont_write_bytecode = True
 
-MSYS_SANDBOX_EXIT = (3221225794, -1073741790)
+MSYS_SANDBOX_CODES = (0xC0000142, 0xC0000022)
 
 
 def find_bash(env=None, which=shutil.which, drives="cdefgh"):
@@ -37,14 +37,17 @@ def find_bash(env=None, which=shutil.which, drives="cdefgh"):
             for pf in ("Program Files", "Program Files (x86)"):
                 for rel in (("Git", "bin", "bash.exe"), ("Git", "usr", "bin", "bash.exe")):
                     cand = pathlib.Path(f"{d.upper()}:/") / pf / pathlib.Path(*rel)
-                    if cand.is_file():
-                        return str(cand)
+                    try:
+                        if cand.is_file():
+                            return str(cand)
+                    except OSError:
+                        continue
     return None
 
 
 def sandbox_hint(returncode):
-    """Lời gợi ý khi Git Bash MSYS2 chết 0xC0000022 trong Windows Sandbox."""
-    if returncode in MSYS_SANDBOX_EXIT:
+    """Lời gợi ý khi Git Bash MSYS2 chết 0xC0000022 / 0xC0000142 trong Windows Sandbox."""
+    if returncode and (returncode & 0xFFFFFFFF) in MSYS_SANDBOX_CODES:
         return ("run_bash: Git Bash (MSYS2) thoát mã 0xC0000022 — không khởi động được trong Windows Sandbox. "
                 "Chạy riêng lệnh này ngoài sandbox (BypassSandbox).")
     return ""
@@ -86,9 +89,12 @@ def selftest():
                find_bash(env={}, which=lambda c: str(git_bin) if c == "git" else None, drives="") == str(bash_bin))
         expect("fallback usr/bin/bash.exe cạnh git.exe",
                find_bash(env={}, which=lambda c: str(git_usr) if c == "git" else None, drives="") == str(bash_usr))
-        expect("không có bash trả None và sandbox_hint đúng mã 0xC0000022",
+        expect("không có bash trả None và sandbox_hint đúng mã 0xC0000022/0xC0000142",
                find_bash(env={}, which=no_which, drives="") is None
                and "0xC0000022" in sandbox_hint(3221225794)
+               and "0xC0000022" in sandbox_hint(-1073741502)
+               and "0xC0000022" in sandbox_hint(3221225506)
+               and "0xC0000022" in sandbox_hint(-1073741790)
                and sandbox_hint(1) == "")
 
     print(f"selftest: {'OK' if not fails else 'ĐỎ'} ({len(total) - len(fails)}/{len(total)})" +

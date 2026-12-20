@@ -78,7 +78,8 @@ finish() {
 # builder chỉ sống một nơi và plan_check.py dùng thẳng không cần bash. Đặt MSB (rỗng là dotnet); thiếu thì in lý do, trả 1.
 pick_builder() {
   local found
-  found="$(python -X utf8 -I "$HERE/find_builder.py" 2>&1 | tr -d '\r')" || { echo "$found"; return 1; }
+  found="$(python -X utf8 -I "$HERE/find_builder.py" 2>&1)" || { echo "${found//$'\r'/}"; return 1; }
+  found="${found//$'\r'/}"
   if [ "$found" = "dotnet" ]; then MSB=""; else MSB="$(cygpath -u "$found" 2>/dev/null || echo "$found")"; fi
 }
 if [ $PRINT_BUILDER -eq 1 ]; then

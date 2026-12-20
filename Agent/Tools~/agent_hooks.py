@@ -46,6 +46,18 @@ def is_unity_mcp(tool):
     return (t.startswith("mcp__") or t.startswith("mcp_")) and "unity" in t
 
 
+def _resolve_hook_path(raw_path, cwd):
+    """Giải đường dẫn tương đối theo `ev['cwd']` (Antigravity chạy hook với CWD `.agents/`, không phải gốc dự án)."""
+    p = str(raw_path or "")
+    if not p:
+        return ""
+    pp = pathlib.Path(p)
+    if pp.is_absolute():
+        return p
+    base = pathlib.Path(cwd) if cwd else pathlib.Path.cwd()
+    return str(base / pp)
+
+
 def normalize_event(raw):
     """Chuẩn hoá payload hook của Claude Code và Antigravity về cùng một cấu trúc nội bộ."""
     harness = detect_harness(raw)
@@ -67,17 +79,19 @@ def normalize_event(raw):
             tool_kind = "other"
         mcp_label = f"{args.get('ServerName', '')}/{args.get('ToolName', '')}" if raw_tool == "call_mcp_tool" else raw_tool
         raw_edits = args.get("Edits") or ([args] if "Target" in args else [])
-        edit_ops = [{"old": e.get("Target", ""), "new": e.get("Replacement", ""), "all": True} for e in raw_edits]
+        edit_ops = [{"old": str(e.get("Target") or ""), "new": str(e.get("Replacement") or ""), "all": True}
+                    for e in raw_edits if isinstance(e, dict)]
         sid = raw.get("conversationId") or "unknown"
         root_sid = raw.get("rootConversationId") or ""
+        cwd = raw.get("cwd") or os.getcwd()
         return {
             "_norm": True, "harness": "antigravity", "event": raw.get("hookEventName") or "",
             "session_id": sid, "root_session_id": root_sid, "is_subagent": bool(root_sid and root_sid != sid),
-            "cwd": raw.get("cwd") or os.getcwd(), "workspace_paths": raw.get("workspacePaths") or [],
+            "cwd": cwd, "workspace_paths": raw.get("workspacePaths") or [],
             "transcript_path": raw.get("transcriptPath") or "", "source": "",
             "stop_active": bool(raw.get("continuationActive")), "termination_reason": raw.get("terminationReason") or "",
             "tool_kind": tool_kind, "raw_tool": raw_tool, "mcp_label": mcp_label, "tool_id": tc.get("id") or "",
-            "shell_command": args.get("CommandLine") or "", "file_path": args.get("Path") or "",
+            "shell_command": args.get("CommandLine") or "", "file_path": _resolve_hook_path(args.get("Path"), cwd),
             "edit_ops": edit_ops, "write_content": args.get("Content") or "", "write_append": bool(args.get("Append")),
         }
     raw_tool = raw.get("tool_name") or ""
@@ -93,16 +107,17 @@ def normalize_event(raw):
     else:
         tool_kind = "other"
     raw_edits = ti.get("edits") or [ti]
-    edit_ops = [{"old": e.get("old_string", ""), "new": e.get("new_string", ""), "all": bool(e.get("replace_all"))}
-                for e in raw_edits]
+    edit_ops = [{"old": str(e.get("old_string") or ""), "new": str(e.get("new_string") or ""), "all": bool(e.get("replace_all"))}
+                for e in raw_edits if isinstance(e, dict)]
+    cwd = raw.get("cwd") or os.getcwd()
     return {
         "_norm": True, "harness": "claude", "event": raw.get("hook_event_name") or "",
         "session_id": raw.get("session_id") or "unknown", "root_session_id": "", "is_subagent": False,
-        "cwd": raw.get("cwd") or os.getcwd(), "workspace_paths": [],
+        "cwd": cwd, "workspace_paths": [],
         "transcript_path": "", "source": raw.get("source") or "",
         "stop_active": bool(raw.get("stop_hook_active")), "termination_reason": "",
         "tool_kind": tool_kind, "raw_tool": raw_tool, "mcp_label": raw_tool, "tool_id": raw.get("tool_use_id") or "",
-        "shell_command": ti.get("command") or "", "file_path": ti.get("file_path") or "",
+        "shell_command": ti.get("command") or "", "file_path": _resolve_hook_path(ti.get("file_path"), cwd),
         "edit_ops": edit_ops, "write_content": ti.get("content") or "", "write_append": False,
     }
 
@@ -112,20 +127,22 @@ def _ensure_ev(data):
 
 
 def project_dir(data):
-    if data.get("harness") == "antigravity" or data.get("workspace_paths") or data.get("workspacePaths"):
-        ws = data.get("workspace_paths") or data.get("workspacePaths") or []
+    ws = data.get("workspace_paths") or data.get("workspacePaths") or []
+    if data.get("harness") == "antigravity" or ws:
         for p in ws:
             cand = pathlib.Path(p)
             if (cand / "ProjectSettings").is_dir() and (cand / "Assets").is_dir():
                 return cand
-        for p in ws:
-            cand = pathlib.Path(p)
-            if cand.is_dir():
-                return cand
     env = os.environ.get("CLAUDE_PROJECT_DIR")
     if env:
         return pathlib.Path(env)
-    return check_agent.PROJECT or AGENT.parent.parent.parent  # ngoài dự án: coi như <project>/Assets/Horcrux/Agent
+    if check_agent.PROJECT:
+        return check_agent.PROJECT
+    for p in ws:
+        cand = pathlib.Path(p)
+        if cand.is_dir():
+            return cand
+    return AGENT.parent.parent.parent  # ngoài dự án: coi như <project>/Assets/Horcrux/Agent
 
 
 def state_dir(data):
@@ -151,7 +168,9 @@ def record_agy_session(ev):
         prev = cur.get(sid)
         if not isinstance(prev, dict) or prev.get("transcript") != entry["transcript"] or prev.get("root") != entry["root"]:
             cur[sid] = entry
-            idx.write_text(json.dumps(cur, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            tmp_idx = idx.with_name(f".{idx.name}.{os.getpid()}.tmp")
+            tmp_idx.write_text(json.dumps(cur, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            os.replace(tmp_idx, idx)
     except OSError:
         pass
 
@@ -181,48 +200,59 @@ def deny(data, rule, detail, reason):
     return True
 
 
-def _notice_file(ev):
+def _notice_dir(ev):
     safe = re.sub(r"[^\w.-]", "_", ev.get("session_id") or "unknown")
-    return state_dir(ev) / "pending-notices" / f"{safe}.json"
+    return state_dir(ev) / "pending-notices" / safe
 
 
 def emit_post_notice(ev, rule, detail, reason):
-    """Claude nhắc ngay ở PostToolUse; Antigravity xếp vào hàng đợi để PostInvocation tiêm systemMessage (giữ tool output)."""
+    """Claude nhắc ngay ở PostToolUse; Antigravity ghi mỗi lời gọi 1 file riêng để PostInvocation tiêm systemMessage (không đè nhau khi chạy song song)."""
     log_event(ev, rule, detail)
     if ev["harness"] == "antigravity":
-        qf = _notice_file(ev)
-        qf.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            items = json.loads(qf.read_text(encoding="utf-8")) if qf.exists() else []
-            if not isinstance(items, list):
-                items = []
-        except (OSError, ValueError):
-            items = []
-        if reason not in items:
-            items.append(reason)
-        qf.write_text(json.dumps(items, ensure_ascii=False), encoding="utf-8")
+        nd = _notice_dir(ev)
+        nd.mkdir(parents=True, exist_ok=True)
+        tid = re.sub(r"[^\w.-]", "_", ev.get("tool_id") or "") or f"{os.getpid()}-{abs(hash(reason))}"
+        nf = nd / f"{tid}.json"
+        tmp_nf = nd / f".{tid}.{os.getpid()}.tmp"
+        tmp_nf.write_text(json.dumps([reason], ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp_nf, nf)
         return False
     print(json.dumps({"decision": "block", "reason": reason}, ensure_ascii=False))
     return True
 
 
 def post_invocation(ev):
-    qf = _notice_file(ev)
-    if not qf.exists():
+    nd = _notice_dir(ev)
+    legacy = nd.with_suffix(".json")
+    files = []
+    if nd.is_dir():
+        files.extend(sorted(nd.glob("*.json")))
+    if legacy.is_file():
+        files.append(legacy)
+    if not files:
         return False
-    try:
-        items = json.loads(qf.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        items = []
-    try:
-        qf.unlink()
-    except OSError:
-        pass
-    if not isinstance(items, list) or not items:
+    items = []
+    for qf in files:
+        try:
+            data = json.loads(qf.read_text(encoding="utf-8"))
+            if isinstance(data, list):
+                for x in data:
+                    if x and x not in items:
+                        items.append(str(x))
+        except (OSError, ValueError):
+            pass
+        try:
+            qf.unlink()
+        except OSError:
+            pass
+    if nd.is_dir():
+        try:
+            nd.rmdir()
+        except OSError:
+            pass
+    if not items:
         return False
-    joined = "\n\n".join(str(x) for x in items if x)
-    if not joined:
-        return False
+    joined = "\n\n".join(items)
     print(json.dumps({"injectSteps": [{"systemMessage": {"systemMessage": joined}}]}, ensure_ascii=False))
     return True
 
@@ -792,7 +822,7 @@ def hook_command(script):
 def agy_hook_command(script):
     # Antigravity luôn chạy hook với CWD là thư mục chứa hooks.json (`.agents/`), nên `..` luôn là gốc dự án.
     target = script if (script.startswith("/") or (len(script) >= 2 and script[1] == ":")) else f"../{script}"
-    return f"python -X utf8 -I {target}"
+    return f'python -X utf8 -I "{target}"'
 
 
 def wanted_hooks(project, exts):
@@ -856,7 +886,7 @@ def merge_agy_hooks(existing, project, exts):
     for root, manifest in exts:
         spec = {}
         for h in manifest.get("hooks", []):
-            if not h.get("antigravity") and not h.get("antigravity_matcher"):
+            if h.get("antigravity") is False or (not h.get("antigravity") and not h.get("antigravity_matcher")):
                 continue
             ev = h["event"]
             handler = {"type": "command", "command": agy_hook_command(f"{rel(root, project)}/{h['script']}"),
@@ -963,7 +993,7 @@ def plan(project, add=None):
                 acts.append(("xoá", rf, None))
 
     path = project / ".claude" / "settings.json"
-    raw = path.read_bytes().decode("utf-8") if path.exists() else ""  # read_text nuốt \r\n, mất kiểu xuống dòng gốc
+    raw = path.read_bytes().decode("utf-8-sig") if path.exists() else ""  # read_text nuốt \r\n, mất kiểu xuống dòng gốc
     old = json.loads(raw) if raw.strip() else {}
     new = merge_hooks(json.loads(json.dumps(old)), wanted_hooks(project, exts), project)
     env = new.setdefault("env", {})
@@ -974,7 +1004,7 @@ def plan(project, add=None):
         acts.append(("ghi hook, env", path, text.replace("\n", "\r\n") if "\r\n" in raw else text))
 
     agy_path = project / ".agents" / "hooks.json"
-    agy_raw = agy_path.read_bytes().decode("utf-8") if agy_path.exists() else ""
+    agy_raw = agy_path.read_bytes().decode("utf-8-sig") if agy_path.exists() else ""
     agy_old = json.loads(agy_raw) if agy_raw.strip() else {}
     agy_new = merge_agy_hooks(json.loads(json.dumps(agy_old)), project, exts)
     if agy_new != agy_old:
@@ -1324,12 +1354,54 @@ def selftest_dual_install_and_advisories(tmp):
         ss_agy = _run_hook({"hookEventName": "SessionStart", "conversationId": "ss1", "cwd": str(proj), "workspacePaths": [str(proj)]})
         if "graphify" not in ss_agy:
             bad.append(f"SessionStart agy không báo graphify conflict: {ss_agy[:160]}")
-        # Gỡ ext2 khỏi .horcrux.json -> install xoá horcrux-ext-ext2.md
-        (proj / ".horcrux.json").write_text(json.dumps({"extensions": ["Assets/ext1/Agent"]}), "utf-8")
+        ss_cl = _run_hook({"hook_event_name": "SessionStart", "session_id": "ss-cl", "cwd": str(proj)})
+        if "@AGENTS.md" not in ss_cl or "graphify" not in ss_cl:
+            bad.append(f"SessionStart claude không báo thiếu @AGENTS.md + graphify: {ss_cl[:200]}")
+        # Dự án Claude-only chưa migrate (không có AGENTS.md, không có graphify.md): Claude SessionStart không spam
+        import tempfile
+        cl_only = pathlib.Path(tempfile.mkdtemp(prefix="horcrux-clonly-"))
+        try:
+            (cl_only / "ProjectSettings").mkdir()
+            (cl_only / "Assets").mkdir()
+            (cl_only / "CLAUDE.md").write_text("# legacy\n", "utf-8")
+            os.environ["CLAUDE_PROJECT_DIR"] = str(cl_only)
+            with contextlib.redirect_stdout(io.StringIO()):
+                install(False)
+            ss_legacy = _run_hook({"hook_event_name": "SessionStart", "session_id": "ss-leg", "cwd": str(cl_only)})
+            if ss_legacy.strip():
+                bad.append(f"SessionStart claude-only bị spam: {ss_legacy[:160]}")
+        finally:
+            os.environ["CLAUDE_PROJECT_DIR"] = str(proj)
+            shutil.rmtree(cl_only, ignore_errors=True)
+        # Gỡ ext1 khỏi .horcrux.json -> install xoá cả horcrux-ext-ext1.md lẫn key horcrux-ext-ext1 trong .agents/hooks.json
+        (proj / ".horcrux.json").write_text(json.dumps({"extensions": ["Assets/ext2/Agent"]}), "utf-8")
         with contextlib.redirect_stdout(io.StringIO()):
             install(False)
-        if (proj / ".agents" / "rules" / "horcrux-ext-ext2.md").exists():
-            bad.append("không dọn horcrux-ext-ext2.md khi gỡ extension")
+        agy_after = json.loads((proj / ".agents" / "hooks.json").read_text(encoding="utf-8"))
+        if (proj / ".agents" / "rules" / "horcrux-ext-ext1.md").exists() or "horcrux-ext-ext1" in agy_after:
+            bad.append("không dọn horcrux-ext-ext1.md và horcrux-ext-ext1 trong .agents/hooks.json khi gỡ ext1")
+        # antigravity: false phải thắng dù có antigravity_matcher
+        optout_ext = proj / "Assets" / "ext3" / "Agent"
+        optout_ext.mkdir(parents=True)
+        (optout_ext / "ext.py").write_text("print('{}')\n", "utf-8")
+        optout_m = {"name": "ext3", "hooks": [{"event": "PreToolUse", "script": "ext.py",
+                                               "antigravity": False, "antigravity_matcher": "run_command"}]}
+        if "horcrux-ext-ext3" in merge_agy_hooks({}, proj, [(optout_ext, optout_m)]):
+            bad.append("antigravity: false vẫn lọt vào .agents/hooks.json khi có antigravity_matcher")
+        # agy_hook_command phải bọc nháy đường dẫn có dấu cách
+        quoted_cmd = agy_hook_command("Assets/My Dir/hook.py")
+        if '"../Assets/My Dir/hook.py"' not in quoted_cmd:
+            bad.append(f"agy_hook_command không bọc nháy đường dẫn có dấu cách: {quoted_cmd}")
+        # normalize_event giải đường dẫn tương đối theo cwd và không nổ với Edits chứa null
+        ev_rel = normalize_event({
+            "hookEventName": "PreToolUse", "conversationId": "rel1", "cwd": str(proj),
+            "toolCall": {"id": "r1", "name": "edit_file", "args": {
+                "Path": "Assets/Horcrux/Agent/horcrux.md",
+                "Edits": [{"Target": None, "Replacement": None}],
+            }},
+        })
+        if not pathlib.Path(ev_rel["file_path"]).is_absolute() or ev_rel["edit_ops"] != [{"old": "", "new": "", "all": True}]:
+            bad.append(f"normalize_event xử lý Path tương đối hoặc Edits null sai: {ev_rel['file_path']} {ev_rel['edit_ops']}")
     finally:
         if old_env is None:
             os.environ.pop("CLAUDE_PROJECT_DIR", None)

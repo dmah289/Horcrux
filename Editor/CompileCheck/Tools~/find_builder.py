@@ -28,12 +28,15 @@ def _find_msbuild(roots):
     )
     hits = []
     for root in roots:
-        if not root.exists():
+        try:
+            if not root.exists():
+                continue
+            for pat in patterns:
+                for cand in root.glob(pat):
+                    if cand.is_file():
+                        hits.append(cand)
+        except OSError:
             continue
-        for pat in patterns:
-            for cand in root.glob(pat):
-                if cand.is_file():
-                    hits.append(cand)
     if not hits:
         return None
     hits.sort(key=lambda p: p.as_posix())

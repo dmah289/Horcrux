@@ -18,7 +18,7 @@ Dùng:
              --match), rồi ghi đè --plan và kiểm như thường. Văn của Plan sửa ở khuôn; Plan là kết quả.
 
 Build chạy trên bản chép csproj đặt cạnh bản gốc (đường dẫn tương đối vẫn đúng), output vào Temp/PlanCheck/, không build
-lại project tham chiếu — dll của chúng phải có sẵn: chạy verify.sh một lần trước. Builder lấy từ `verify.sh --print-builder`.
+lại project tham chiếu — dll của chúng phải có sẵn: chạy verify.sh một lần trước. Builder lấy từ `find_builder.py`.
 """
 import argparse
 import importlib.util
