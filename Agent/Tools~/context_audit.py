@@ -5,6 +5,7 @@
     python -X utf8 -I context_audit.py files    [--last N] [--transcripts <dir>]
     python -X utf8 -I context_audit.py split    [--last N] [--transcripts <dir>]
     python -X utf8 -I context_audit.py hooks    [--days N]
+    python -X utf8 -I context_audit.py hook-time [--runs 10] [--settings .claude/settings.json]
     python -X utf8 -I context_audit.py digest   [--session <id | file.jsonl>] [--width 160] [--show <#,#>]
 
 plan      mỗi hàng bảng chỉ dẫn: nền (mọi phiên đọc) + Bắt buộc, và khi chạm hết cột Thêm khi chạm. Hàng việc tạo, sửa
@@ -21,6 +22,9 @@ split     tách phiên có đáng không, trên N phiên gần nhất: tổng to
           vài lượt đọc lại) — số trong `workflow` › tra cứu › Phiên mới đo bằng lệnh này. Phát lại giữ nguyên phần
           context mỗi lượt thêm vào, bỏ cú tụt do compact: cận dưới của giá tách, vì phiên mới còn phải khảo sát lại.
 hooks     số lần hook chặn theo luật, từ `Library/HorcruxVerify/hook-log.jsonl` (`agent_hooks.py` ghi).
+hook-time mỗi hook trong settings của dự án chạy `--runs` lần trên payload giả như Claude Code chạy (lệnh shell, JSON ở
+          stdin): trung vị, max ms; rồi giá một lần gọi Bash, Read, Edit, Grep, Glob = chậm nhất Pre + chậm nhất Post,
+          vì hook khớp của một event chạy cùng lúc. Gộp hai hook cùng event không bớt giây nào; bỏ hay hẹp matcher thì bớt.
 digest    một phiên (mặc định phiên ghi gần nhất, kể cả phần trước compact) cho bước quét cuối chat (`workflow` › Bàn
           giao): lời developer, kể cả lựa chọn bấm trong hộp hỏi (dòng `[hỏi]`) · lỗi công cụ gộp theo dấu hiệu, lặp
           trước (ứng viên memory) · script viết ngoài dự án, heredoc trong lệnh shell từ 8 dòng, `eval_file` (ứng viên
@@ -384,6 +388,90 @@ def cmd_hooks(args):
     return 0
 
 
+# ---------- hook-time: giá thời gian mỗi hook của dự án ----------
+
+def hook_sample(root):
+    """tool_input giả cho mỗi tool hay gặp: hook nhận đúng khuôn của lần gọi thật."""
+    root = pathlib.Path(root)
+    return {"Bash": {"command": "ls"}, "Read": {"file_path": str(root / "CLAUDE.md")},
+            "Edit": {"file_path": str(root / "x.txt"), "old_string": "a", "new_string": "b"},
+            "Grep": {"pattern": "x"}, "Glob": {"pattern": "*.md"}}
+
+
+def hook_times(settings_path, runs, root):
+    """{(event, matcher, command): (trung vị ms, max ms)} của mỗi hook dự án, chạy như Claude Code chạy: lệnh shell,
+    payload JSON ở stdin, CLAUDE_PROJECT_DIR trong môi trường."""
+    import subprocess
+    hooks = json.loads(pathlib.Path(settings_path).read_text(encoding="utf-8")).get("hooks", {})
+    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(root)}
+    sample = hook_sample(root)
+    found = {}
+    for event, groups in hooks.items():
+        for group in groups:
+            matcher = group.get("matcher", "")
+            tool = next((t for t in sample if not matcher or re.search(matcher, t)), "Bash")
+            payload = json.dumps({"session_id": "hook-time", "cwd": str(root), "hook_event_name": event,
+                                  "tool_name": tool, "tool_input": sample[tool],
+                                  "tool_response": {"stdout": "", "stderr": ""}})
+            for hook in group.get("hooks", []):
+                times = []
+                for _ in range(runs):
+                    start = time.perf_counter()
+                    subprocess.run(hook["command"], shell=True, input=payload, capture_output=True, text=True,
+                                   env=env, cwd=root)
+                    times.append((time.perf_counter() - start) * 1000)
+                found[event, matcher, hook["command"]] = (statistics.median(times), max(times))
+    return found
+
+
+def call_cost(found, tool):
+    """Wall ms của một lần gọi `tool`: hook khớp của một event chạy cùng lúc, nên là chậm nhất Pre cộng chậm nhất Post."""
+    worst = lambda event: max((m for (e, matcher, _), (m, _x) in found.items()
+                               if e == event and (not matcher or re.search(matcher, tool))), default=0.0)
+    return worst("PreToolUse") + worst("PostToolUse")
+
+
+def cmd_hook_time(args):
+    root = project_dir()
+    found = hook_times(args.settings or root / ".claude" / "settings.json", args.runs, root)
+    print(f"{'event':18} {'matcher':40} {'trung vị':>9} {'max':>7}  lệnh")
+    for (event, matcher, command), (median, top) in found.items():
+        print(f"{event:18} {matcher[:40]:40} {median:7.0f} ms {top:5.0f} ms  {command[:70]}")
+    print("một lần gọi (chậm nhất Pre + chậm nhất Post): "
+          + " · ".join(f"{tool} {call_cost(found, tool):.0f} ms" for tool in hook_sample(root)))
+    return 0
+
+
+def cmd_selftest(_args):
+    import tempfile
+    fails = []
+    with tempfile.TemporaryDirectory() as d:
+        nap = lambda s: f'"{sys.executable}" -I -c "import time; time.sleep({s})"'
+        settings = pathlib.Path(d) / "settings.json"
+        settings.write_text(json.dumps({"hooks": {
+            "PreToolUse": [{"matcher": "Bash", "hooks": [{"command": nap(0.05)}]},
+                           {"matcher": "Bash|Grep", "hooks": [{"command": nap(0.15)}]}],
+            "PostToolUse": [{"matcher": "Bash", "hooks": [{"command": nap(0.1)}]}]}}), encoding="utf-8")
+        found = hook_times(settings, 3, d)
+        bash, read = call_cost(found, "Bash"), call_cost(found, "Read")
+        # đáp án đo riêng: giấc ngủ 0,15 + 0,1 s cộng hai lần khởi động Python (~80 ms mỗi lần trên Windows); cộng cả
+        # hook Pre 0,05 s thì lệch thêm 50 ms + một lần khởi động, ra ngoài sai số
+        boots = []
+        for _ in range(3):
+            start = time.perf_counter()
+            __import__("subprocess").run(nap(0), shell=True, capture_output=True)
+            boots.append((time.perf_counter() - start) * 1000)
+        expect = 250 + 2 * statistics.median(boots)
+        for ok, name in ((abs(bash - expect) <= 40,
+                          f"hook-time: Bash = chậm nhất Pre + Post, {expect:.0f} ± 40 ms ({bash:.0f})"),
+                         (read == 0, f"hook-time: Read không khớp hook nào thì 0 ms ({read:.0f})")):
+            print(("ok   " if ok else "FAIL ") + name)
+            if not ok:
+                fails.append(name)
+    print(f"context_audit selftest: {'xanh' if not fails else f'đỏ {len(fails)}'}")
+    return 1 if fails else 0
+
+
 # ---------- digest: nguyên liệu cho bước quét cuối chat ----------
 
 EXIT_CODE = re.compile(r"^Exit code (\d+)")
@@ -530,6 +618,10 @@ def main():
         p.add_argument("--last", type=int, default=10)
         p.add_argument("--transcripts")
     sub.add_parser("hooks").add_argument("--days", type=int, default=30)
+    p = sub.add_parser("hook-time")
+    p.add_argument("--runs", type=int, default=10)
+    p.add_argument("--settings", help="mặc định .claude/settings.json của dự án")
+    sub.add_parser("selftest")
     p = sub.add_parser("digest")
     p.add_argument("--session", help="id phiên (đầu tên file) hay đường dẫn .jsonl; mặc định phiên ghi gần nhất")
     p.add_argument("--transcripts")
@@ -537,7 +629,7 @@ def main():
     p.add_argument("--show", help="số # trong bản tóm, cách bằng dấu phẩy: in trọn mục đó (lời, lệnh, script, kết quả)")
     args = ap.parse_args()
     return {"plan": cmd_plan, "sessions": cmd_sessions, "files": cmd_files, "split": cmd_split, "hooks": cmd_hooks,
-            "digest": cmd_digest}[args.cmd](args)
+            "hook-time": cmd_hook_time, "selftest": cmd_selftest, "digest": cmd_digest}[args.cmd](args)
 
 
 if __name__ == "__main__":
