@@ -11,7 +11,7 @@
 #   --all-tests  chạy cả các assembly trong --tests, không chọn — trước merge, release, hoặc khi nghi bộ chọn sót.
 #   --timeout  giây chờ mỗi assembly test (mặc định 600). Lượt đầu chỉ chờ --first-timeout (mặc định 150): lượt treo
 #              (Editor không xử lý lệnh) thì huỷ rồi chạy lại một lần với --timeout, thay vì chờ đủ 600 s.
-#   --ready-wait  giây chờ Editor đang bận (import sau pull, merge) về ready trước bước Unity (mặc định 600). Không Editor nào mở project thì không chờ.
+#   --ready-wait  giây chờ Editor đang bận (import sau pull, merge) về ready trước bước Unity (mặc định 600). Editor đang nạp project (cửa sổ Opening project) cũng chờ. Không Editor nào mở project thì không chờ.
 #   Test fail ghi vào Library/HorcruxVerify/<assembly>.fail; lượt sau đánh dấu fail mới, in fail đã hết so với lượt đó.
 #   OK, hoặc chỉ còn fail có sẵn (0 fail mới), thì ghi Library/HorcruxVerify/last-ok (giờ epoch, kèm hậu tố khi bỏ bước
 #   Unity) — mốc cho hook Stop của Agent. Chỉ còn fail có sẵn vẫn thoát mã 1 và in tên assembly còn fail. Mọi lượt
@@ -138,15 +138,18 @@ wait_ready() {
   local s waited=0 absent_grace="${1:-0}"
   s="$(editor_state)"
   [ "$s" = "ready" ] && return 0
-  [ -z "$s" ] && [ "$absent_grace" -le 0 ] && return 1
+  if [ -z "$s" ] && [ "$absent_grace" -le 0 ]; then opening || return 1; s="mở project"; fi
   echo "unity: Editor đang ${s:-không trả lời}, chờ ready (tối đa $READY_WAIT s)"
   while [ $waited -lt "$READY_WAIT" ]; do
     sleep 5; waited=$((waited + 5)); s="$(editor_state)"
     [ "$s" = "ready" ] && { echo "unity: ready sau $waited s"; return 0; }
-    [ -z "$s" ] && [ $waited -ge "$absent_grace" ] && return 1
+    [ -z "$s" ] && [ $waited -ge "$absent_grace" ] && ! opening && return 1
   done
   return 1
 }
+# Editor vừa mở lại (sau crash, đổi nhánh) chưa nối CLI nên status trống như khi không có Editor; cửa sổ nạp project
+# phân biệt được: chờ nó, không báo FAIL unity ngay.
+opening() { editor_windows | grep -q '^Opening project'; }
 
 # 0. Editor mở thì Refresh trước build: file mới từ pull, merge chỉ vào csproj khi Editor nạp chúng — build csproj cũ báo CS0246 giả.
 # Editor không focus cũng chưa thấy file sửa từ ngoài: recompile trả up_to_date trên bản cũ.
@@ -190,6 +193,7 @@ fi
 if [ $EDITOR_READY -eq 0 ]; then
   s="$(editor_state)"; windows="$(editor_windows)"
   if [ -n "$s" ]; then echo "unity: Editor vẫn $s sau $READY_WAIT s (hộp thoại đang mở? import nặng thì tăng --ready-wait)"
+  elif echo "$windows" | grep -q '^Opening project'; then echo "unity: Editor vẫn đang mở project sau $READY_WAIT s — chờ cửa sổ chính hiện rồi chạy lại, hoặc tăng --ready-wait"
   elif [ -n "$windows" ]; then echo "unity: Editor đang mở project nhưng không trả lời CLI — hộp thoại chờ bấm thì developer bấm, không đi vòng"
   else echo "unity: Editor chưa mở project"; fi
   [ -n "$windows" ] && echo "$windows" | sed 's/^/  cửa sổ: /'
@@ -215,6 +219,9 @@ for e in json.loads(sys.stdin.read() or "[]")[:40]:
   FAIL="$FAIL recompile"
 else echo "recompile: $status ($((SECONDS - step)) s)"; fi
 
+# Không có assembly nào để chạy thì dừng trước bước chọn: đi tiếp sẽ in "không test nào bị chạm" và dời mốc tested-at qua phần
+# chưa test.
+[ $RUN_TESTS -eq 1 ] && [ -z "$TESTS" ] && { echo "tests: không có --tests, CHƯA chạy test nào; mốc chọn test giữ nguyên"; RUN_TESTS=0; }
 { [ $RUN_TESTS -eq 1 ] && [ -z "$FAIL" ]; } || finish
 
 # Recompile xong còn domain reload: Pipeline ngắt vài giây, test run gửi lúc đó trả EDITOR_NOT_RUNNING. Đợi ready lại.
@@ -279,6 +286,11 @@ run_filter() {
     echo "tests $label: chưa xong sau $TIMEOUT s. Editor có hộp thoại đang mở (scene chưa lưu thì Test Runner hỏi lưu và đứng chờ)? Không có thì tăng --timeout"; FAIL="$FAIL tests"; return 1
   fi
   if [ -z "$(echo "$RAW" | jfield Summary.Total)" ]; then echo "tests $label: không đọc được kết quả"; echo "$RAW" | head -c 600; echo; FAIL="$FAIL tests"; return 1; fi
+  # Vào Play giữa lượt test: Test Runner ném trước khi có cây test, CLI vẫn trả lượt "xong" với 0 test. Đi tiếp thì in 0 fail,
+  # và mốc fail bị ghi đè bằng danh sách rỗng. Bộ lọc theo lớp thì 0 test là thật (lớp helper trong file test).
+  if [ "$ftype" = "assembly" ] && [ "$(echo "$RAW" | jfield Summary.Total)" = "0" ]; then
+    echo "tests $label: 0 test chạy — Editor vào Play giữa lượt, hoặc assembly không có test. Dừng Play rồi chạy lại"; FAIL="$FAIL tests"; return 1
+  fi
 }
 
 # Lựa chọn: dòng "all<TAB>asm" hoặc "class<TAB>asm<TAB>lớp"; "note" in ra cho người đọc.
@@ -312,7 +324,7 @@ while IFS= read -r asm; do
   # Fail có sẵn từ trước task không phân biệt được với fail task gây ra nếu chỉ đọc số: so tên với lượt trước, ghi lượt này.
   # Chạy theo lớp thì chỉ so và ghi đè tên fail trong các lớp vừa chạy; fail của lớp không chạy giữ nguyên.
   python -X utf8 -I -c '
-import json, os, subprocess, sys, time
+import json, os, re, subprocess, sys, time
 path, project, merged, label, scope = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], [s for s in sys.argv[5].splitlines() if s]
 raw = open(merged, encoding="utf8").read()
 results, pos, dec = [], 0, json.JSONDecoder()
@@ -333,29 +345,42 @@ print("tests %s: %d/%d pass, %d fail%s (%s s)" % (label, passed, len(results), l
 missing = [s for s in scope if not any(r["FullName"].startswith((s + ".", s + "(")) for r in results)]
 if missing:
     print("  lớp không trả kết quả nào: %s — lớp không có test thì bỏ qua, có test thì lượt chạy đã mất" % ", ".join(missing))
-# Dòng "+tên" là fail mới chưa pass lại: giữ nhãn mới qua các lượt, không thì chạy lại lần hai là fail mới thành "có sẵn".
-prev, prev_new, stamp, kept = None, set(), "", []
+# Dòng "+tên<tab>lượt" là fail mới chưa pass lại: giữ nhãn mới qua các lượt, không thì chạy lại lần hai là fail mới thành
+# "có sẵn". Lượt ghi kèm là lượt cuối chưa thấy nó fail: nhãn treo qua nhiều task, thiếu nó thì task sau tưởng fail của mình.
+prev, prev_new, stamp, kept = None, {}, "", []
 if os.path.exists(path):
     lines = open(path, encoding="utf8").read().splitlines()
     stamp, names = (lines[0], lines[1:]) if lines else ("", [])
-    prev = {n.lstrip("+") for n in names if in_scope(n.lstrip("+"))}
-    prev_new = {n[1:] for n in names if n.startswith("+")}
-    kept = [n for n in names if not in_scope(n.lstrip("+"))]
+    bare = lambda n: n.split("\t")[0].lstrip("+")
+    prev = {bare(n) for n in names if in_scope(bare(n))}
+    prev_new = {bare(n): n.partition("\t")[2] for n in names if n.startswith("+")}
+    kept = [n for n in names if not in_scope(bare(n))]
 # Tên mọi test từng chạy (pass hay fail). Test fail mà chưa từng chạy thì mốc không biết nó có sẵn hay do task:
 # test đã có ở HEAD là "chưa có mốc" (dữ liệu commit trước đó làm đỏ thì không chặn hook mãi), test task vừa viết là mới.
+# File test đang sửa thì không tính là có ở HEAD: task thêm TestCase vào hàm cũ ra tên test mới mà tên hàm vẫn có ở HEAD.
 seen_path = path[:-len(".fail")] + ".seen"
 seen = set(open(seen_path, encoding="utf8").read().splitlines()) if os.path.exists(seen_path) else set()
 def at_head(name):
-    method = name.split("(")[0].rsplit(".", 1)[-1]
-    return subprocess.run(["git", "-C", project, "grep", "--recurse-submodules", "-q", "-w", "-e", method, "HEAD", "--", "*.cs"],
-                          capture_output=True).returncode == 0
+    owner, method = name.split("(")[0].rsplit(".", 2)[-2:]
+    hits = subprocess.run(["git", "-C", project, "grep", "--recurse-submodules", "-l", "-w", "-e", method, "HEAD", "--", "*.cs"],
+                          capture_output=True, text=True, encoding="utf8").stdout.splitlines()
+    for hit in hits:
+        file = os.path.join(project, hit.partition(":")[2])
+        if not os.path.exists(file) or not re.search(r"\bclass %s\b" % re.escape(owner.split("+")[-1]), open(file, encoding="utf-8-sig").read()):
+            continue
+        folder, leaf = os.path.split(file)
+        if subprocess.run(["git", "-C", folder, "diff", "--quiet", "HEAD", "--", leaf], capture_output=True).returncode == 0:
+            return True
+    return False
 prev = prev or set()
 now = {r["FullName"] for r in fails}
-first = {n for n in now - prev - prev_new if n not in seen and at_head(n)}
-new = (now - prev - first) | (now & prev_new)
+first = {n for n in now - prev - set(prev_new) if n not in seen and at_head(n)}
+new = (now - prev - first) | (now & set(prev_new))
+since = {n: prev_new.get(n, stamp) for n in new}
 for r in fails:
     msg = (r.get("Message") or "").strip().replace("\n", " | ")
-    mark = " (mới)" if r["FullName"] in new else (" (chưa có mốc)" if r["FullName"] in first else "")
+    old = since.get(r["FullName"])
+    mark = (" (mới, sau lượt %s)" % old if old else " (mới)") if r["FullName"] in new else (" (chưa có mốc)" if r["FullName"] in first else "")
     print("  %s: %s%s %s" % (r["FullName"], r["Status"], mark, msg[:300]))
 for name in sorted(prev - now):
     print("  hết fail: %s" % name)
@@ -368,7 +393,7 @@ head = subprocess.run(["git", "-C", project, "rev-parse", "--short", "HEAD"], ca
 with open(path, "w", encoding="utf8") as f:
     f.write("%s @%s\n" % (time.strftime("%Y-%m-%d %H:%M"), head or "?"))
     f.writelines(n + "\n" for n in kept)
-    f.writelines(("+" if r["FullName"] in new else "") + r["FullName"] + "\n" for r in fails)
+    f.writelines(("+%s\t%s" % (r["FullName"], since[r["FullName"]]) if r["FullName"] in new else r["FullName"]) + "\n" for r in fails)
 # Mã 1: có fail mới. Mã 2: chỉ còn fail có sẵn hoặc chưa có mốc.
 sys.exit(1 if new else (2 if fails else 0))' \
     "$PROJECT/Library/HorcruxVerify/$asm.fail" "$PROJECT" "$MERGED" "$asm" "$SCOPE" "$((SECONDS - step))"

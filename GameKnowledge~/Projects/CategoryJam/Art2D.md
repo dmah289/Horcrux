@@ -21,7 +21,7 @@
 
 ### Nền sau popup giữa màn chơi — mờ, không đen kịt
 `2026-12` · gặp 1 · thêm mới · nguồn: bộ phận xác nhận
-**Tình huống:** popup phủ lên bàn chơi đã dựng. **Quyết định:** bàn tối nhưng vẫn thấy hình, không phủ đen kịt. **Vì:** UI: hé lộ một chút thử thách sắp tới cho người chơi. Tìm hiểu thêm (chưa xác nhận): đen kịt làm mất ngữ cảnh — popup thành màn khác chứ không phải lớp trên trận đang chơi; vầng sáng và chữ vàng sáng trên nền đen tuyệt đối gây tương phản gắt, lóa, nhoè quanh vùng sáng, mỏi mắt; lớp phủ không còn chiều sâu vì không gì tối hơn đen. **Áp khi:** popup chen giữa lúc chơi.
+**Tình huống:** popup phủ lên bàn chơi đã dựng. **Quyết định:** bàn tối nhưng vẫn thấy hình, không phủ đen kịt. **Vì:** UI: hé lộ một chút thử thách sắp tới cho người chơi. Tìm hiểu thêm (chưa xác nhận): đen kịt làm mất ngữ cảnh — popup thành màn khác chứ không phải lớp trên trận đang chơi; vầng sáng và chữ vàng sáng trên nền đen tuyệt đối gây tương phản gắt, lóa, nhoè quanh vùng sáng, mỏi mắt; lớp phủ không còn chiều sâu vì không gì tối hơn đen. **Áp khi:** popup chen giữa lúc chơi. Popup bắt quyết định chi tiêu thì ngược lại: `Art2D` › Popup mời hồi sinh phủ dim gần đen — xem bàn bằng giữ, chữ hướng dẫn ở khoảng dim trống dưới panel.
 **Liên quan:** `VFX` › Vầng sáng giới thiệu vật cản khác màu VFX phần thưởng
 
 ### Vật cản mới được trình bày như phần thưởng
@@ -58,3 +58,8 @@
 `2026-12` · gặp 1 · thêm mới · nguồn: developer nói
 **Tình huống:** cặp Linked: chạm một tile là lấy cả hai, nhưng mỗi tile vẫn vào box riêng. **Quyết định:** keo hồng dạng chất dẻo chạy dọc tâm khe, cao bằng khung; hai khung nới ngang tới khi chạm nhau, góc bo giữ nguyên nên đáy chỗ nối còn khía lõm. **Vì:** game thị trường làm vậy và hợp style tile; khía lõm cho người chơi thấy cặp này tách ra được khi tap, khiến họ tò mò; keo dẻo gợi "dính, đi cùng nhau", khớp câu luật "Tap one, take both", còn xích gợi bị khoá; hồng tách được khỏi mặt tile trắng và nền xanh. **Áp khi:** hai vật trên bàn gắn với nhau mà mỗi vật vẫn được tính riêng. Lấp kín khe thành một khối thì mất khía, cặp đọc thành một vật to.
 **Liên quan:** `Anim` › Anim của vật cản lặp nhiều lần mỗi level — gọn để giữ nhịp chơi **Hiện thực:** `Assets/_CategoryJam/Scripts/Level/TileMechanics.md`
+
+### Popup mời hồi sinh phủ dim gần đen — xem bàn bằng giữ, chữ hướng dẫn ở khoảng dim trống dưới panel
+`2026-12` · gặp 1 · thêm mới · nguồn: developer nói
+**Tình huống:** popup hồi sinh cần người chơi tập trung vào hai lựa chọn, mà người chơi cũng cần thấy bàn. **Quyết định:** dim giữ gần đen (alpha 0.985) — chủ ý, để tập trung; xem bàn bằng giữ, không làm dim nhạt đi. Chữ "Hold to see the board" ở khoảng dim trống dưới panel, trên hàng booster (GD chọn chỗ); chữ trắng trơn cỡ 60, không viền (developer đặt, UI art chưa vẽ). Chữ mờ cùng popup để bàn sạch khi xem. **Vì:** tập trung thì dim tối, nhu cầu xem bàn đi qua thao tác giữ — hai thứ không phải đánh đổi. Tìm hiểu thêm (chưa xác nhận): khoảng dim trống duy nhất không đè panel, nút; ở nửa dưới, trong tầm ngón cái; chữ nằm ngay trên vùng phải giữ nên vừa là hướng dẫn vừa chỉ chỗ đặt ngón; mắt tới đó sau khi đã đọc hai lựa chọn. **Ràng buộc từ:** `GameDesign` › Thua vì không nhận ra tile thuộc category nào, popup hồi sinh che mất bàn — giữ để nhìn lại bàn trước khi chọn **Áp khi:** popup bắt quyết định chi tiêu đè lên bàn người chơi cần đọc. Popup chỉ để xem thì ngược lại: bàn còn thấy hình.
+**Liên quan:** `Art2D` › Nền sau popup giữa màn chơi — mờ, không đen kịt

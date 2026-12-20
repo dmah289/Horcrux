@@ -49,6 +49,8 @@
   recompile, import hay lưu kế, kể cả khi prefab sạch trong git: kiểm `PrefabStageUtility.GetCurrentPrefabStage()` bằng
   eval trước khi sửa, đang mở thì hỏi developer đóng; developer commit xong thì soát phần mình bằng `git show <commit>:<path>`.
 
+## Trùng GUID, script trong assembly Editor
+
 > **Nền tảng** — hai asset trùng GUID (thư mục chép kèm `.meta` ngoài Editor) thì Unity giữ GUID cho bản nhập trước, cấp
 > GUID mới cho bản sau và ghi lại `.meta` của nó. `.meta` đổi trong `git status` là Unity tự vá; khôi phục là tạo trùng lần
 > nữa. Reference cũ vẫn trỏ bản gốc, nên thứ chép theo (atlas, ô trong asset cấu hình, entry Addressables) vẫn trỏ thư mục
@@ -64,7 +66,8 @@
 > **Nền tảng** — `script_eval`, `eval_file` của MCP biên dịch bằng Roslyn ở assembly riêng (đo 2026-12, Unity 6000.0 +
 > `com.unity.pipeline`): hàm cục bộ, `out var`, pattern matching, tuple dùng được; thân eval không phải hàm async — `await`
 > thẳng thì lỗi, chờ bằng hàm cục bộ `async UniTaskVoid` hoặc bằng lượt eval sau. Type `internal` (của dự án hay package)
-> không gọi được; mọi type viết đủ namespace; `Object` mơ hồ giữa `System` và `UnityEngine` — luôn viết
+> không gọi được; script là thân một hàm nên `using` ở đầu báo `Identifier expected`: mọi type viết đủ namespace, LINQ gọi
+> qua `System.Linq.Enumerable`; `Object` mơ hồ giữa `System` và `UnityEngine` — luôn viết
 > `UnityEngine.Object`. Component vắng trả object giả-null: `?.`, `??` bỏ qua phép so null của Unity, dùng
 > `TryGetComponent` hoặc `x != null`.
 
@@ -74,7 +77,9 @@
 
 > **Nền tảng** — lệnh tới Editor qua pipeline (MCP, CLI) xếp một hàng: lệnh chờ quá 60 s sau lệnh khác (verify, Play, eval
 > dài, session khác dùng chung Editor) trả 504 *"did not start … waiting for another command to finish"* và **không chạy** —
-> gửi lại không trùng tác dụng (đo 2026-11, 2026-12).
+> gửi lại không trùng tác dụng (đo 2026-11, 2026-12). Eval gửi ngay sau recompile thì rớt (`Connection reset`, `No Pipeline
+> instance found`), MCP có lúc rút hết tool của Editor: `script_recompile` báo `completed` trước khi domain reload xong. Chờ
+> `unity status` ra `ready` rồi gửi lại, đừng kết luận Editor đã tắt (đo 2026-12).
 
 **Sổ tay** — gặp 504 thì tìm ai giữ hàng (lệnh nền của chính mình, `editor status` có `compiling`, `git status` có session
 khác đang sửa) rồi chờ; câu hỏi YAML trả lời được thì đọc tĩnh, không chờ — đường dẫn Hierarchy: `docs/Editor/PrefabYaml.md`
@@ -117,8 +122,9 @@ override, ô tham chiếu và soát bằng mở prefab lồng nó.
 > đã lưu tới lần lưu kế. Excel ở locale dùng dấu phẩy thập phân (vi-VN, de-DE…) lưu CSV phân cách bằng `;`.
 
 **Sổ tay** — ghi nhiều asset: một Undo group; so bản serialize trước–sau, chỉ `RecordObject` và lưu asset đổi; Manual nói
-phải lưu lại sau Ctrl+Z. Đọc CSV người dùng gửi: tách dòng, ô bằng `DelimitedText` (`Runtime/Utilities/Common`, nhận tab và phẩy), lỗi tách cột thì
-nêu dấu phân cách đang thấy.
+phải lưu lại sau Ctrl+Z. Đọc CSV người dùng gửi: tách dòng, ô bằng `DelimitedText` (`Runtime/Utilities/Common`):
+`ReadLines` cho bảng dán hay CSV đơn giản (nhận tab và phẩy), `ReadCsv` khi ô có ngoặc kép, phẩy hay xuống dòng (CSV tải từ
+bảng tính); lỗi tách cột thì nêu dấu phân cách đang thấy.
 
 ## IMGUI
 

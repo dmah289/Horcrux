@@ -19,7 +19,11 @@ Không tham số thì là hook: đọc JSON trên stdin, rẽ theo `hook_event_n
                                  merge; commit vào `Agent/` mà lệnh kiểm của chính repo đó (Horcrux: `check_agent.py
                                  --own`, không lẫn lỗi của phần mở rộng) báo lỗi ở chính file được commit;
                                  trên Windows, lệnh Bash có `\\\\` trong thân heredoc hay nháy đơn (tới chương trình chỉ còn `\\`).
+                                 Mã Python viết thẳng trong lệnh (heredoc, `-c`) vừa `.replace(` trên chuỗi vừa ghi file:
+                                 chặn lần đầu, chỉ sang `text_edit.py`; chạy lại nguyên lệnh thì qua.
     PreToolUse  Edit|Write       chặn sửa mục developer-only của `horcrux.md`.
+    Pre/PostToolUse mcp__*unity* chụp file `ProjectSettings/` khác HEAD trước và sau lệnh; lệnh vừa ghi file nào thì báo
+                                 agent trả lại (file sạch trước lệnh mà chỉ khác xuống dòng: `git checkout`).
     PostToolUse Edit|Write       ghi file `.cs` agent vừa sửa vào `Library/HorcruxVerify/agent-edits/<session>.txt`.
     PostToolUse Bash|PowerShell|Edit|Write  báo agent khi git ghi nhận ≥ 10 dòng của một file đổi chỉ vì CR cuối dòng
                                  (dự án và submodule; mỗi file một lần cho mỗi lần sửa).
@@ -30,11 +34,12 @@ Không tham số thì là hook: đọc JSON trên stdin, rẽ theo `hook_event_n
                                  mọi file đó thì để qua: lượt xong sẽ báo agent và ghi mốc.
 
 Mỗi lần chặn hay nhắc ghi một dòng vào `Library/HorcruxVerify/hook-log.jsonl` (luật: git-add-all, git-commit-all,
-commit-no-pathspec, agent-check, bash-backslash, dev-only, verify-stale, verify-running, eol-churn, install-drift, compact-reread); `context_audit.py
+commit-no-pathspec, agent-check, bash-backslash, hand-replace, editor-setting, dev-only, verify-stale, verify-running, eol-churn, install-drift, compact-reread); `context_audit.py
 hooks` đếm.
 
 Hook hỏng (ngoại lệ) thì im lặng để qua: một hook lỗi không được chặn việc của developer.
 """
+import hashlib
 import importlib.util
 import json
 import os
@@ -108,6 +113,12 @@ def segments(command):
     return [[restore(t) for t in seg.split()] for seg in SEP.split(text) if seg.strip()]
 
 
+def native(path):
+    """Đường dẫn trong lệnh shell về dạng của hệ điều hành: Git Bash viết ổ đĩa là `/d/x`, pathlib trên Windows hiểu thành
+    `D:/d/x` — thư mục không có, mọi câu hỏi git ở đó trả rỗng và phép kiểm im lặng bỏ qua."""
+    return re.sub(r"^/([a-zA-Z])(?=/|$)", r"\1:/", path) if os.name == "nt" else path
+
+
 def git_calls(command, cwd):
     """(thư mục chạy, lệnh con, tham số) cho mỗi lần gọi git; theo `cd`, `Set-Location`, `-C`."""
     here = pathlib.Path(cwd)
@@ -115,14 +126,14 @@ def git_calls(command, cwd):
         if not toks:
             continue
         if toks[0] in ("cd", "Set-Location", "pushd") and len(toks) > 1:
-            here = (here / toks[-1]).resolve()
+            here = (here / native(toks[-1])).resolve()
             continue
         if pathlib.PurePath(toks[0]).name.lower() not in ("git", "git.exe"):
             continue
         i, where = 1, here
         while i < len(toks) and toks[i].startswith("-"):
             if toks[i] == "-C" and i + 1 < len(toks):
-                where = (where / toks[i + 1]).resolve()
+                where = (where / native(toks[i + 1])).resolve()
             i += 2 if toks[i] in GIT_OPT_VALUE else 1
         if i < len(toks):
             yield where, toks[i], toks[i + 1:]
@@ -195,6 +206,39 @@ def literal_double_backslash(command):
     return hits
 
 
+PYTHON = re.compile(r"(^|[\s;&|(/\\])(python3?|py)(\.exe)?\s", re.I)
+STR_REPLACE = re.compile(r"\.replace\(\s*(?![bB]['\"])")
+FILE_WRITE = re.compile(r"\.write_text\(|\.write_bytes\(|\.write\(")
+
+
+def inline_python(command):
+    """Mã Python viết thẳng trong lệnh: thân heredoc của dòng gọi python, và chuỗi sau `python -c`."""
+    codes = [m.group(0) for m in HEREDOC.finditer(command)
+             if PYTHON.search(command[command.rfind("\n", 0, m.start()) + 1:m.start()] + " ")]
+    for toks in segments(command):
+        if toks and PYTHON.search(" " + toks[0] + " ") and "-c" in toks[:-1]:
+            codes.append(toks[toks.index("-c") + 1])
+    return codes
+
+
+def hand_replace(command):
+    """Script tay thay chuỗi trên str rồi ghi file — việc `text_edit.py` làm sẵn. Thay trên bytes (sửa xuống dòng) để qua."""
+    return [c for c in inline_python(command) if STR_REPLACE.search(c) and FILE_WRITE.search(c)]
+
+
+def first_time(data, kind, key):
+    """True ở lần đầu gặp `key` trong phiên (ghi lại); lần sau False — nhắc một lần, agent chạy lại nguyên lệnh thì qua."""
+    seen_file = state_dir(data) / kind / f"{data.get('session_id', 'unknown')}.txt"
+    digest = hashlib.sha1(key.encode("utf-8")).hexdigest()
+    seen = set(seen_file.read_text(encoding="utf-8").split()) if seen_file.exists() else set()
+    if digest in seen:
+        return False
+    seen_file.parent.mkdir(parents=True, exist_ok=True)
+    with seen_file.open("a", encoding="utf-8") as f:
+        f.write(digest + "\n")
+    return True
+
+
 def pre_shell(data):
     command = data.get("tool_input", {}).get("command", "")
     if os.name == "nt" and data.get("tool_name") == "Bash":
@@ -204,6 +248,14 @@ def pre_shell(data):
                         "Lệnh có `\\\\` trong thân heredoc hoặc chuỗi nháy đơn: Bash tool trên Windows gộp `\\\\` thành `\\` "
                         "trước khi bash chạy, chương trình nhận khác điều bạn viết (" + hits[0][:60] + "). Ghi script, "
                         "nội dung bằng Write rồi chạy file; sửa file bằng Edit.")
+    # 2026-12, một lượt chạy Plan: 11 heredoc tự viết hàm thay chuỗi (agent chính 5, subagent 6) dù tool đã có.
+    if hand_replace(command) and first_time(data, "hand-replace", command):
+        tool = rel(AGENT.parent / "Editor" / "TextEdit" / "Tools~" / "text_edit.py", project_dir(data))
+        return deny(data, "hand-replace", command[:200],
+                    f"Script Python tự thay chuỗi rồi ghi file: dùng `python -X utf8 -I {tool} apply <spec.json>` — "
+                    "spec `{\"<file>\": [[\"<cũ>\", \"<mới>\"], …]}` ghi bằng Write; tool soát mọi cặp khớp đúng một lần "
+                    "rồi mới ghi, giữ CRLF, BOM, sửa nhiều file một lệnh. Sửa vài chỗ một file thì Edit. Cần regex hay "
+                    "logic tool không làm được thì chạy lại nguyên lệnh này: lần hai sẽ qua.")
     if "git" not in command:
         return
     for where, sub, args in git_calls(command, data.get("cwd") or os.getcwd()):
@@ -220,7 +272,7 @@ def pre_shell(data):
             return deny(data, "git-commit-all", command,
                         "`git commit -a` lấy mọi file đã sửa. Commit theo pathspec: `git commit -m … -- <paths>`.")
         if "--" in args:
-            paths = [where / p for p in args[args.index("--") + 1:]]
+            paths = [where / native(p) for p in args[args.index("--") + 1:]]
         elif any(a.startswith("--pathspec-from-file") for a in args) or in_merge(where):
             continue
         else:
@@ -350,20 +402,88 @@ def post_eol(data):
                      ensure_ascii=False))
 
 
+# ---------- cài đặt Editor ----------
+
+def is_unity_mcp(tool):
+    return (tool or "").startswith("mcp__") and "unity" in tool.lower()
+
+
+def dirty_settings(project):
+    """{đường dẫn từ gốc dự án: mtime} của file trong `ProjectSettings/` mà `git status` báo. Đo bằng status, không bằng
+    diff: `autocrlf=true`, bản làm việc CRLF mà Unity ghi lại LF thì status báo sửa còn `git diff` trống (đo 2026-12)."""
+    r = subprocess.run(["git", "-C", str(project), "status", "--porcelain", "-z", "--untracked-files=all", "--",
+                        "ProjectSettings"], capture_output=True)
+    entries = r.stdout.decode("utf-8").split("\0") if r.returncode == 0 else []
+    names, skip = [], False
+    for e in entries:
+        if skip or len(e) < 4:  # sau dòng rename là tên cũ
+            skip = False
+            continue
+        names.append(e[3:])
+        skip = e[0] in "RC"
+    return {n: (project / n).stat().st_mtime if (project / n).exists() else 0 for n in names}
+
+
+def snapshot_file(data):
+    key = data.get("tool_use_id") or f"{data.get('session_id', 'unknown')}-{data.get('tool_name', '')}"
+    return state_dir(data) / "settings-snap" / (re.sub(r"[^\w.-]", "_", key) + ".json")
+
+
+def pre_mcp(data):
+    snap = snapshot_file(data)
+    snap.parent.mkdir(parents=True, exist_ok=True)
+    snap.write_text(json.dumps(dirty_settings(project_dir(data)), ensure_ascii=False), encoding="utf-8")
+
+
+def post_mcp(data):
+    """Lệnh MCP của Unity vừa ghi file trong `ProjectSettings/`: cài đặt Editor (Run In Background, auto-tick…) lưu trong
+    file của project, Unity ghi ngay trong lệnh, đặt lại đúng giá trị cũ vẫn ghi lại bằng LF nên file còn hiện sửa
+    (đo 2026-12). So với ảnh chụp trước lệnh nên chỉ báo file chính lệnh này ghi; file sạch trước lệnh mới được khuyên
+    `git checkout`, file đã sửa từ trước có thể là việc của developer."""
+    snap = snapshot_file(data)
+    if not snap.exists():
+        return
+    before = json.loads(snap.read_text(encoding="utf-8"))
+    snap.unlink()
+    project = project_dir(data)
+    changed = [p for p, t in dirty_settings(project).items() if before.get(p) != t]
+    if not changed:
+        return
+    mine_file = state_dir(data) / "settings-dirtied" / f"{data.get('session_id', 'unknown')}.json"
+    mine = set(json.loads(mine_file.read_text(encoding="utf-8"))) if mine_file.exists() else set()
+    mine |= {p for p in changed if p not in before}
+    mine_file.parent.mkdir(parents=True, exist_ok=True)
+    mine_file.write_text(json.dumps(sorted(mine), ensure_ascii=False), encoding="utf-8")
+    lines = []
+    for p in changed:
+        tracked = git(project, "ls-files", "--", p)
+        real = not tracked or subprocess.run(["git", "-C", str(project), "diff", "--quiet", "--ignore-cr-at-eol", "HEAD",
+                                              "--", p], capture_output=True).returncode != 0
+        if p in mine and not real:
+            lines.append(f"`{p}` chỉ khác HEAD ở xuống dòng và sạch trước khi phiên này ghi nó: `git checkout -- {p}`")
+        elif p in mine:
+            lines.append(f"`{p}` đổi giá trị: task không nhờ đổi cài đặt này thì đặt lại giá trị cũ bằng chính lệnh đó")
+        elif real:
+            lines.append(f"`{p}` đã sửa từ trước lệnh này (có thể của developer), giờ bị ghi thêm: đặt lại giá trị cũ "
+                         "bằng lệnh, không checkout")
+    if not lines:
+        return
+    log_event(data, "editor-setting", f"{data.get('tool_name')}: {' '.join(changed)}")
+    print(json.dumps({"decision": "block", "reason":
+                      f"`{data.get('tool_name')}` vừa ghi cài đặt Editor vào file của project:\n- " + "\n- ".join(lines)
+                      + "\nTrả lại trước khi báo xong; vào Play để kiểm thì runner của Probe tự trả."}, ensure_ascii=False))
+
+
 # ---------- dừng lượt ----------
 
-def compiled(path):
-    """File trong thư mục đuôi `~` (Tools~, Samples~) Unity không import, không compile."""
-    return not any(part.endswith("~") for part in pathlib.PurePath(path).parts)
-
-
-def in_project(data, path):
-    """Script đo ở thư mục tạm ngoài gốc dự án không vào assembly nào: verify của dự án không nói gì về nó."""
+def compiled(data, path):
+    """Unity chỉ compile file dưới `Assets/`, `Packages/` của dự án, trừ thư mục đuôi `~`. File khác (script probe trong
+    `docs/`, script ở thư mục tạm) không vào assembly nào: verify không nói gì về nó, nhắc chạy là báo giả."""
     try:
-        pathlib.Path(path).resolve().relative_to(project_dir(data).resolve())
-        return True
+        parts = pathlib.Path(path).resolve().relative_to(project_dir(data).resolve()).parts
     except (ValueError, OSError):
         return False
+    return parts[:1] in (("Assets",), ("Packages",)) and not any(part.endswith("~") for part in parts)
 
 
 def alive(pid):
@@ -408,7 +528,7 @@ def stop(data):
     marks = [state_dir(data) / name for name in ("last-ok", "last-run")]
     ok_time = max((m.stat().st_mtime for m in marks if m.exists()), default=0)
     stale = [p for p in log.read_text(encoding="utf-8").splitlines()
-             if compiled(p) and in_project(data, p) and os.path.exists(p) and os.path.getmtime(p) > ok_time]
+             if compiled(data, p) and os.path.exists(p) and os.path.getmtime(p) > ok_time]
     note = ""
     started = running_verify(data) if stale else None
     if started is not None:
@@ -433,8 +553,8 @@ def stop(data):
 
 HOOKS = [  # (sự kiện, matcher, timeout giây); mọi sự kiện gọi cùng một lệnh
     ("SessionStart", "startup|compact", 10),
-    ("PreToolUse", "Bash|PowerShell|Edit|Write", 30),
-    ("PostToolUse", "Bash|PowerShell|Edit|Write", 10),
+    ("PreToolUse", "Bash|PowerShell|Edit|Write|mcp__.*[Uu]nity.*", 30),
+    ("PostToolUse", "Bash|PowerShell|Edit|Write|mcp__.*[Uu]nity.*", 10),
     ("Stop", None, 10),
 ]
 STUB_TAIL = "; file này chỉ để Claude Code tìm thấy"
@@ -686,12 +806,121 @@ def selftest():
         own.write_text(big, "utf-8")
         if not any("VƯỢT TRẦN" in e for e in agent_errors(top, [own], check)):
             bad.append("file Horcrux vượt trần mà không bị chặn")
+        bad += selftest_hand_replace() + selftest_editor_setting(project) + selftest_stop(project)
+        bad += selftest_git_dir(top)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     for b in bad:
         print("SAI", b)
     print("selftest:", "OK" if not bad else f"{len(bad)} ca sai")
     return 1 if bad else 0
+
+
+def selftest_hand_replace():
+    edit = "p.write_text(p.read_text().re" + "place('a', 'b'))"  # nối chuỗi: tự file này không thành mẫu bị bắt
+    cases = [  # (lệnh, phải bắt)
+        (f"cd x && python -X utf8 - <<'EOF'\nimport pathlib\np = pathlib.Path('f')\n{edit}\nEOF", True),
+        (f'python3 -c "import pathlib; p = pathlib.Path(1); {edit}"', True),
+        (f"python - <<'EOF'\np.write_bytes(p.read_bytes().re" + "place(b'\\r\\n', b'\\n'))\nEOF", False),  # sửa xuống dòng
+        (f"python - <<'EOF'\nprint('x'.re" + "place('a', 'b'))\nEOF", False),  # không ghi file
+        (f"cat > f.txt <<'EOF'\n{edit}\nEOF", False),  # heredoc không đưa vào python
+        ("python -X utf8 -I text_edit.py apply spec.json", False),
+    ]
+    return [f"hand-replace {'sót' if want else 'bắt nhầm'}: {cmd[:50]!r}"
+            for cmd, want in cases if bool(hand_replace(cmd)) != want]
+
+
+def selftest_git_dir(top):
+    """Thư mục chạy git phải là `top` dù lệnh viết đường dẫn kiểu Windows hay Git Bash: sai thì commit merge bị chặn nhầm
+    và commit thường lọt qua lệnh kiểm bộ Agent/ mà không báo gì."""
+    win = top.resolve().as_posix()
+    forms = [win]
+    if os.name == "nt":
+        forms.append(f"/{win[0].lower()}{win[2:]}")
+    bad = []
+    for form in forms:
+        for cmd in (f"cd {form} && git commit -m x", f'cd "{form}" && git commit -m x', f"git -C {form} commit -m x",
+                    f"cd {form}/Agent && cd .. && git commit -m x"):
+            got = [where for where, _, _ in git_calls(cmd, str(top.parent))]
+            if got != [top.resolve()]:
+                bad.append(f"thư mục git, {cmd[:60]!r}: {got}")
+    return bad
+
+
+def selftest_stop(project):
+    """Chưa có mốc verify: file Unity compile thì chặn dừng lượt, file không vào assembly nào thì im lặng."""
+    import contextlib
+    import io
+    cases = [  # (đường dẫn từ gốc dự án, phải chặn)
+        ("Assets/Game/A.cs", True),
+        ("Packages/com.x/Editor/A.cs", True),
+        ("Assets/Lib/Tools~/A.cs", False),
+        ("docs/tools/x_probe/a.cs", False),
+        ("../ngoai_du_an/a.cs", False),
+    ]
+    bad, data = [], {"session_id": "stop"}
+    old_env = os.environ.get("CLAUDE_PROJECT_DIR")
+    os.environ["CLAUDE_PROJECT_DIR"] = str(project)
+    try:
+        for path, want in cases:
+            file = project / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text("// a\n", "utf-8")
+            log = state_dir(data) / "agent-edits" / "stop.txt"
+            log.parent.mkdir(parents=True, exist_ok=True)
+            log.write_text(str(file) + "\n", "utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                stop(data)
+            if bool(out.getvalue()) != want:
+                bad.append(f"dừng lượt {'sót' if want else 'chặn nhầm'}: {path}")
+    finally:
+        if old_env is None:
+            os.environ.pop("CLAUDE_PROJECT_DIR", None)
+        else:
+            os.environ["CLAUDE_PROJECT_DIR"] = old_env
+    return bad
+
+
+def selftest_editor_setting(project):
+    """Repo git tạm có hai file cài đặt, `autocrlf=true`, bản làm việc CRLF như checkout trên Windows; mỗi bước là một
+    lệnh MCP ghi (hoặc không ghi) file, so lời nhắc mong đợi. Unity ghi LF nên bước trả giá trị chỉ khác xuống dòng."""
+    import contextlib
+    import io
+    bad, ps = [], project / "ProjectSettings"
+    cfg, dev = ps / "Editor.json", ps / "Dev.asset"
+    cfg.write_bytes(b'{\r\n  "on": false\r\n}\r\n')
+    dev.write_bytes(b"a: 1\r\n")
+    for args in (["init", "-q"], ["config", "core.autocrlf", "true"], ["add", "--", "ProjectSettings"],
+                 ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"]):
+        subprocess.run(["git", "-C", str(project), *args], check=True, capture_output=True)
+    dev.write_bytes(b"a: 2\r\n")  # developer sửa từ trước phiên
+    old_env = os.environ.get("CLAUDE_PROJECT_DIR")
+    os.environ["CLAUDE_PROJECT_DIR"] = str(project)
+    try:
+        steps = [  # (tên, việc lệnh làm, chữ phải có trong lời nhắc; None = im lặng)
+            ("bật cài đặt", lambda: cfg.write_bytes(b'{\n  "on": true\n}\n'), "đổi giá trị"),
+            ("trả giá trị, còn khác LF", lambda: cfg.write_bytes(b'{\n  "on": false\n}\n'), "git checkout"),
+            ("lệnh không ghi gì", lambda: None, None),
+            ("ghi vào file developer đang sửa", lambda: dev.write_bytes(b"a: 3\r\n"), "không checkout"),
+        ]
+        for i, (name, act, want) in enumerate(steps):
+            time.sleep(0.05)  # mtime phải khác lần ghi trước
+            data = {"session_id": "t", "tool_use_id": f"u{i}", "tool_name": "mcp__unity-editor__set_x"}
+            pre_mcp(data)
+            act()
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                post_mcp(data)
+            text = out.getvalue()
+            if (want is None) != (not text) or (want and want not in text) or ("Editor.json" in text and "Dev.asset" in text):
+                bad.append(f"editor-setting, {name}: {text.strip()[:160] or 'im lặng'}")
+    finally:
+        if old_env is None:
+            os.environ.pop("CLAUDE_PROJECT_DIR", None)
+        else:
+            os.environ["CLAUDE_PROJECT_DIR"] = old_env
+    return bad
 
 
 def main():
@@ -713,6 +942,10 @@ def main():
             post_eol(data)
         elif event == "PostToolUse" and tool in ("Bash", "PowerShell"):
             post_eol(data)
+        elif event == "PreToolUse" and is_unity_mcp(tool):
+            pre_mcp(data)
+        elif event == "PostToolUse" and is_unity_mcp(tool):
+            post_mcp(data)
         elif event == "Stop":
             stop(data)
         elif event == "SessionStart":

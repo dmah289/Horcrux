@@ -5,11 +5,6 @@
 **Thấy:** `check_agent.py all | tail -1 && git commit …` commit file vượt trần. Vấp 2: `selftests.py run | grep -v "^ok"` chỉ in `Binary file … matches`, che ca đỏ. **Vì:** mã thoát của pipeline là của lệnh cuối · output có một byte NUL thì `grep` coi là nhị phân, giấu dòng khớp, vẫn thoát 0 (chữ Việt UTF-8 thì không).
 **Làm:** ghi output ra file, đọc mã thoát của lệnh kiểm, lọc file bằng `grep -a`; commit ở lệnh khác. Đề xuất nâng ②: hook nhắc khi lệnh kiểm nối vào `tail`, `grep`.
 
-### Tiến trình con `&` trong một lệnh shell nền chết cùng lệnh
-`2026-11` · vấp 1 · đã đo
-**Thấy:** `(job A &); job B` trong một lệnh nền: B xong, A để lại log rỗng. **Vì:** lệnh kết thúc thì kết thúc luôn nhóm tiến trình của nó.
-**Làm:** mỗi việc dài một lệnh `run_in_background` riêng.
-
 ### `git status` sạch của dự án chủ che submodule đang bẩn
 `2026-11` · vấp 1 · đã đo · đúng với công cụ là submodule của dự án chủ
 **Thấy:** `git status` đầu phiên ở dự án chủ báo sạch trong khi submodule có 36 file sửa, 10 file chưa track từ hai phiên trước; sửa của phiên này rơi vào cùng các file. **Vì:** dự án chủ chỉ báo submodule khi commit đang checkout đổi, không báo khi cây làm việc của nó đổi.
@@ -51,3 +46,8 @@
 `2026-12` · vấp 1 · đã đo · đúng với file tạo qua Bash, Python hay heredoc — đường không đi qua chặn "đọc trước khi ghi" của công cụ Write
 **Thấy:** một script đo mới ghi bằng heredoc Python vào đường dẫn đặt theo thứ nó đo; ở đó đã có script cùng tên mà một script khác, các selftest và ca đột biến đang dùng — bị thay trọn, không lỗi nào báo, chỉ lộ khi `git diff --stat` hiện file là sửa chứ không phải mới. **Vì:** tên chọn theo chủ đề mà không nhìn thư mục, và lệnh shell ghi đè không hỏi.
 **Làm:** trước khi tạo file bằng shell, `git ls-files <đường>` và `ls <đường>`; trúng thì đổi tên. File mới hiện trong `git status` là `??`, không bao giờ ` M`: thấy ` M` ở file vừa tạo thì khôi phục bản HEAD ngay.
+
+### Phép kiểm vừa viết đỏ ở một ca thật lệch rất ít, cách cho nó xanh là hạ mức báo lỗi
+`2026-12` · vấp 1 · đã đo · đúng với mức báo (chặn, cảnh báo) hay ngưỡng đã nằm trong thiết kế được duyệt, nhất là sau compact
+**Thấy:** đo ra một chuỗi thật vượt khung 2%, agent đổi lỗi đó từ chặn thành cảnh báo và sửa test theo cho xanh; thiết kế đã duyệt ghi là chặn, chỉ lộ khi đọc lại nguyên văn đề xuất trong transcript. **Vì:** số đo mới trông như lý do kỹ thuật nên không nhận ra mình đang đổi luật đã chốt; bản tóm sau compact giữ ý chính, dễ mất mức của từng luật *(suy luận)*.
+**Làm:** trước khi đổi mức, ngưỡng hay giá trị mong đợi của một phép kiểm cùng lượt với code, mở lại nguyên văn thiết kế đã duyệt. Có ghi ở đó thì giữ mức, báo ca lệch kèm số cho developer quyết (`workflow` › Dừng và hỏi).

@@ -35,7 +35,8 @@ trang và mục lục: `docs/Editor/KnowledgeHtml.md`.
 
 | Chạm | Mục |
 |---|---|
-| học các vai trò — chỉ đọc mục con của các vai trò nhiệm vụ chạm | Ống kính |
+| học Art2D, Art3D, VFX, Anim — chỉ đọc mục con của vai trò nhiệm vụ chạm | Ống kính |
+| học GameDesign, Audio, Monetization — như trên | Ống kính GameDesign, Audio, Monetization |
 | thu bằng chứng từ asset, prefab, anim, video, diff | Bằng chứng |
 | developer đồng ý dòng Học ở Bàn giao; viết brief phiên học | Brief |
 | xét, đề xuất khối lên dòng game | Lên General |

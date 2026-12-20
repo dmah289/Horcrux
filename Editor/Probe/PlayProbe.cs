@@ -28,7 +28,7 @@ namespace Horcrux.Editor.Probe
 
         /// <summary>
         /// Chạy body trong đời phiên Play rồi ghi "kết quả + LOG" ra outPath và cờ .done, kể cả khi body ném hay thoát Play.
-        /// LOG gom lỗi console và exception của body.
+        /// LOG gom lỗi console và exception của body, mỗi lỗi kèm bước Step đang làm lúc đó.
         /// </summary>
         public static void Run(string outPath, Func<StringBuilder, CancellationToken, UniTask> body)
         {
@@ -96,25 +96,82 @@ namespace Horcrux.Editor.Probe
         /// </summary>
         public static string ClickReceiver(GameObject target)
         {
-            var events = EventSystem.current;
-            if (events == null)
-                throw new InvalidOperationException("ClickReceiver: no EventSystem in the scene");
-
-            var box = ScreenBox.Of(target);
-            // ScreenBox gốc trên trái; EventSystem gốc dưới trái
-            var point = new Vector2((box.Left + box.Right) / 2f, Screen.height - (box.Top + box.Bottom) / 2f);
-            var hits = new List<RaycastResult>();
-            events.RaycastAll(new PointerEventData(events) { position = point }, hits);
-
+            var events = RequireEventSystem(nameof(ClickReceiver));
+            var point = PointerPosition(target);
             var expected = ExecuteEvents.GetEventHandler<IPointerClickHandler>(target);
             var at = $"({point.x:F0},{point.y:F0})";
-            if (hits.Count == 0)
+            if (!TryRaycastTop(events, point, out var top))
                 return $"CHẶN: {target.name} tại {at} không trúng gì, Click(target) tới {Name(expected)}";
-            var hit = hits[0].gameObject;
+            var hit = top.gameObject;
             var handler = ExecuteEvents.GetEventHandler<IPointerClickHandler>(hit);
             return handler != null && handler == expected
                 ? $"ok: {target.name} tại {at} trúng {hit.name} → {handler.name}"
                 : $"CHẶN: {target.name} tại {at} trúng {hit.name} → {Name(handler)}, Click(target) tới {Name(expected)}";
+        }
+
+        /// <summary>
+        /// Điểm (u, v) của khung target trên màn, mặc định là tâm, theo toạ độ EventSystem (gốc dưới trái) — điểm đưa vào HitAt,
+        /// Press, FrameSheet.PixelAsync. u đi từ trái, v từ dưới, 0 tới 1. ScreenBox gốc trên trái: tự đổi hay quên lật trục y.
+        /// Gọi trong Play, sau khi layout chạy.
+        /// </summary>
+        public static Vector2 PointerPosition(GameObject target, float u = 0.5f, float v = 0.5f)
+        {
+            var box = ScreenBox.Of(target);
+            return new Vector2(Mathf.Lerp(box.Left, box.Right, u), Screen.height - Mathf.Lerp(box.Bottom, box.Top, v));
+        }
+
+        /// <summary>Object trên cùng mà chạm thật tại point (gốc dưới trái) gặp, qua mọi raycaster của EventSystem; không trúng gì thì null.</summary>
+        public static GameObject HitAt(Vector2 point) =>
+            TryRaycastTop(RequireEventSystem(nameof(HitAt)), point, out var top) ? top.gameObject : null;
+
+        /// <summary>
+        /// Đặt ngón xuống như thật: raycast tại point, pointerDown vào handler gần nhất từ hit trên cùng lên cha, không có thì
+        /// handler click như EventSystem. pointerPress của kết quả là object nhận, null khi không ai nhận. Nhấc bằng Release.
+        /// </summary>
+        public static PointerEventData Press(Vector2 point, int pointerId = 0)
+        {
+            var events = RequireEventSystem(nameof(Press));
+            var press = new PointerEventData(events)
+            {
+                pointerId = pointerId, position = point, pressPosition = point, button = PointerEventData.InputButton.Left
+            };
+            if (!TryRaycastTop(events, point, out var top))
+                return press;
+
+            press.pointerCurrentRaycast = press.pointerPressRaycast = top;
+            press.rawPointerPress = top.gameObject;
+            var receiver = ExecuteEvents.ExecuteHierarchy(top.gameObject, press, ExecuteEvents.pointerDownHandler);
+            if (receiver == null)
+                receiver = ExecuteEvents.GetEventHandler<IPointerClickHandler>(top.gameObject);
+            press.pointerPress = receiver;
+            return press;
+        }
+
+        /// <summary>
+        /// Nhấc ngón đã Press: pointerUp tới object Press chọn, như EventSystem. Không gửi pointerClick: giữ rồi nhả trên một nút
+        /// không bấm nút đó; cần bấm thì Click.
+        /// </summary>
+        public static void Release(PointerEventData press)
+        {
+            if (press.pointerPress != null)
+                ExecuteEvents.Execute(press.pointerPress, press, ExecuteEvents.pointerUpHandler);
+            press.pointerPress = null;
+        }
+
+        private static EventSystem RequireEventSystem(string caller)
+        {
+            var events = EventSystem.current;
+            if (events == null)
+                throw new InvalidOperationException(caller + ": no EventSystem in the scene");
+            return events;
+        }
+
+        private static bool TryRaycastTop(EventSystem events, Vector2 point, out RaycastResult top)
+        {
+            var hits = new List<RaycastResult>();
+            events.RaycastAll(new PointerEventData(events) { position = point }, hits);
+            top = hits.Count > 0 ? hits[0] : default;
+            return hits.Count > 0;
         }
 
         private static string Name(GameObject go) => go != null ? go.name : "không handler";
@@ -133,7 +190,7 @@ namespace Horcrux.Editor.Probe
             Application.LogCallback onLog = (message, stackTrace, type) =>
             {
                 if (type is LogType.Error or LogType.Exception or LogType.Assert)
-                    log.Append('[').Append(type).Append("] ").Append(message).Append('\n').Append(stackTrace).Append('\n');
+                    log.Append('[').Append(type).Append("] ").Append(StepLabel()).Append(message).Append('\n').Append(stackTrace).Append('\n');
             };
             Application.logMessageReceived += onLog;
             try
@@ -154,6 +211,8 @@ namespace Horcrux.Editor.Probe
                 File.WriteAllText(DoneFlagPath(outPath), "1");
             }
         }
+
+        private static string StepLabel() => _step != null ? "(" + _step + ") " : "";
 
         private static FieldInfo FindField(Type type, string fieldName)
         {

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Horcrux.Editor.Probe;
+using LightSide;
 using NUnit.Framework;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -92,6 +93,54 @@ namespace Horcrux.Tests
             StringAssert.Contains("root c=1,0 size=2,2", dump);
             StringAssert.Contains("hidden OFF", dump);
             StringAssert.DoesNotContain("hidden", PrefabDump.Dump(root, "child"));
+        }
+
+        [Test]
+        public void SignalMeter_SummarizesEachChannelAgainstLead()
+        {
+            float lead = 1f, dim = 1f, late = 0f, still = 3f;
+            var meter = new SignalMeter(("lead", () => lead), ("dim", () => dim), ("late", () => late), ("still", () => still));
+            // Hai nhịp tam giác, mẫu mỗi 0.1 s; dim đi xuống cùng pha, late trễ đúng một mẫu (nửa biên độ).
+            float[] wave = { 0.5f, 1f, 0.5f, 0f, 0.5f, 1f, 0.5f, 0f, 0f };
+            for (var i = 0; i < wave.Length; i++)
+            {
+                lead = 1f + 0.2f * wave[i];
+                dim = 1f - 0.5f * wave[i];
+                late = i > 0 ? 10f * wave[i - 1] : 0f;
+                Assert.AreEqual(wave[i] > 0f, meter.Sample(i * 0.1f));
+            }
+
+            var lines = meter.ToString().Split('\n');
+
+            Assert.AreEqual("lead: nghỉ=1.000 đỉnh=1.200 nhịp=2 dài=0.60s", lines[0]);
+            Assert.AreEqual("dim: nghỉ=1.000 đỉnh=0.500 nhịp=2 dài=0.60s lệch pha=0.000", lines[1]);
+            Assert.AreEqual("late: nghỉ=0.000 đỉnh=10.000 nhịp=2 dài=0.60s lệch pha=0.500", lines[2]);
+            Assert.AreEqual("đứng yên: still=3.000", lines[3]);
+        }
+
+        [Test]
+        public void TextDump_ListsEnabledTextsByPath_AndSkips()
+        {
+            var root = Track(new GameObject("text_dump_root"));
+            AddText(root, "b", "second");
+            AddText(root, "a", "first");
+            AddText(root, "debug", "skipped");
+            AddText(root, "off", "inactive").gameObject.SetActive(false);
+            AddText(root, "disabled", "disabled").enabled = false;
+
+            var found = TextDump.Active("debug").FindAll(shown => shown.Path.StartsWith("text_dump_root"));
+
+            Assert.AreEqual("text_dump_root/a=first, text_dump_root/b=second",
+                string.Join(", ", found.ConvertAll(shown => shown.Path + "=" + shown.Text)));
+        }
+
+        private static UniText AddText(GameObject parent, string name, string value)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent.transform, false);
+            var text = go.AddComponent<UniText>();
+            text.Text = value;
+            return text;
         }
 
         private Texture2D Solid(int width, int height, Color32 color)

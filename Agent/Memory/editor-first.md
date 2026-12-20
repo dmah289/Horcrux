@@ -15,11 +15,6 @@
 **Thấy:** mở scene bằng script, object do tool Editor vẽ lại vẫn ở trạng thái mặc định của prefab — trông như tool hỏng. **Vì:** `EditorApplication.delayCall` xếp hàng mà không chạy khi Editor không focus, kể cả đã bật auto-tick; developer dùng Editor có focus thì hàng chạy bình thường.
 **Làm:** trước khi kết luận, đọc `EditorApplication.delayCall.GetInvocationList()`; muốn kiểm hình vẽ thì gọi thẳng API vẽ của tool, không invoke cả hàng vì trong đó có callback của hệ khác.
 
-### Cần ảnh Inspector mà cửa sổ Unity bị che
-`2026-10` · vấp 1 · suy luận · đúng với dự án dùng Odin
-**Thấy:** soát lỗi bố cục Inspector trong khi cửa sổ Unity bị che hoặc không focus, chụp màn hình không ra Inspector. **Vì:** chụp màn hình lấy thứ đang hiện trên màn; `GUIView.GrabPixels` (internal, gọi qua reflection) đọc pixel của chính view.
-**Làm:** script tạm mở InspectorWindow nổi, mở foldout Odin qua state của property tree, chụp bằng `GrabPixels`; so với component không có khối Init (`editor-first` › tra cứu › IMGUI).
-
 ### Tool nhập ghi theo bản xem trước dựng từ lúc nạp file
 `2026-11` · vấp 1 · suy luận · đúng với tool xem trước rồi mới ghi
 **Thấy:** bản xem trước (id, số lượng, hộp thoại xác nhận) dựng lúc nạp file; cửa sổ để dock, ai đó sửa asset đích hay Ctrl+Z rồi bấm Nhập — tool ghi theo bản cũ, phép kiểm khớp số bị bỏ qua. **Vì:** asset đích đổi được trong lúc cửa sổ mở; bản xem trước chỉ đúng ở lúc dựng.
@@ -54,3 +49,13 @@
 `2026-11` · vấp 1 · đã đo · đúng với `script eval` của `com.unity.pipeline` 1.0
 **Thấy:** `JsonUtility.FromJson<T>` với class `[Serializable]` khai trong script eval trả object mà mọi field là mặc định, kèm cảnh báo CS0649; dòng dùng field ném `NullReferenceException`. **Vì:** class khai trong script eval là nested type của class script, `JsonUtility` không điền.
 **Làm:** kiểu dữ liệu đọc từ JSON đặt trong assembly của tool, eval chỉ gọi hàm; đo một lần thì đọc bằng regex.
+
+### Scene vừa lưu có thêm object gốc lạ mang tên object của một test EditMode
+`2026-12` · vấp 1 · đã đo · đúng với test EditMode gọi API Editor có ghi Undo (`ComponentUtility.PasteComponentAsNew`, `Undo.*`) trên object tạm
+**Thấy:** test xanh và đã `DestroyImmediate` object trong `finally`, mà sau lượt chạy object đó nằm ở gốc scene đang mở, `isDirty` vẫn false; lần lưu scene kế tiếp ghi luôn nó vào file. **Vì:** Test Runner hoàn tác Undo sau khi chạy, dựng lại object mà thao tác Undo đó từng chạm *(suy luận; chạy riêng test ấy thì lặp lại được)*.
+**Làm:** trước khi lưu scene sau một lượt test, nạp lại scene từ đĩa rồi mới sửa, và đọc diff tìm object gốc mới. Test dùng API có ghi Undo thì `Undo.ClearUndo` object tạm trước khi huỷ.
+
+### Test hay tool quét mọi scene xanh mà sót scene có lỗi
+`2026-12` · vấp 1 · đã đo · đúng với dự án nạp scene qua Addressables hay bundle
+**Thấy:** test soát ô config trong scene xanh; gỡ cố ý dữ liệu mà ba scene dùng thì chỉ một scene bị báo. **Vì:** danh sách lấy từ `EditorBuildSettings.scenes`, ở đó chỉ có scene boot; scene nạp qua Addressables không nằm trong đó. Đòi "quét được ít nhất một ô" vẫn qua nhờ scene boot.
+**Làm:** lấy scene bằng `FindAssets("t:Scene", <thư mục của game>)`; lượt đối chứng gỡ dữ liệu của mọi scene phải quét, rồi soát báo cáo có đủ tên từng scene.

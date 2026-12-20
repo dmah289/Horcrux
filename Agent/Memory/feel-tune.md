@@ -5,6 +5,11 @@
 **Thấy:** Play báo thiếu service — code không đổi gì. **Vì:** eval `OpenScene` để lại scene khác scene khởi động; Play từ đó bỏ qua bước nạp scene chứa service.
 **Làm:** eval nào mở scene thì cuối cùng mở lại scene khởi động; thiếu service lúc Play thì xem scene đang mở trước khi sửa code.
 
+### Bàn giao "chỉ còn chơi thử cảm giác", mà một nhánh của hiệu ứng hỏng ở mọi lần chạy
+`2026-12` · vấp 1 · đã đo · đúng với hiệu ứng có nhiều đích hay nhiều lớp con, có đích chỉ chạy ở trạng thái hiếm
+**Thấy:** compile, test, review code theo Plan đều xanh; đích dùng ở trạng thái hiếm (hết tài nguyên) chưa chạy lần nào trên vật thật, guard của nó luôn đúng nên vật chỉ nhún, không sáng; developer gặp log lỗi khi chơi. Lượt đo bù xanh mà đo nhầm hình: kịch bản ép điều kiện chọn đích, vật vẫn mang hình theo save thật (hết lượt), hình đó không bao giờ đi cùng hiệu ứng. **Vì:** test chỉ phủ phần thuần, review so code với Plan mà giả định sai nằm ngay trong Plan; cả hiệu ứng bị xếp vào "cảm giác" nên phần đúng–sai đo được (có chạy, màu có đổi, nghỉ có trả) không ai kiểm.
+**Làm:** trước khi giao chơi thử, tách phần đo được khỏi cảm giác và chạy mỗi đích, mỗi lớp con một lần trong Play: in điều kiện thật trước, giả lập trạng thái hiếm trong bộ nhớ kèm cả hình của vật ở trạng thái đó, đo lúc diễn, lúc nghỉ (`SignalMeter`) và một pixel trên màn (`PixelAsync`, `docs/Editor/Probe.md`).
+
 ### GC vọt vài MB trong một frame lúc chữ mới hiện
 `2026-10` · vấp 1 · suy luận · đúng với font TMP atlas Dynamic
 **Thấy:** trace có một frame cấp phát vài MB ngay khi chữ mới lên màn; asset font hiện đổi trong `git status` sau Play. **Vì:** atlas động thêm glyph và dựng lại texture lúc chạy, rồi ghi ngược vào asset.
@@ -44,3 +49,8 @@
 `2026-12` · vấp 1 · đã đo · đúng với Unity 6 Editor (Mono) và đo FPS theo giây trên máy thật
 **Thấy:** FPS tụt đúng lúc bắn nhiều event; eval Editor đo `GC.GetAllocatedBytesForCurrentThread`, `GC.GetTotalMemory` ra 0 byte dù có boxing. **Vì:** mốc bắn trùng popup, chuyển level nên FPS đo popup; Mono của Editor không đếm byte theo luồng.
 **Làm:** trên máy A/B ở màn tĩnh, cùng nhịp chạm: nút có event với chỗ trống, mỗi bên ≥ 7 s, hai vòng. Editor đếm cấp phát bằng `Recorder.Get("GC.Alloc")` (`FilterToCurrentThread`, `sampleBlockCount`).
+
+### Kịch bản Play mở level kế mà đứng ở màn chính
+`2026-12` · vấp 1 · đã đo · đúng với game tự chuyển màn khi đóng popup kết quả
+**Thấy:** nạp level ngay sau khi đóng popup thì kẹt. **Vì:** đóng popup đã gọi chuyển màn, hai lượt tranh nhau; popup hiện muộn hơn cờ hết level.
+**Làm:** chờ popup → đóng → chờ màn chính xong → nạp.

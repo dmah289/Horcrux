@@ -50,6 +50,8 @@ Trên màn, popup, HUD:
 - Người chơi có phải chờ anim xong mới thao tác tiếp không; được bỏ qua không?
 - Anim nào lặp lâu (idle) và có gây mỏi mắt không?
 
+## Ống kính GameDesign, Audio, Monetization
+
 ### GameDesign
 
 - Luật này tạo ra quyết định gì cho người chơi; bỏ đi thì game mất gì?
@@ -88,8 +90,14 @@ Bằng chứng cho biết *cái gì* đã được làm; *vì sao* đi theo lờ
 | hạt, material trên Canvas | `docs/Editor/ParticleCanvasMaterials.md` | số hạt, material, lớp vẽ |
 | bảng cấu hình, remote config | file cấu hình, sheet (chỉ đọc) | số đã chốt, cột mới, số đổi |
 | tài liệu module, spec của task | `Ngữ cảnh đã chốt`, `Cố ý không làm` | quyết định developer đã nói, thứ cố ý bỏ |
+| transcript phiên triển khai | `Agent/Tools~/context_audit.py digest --session <id>`, `--show <#>` | lời developer, lựa chọn bấm trong hộp hỏi (dòng `[hỏi]`): phương án nào agent đề xuất, developer chọn |
 
 Mỗi khối nháp ghi kèm bằng chứng nó dựa vào để developer soát; bằng chứng không vào file vai trò.
+
+**Sổ tay** — số, kiểu đã vào game chưa chắc là quyết định của một vai trò: có thể là phương án agent đề xuất mà developer
+bấm chọn, mặc định của thư viện, hay chữ developer đặt tạm chờ art. Trước khi hỏi *vì sao* một vai trò chọn nó, tra ai
+chọn (dòng `[hỏi]` của transcript, prefab gốc của thư viện) rồi ghi người chọn vào khối; chỉ hỏi lý do của thứ một vai trò
+đã chọn, thứ còn tạm thì thành câu hỏi ở `Questions.md`.
 
 ## Brief
 

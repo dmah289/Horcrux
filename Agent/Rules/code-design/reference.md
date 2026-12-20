@@ -32,6 +32,8 @@
 - **Dọn "dự phòng" ở `OnDestroy`** chạy cả lúc thoát app, khi các hệ kia đã tự dọn trước.
 - Service đã tự chọn theo ngữ cảnh thì component chỉ gọi service; host không cần hành vi thì tắt component.
 
+## Quy ước code
+
 **Sổ tay** — `*.Editor.cs` partial bọc `#if UNITY_EDITOR` · `IInitializable<T>` khi base không phải `MonoBehaviour<T>` ·
 không service locator trong hệ; object sinh lúc chạy tự nhận service qua `Init`, không truyền qua nơi `Instantiate` ·
 extension ở `<Type>Extensions.<Nhóm>.cs`, namespace **của class gốc** (theo thư mục thì IDE sinh class thứ hai cùng tên,
@@ -129,6 +131,12 @@ Bốn bất biến chuyên biệt, cùng gốc "một trạng thái = một cử
   luôn ý muốn.
 - **Lý do của trạng thái:** suy ngược từ field khác sai khi một đường phụ (cheat, sự kiện về muộn) vẫn ghi field đó. Input
   bị luật bỏ qua vẫn được ghi: tracking cần sự thật dù nó không quyết.
+- **Hai bản buộc khớp — thêm:** định danh số chia sẻ với asset là `enum` tường minh từ `= 1` · phía nhận chuỗi định danh trỏ
+  symbol phía phát · vật kề nhau ở world và canvas neo cùng mép, cùng luật co giãn (`demo-compare` › tra cứu › Tỉ lệ màn) · kênh phản
+  hồi nghe event riêng sẽ bắn cả ca đã chặn · consumer tự giữ bản cũ của giá trị là bản sao thứ hai.
+
+## Sự kiện và bộ đếm
+
 - **Sự kiện phát sự thật:** tên theo điều đã xảy ra, đồng bộ, một người nghe hành động; cần mốc mới thì thêm sự kiện. Sự
   kiện đổi giá trị mang `(old, new)`. Định danh số chia sẻ với asset là wire format, chỉ thêm ở cuối.
 - **Bộ đếm theo phạm vi:** reset ở cửa mở phạm vi mà mọi đường vào cùng đi qua; phạm vi đọc từ hợp đồng của dữ liệu dùng nó; hàm reset không caller là bộ đếm sống quá phạm vi.
@@ -136,9 +144,6 @@ Bốn bất biến chuyên biệt, cùng gốc "một trạng thái = một cử
   một chủ.
 - **Danh sách vừa là lệnh vừa để vẽ:** thực thi gộp theo khoá hệ nhận lệnh, hiển thị theo khoá người dùng nhìn; kho cộng dồn
   gộp lúc đọc.
-- **Hai bản buộc khớp — thêm:** định danh số chia sẻ với asset là `enum` tường minh từ `= 1` · phía nhận chuỗi định danh trỏ
-  symbol phía phát · vật kề nhau ở world và canvas neo cùng mép, cùng luật co giãn (`demo-compare` › tra cứu › Tỉ lệ màn) · kênh phản
-  hồi nghe event riêng sẽ bắn cả ca đã chặn · consumer tự giữ bản cũ của giá trị là bản sao thứ hai.
 
 ## Naming
 
@@ -196,6 +201,8 @@ khối lượng (đủ điểm mốc cuối) · trạng thái đầu (save mới
   giữa phiên bị flush lúc pause/quit ghi đè, việc chỉ chạy lúc boot không chạy lại. Ở Editor thoát là dừng Play,
   `Application.Quit` không tác dụng. Cờ của khởi tạo lười giữ "đã kiểm" tới hết tiến trình. "Như cài mới" xoá đúng danh sách
   key, không xoá cả kho (consent, prefs của SDK).
+
+## Cheat trên SRDebugger
 
 > **Nền tảng** — khi dự án dùng SRDebugger: tab Options, một category mỗi hệ, trigger `Off`; cách mở panel do dự án quyết.
 > Option chỉ đọc lại getter khi bind, `OnEnable` (mở panel, đổi tab) hoặc khi được báo, không theo frame: lệnh xong phải

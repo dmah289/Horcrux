@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using System.Text;
 using Horcrux.Editor.Common;
+using Horcrux.Editor.Probe;
 using LightSide;
 using UnityEditor;
 using UnityEngine;
@@ -120,6 +123,54 @@ namespace Horcrux.Editor.UIReskin
                 ReadOnly(path, root => AppendTextFit(sb, path, root));
             }
             return sb.ToString();
+        }
+
+        /// <summary>
+        /// Đặt lần lượt từng chuỗi vào chữ UniText ở nodePath (đường dẫn như dòng của <see cref="TextFit"/>), để chính UniText co và
+        /// ngắt dòng trong khung chữ đó, rồi đọc kết quả. fonts khác null thì đo bằng bộ font đó. Prefab không bị lưu.
+        /// </summary>
+        public static List<TextFitSample> FitTexts(string prefabPath, string nodePath, IEnumerable<string> texts, UniTextFontStack fonts = null)
+        {
+            var samples = new List<TextFitSample>();
+            ReadOnly(prefabPath, root =>
+            {
+                var node = nodePath == root.name ? root.transform : PrefabEdit.Child(root, nodePath);
+                if (!node.TryGetComponent<UniTextBase>(out var text))
+                    throw new ArgumentException(nodePath + " không có UniText");
+                if (fonts != null)
+                    text.FontStack = fonts;
+                foreach (var value in texts)
+                    samples.Add(FitText(text, value));
+            });
+            return samples;
+        }
+
+        /// <summary>
+        /// So từng chuỗi với source trong cùng khung: nhỏ hơn minRatio lần source, tràn mà source không tràn, hay thiếu ký tự
+        /// thì ra một dòng <c>chữ | size 61% | overflow | missing č</c>. Rỗng là đạt.
+        /// </summary>
+        public static string FitProblems(string prefabPath, string nodePath, string source, IEnumerable<string> texts, float minRatio)
+        {
+            var fits = FitTexts(prefabPath, nodePath, new[] { source }.Concat(texts));
+            var sb = new StringBuilder();
+            foreach (var fit in fits.Skip(1))
+            {
+                var problem = FitProblem(fits[0], fit, minRatio);
+                if (problem != null)
+                    sb.Append(problem).Append('\n');
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>Dòng của <see cref="FitProblems"/> cho một chuỗi; đạt thì null.</summary>
+        internal static string FitProblem(TextFitSample source, TextFitSample fit, float minRatio)
+        {
+            var ratio = fit.Scale / source.Scale;
+            var overflows = fit.Overflows && !source.Overflows;
+            if (ratio >= minRatio && !overflows && fit.Missing.Length == 0)
+                return null;
+            return string.Join("⏎", fit.Lines) + " | size " + Mathf.RoundToInt(ratio * 100) + "%" +
+                   (overflows ? " | overflow" : "") + (fit.Missing.Length > 0 ? " | missing " + fit.Missing : "");
         }
 
         /// <summary>
@@ -267,6 +318,75 @@ namespace Horcrux.Editor.UIReskin
             }
         }
 
+        // UniText ngừng co khi chiều cao còn lố dưới 0.01 đơn vị; chặt hơn thì chữ nó coi là vừa bị báo tràn.
+        private const float FitTolerance = 0.011f;
+
+        internal static TextFitSample FitText(UniTextBase text, string value)
+        {
+            text.Text = value;
+            return FitShown(text);
+        }
+
+        /// <summary>Đo chữ nhãn đang giữ. Lượt đo dùng chung buffer với lượt vẽ: trong Play phải gọi SetDirty sau khi đo.</summary>
+        internal static TextFitSample FitShown(UniTextBase text)
+        {
+            // Lượt co và ngắt dòng của chính UniText; MeasureText chỉ trả cỡ khối chữ, không trả cỡ chữ và từng dòng.
+            PlayProbe.Call(text, "EnsureLayoutFit");
+
+            // Đọc hết buffer trước MeasureText: lượt đo chạy lại layout trên cùng buffer. Bề rộng lấy từ dòng vì MeasureText
+            // làm tròn nó lên số nguyên, chữ đặt trong world chỉ rộng một hai đơn vị thì chuỗi nào cũng thành tràn.
+            var scale = text.CurrentFontSize / (text.AutoSize ? text.MaxFontSize : text.FontSize);
+            var lines = ReadLines(text.Buffers);
+            var missing = MissingGlyphs(text);
+            var width = LineWidth(text.Buffers, text.CurrentFontSize) + text.Padding.x + text.Padding.z;
+
+            var rect = text.rectTransform.rect;
+            var height = text.MeasureText(new TextMeasureOptions { maxWidth = rect.width, maxHeight = rect.height }).y;
+            return new TextFitSample(text.Text, scale, lines,
+                width > rect.width + FitTolerance || height > rect.height + FitTolerance, missing);
+        }
+
+        private static float LineWidth(UniTextBuffers buffers, float fontSize)
+        {
+            var width = 0f;
+            for (var i = 0; i < buffers.lines.count; i++)
+                width = Mathf.Max(width, buffers.lines[i].width + buffers.lines[i].startMargin);
+            return width * buffers.GetGlyphScale(fontSize);
+        }
+
+        private static string[] ReadLines(UniTextBuffers buffers)
+        {
+            var lines = new string[buffers.lines.count];
+            for (var i = 0; i < lines.Length; i++)
+            {
+                var range = buffers.lines[i].range;
+                var line = new StringBuilder();
+                for (var c = range.start; c < range.End; c++)
+                    line.Append(char.ConvertFromUtf32(buffers.codepoints[c]));
+                lines[i] = line.ToString().TrimEnd();
+            }
+            return lines;
+        }
+
+        // font hệ điều hành vẽ thay thì máy người chơi ra hình khác hay ô trống, nên tính là thiếu; U+FFFC là chỗ của icon
+        private static string MissingGlyphs(UniTextBase text)
+        {
+            var missing = "";
+            var provider = text.FontProvider;
+            var codepoints = text.Buffers.codepoints;
+            for (var i = 0; i < codepoints.count; i++)
+            {
+                var symbol = char.ConvertFromUtf32(codepoints[i]);
+                if (codepoints[i] == 0xFFFC || missing.Contains(symbol) || char.IsWhiteSpace(symbol, 0) ||
+                    CharUnicodeInfo.GetUnicodeCategory(symbol, 0) is UnicodeCategory.Control or UnicodeCategory.Format)
+                    continue;
+                var font = provider.GetFont(provider.FindFontForCodepoint(codepoints[i]));
+                if (font == null || PlayProbe.Field<bool>(font, "isSystemFont") || font.GetGlyphIndexForUnicode((uint)codepoints[i]) == 0)
+                    missing += symbol;
+            }
+            return missing;
+        }
+
         // script không phải UI cùng object (bản địa hoá, bộ đếm) thường ghi chữ qua GetComponent, không qua ô kéo thả
         private static string ScriptOnSameObject(GameObject go)
         {
@@ -388,7 +508,7 @@ namespace Horcrux.Editor.UIReskin
             };
         }
 
-        private static void ReadOnly(string prefabPath, Action<GameObject> read)
+        internal static void ReadOnly(string prefabPath, Action<GameObject> read)
         {
             var root = PrefabUtility.LoadPrefabContents(prefabPath);
             try
@@ -412,5 +532,32 @@ namespace Horcrux.Editor.UIReskin
 
         private static string PathOf(GameObject root, Transform t) =>
             t == root.transform ? root.name : AnimationUtility.CalculateTransformPath(t, root.transform);
+    }
+
+    /// <summary>Một chuỗi sau khi UniText co và ngắt dòng trong khung chữ của prefab.</summary>
+    public readonly struct TextFitSample
+    {
+        public readonly string Text;
+
+        /// <summary>Cỡ chữ vẽ ra chia cỡ author (cỡ tối đa khi autosize); 1 là không bị co.</summary>
+        public readonly float Scale;
+
+        /// <summary>Chữ từng dòng, để thấy từ bị ngắt giữa chừng. Dòng kết bằng U+00AD không được vẽ dấu gạch.</summary>
+        public readonly string[] Lines;
+
+        /// <summary>Chữ vẫn lớn hơn khung dù đã co.</summary>
+        public readonly bool Overflows;
+
+        /// <summary>Ký tự không font nào trong font stack có; rỗng là đủ.</summary>
+        public readonly string Missing;
+
+        public TextFitSample(string text, float scale, string[] lines, bool overflows, string missing)
+        {
+            Text = text;
+            Scale = scale;
+            Lines = lines;
+            Overflows = overflows;
+            Missing = missing;
+        }
     }
 }

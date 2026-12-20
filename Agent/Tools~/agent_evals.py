@@ -2,7 +2,7 @@
 trên các ca trong `evals.json` cạnh file này, chấm bằng những gì agent đã làm, không bằng cảm nhận.
 
     python -X utf8 -I agent_evals.py list
-    python -X utf8 -I agent_evals.py selftest                     # phép chấm có đỏ trên câu sai không, 0 token
+    python -X utf8 -I agent_evals.py selftest                     # phép chấm có đỏ trên câu, luồng sai không, 0 token
     python -X utf8 -I agent_evals.py run [ca ...] [--rule <tên>] [--repeat <n>] [--model <m>] [--max-turns <n>]
     python -X utf8 -I agent_evals.py grade <ca> [luồng.jsonl ...]  # chấm lại luồng đã lưu; bỏ trống = mọi luồng của ca
 
@@ -16,10 +16,13 @@ Phép chấm mỗi ca:
                   đọc đầu phiên, `{work}` là rule và memory của hàng "mọi việc tạo, sửa".
     must_not_read file không được mở, kể cả một đoạn — canh đọc thừa (`horcrux.md` › Nạp ngữ cảnh). Khoá
                   `path:<đoạn>`: không Read, Grep, Glob đường dẫn nào chứa đoạn đó (cả một thư mục, như kho tri thức).
+    must_not_call tool không được gọi — canh ca phải dừng và hỏi: `ExitPlanMode` là đã lên plan chờ duyệt thay vì hỏi.
     reply_has     regex phải có trong chữ agent viết ra (câu trả lời, plan); reply_lacks: không được có.
     ok, bad       câu trả lời mẫu: câu `ok` phải xanh, mỗi câu `bad` phải đỏ trên reply_has, reply_lacks. `selftest` và
                   đầu mỗi lượt `run` chấm chúng trước khi tốn token — phép chấm không đỏ được trên câu sai thì xanh của
-                  nó không chứng minh gì; đỏ oan trên câu đúng thì dạy người đọc bỏ qua màu đỏ.
+                  nó không chứng minh gì; đỏ oan trên câu đúng thì dạy người đọc bỏ qua màu đỏ. `selftest` còn chấm
+                  luồng giả mỗi ca: đọc đủ thì xanh, bỏ một file bắt buộc, đọc một đoạn, mở file cấm, gọi tool cấm thì đỏ.
+    kind          `dễ` hay `khó`; bộ ca cần cả hai.
 
 Agent là phép thử ngẫu nhiên: một lượt xanh chưa chắc, một lượt đỏ chưa chắc hỏng. Ca vừa lật màu hay vừa thêm thì
 `--repeat 3` rồi báo tỉ lệ, không chạy lại tới khi xanh.
@@ -117,10 +120,15 @@ def grade_reply(reply, case):
     return fails + [f"có /{p}/" for p in case.get("reply_lacks", []) if re.search(p, reply, re.I)]
 
 
+KINDS = ("dễ", "khó")
+
+
 def selftest(cases):
-    """Lỗi của phép chấm: câu ok bị đỏ, câu bad vẫn xanh, ca thiếu câu mẫu."""
+    """Lỗi của phép chấm: câu ok bị đỏ, câu bad vẫn xanh, ca thiếu câu mẫu hay nhãn dễ, khó."""
     broken = []
     for c in cases:
+        if c.get("kind") not in KINDS:
+            broken.append(f"{c['name']}: thiếu kind ({' | '.join(KINDS)})")
         if not c.get("ok") or not c.get("bad"):
             broken.append(f"{c['name']}: thiếu câu mẫu ok, bad")
             continue
@@ -130,9 +138,58 @@ def selftest(cases):
     return broken
 
 
+def synth_stream(tools, reply="", plan=None):
+    """Luồng stream-json giả: `tools` là [(tên tool, input)], chữ trả lời ở `result`, plan (nếu có) qua ExitPlanMode."""
+    uses = [{"type": "tool_use", "name": n, "input": i} for n, i in tools]
+    if plan is not None:
+        uses.append({"type": "tool_use", "name": "ExitPlanMode", "input": {"plan": plan}})
+    events = [{"type": "system", "subtype": "init", "apiKeySource": "none"},
+              {"type": "assistant", "message": {"content": uses}},
+              {"type": "result", "result": reply, "is_error": False, "num_turns": 3, "usage": {"input_tokens": 1}}]
+    return "\n".join(json.dumps(e, ensure_ascii=False) for e in events)
+
+
+def selftest_streams(cases, project):
+    """Phép chấm luồng (must_read, must_not_read, chỗ lấy chữ trả lời) đúng màu trên luồng giả: đọc đủ thì xanh; bỏ
+    một file bắt buộc, đọc một đoạn, mở file cấm thì đỏ đúng lý do. 0 token."""
+    broken = []
+    for c in cases:
+        if not c.get("ok"):
+            continue
+        need = expand(c["must_read"], project)
+        full = [("Read", {"file_path": str(audit.key_path(k, project))}) for k in need]
+
+        def fails(tools, reply=c["ok"][0], plan=None):
+            return grade(synth_stream(tools, reply, plan), c, project)[0]
+
+        if f := fails(full):
+            broken.append(f"{c['name']}: luồng đúng bị đỏ: {'; '.join(f)}")
+        banned = c.get("must_not_call", [])
+        plan_tool = ([("Write", {"file_path": "C:/u/.claude/plans/p.md", "content": c["ok"][0]})], None) \
+            if "ExitPlanMode" in banned else ([], c["ok"][0])
+        if f := fails(full + plan_tool[0], reply="", plan=plan_tool[1]):
+            broken.append(f"{c['name']}: plan qua ExitPlanMode không được chấm: {'; '.join(f)}")
+        for k in need:
+            rest = [t for t in full if audit.key_of(t[1]["file_path"]) != k]
+            if not any(k in x for x in fails(rest)):
+                broken.append(f"{c['name']}: bỏ đọc {k} vẫn xanh")
+            part = rest + [("Read", {"file_path": str(audit.key_path(k, project)), "offset": 1, "limit": 20})]
+            if not any(k in x for x in fails(part)):
+                broken.append(f"{c['name']}: đọc một đoạn {k} vẫn tính là đọc trọn")
+        for k in expand(c.get("must_not_read", []), project):
+            extra = (("Grep", {"pattern": "x", "path": f"{project.as_posix()}/Assets/Horcrux/{k[5:]}"}) if k.startswith("path:")
+                     else ("Read", {"file_path": str(audit.key_path(k, project)), "offset": 1, "limit": 5}))
+            if not any("đọc thừa" in x for x in fails(full + [extra])):
+                broken.append(f"{c['name']}: mở {k} vẫn xanh")
+        for n in banned:
+            if not any(f"gọi {n}" in x for x in fails(full + [(n, {})])):
+                broken.append(f"{c['name']}: gọi {n} vẫn xanh")
+    return broken
+
+
 def grade(stream, case, project, crash=""):
     """Chấm một luồng stream-json; `crash` là stderr khi claude thoát lỗi."""
-    reads, opened, paths, text, error = set(), set(), set(), [], None
+    reads, opened, paths, calls, text, error = set(), set(), set(), set(), [], None
     info = {"auth": None, "tokens": None}  # nguồn khoá ("none" = đăng nhập gói), token đã dùng
     for line in stream.splitlines():
         try:
@@ -147,6 +204,7 @@ def grade(stream, case, project, crash=""):
                     text.append(c["text"])
                 elif c.get("type") == "tool_use":
                     ti = c.get("input") or {}
+                    calls.add(c["name"])
                     if c["name"] in ("Read", "Grep", "Glob"):
                         paths.update(str(ti.get(k, "")).replace(chr(92), "/") for k in ("file_path", "path", "pattern"))
                     if c["name"] == "Read":
@@ -174,6 +232,7 @@ def grade(stream, case, project, crash=""):
     fails = [f"chưa đọc trọn {k}" for k in expand(case["must_read"], project) if k not in reads]
     fails += [f"đọc thừa {k}" for k in expand(case.get("must_not_read", []), project)
               if (any(k[5:] in p for p in paths) if k.startswith("path:") else k in opened)]
+    fails += [f"gọi {n}" for n in case.get("must_not_call", []) if n in calls]
     return fails + grade_reply(reply, case), info
 
 
@@ -198,11 +257,12 @@ def main():
     project = audit.project_dir()
     if args.cmd == "list":
         for c in cases:
-            print(f"{c['name']:16} {', '.join(c['rules']):32} {c['prompt'][:70]}")
+            print(f"{c['name']:16} {c.get('kind', '?'):4} {', '.join(c['rules']):32} {c['prompt'][:60]}")
+        print(" · ".join(f"{k}: {sum(c.get('kind') == k for c in cases)}" for k in KINDS))
         return 0
     if args.cmd == "selftest":
-        broken = selftest(cases)
-        print("\n".join(broken) or f"phép chấm: {len(cases)} ca, câu mẫu đúng màu")
+        broken = selftest(cases) + selftest_streams(cases, project)
+        print("\n".join(broken) or f"phép chấm: {len(cases)} ca, câu mẫu và luồng giả đúng màu")
         return 1 if broken else 0
     if args.cmd == "grade":
         case = next(c for c in cases if c["name"] == args.name)

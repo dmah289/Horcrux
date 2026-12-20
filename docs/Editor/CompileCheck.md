@@ -34,9 +34,10 @@ dùng được làm điều kiện commit.
 | Lỗi build lọc bằng `sort -u` | MSBuild in mỗi lỗi hai lần (một của compiler, một của tổng kết) |
 | `AssetDatabase.Refresh` qua `script eval` **trước recompile** khi Editor mở | Editor không focus thì chưa nạp file sửa từ ngoài: recompile trả `up_to_date` trên bản cũ và báo xanh giả; file mới từ pull, merge chưa vào csproj nên build báo `CS0246` giả |
 | Editor đang bận (import sau pull) thì chờ tới `--ready-wait`, không báo `FAIL unity` | import vài chục file mất vài phút, lệnh gửi lúc đó timeout; không Editor nào mở project thì không chờ |
-| Ghi tên test fail vào `Library/HorcruxVerify/<assembly>.fail`; fail mới ghi `+tên` và giữ nhãn `(mới)` tới khi pass | fail có sẵn trước task chỉ phân biệt được với fail task gây ra bằng tên, không bằng số; ghi đè thẳng thì lượt chạy lại thứ hai coi fail mới là có sẵn. `Library` không vào git, mỗi máy một mốc; xoá file để đặt lại mốc |
-| Ghi tên mọi test từng chạy vào `<assembly>.seen`; test fail chưa từng chạy mà tên hàm có ở HEAD (`git grep --recurse-submodules`) mang nhãn `(chưa có mốc)`, không chặn | tool chỉ chạy lớp bị chạm nên test có sẵn hay chạy lần đầu: dữ liệu commit trước đó làm nó đỏ thì nhãn `(mới)` chặn hook tới khi developer sửa dữ liệu. Test task vừa viết không có ở HEAD nên vẫn là `(mới)`; test từng chạy qua rồi fail là `(mới)`. Giá: task làm đỏ một test có sẵn chưa từng chạy trên máy này cũng ra `(chưa có mốc)` — đọc message trước khi báo |
-| Ghi `Library/HorcruxVerify/last-ok` khi OK, hoặc khi chỉ còn fail có sẵn (dòng cuối `verify: FAIL tests chỉ là fail có sẵn (…)`, vẫn thoát mã 1); mọi lượt chạy tới cuối, kể cả FAIL, ghi `last-run` | hook Stop của Agent (`Agent/Tools~/agent_hooks.py`) so mtime file `.cs` agent sửa với mốc mới hơn trong hai mốc để chặn báo xong khi **chưa chạy** kiểm. Lượt FAIL đã cho agent kết quả để báo; chỉ tính lượt xanh thì fail ngoài task (dữ liệu asset) làm hook ép chạy lại mọi lượt dừng (đo 2026-11: 35 lần chặn trong 6 phiên) |
+| `unity status` trống mà cửa sổ `Opening project...` đang hiện thì cũng chờ | Editor vừa mở lại (sau crash) chưa nối CLI, status trống y như không có Editor; trước đây lượt này báo `FAIL unity` ngay, agent phải chạy lại tay nhiều lần (2026-12) |
+| Ghi tên test fail vào `Library/HorcruxVerify/<assembly>.fail`; fail mới ghi `+tên<tab>lượt` và giữ nhãn `(mới, sau lượt <giờ> @<commit>)` tới khi pass; lượt ghi kèm là lượt cuối chưa thấy nó fail | fail có sẵn trước task chỉ phân biệt được với fail task gây ra bằng tên, không bằng số; ghi đè thẳng thì lượt chạy lại thứ hai coi fail mới là có sẵn. `Library` không vào git, mỗi máy một mốc; xoá file để đặt lại mốc |
+| Ghi tên mọi test từng chạy vào `<assembly>.seen`; test fail chưa từng chạy mà tên hàm có ở HEAD (`git grep --recurse-submodules`) mang nhãn `(chưa có mốc)`, không chặn | tool chỉ chạy lớp bị chạm nên test có sẵn hay chạy lần đầu: dữ liệu commit trước đó làm nó đỏ thì nhãn `(mới)` chặn hook tới khi developer sửa dữ liệu. Test task vừa viết không có ở HEAD nên vẫn là `(mới)`, kể cả `TestCase` thêm vào hàm cũ: file chứa lớp test đang khác HEAD thì không tính là có ở HEAD; test từng chạy qua rồi fail là `(mới)`. Giá: task làm đỏ một test có sẵn chưa từng chạy trên máy này cũng ra `(chưa có mốc)` — đọc message trước khi báo |
+| Ghi `Library/HorcruxVerify/last-ok` khi OK, hoặc khi chỉ còn fail có sẵn (dòng cuối `verify: FAIL tests chỉ là fail có sẵn (…)`, vẫn thoát mã 1); mọi lượt chạy tới cuối, kể cả FAIL, ghi `last-run` | hook Stop của Agent (`Agent/Tools~/agent_hooks.py`) so mtime file `.cs` agent sửa với mốc mới hơn trong hai mốc để chặn báo xong khi **chưa chạy** kiểm. Lượt FAIL đã cho agent kết quả để báo; chỉ tính lượt xanh thì fail ngoài task (dữ liệu asset) làm hook ép chạy lại mọi lượt dừng (đo 2026-11: 35 lần chặn trong 6 phiên). Hook chỉ tính file Unity compile: dưới `Assets/`, `Packages/`, ngoài thư mục đuôi `~`. Script probe trong `docs/` không vào assembly nào, verify không kiểm được; chạy nó bằng `playrun.sh` |
 | Lúc chạy ghi `Library/HorcruxVerify/running` (`<pid Windows> <giờ bắt đầu>`), xoá khi thoát kể cả FAIL hay bị ngắt | verify chạy nền mà agent dừng lượt để chờ thì hook Stop từng chặn vì chưa có mốc, ép agent trả lời giữa lúc chờ. Hook để qua khi tiến trình trong dấu còn sống và bắt đầu sau mọi file `.cs` bị nhắc; file sửa sau giờ bắt đầu vẫn bị chặn, kèm câu "đang chạy nền nhưng … không phủ". Bị giết kiểu `taskkill /F` thì dấu còn lại nhưng pid chết, hook bỏ qua dấu |
 | Đợi `unity status` ra `ready` (tối đa 60 s) giữa recompile và test | recompile xong còn domain reload, Pipeline ngắt vài giây; `test run` gửi lúc đó trả `EDITOR_NOT_RUNNING` |
 | Lượt `test run` đầu chỉ chờ `--first-timeout` (150 s), hết hạn thì chạy lại một lần với `--timeout` | hết hạn thì CLI huỷ lượt, không trả `in_progress`. Lượt treo (Editor không xử lý lệnh) từng chờ đủ 600 s rồi lượt chạy lại xong trong vài chục giây (đo 2026-11: 627 s cho 49 test); cả assembly 267 test chạy 22 s |
@@ -127,12 +128,14 @@ build (chỉ khi không Editor hay recompile LỖI) 3 s mỗi csproj khi đã bu
 | `build X: ok` nhưng `recompile: LỖI` | assembly không có trong `--csproj` (asmdef mới, test) hoặc define khác | đọc `errors` in ra; csproj thiếu assembly mới thì thêm tên vào `--csproj` |
 | `recompile: không xong sau 180 s` | Editor treo ở dialog, hoặc đang import | nhìn Editor; Unity bận import asset nặng thì chạy lại |
 | `tests X: không đọc được kết quả` | assembly không có test, lệnh timeout, hoặc Editor đang Play | thân JSON in kèm 600 ký tự đầu |
+| `tests X: 0 test chạy` | ai đó bấm Play giữa lượt test (Console: `This cannot be used during play mode`), hoặc assembly không có test; mốc fail giữ nguyên | dừng Play, chờ người đang chơi xong rồi chạy lại |
 | `tests X: Editor ngắt giữa lượt test (…) và không về ready` | Editor đóng, crash, hoặc kẹt quá `--ready-wait` lúc test chạy | mở lại Editor rồi chạy lại; `verify: FAIL unity`, không phải lỗi test |
 | `tests X: lượt test bị cắt giữa chừng, chạy lại` | domain reload (file đổi giữa lượt, session khác sửa code) cắt lượt test; tool đã gửi lại một lần | kết quả in sau dòng này là của lượt gửi lại |
-| `tests X: n/m pass, k fail` | tên test fail và dòng đầu message in ngay dưới; `(mới)` là fail lượt trước chưa có, `(chưa có mốc)` là test có sẵn lần đầu chạy đã fail, `hết fail` là fail lượt trước đã qua | mở test `(mới)` trước; `(chưa có mốc)` thì tìm commit đặt dữ liệu rồi báo developer; dòng `so với lượt <giờ> @<commit>` cho biết mốc — mốc không ở bản trước task thì chạy một lần trên bản đó |
+| `tests X: n/m pass, k fail` | tên test fail và dòng đầu message in ngay dưới; `(mới, sau lượt <giờ> @<commit>)` là fail xuất hiện sau lượt đó và chưa pass lại, có thể từ task trước, `(chưa có mốc)` là test có sẵn lần đầu chạy đã fail, `hết fail` là fail lượt trước đã qua | mở test `(mới…)` trước: commit trong nhãn cũ hơn đầu task thì tìm nguyên nhân bằng `git log <commit>..` trên file test đọc, trước khi ngờ phần mình sửa; `(chưa có mốc)` thì tìm commit đặt dữ liệu rồi báo developer; dòng `so với lượt <giờ> @<commit>` cho biết mốc — mốc không ở bản trước task thì chạy một lần trên bản đó |
 | `… — n lớp bị chạm (s)` sau dòng pass | chỉ chạy các lớp đó; so fail chỉ trong các lớp đó | dòng `tests: n file đổi từ mốc, m file code bị chạm` ngay trên cho biết phạm vi |
 | `lớp không trả kết quả nào: X` dưới dòng pass | lớp X được chọn mà không test nào của nó có trong kết quả | X là lớp helper ngoài cùng trong file test (không có `[Test]`) thì bỏ qua; X có test thì lượt chạy của nó đã mất: chạy lại với `--all-tests` và báo lỗi tool |
 | `tests: không test nào bị chạm, bỏ bước test` | file đổi không chạm lớp test nào (chữ, prefab không có script được test, tài liệu) | nghi sót thì chạy lại với `--all-tests` |
+| `tests: không có --tests, CHƯA chạy test nào` | lệnh gọi thiếu `--tests`; `verify: OK` của lượt này chỉ nói biên dịch sạch | chạy lại bằng lệnh verify đầy đủ của dự án |
 | `tests: tự thêm assembly test bị chạm: X` | X có lớp bị chạm mà `--tests` thiếu | thêm X vào lệnh của dự án |
 | `tests: đổi cấu hình biên dịch (<file> chưa commit · <file> từ mốc <ngày> @<commit>, n commit) → chạy cả assembly` | file asmdef, manifest, `ProjectSettings` khác mốc. *chưa commit*: cây làm việc (task, Editor ghi define) · *từ mốc*: commit vào từ lượt test trước, kể cả của người khác; mốc cũ nhiều ngày thì lượt này chạy mọi assembly, có thể vài phút | báo developer ngay phạm vi và lý do; `git status` sạch không có nghĩa file không đổi, tool so với mốc chứ không với HEAD |
 | `tests: chưa có mốc lượt test trước → chạy cả assembly` | lượt đầu trên máy, hoặc `Library/HorcruxVerify/tested-at` đã xoá, hoặc commit mốc mất sau rebase | bình thường; lượt sau chỉ chạy lớp bị chạm |
@@ -140,6 +143,7 @@ build (chỉ khi không Editor hay recompile LỖI) 3 s mỗi csproj khi đã bu
 | `unity: Editor chưa mở project` | không Editor nào mở project này | mở Editor, hoặc `--no-unity` (không Refresh được nên csproj có thể cũ) |
 | bước test im lặng chạy lại một lần rồi mới ra kết quả | Unity CLI bản mới đổi lệnh test: `--filter-type`, `--mode editor`, `--format json` in mỗi test một dòng; bản cũ dùng `--filter_type`, `--mode EditMode`, `--result-only` | không phải lỗi: `verify.sh` gọi kiểu cũ trước, gặp `no parameter --filter_type` thì cả lượt chuyển kiểu mới và đổi kết quả về cùng một hình |
 | `plan_drift: Plans/<Plan> — bản tạm đổi, Plan không đổi: <file>` và dòng cuối `… · cảnh báo: n Plan lệch bản tạm` | file mà dòng `Bản tạm:` của Plan nêu đã khác HEAD, Plan thì không; mã thoát verify không đổi | mục `plan_drift.py` |
+| `unity: Editor đang mở project, chờ ready` rồi `vẫn đang mở project sau n s` | Editor đang nạp project (cửa sổ `Opening project...`) lâu hơn `--ready-wait` | chờ cửa sổ chính hiện rồi chạy lại; nạp lâu thì tăng `--ready-wait` |
 | `unity: Editor đang mở project nhưng không trả lời CLI` kèm dòng `cửa sổ: <tiêu đề>` | có `Unity.exe` mở project nhưng `unity status` trả trống: luồng chính đang kẹt ở hộp thoại modal (vd "Missing Signature" sau khi thêm package `.tgz` không ký) | dòng `cửa sổ` không phải cửa sổ chính là hộp thoại đang chờ; developer bấm rồi chạy lại, không sửa `manifest.json` để né hộp thoại bảo mật. Danh sách lấy bằng `editor_windows.ps1` (cần PowerShell; không có thì chỉ báo `chưa mở`) |
 
 ## Đã sai một lần
@@ -173,6 +177,8 @@ Chọn test (đo 2026-11, project ~1700 file .cs, assembly test 496 test): đổ
 `không test nào bị chạm`, cả lệnh 12 s · đổi dấu trong một hàm thuần có lớp test → chỉ lớp đó chạy, fail `(mới)` (9 s) ·
 trả code về → lớp đó chạy lại, `hết fail` · đổi asset config mà một test so với spec → chọn đúng test đỏ, cộng assembly
 test thiết kế `--tests` thiếu · `--all-tests` ra cùng kết quả với cách cũ (492/496, 23 s).
+Nhãn của `TestCase` mới trong hàm có sẵn (đo 2026-12): bỏ tên ca khỏi `.seen`, làm đỏ code nó canh → `(mới)` ở cả hai lượt liền; trả
+code → `hết fail`. Chỉ tìm tên hàm ở HEAD thì ca đó ra `(chưa có mốc)` rồi lượt sau thành có sẵn.
 Hai lớp một assembly (đo 2026-12): chép `verify.sh` ra thư mục tạm cạnh một `affected_tests.py` giả in hai dòng `class`
 (lớp 4 test, lớp 2 test), `--record` không làm gì → `6/6`; bỏ `< /dev/null` ở lời gọi `run_filter` → `4/4` kèm dòng
 `lớp không trả kết quả nào`.
@@ -188,7 +194,8 @@ văn trong một file mẫu**, và **file mẫu build được trong assembly s�
 
 ```bash
 python -X utf8 -I "<horcrux>/Editor/CompileCheck/Tools~/plan_check.py" --plan <Plan.md> --csproj <A.csproj> \
-  [--sample <mẫu.cs> ...] [--replace <file trong csproj>=<mẫu.cs> ...] [--match <file thật> ...] [--project <gốc>]
+  [--sample <mẫu.cs> ...] [--replace <file trong csproj>=<mẫu.cs> ...] [--match <file thật> ...] [--project <gốc>] \
+  [--template <khuôn.md>]
 ```
 
 | Cờ | Nghĩa |
@@ -198,11 +205,19 @@ python -X utf8 -I "<horcrux>/Editor/CompileCheck/Tools~/plan_check.py" --plan <P
 | `--replace` | thay một `<Compile Include>` đang có (đường dẫn như trong csproj, `/` hay `\`) bằng file mẫu — bản tạm của dự án đổi sang bản Plan cùng tên type |
 | `--match` | chỉ so khối, không build — file thật chứa "đoạn cũ" của chỗ Plan viết cũ → mới |
 | `--csproj` | csproj ở gốc project của assembly gọi code Plan; bỏ trống thì chỉ so khối |
+| `--template` | khuôn Plan: mỗi dòng chỉ có `@@<tên file không đuôi>@@` thành trọn file mẫu cùng tên trong `--sample`, `--replace`, `--match`; ghi đè `--plan` rồi kiểm như thường. Một chỗ không có mẫu, trùng nhiều mẫu, hay khuôn không chỗ giữ nào thì mã 2, không ghi gì |
 
 Plan nhiều giai đoạn: mỗi giai đoạn một bộ file mẫu, một lần chạy. **Plan dựa trên Plan khác chưa gõ:** chép khối file
 mới của Plan kia ra file mẫu (`awk 'NR>=a && NR<=b'` quanh khối, bỏ hai dòng fence) và thêm bằng `--sample`. Asmdef mới
 chưa có csproj thì build mẫu trong consumer (`Assembly-CSharp`): chứng minh code compile, **không** chứng minh danh sách
 reference của asmdef — báo "chưa kiểm", compile lại sau khi developer gõ.
+
+**Plan từ bản tạm** — đường `reuse-gate` ưu tiên tiến độ, code runtime trong Plan là bản tạm đổi namespace. Mẫu dựng
+bằng một lệnh mỗi file (`sed 's/^namespace <dự án>/namespace <Horcrux>/' <bản tạm>.cs > <scratchpad>/<Tên>.cs`), Plan
+viết dạng khuôn với khối file mới là ` ```csharp ` / `@@<Tên>@@` / ` ``` `, rồi `--template` mỗi lần bản tạm đổi: Plan
+không trôi khỏi bản tạm, không chép tay khối nào. Văn sửa ở khuôn — sửa thẳng Plan thì lần chạy sau mất. Khối là đoạn
+trích (chỗ chèn vào file có sẵn) thì viết nguyên văn trong khuôn; tool vẫn so nó như mọi khối. Khuôn sống trong một việc
+(scratchpad); việc sau sửa Plan thì dựng khuôn mới từ Plan hiện tại, thay mỗi khối trọn file bằng chỗ giữ.
 
 **Quyết định trái trực giác**
 
@@ -222,6 +237,7 @@ reference của asmdef — báo "chưa kiểm", compile lại sau khi developer 
 | `LỆCH — dòng đầu không có trong file mẫu nào` | thiếu `--sample`/`--match`, hoặc dòng đầu của khối đã đổi |
 | `build …: --replace: csproj không có <Compile Include="…" />` | đường dẫn bên trái `--replace` không khớp dòng nào trong csproj |
 | `build … + file mẫu: LỖI` + dòng `error CS` | file mẫu không compile trong assembly đó |
+| `khuôn: @@Tên@@ không có file mẫu cùng tên` · `trùng nhiều file` | tên chỗ giữ phải trùng đúng một file mẫu không đuôi; hai file cùng tên ở hai thư mục thì đổi tên một file |
 | `văn xuôi: N% (trần 20%) VƯỢT TRẦN` | lý do đang nằm ở đoạn văn: dời vào comment code, bảng, khối Không làm, hoặc cắt |
 
 **Nghiệm thu** (chạy trên một Plan có một khối file mới, consumer `Assembly-CSharp`): khớp nguyên → `plan_check: OK` · sửa một
@@ -229,7 +245,10 @@ ký tự trong khối của Plan → `LỆCH` đúng dòng, mã 1 · mẫu gọi
 → báo không có `<Compile Include>`, mã 1 · mẫu khai type trùng bản tạm thêm bằng `--sample` → `CS0101`; cùng mẫu qua
 `--replace` → build ok — chứng minh bản tạm đã rút khỏi build · Plan không có khối C# → `FAIL khối` · sau mọi lượt không
 còn `PlanCheck.*.csproj` ở gốc. Văn xuôi (2026-12): Plan 23 905 ký tự ra 13.8%, khớp đếm tay · Plan một đoạn văn dài cạnh
-một khối ngắn → 81.3%, `FAIL văn xuôi`, mã 1.
+một khối ngắn → 81.3%, `FAIL văn xuôi`, mã 1. Khuôn (2026-12): khuôn dựng từ một Plan bốn file mới cùng bốn mẫu đổi
+namespace từ bản tạm → Plan ghi ra giống hệt từng byte Plan đã duyệt, build `com.horcrux.runtime` ok · chỗ giữ không có
+mẫu, trùng hai mẫu, khuôn không chỗ giữ, `--template` trùng `--plan` → mã 2, Plan không bị ghi · `@@Tên@@` giữa câu giữ
+nguyên.
 
 ---
 

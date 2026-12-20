@@ -1,8 +1,8 @@
 Code: `Agent/Tools~/repo_audit.py`
 
-# RepoAudit — kiểm kê file, từ vựng cấm, đoạn trùng cho một đợt dọn repo
+# RepoAudit — kiểm kê file, từ vựng cấm, đoạn trùng, trang `.html` lệch bản `.md`
 
-Ba câu hỏi trước khi dọn một repo: *file này còn ai đọc không*, *chữ của hệ đã bỏ còn sót ở đâu* và *điều nào đang viết
+`pages` soát một cặp tài liệu vừa sửa (mục riêng bên dưới). Ba lệnh còn lại trả lời ba câu hỏi trước khi dọn một repo: *file này còn ai đọc không*, *chữ của hệ đã bỏ còn sót ở đâu* và *điều nào đang viết
 ở hai nơi*. `inventory` trả lời câu đầu thành một bảng để người dọn phân xử, `vocab` trả lời câu sau thành dòng lỗi mà
 lệnh kiểm của repo gọi lại được, `dupes` trả lời câu cuối thành danh sách cặp đoạn gần giống.
 
@@ -12,7 +12,7 @@ lệnh kiểm của repo gọi lại được, `dupes` trả lời câu cuối t
 |---|---|
 | Người dùng | agent dọn repo (xoá hệ cũ, đổi tên khái niệm); lệnh kiểm `Agent/` của một repo gọi `vocab` để chữ đã bỏ không quay lại |
 | Đầu vào | file trong git của mỗi `--repo` (bỏ `.meta`, con trỏ submodule) · thư mục ngoài git dưới `--outside`, tới sâu 3 · file từ vựng JSON của repo đang dọn |
-| Đầu ra | `inventory`: TSV một dòng một mục, bản tóm ra màn hình · `vocab`: `đường dẫn:dòng: <từ>: <đoạn>`, dòng cuối `lỗi: n`, mã thoát 1 khi có lỗi · `dupes`: mỗi cặp `điểm (bộ ba chung)  <repo>/<file>:<dòng>  ~  …` kèm hai đoạn, dòng cuối `đơn vị: n · cặp: k`, luôn thoát 0 |
+| Đầu ra | `inventory`: TSV một dòng một mục, bản tóm ra màn hình · `vocab`: `đường dẫn:dòng: <từ>: <đoạn>`, dòng cuối `lỗi: n`, mã thoát 1 khi có lỗi · `dupes`: mỗi cặp `điểm (bộ ba chung)  <repo>/<file>:<dòng>  ~  …` kèm hai đoạn, dòng cuối `đơn vị: n · cặp: k`, luôn thoát 0 · `pages`: `đường dẫn: <lỗi>`, dòng cuối `trang: n · lỗi: k`, mã thoát 1 khi có lỗi hay không thấy trang nào |
 | Chỗ đặt | `Agent/Tools~/`: Unity không import; từ vựng là của repo dùng nó (NT8), Horcrux chỉ giữ cơ chế |
 | Phụ thuộc | `git`, thư viện chuẩn Python; chạy được bằng `-I` |
 
@@ -28,8 +28,15 @@ python -X utf8 -I Agent/Tools~/repo_audit.py inventory --words <words.json> --re
 python -X utf8 -I Agent/Tools~/repo_audit.py vocab --words <words.json> --repo <dir>
 python -X utf8 -I Agent/Tools~/repo_audit.py dupes --repo <dir> [--repo <dir> ...] [--glob '*.md'] [--skip <glob>]
                                              [--extra <file.jsonl>:<trường>[,<trường>]] [--threshold 0.5] [--limit 400]
+python -X utf8 -I Agent/Tools~/repo_audit.py pages <trang.html | thư mục> ...
 python -X utf8 -I Agent/Tools~/repo_audit.py selftest
 ```
+
+**`pages`:** mỗi trang `.html` so với file `.md` cùng tên cạnh nó, sau khi bỏ thẻ và giải entity. Bốn lỗi: chuỗi trong
+`<code>` không có trong `.md` (khối `<pre>` bỏ qua, đó là đoạn mẫu) · `href="#…"` trỏ `id` không tồn tại · `<section id>`
+không có trong mục lục · ký tự vô hình (NBSP, SHY, ZWSP, BOM giữa file) nằm thẳng trong hai file. Khớp theo chuỗi con, nên
+tên ngắn có thể trúng nhờ một tên dài hơn. Không soát: dòng "Trước khi chạy" đã sang đủ chưa, câu chữ có khớp nghĩa không —
+đọc tay. `.md` viết `Call(x)` còn trang viết `IType.Call(x)` cũng là lỗi: chép đúng chuỗi của `.md`.
 
 **`dupes`:** đơn vị là đoạn văn, mục danh sách, hàng bảng (bỏ khối code, tiêu đề, đơn vị dưới `--min-shingles` 8 bộ ba).
 Điểm = số bộ ba từ liền nhau chung ÷ số bộ ba của đơn vị ngắn hơn, nên một câu chép vào đoạn dài vẫn ra 1.0. Bộ ba nằm ở
@@ -53,3 +60,6 @@ miễn, một miễn cũ phải đỏ; bỏ chỗ trúng và miễn cũ thì xan
 chữ ở hai file ra đúng một cặp; câu đó trong khối code, chữ khuôn lặp ở 17 file và một đoạn chỉ mượn 7 bộ ba (dưới
 ngưỡng) không thành cặp; `--extra` với đường dẫn ổ đĩa Windows ra hai cặp chạm đúng hàng. Đối chứng bằng `MutateCheck`:
 bỏ từng bước (bỏ khối code, chặn chữ khuôn, ngưỡng, lọc cặp chạm hàng, tách đường dẫn ở dấu `:` cuối) đều đỏ, 5/5.
+
+`pages`: trang khớp thì sạch, kể cả khi `.md` ngắt dòng giữa một tên; tên lạ trong `<code>`, mục lục trỏ hụt, section thiếu
+mục lục, ký tự vô hình ra đúng lỗi của mình; BOM đầu file qua. Đối chứng `MutateCheck` đỏ 8/8.

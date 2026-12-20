@@ -3,7 +3,7 @@
 ### Helper ở class con làm overload của engine biến mất
 `2026-11` · vấp 1 · chuyển sang, chưa kiểm lại
 **Thấy:** helper cùng tên trong class con che **mọi** overload của `UnityEngine.Object`. **Vì:** tên trùng ở class con che mọi overload cùng tên của base.
-**Làm:** đưa ra extension method thì hết, vì extension không che instance method (`code-design` › tra cứu › Bất biến).
+**Làm:** đưa ra extension method thì hết, vì extension không che instance method (`code-design` › tra cứu › Quy ước code).
 
 ### Service tiêm qua `Init` null lúc chạy, compile chỉ có warning CS0108
 `2026-10` · vấp 1 · đã đo
@@ -44,3 +44,13 @@
 `2026-12` · vấp 1 · đã đo · đúng với test chép script, cấu hình sang gốc tạm theo một danh sách thư mục viết tay
 **Thấy:** thêm module ở một thư mục mới và cho module lõi import nó; mọi selftest khác xanh, riêng test dựng gốc tạm theo danh sách thư mục thì đỏ `ModuleNotFoundError`, ở xa chỗ vừa sửa. **Vì:** danh sách chép là bản thứ hai của đồ thị phụ thuộc; không gì giữ nó khớp với import thật.
 **Làm:** gốc tạm chép trọn cây, chỉ loại thứ nặng hay sinh ra (model, cache); phải chọn lọc thì mỗi lần thêm import sang thư mục mới, grep mọi chỗ dựng gốc tạm (`copytree`, danh sách thư mục) và chạy hết selftest trước khi báo xong.
+
+### Cờ "đang chạy" dựng từ cặp sự kiện bắt đầu–kết thúc kẹt bật hoặc không bật
+`2026-12` · vấp 1 · đọc tài liệu · đúng với trạng thái mà nhiều nơi tự phát sự kiện (tutorial, popup, trình diễn)
+**Thấy:** Plan cho hệ gợi ý dừng đếm bằng cờ bật ở sự kiện bắt đầu, tắt ở sự kiện kết thúc của tutorial; review lần theo mọi nơi phát: một luồng thoát sớm chỉ phát bắt đầu (cờ kẹt bật, gợi ý không bao giờ hiện), các luồng cùng loại khác không phát gì (cờ không bật). **Vì:** mỗi nơi phát tự lo cặp của nó; đường thoát sớm, ngoại lệ, huỷ không đi qua lệnh phát kết thúc, và không ai sở hữu trạng thái.
+**Làm:** hỏi trạng thái từ chủ của nó — service bật đồng bộ lúc bắt đầu, tắt trong `finally`; chủ chưa có thì thêm cờ ở chủ, không dựng lại từ sự kiện. Buộc dùng sự kiện thì grep mọi nơi phát và soát từng đường ra (return, ngoại lệ, huỷ) có phát kết thúc.
+
+### Lọc ký tự không nhìn thấy mà dấu ngắt mềm lọt qua
+`2026-12` · vấp 1 · đã đo · đúng với Mono của Unity 6000.0
+**Thấy:** `char.GetUnicodeCategory` trả `DashPunctuation` cho U+00AD, nên phép lọc `Format` bỏ sót; U+200B thì đúng. **Vì:** `char` dùng bảng Latin-1 riêng, lệch Unicode.
+**Làm:** gọi `CharUnicodeInfo.GetUnicodeCategory` (trả `Format`), và cho U+00AD một ca test.

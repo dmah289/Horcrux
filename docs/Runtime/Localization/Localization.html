@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Localization</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#0d1117;--bg2:#161b22;--bg3:#1c2333;--bg4:#242d3a;--tx:#e6edf3;--tx2:#8b949e;--tx3:#484f58;--ac:#58a6ff;--ac2:#bc8cff;--gr:#3fb950;--or:#d29922;--rd:#f85149;--bd:#30363d;--r:10px;--mono:'JetBrains Mono','Fira Code',Consolas,monospace;--sans:'Inter','Segoe UI',system-ui,sans-serif}
+html{scroll-behavior:smooth;background:var(--bg);color:var(--tx);font:16px/1.65 var(--sans)}
+body{background:var(--bg);overflow-x:hidden}
+a{color:var(--ac);text-decoration:none}a:hover{text-decoration:underline}
+#header{max-width:960px;margin:0 auto;padding:3.5rem 1rem 1.5rem;border-bottom:1px solid var(--bd)}
+#header h1{font-size:clamp(2rem,5vw,2.8rem);font-weight:800;letter-spacing:-.03em;color:var(--ac)}
+#header .sub{color:var(--tx2);margin-top:.4rem}
+.badge{display:inline-block;margin:.8rem .4rem 0 0;padding:.25em .8em;border:1px solid var(--bd);border-radius:99px;font-family:var(--mono);font-size:.75rem;color:var(--tx2)}
+#toc{max-width:960px;margin:2rem auto 0;padding:0 1rem}
+#toc h2{font-size:1.15rem;border:none;margin-bottom:.6rem}
+#toc ol{columns:3;column-gap:2rem;padding-left:1.4em}
+#toc li{font-size:.9rem;margin-bottom:.25rem;break-inside:avoid}
+@media(max-width:760px){#toc ol{columns:2}}
+@media(max-width:480px){#toc ol{columns:1}}
+main{max-width:960px;margin:0 auto;padding:0 1rem 5rem}
+section{padding-top:3.2rem}
+h2{font-size:1.65rem;font-weight:700;letter-spacing:-.02em;margin-bottom:1.1rem;padding-bottom:.45rem;border-bottom:1px solid var(--bd)}
+h3{font-size:1.15rem;font-weight:600;margin:2rem 0 .8rem;color:var(--ac)}
+p,ul,ol{margin-bottom:.9rem}ul,ol{padding-left:1.3em}li{margin-bottom:.25rem}
+strong{color:var(--tx);font-weight:600}
+em{color:var(--ac2);font-style:normal}
+code{font-family:var(--mono);font-size:.86em;background:var(--bg3);padding:.1em .35em;border-radius:4px;overflow-wrap:anywhere}
+pre{background:var(--bg3);border:1px solid var(--bd);border-radius:var(--r);padding:1rem 1.1rem;margin:1rem 0;overflow-x:auto}
+pre code{background:none;padding:0;font-size:.83rem;line-height:1.6;overflow-wrap:normal}
+.tw{overflow-x:auto;margin:1rem 0}
+table{width:100%;border-collapse:collapse;font-size:.88rem}
+th{text-align:left;padding:.55rem .7rem;border-bottom:2px solid var(--bd);color:var(--ac);font-weight:600;vertical-align:bottom}
+td{padding:.5rem .7rem;border-bottom:1px solid var(--bd);vertical-align:top}
+tr:last-child td{border-bottom:none}
+.note{border-left:3px solid var(--ac);background:var(--bg2);padding:.85rem 1.1rem;border-radius:0 var(--r) var(--r) 0;margin:1.2rem 0;font-size:.92rem;color:var(--tx2)}
+.note strong{color:var(--ac)}
+.note.bad{border-left-color:var(--rd)}.note.bad strong{color:var(--rd)}
+.fig{background:var(--bg2);border:1px solid var(--bd);border-radius:var(--r);padding:1rem;margin:1.3rem 0;overflow-x:auto}
+.fig svg{display:block;width:100%;min-width:680px;height:auto}
+.fig .cap{font-family:var(--mono);font-size:.75rem;color:var(--ac2);text-transform:uppercase;letter-spacing:.07em;margin-bottom:.7rem}
+.steps{counter-reset:s;list-style:none;padding:0}
+.steps>li{counter-increment:s;position:relative;padding:0 0 1.2rem 2.6rem;border-left:2px solid var(--bd);margin-left:.9rem}
+.steps>li:last-child{border-left-color:transparent}
+.steps>li::before{content:counter(s);position:absolute;left:-.95rem;top:0;width:1.8rem;height:1.8rem;border-radius:50%;background:var(--ac);color:var(--bg);font-weight:700;font-size:.85rem;display:flex;align-items:center;justify-content:center}
+.steps>li>strong:first-child{display:block;margin-bottom:.4rem;color:var(--ac)}
+/* SVG */
+.sv-box{fill:var(--bg3);stroke:var(--bd);stroke-width:1.5}
+.sv-sdk{fill:var(--bg3);stroke:var(--ac);stroke-width:1.5}
+.sv-prj{fill:var(--bg3);stroke:var(--ac2);stroke-width:1.5}
+.sv-warn{fill:var(--bg3);stroke:var(--or);stroke-width:1.5}
+.sv-tb{fill:var(--tx);font:600 13px var(--sans)}
+.sv-s{fill:var(--tx2);font:11.5px var(--sans)}
+.sv-ln{stroke:var(--tx2);stroke-width:1.5;fill:none}
+footer{text-align:center;padding:2.5rem 1rem;color:var(--tx3);font-size:.82rem;border-top:1px solid var(--bd)}
+@media print{
+  :root{--bg:#fff;--bg2:#f6f8fa;--bg3:#f0f2f5;--bg4:#e6e9ee;--tx:#111;--tx2:#444;--tx3:#888;--bd:#ccc;--ac:#0b5cc2;--ac2:#7a3fc4;--gr:#1a7f37;--or:#9a6700;--rd:#c62828}
+  #toc{display:none}section{padding-top:1.5rem;break-inside:auto}.fig,table,pre{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<header id="header">
+  <h1>Localization</h1>
+  <p class="sub">Mỗi câu chữ có một key. Game đọc ngôn ngữ của máy rồi hiện đúng câu; câu chưa dịch thì hiện tiếng dự phòng.</p>
+  <span class="badge">Horcrux.Runtime.Abstractions.Localization</span>
+  <span class="badge">Phần chạy chờ gõ theo Plan</span>
+</header>
+
+<nav id="toc"><h2>Mục lục</h2><ol>
+  <li><a href="#kich-ban">Kịch bản</a></li>
+  <li><a href="#cach-dung">Cách dùng</a></li>
+  <li><a href="#truoc-khi-chay">Trước khi chạy</a></li>
+  <li><a href="#chon-ngon-ngu">Màn chọn ngôn ngữ</a></li>
+  <li><a href="#flow">Flow</a></li>
+  <li><a href="#luu-y">Lưu ý</a></li>
+</ol></nav>
+
+<main>
+
+<section id="kich-ban">
+  <h2>Kịch bản</h2>
+  <div class="tw"><table>
+    <thead><tr><th>Tình huống</th><th>Người chơi thấy</th><th>Console</th></tr></thead>
+    <tbody>
+      <tr><td>Máy đặt ngôn ngữ đã phát hành</td><td>Đúng ngôn ngữ đó ngay từ màn đầu tiên</td><td>—</td></tr>
+      <tr><td>Máy đặt ngôn ngữ không hỗ trợ, hoặc có mà chưa phát hành</td><td>Tiếng dự phòng</td><td>—</td></tr>
+      <tr><td>Một câu chưa dịch</td><td>Câu tiếng dự phòng, không ô trống</td><td><code>LogWarning</code></td></tr>
+      <tr><td>Key không có trong bảng</td><td>Tên key hiện trên màn</td><td><code>LogError</code></td></tr>
+      <tr><td>Bản dịch viết hỏng ngoặc của <code>{0}</code></td><td>Câu chưa điền số, game không dừng</td><td><code>LogError</code></td></tr>
+      <tr><td>Đổi ngôn ngữ lúc màn đang mở</td><td>Nhãn gắn <strong>Localized Text</strong> đổi ngay; chữ đặt bằng code đổi khi code nghe <code>LanguageChanged</code></td><td>—</td></tr>
+      <tr><td>Một dòng trong file chữ viết hỏng</td><td>Riêng câu đó lùi về tiếng dự phòng</td><td><code>LogError</code> kèm số dòng</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="cach-dung">
+  <h2>Cách dùng</h2>
+  <h3>Mỗi chữ một nơi quyết định</h3>
+  <div class="tw"><table>
+    <thead><tr><th>Chữ</th><th>Đặt</th></tr></thead>
+    <tbody>
+      <tr><td>Cố định trên prefab</td><td>Component <strong>Localized Text</strong></td></tr>
+      <tr><td>Theo dữ liệu: tên vật phẩm, lời giới thiệu</td><td>Ô <code>[LocKey]</code> trong config; code lấy câu theo key đó</td></tr>
+      <tr><td>Có số, đổi theo tình huống</td><td>Code gọi <code>Get</code> với key trong <code>LocKeys</code></td></tr>
+    </tbody>
+  </table></div>
+  <h3>Gọi từ code</h3>
+  <div class="tw"><table>
+    <thead><tr><th>Gọi</th><th>Khi nào</th></tr></thead>
+    <tbody>
+      <tr><td><code>ILocalizationService.Service.Get(string key)</code></td><td>Lấy một câu</td></tr>
+      <tr><td><code>Get(string key, params object[] args)</code></td><td>Câu có <code>{0}</code>, <code>{1}</code></td></tr>
+      <tr><td><code>bool TryGet(string key, out string text)</code></td><td>Key ghép lúc chạy, có thể chưa có trong bảng: trả <code>false</code>, không báo lỗi, nơi gọi hiện tên gốc</td></tr>
+      <tr><td><code>UniTask SetLanguageAsync(string languageCode, CancellationToken ct)</code></td><td>Màn chọn ngôn ngữ, cheat. Không lưu lựa chọn</td></tr>
+      <tr><td><code>event Action LanguageChanged</code></td><td>Đặt lại chữ của code khi màn đang mở</td></tr>
+    </tbody>
+  </table></div>
+  <h3>Sửa hay thêm câu</h3>
+  <ol class="steps">
+    <li><strong>Sửa CSV trong repo</strong>Mỗi dòng một key, mỗi ngôn ngữ một cột; <code>context</code> là lời dặn người dịch. Tên key dạng <code>menu.settings.title</code>.</li>
+    <li><strong>Kiểm bảng gốc</strong>Trong cửa sổ nhập. Dòng đỏ là lỗi chặn; bên dưới là từng ô sẽ đổi, chữ đang có → chữ mới.</li>
+    <li><strong>Nhập</strong>Ghi file chữ, <code>LocKeys</code> và font. Không sửa tay các file này: lần nhập sau ghi đè.</li>
+  </ol>
+</section>
+
+<section id="truoc-khi-chay">
+  <h2>Trước khi chạy</h2>
+  <p>Dựng từ 0 theo thứ tự. Chốt danh sách ngôn ngữ và font trước khi dịch.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Bước</th><th>Thiếu thì</th></tr></thead>
+    <tbody>
+      <tr><td><strong>1. Lớp nối công cụ nhập</strong><br>Trong assembly Editor của game: lớp con của <code>ALocalizationImportProject</code> và của <code>ALocalizationImportWindow</code>, theo bảng ở <code>docs/Editor/LocalizationImport.md</code></td>
+          <td>Thiếu <code>[MenuItem]</code>: không có đường mở cửa sổ nhập.</td></tr>
+      <tr><td><strong>2. Bảng chữ</strong><br>Cửa sổ nhập › <strong>Thêm dòng còn thiếu</strong> tạo CSV. Thêm dòng, <strong>Kiểm bảng gốc</strong>, <strong>Nhập</strong></td>
+          <td>Thêm câu thẳng vào file <code>.txt</code>: lần nhập sau mất câu đó, có cảnh báo "nhập là mất".</td></tr>
+      <tr><td><strong>3. Config</strong><br>Create › <strong>Horcrux</strong> › <strong>Localization Config</strong>. Mỗi ngôn ngữ một dòng trong <strong>Languages</strong>: <strong>Code</strong>, <strong>System Languages</strong>, <strong>Text File</strong>, <strong>Is Released</strong>; <strong>Fallback Code</strong> là một Code trong danh sách</td>
+          <td><strong>Fallback Code</strong> sai: <code>LogError</code>, mọi chữ hiện tên key.<br><strong>Text File</strong> trống: <code>LogError</code>, ngôn ngữ đó hiện tiếng dự phòng; là ngôn ngữ dự phòng thì mọi chữ hiện tên key.<br><strong>System Languages</strong> thiếu một giá trị: máy đó hiện tiếng dự phòng, không log. Tiếng Trung có ba giá trị.<br><strong>Is Released</strong> tắt: người chơi thấy tiếng dự phòng, không log.</td></tr>
+      <tr><td><strong>4. Service</strong><br>Scene đầu tiên, dưới object sống suốt phiên: object con có <strong>Localization Service</strong>, ô <strong>Config</strong> trỏ config trên</td>
+          <td><strong>Config</strong> trống: mọi chữ hiện tên key.<br>Thiếu object, hoặc Play thẳng scene khác: code gọi ném <code>NullReferenceException</code>; nhãn giữ câu gõ sẵn, trên máy thật không log.</td></tr>
+      <tr><td><strong>5. Font</strong><br>Ngôn ngữ mà font chính không đủ chữ: khai font cắt, kéo vào ô <strong>Fallback Stack</strong></td>
+          <td><strong>Fallback Stack</strong> trống, hoặc nhãn trỏ bộ font khác: ô vuông, không log.</td></tr>
+      <tr><td><strong>6. Nhãn</strong><br>Trên object có UniText, Add <strong>Localized Text</strong>, bấm ô <strong>Key</strong> để tìm. Giữ câu gõ sẵn trong UniText</td>
+          <td><strong>Text</strong> hoặc <strong>Key</strong> trống: <code>LogError</code>, nhãn giữ câu gõ sẵn ở mọi ngôn ngữ.<br>Key không có trong bảng: tên key hiện trên màn.</td></tr>
+      <tr><td><strong>7. Test của dự án</strong><br>Một class gọi <code>LocKeyAudit</code>, <code>LocalizationAudit</code>, <code>LabelFitAudit</code>. Viết trước khi gắn key hàng loạt</td>
+          <td>Key trống, font thiếu chữ, chữ co nhỏ chỉ lộ trên màn của người chơi dùng đúng ngôn ngữ đó.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="chon-ngon-ngu">
+  <h2>Màn chọn ngôn ngữ</h2>
+  <p>Hệ không giữ lựa chọn của người chơi. Game làm ba việc:</p>
+  <ol class="steps">
+    <li><strong>Lưu</strong>Mã người chơi chọn vào save của game. Chuỗi rỗng là <em>theo máy</em>.</li>
+    <li><strong>Áp lại lúc mở game</strong>Sau khi save đã nạp, trước khi màn đầu tiên hiện: có mã thì gọi <code>SetLanguageAsync</code>.</li>
+    <li><strong>Đổi khi bấm</strong>Lưu mã rồi gọi <code>SetLanguageAsync</code>. Chọn <em>theo máy</em> thì gọi với <code>config.FindForDevice(Application.systemLanguage).Code</code>.</li>
+  </ol>
+  <div class="tw"><table>
+    <thead><tr><th>Chỗ dễ sai</th><th>Làm</th></tr></thead>
+    <tbody>
+      <tr><td>Danh sách hiện cả ngôn ngữ đang dịch dở</td><td>Lọc <code>config.Languages</code> theo <code>IsReleased</code></td></tr>
+      <tr><td>Người lỡ chọn nhầm không đọc được đường về</td><td>Ghi mỗi ngôn ngữ bằng chính nó: <code>Deutsch</code>, <code>日本語</code>. Đặt ở ô của màn chọn, không đặt trong bảng chữ</td></tr>
+      <tr><td>Bản cập nhật bỏ ngôn ngữ người chơi đã chọn</td><td><code>SetLanguageAsync</code> giữ ngôn ngữ máy và báo <code>LogError</code>; muốn im lặng thì hỏi <code>config.Find</code> trước</td></tr>
+    </tbody>
+  </table></div>
+  <p>Chữ đặt bằng code trên màn có thể đang mở lúc đổi:</p>
+<pre><code>private void OnEnable()
+{
+    _localization.LanguageChanged += ShowTexts;
+    ShowTexts();
+}
+
+private void OnDisable() =&gt; _localization.LanguageChanged -= ShowTexts;
+
+private void ShowTexts() =&gt; scoreLabel.Text = _localization.Get(LocKeys.ResultScore, _score);</code></pre>
+</section>
+
+<section id="flow">
+  <h2>Flow</h2>
+  <div class="fig"><div class="cap">Từ bảng chữ tới màn hình</div>
+  <svg viewBox="0 0 900 330" role="img" aria-label="CSV trong repo qua công cụ nhập thành file chữ, qua LocalizationConfig vào LocalizationService, rồi tới LocalizedText và code">
+    <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="#8b949e"/></marker></defs>
+    <rect class="sv-prj" x="10" y="40" width="170" height="66" rx="8"/><text class="sv-tb" x="26" y="68">File chữ</text><text class="sv-s" x="26" y="90">mỗi ngôn ngữ một file</text>
+    <rect class="sv-warn" x="10" y="210" width="230" height="66" rx="8"/><text class="sv-tb" x="26" y="238">CSV trong repo</text><text class="sv-s" x="26" y="260">kiểm rồi nhập, trong Editor</text>
+    <path class="sv-ln" d="M95 210V108" marker-end="url(#a)"/><text class="sv-s" x="106" y="165">hết lỗi chặn mới ghi</text>
+    <rect class="sv-prj" x="240" y="40" width="190" height="66" rx="8"/><text class="sv-tb" x="256" y="68">LocalizationConfig</text><text class="sv-s" x="256" y="90">chọn theo ngôn ngữ máy</text>
+    <rect class="sv-sdk" x="490" y="30" width="210" height="86" rx="8"/><text class="sv-tb" x="506" y="58">LocalizationService</text><text class="sv-s" x="506" y="80">bảng hiện tại</text><text class="sv-s" x="506" y="99">thiếu thì bảng dự phòng</text>
+    <rect class="sv-warn" x="740" y="40" width="150" height="66" rx="8"/><text class="sv-tb" x="756" y="68">Màn chọn, cheat</text><text class="sv-s" x="756" y="90">đổi ngôn ngữ</text>
+    <rect class="sv-sdk" x="350" y="210" width="190" height="66" rx="8"/><text class="sv-tb" x="366" y="238">LocalizedText</text><text class="sv-s" x="366" y="260">nhãn trên prefab</text>
+    <rect class="sv-prj" x="650" y="210" width="190" height="66" rx="8"/><text class="sv-tb" x="666" y="238">Code</text><text class="sv-s" x="666" y="260">câu có số, theo dữ liệu</text>
+    <path class="sv-ln" d="M180 73H238" marker-end="url(#a)"/><path class="sv-ln" d="M430 73H488" marker-end="url(#a)"/><path class="sv-ln" d="M740 73H702" marker-end="url(#a)"/>
+    <path class="sv-ln" d="M540 116 455 208" marker-end="url(#a)"/><path class="sv-ln" d="M650 116 735 208" marker-end="url(#a)"/>
+    <text class="sv-s" x="330" y="165">câu chữ + báo đổi ngôn ngữ</text><text class="sv-s" x="712" y="165">câu chữ + báo đổi</text>
+    <text class="sv-s" x="10" y="318">Tra theo thứ tự: ngôn ngữ hiện tại → tiếng dự phòng → chính tên key.</text>
+  </svg></div>
+</section>
+
+<section id="luu-y">
+  <h2>Lưu ý</h2>
+  <div class="note bad"><strong>Một nhãn, một nguồn chữ.</strong> Nhãn đã có <code>LocalizedText</code> thì chữ gán bằng code không bao giờ hiện.</div>
+  <div class="note bad"><strong>Trong scene đầu tiên, gọi <code>Get</code> từ <code>Start</code>, không từ <code>Awake</code>.</strong> Lúc <code>Awake</code> bảng chữ có thể chưa đọc, chữ ra tên key.</div>
+  <div class="note bad"><strong>Chữ chỉ có lúc chạy phải khai font tay.</strong> Giá trong store, tên người chơi không nằm trong bảng, nên công cụ không biết font cần ký tự nào.</div>
+  <div class="note"><strong>Đổi tên key</strong> thì prefab, config còn giữ tên cũ. Chạy test <code>LocKeyAudit</code> sau khi nhập.</div>
+  <div class="note"><strong>Sửa câu gốc trong bảng</strong> không đổi câu gõ sẵn trong prefab. Câu gõ sẵn chỉ hiện khi Play không qua scene đầu tiên.</div>
+  <div class="note"><strong>Tracking, save giữ tên gốc</strong>, không lấy từ bảng chữ: tên gửi đi không được đổi theo ngôn ngữ.</div>
+</section>
+
+</main>
+<footer>Localization · Horcrux.Runtime.Abstractions.Localization</footer>
+</body>
+</html>

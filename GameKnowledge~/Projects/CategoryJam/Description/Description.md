@@ -10,7 +10,7 @@ người chơi gặp.
 ## Mục lục
 
 <!-- knowledge_html.py dựng mục này từ file vai trò; không sửa tay -->
-- [`Art2D`](../Art2D.md) · 12 khối
+- [`Art2D`](../Art2D.md) · 13 khối
   - Hai màn giới thiệu cùng chen vào đầu một level — vật cản mới và công cụ mới
   - Màn giới thiệu chỉ để xem, không có bước tiếp theo — cách đóng
   - Câu mô tả luật trên popup giới thiệu — giọng câu và ai chốt nội dung
@@ -23,6 +23,7 @@ người chơi gặp.
   - Vật nhấc khỏi bàn — bóng nằm lại chỗ cũ để đọc ra độ cao
   - Tile đang giấu thông tin — lớp che phủ cả mặt, tan đi khi lộ
   - Hai vật buộc đi cùng nhau mà vẫn là hai vật — dính bằng chất dẻo ở khe, giữ khía tách
+  - Popup mời hồi sinh phủ dim gần đen — xem bàn bằng giữ, chữ hướng dẫn ở khoảng dim trống dưới panel
 - [`VFX`](../VFX.md) · 8 khối
   - Vầng sáng giới thiệu vật cản khác màu VFX phần thưởng
   - Hiệu ứng giới thiệu bị vỡ ảnh, mờ — đổi Spine sang hạt
@@ -39,11 +40,12 @@ người chơi gặp.
   - Anim của vật cản lặp nhiều lần mỗi level — gọn để giữ nhịp chơi
   - Vật của booster tween bằng code trông cứng, không hồn — chuyển sang anim khung xương của hoạ sĩ
   - Nhả nhiều vật từ một booster tự động — mỗi vật một lượt diễn trọn, không gộp loạt
-- [`GameDesign`](../GameDesign.md) · 5 khối
+- [`GameDesign`](../GameDesign.md) · 6 khối
   - Chữ luật trên màn giới thiệu vật cản sai với luật thật
   - Mốc báo thắng — lúc không còn đường thua, không phải lúc trình diễn xong
   - Vật cuối của level — vật về đích sau cùng, không phải vật người chơi chạm sau cùng
   - Booster làm hộ người chơi phần việc tự động — vật đại diện chỉ lộ khi đang làm việc
   - Chỗ đặt vật chứa tile lấy từ thanh chờ — bên nào của thanh
+  - Thua vì không nhận ra tile thuộc category nào, popup hồi sinh che mất bàn — giữ để nhìn lại bàn trước khi chọn
 - [`Audio`](../Audio.md) · 1 khối
   - Âm của vật cuối — vào đúng nhịp lắc, kéo dài phủ cả chuỗi kết

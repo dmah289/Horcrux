@@ -315,7 +315,7 @@ def select(project, tests):
     for fail_file in (project / "Library" / "HorcruxVerify").glob("*.fail"):
         for line in fail_file.read_text(encoding="utf8").splitlines()[1:]:
             if line.startswith("+"):
-                by_asm[fail_file.stem].add(line[1:].split("(")[0].rsplit(".", 1)[0])
+                by_asm[fail_file.stem].add(line[1:].split("\t")[0].split("(")[0].rsplit(".", 1)[0])
                 pending += 1
     out = [("note", "%d file đổi từ mốc, %d file code bị chạm%s" % (
         len(changed), len(seen), ", %d fail mới chạy lại" % pending if pending else ""))]

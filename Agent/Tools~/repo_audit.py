@@ -1,11 +1,17 @@
-"""Kiểm kê file của repo git và thư mục ngoài git: ai đọc nó, commit cuối, từ vựng cấm, đoạn viết hai nơi — cho một đợt dọn repo.
+"""Kiểm kê file của repo git và thư mục ngoài git: ai đọc nó, commit cuối, từ vựng cấm, đoạn viết hai nơi, trang
+`.html` lệch bản `.md` — cho một đợt dọn repo.
 
     python -X utf8 -I repo_audit.py inventory --words <words.json> --repo <dir> [--repo <dir> ...]
                                     [--outside <dir> ...] [--cite <đường dẫn>=<regex> ...] [--out <file.tsv>]
     python -X utf8 -I repo_audit.py vocab --words <words.json> --repo <dir>
     python -X utf8 -I repo_audit.py dupes --repo <dir> [--repo <dir> ...] [--glob <glob>] [--skip <glob>]
                                     [--extra <file.jsonl>:<trường>[,<trường>]] [--threshold 0.5]
+    python -X utf8 -I repo_audit.py pages <trang.html | thư mục> ...
     python -X utf8 -I repo_audit.py selftest
+
+`pages` so mỗi trang `.html` với file `.md` cùng tên cạnh nó: chuỗi trong `<code>` không có trong `.md`, mục lục
+(`href="#…"`) trỏ `id` không tồn tại, `<section id>` không có trong mục lục, và ký tự vô hình nằm thẳng trong hai file.
+Mã thoát 1 khi có lỗi, dòng cuối `trang: n · lỗi: k`.
 
 `dupes` cắt file Markdown trong git thành đơn vị (đoạn văn, mục danh sách, hàng bảng; bỏ khối code) và in cặp đơn vị
 có tỉ lệ bộ ba từ chung trên đơn vị ngắn hơn ≥ ngưỡng — ứng viên "một điều viết hai nơi" để người dọn phân xử. `--extra`
@@ -28,6 +34,7 @@ lý do}]: miễn từng chỗ, có lý do. Glob theo `fnmatch`, `*` khớp cả 
 """
 import argparse
 import fnmatch
+import html
 import json
 import os
 import re
@@ -421,6 +428,79 @@ def cmd_dupes(args):
     return 0
 
 
+CODE = re.compile(r"<code\b[^>]*>(.*?)</code>", re.S)
+PRE = re.compile(r"<pre\b.*?</pre>", re.S)
+TAG = re.compile(r"<[^>]+>")
+ANY_ID = re.compile(r"""\bid=["']([^"']+)["']""")
+SECTION_ID = re.compile(r"""<section\b[^>]*\bid=["']([^"']+)["']""")
+TOC_LINK = re.compile(r"""\bhref=["']#([^"']+)["']""")
+INVISIBLE = {0x00A0: "NBSP", 0x00AD: "SHY", 0x200B: "ZWSP", 0xFEFF: "BOM"}
+
+
+def page_errors(page, source):
+    """Lỗi của một trang so với bản `.md` nguồn. Khối `<pre>` bỏ qua: đó là đoạn mẫu, không phải tên để tra lại."""
+    plain = lambda s: " ".join(html.unescape(TAG.sub("", s)).split())
+    known = " ".join(source.split())
+    codes = dict.fromkeys(plain(c) for c in CODE.findall(PRE.sub("", page)))
+    errors = [f"<code> không có trong .md: {c}" for c in codes if c not in known]
+    ids, links = set(ANY_ID.findall(page)), set(TOC_LINK.findall(page))
+    errors += [f"href trỏ id không tồn tại: #{i}" for i in sorted(links - ids)]
+    errors += [f"section không có trong mục lục: #{i}" for i in SECTION_ID.findall(page) if i not in links]
+    return errors
+
+
+def invisible_errors(text):
+    body = text[1:] if text.startswith("\ufeff") else text  # BOM đầu file là hợp lệ
+    return [f"dòng {n}: ký tự vô hình {INVISIBLE[ord(c)]}, viết dạng escape hay entity"
+            for n, line in enumerate(body.split("\n"), 1) for c in line if ord(c) in INVISIBLE]
+
+
+def cmd_pages(args):
+    pages = []
+    for p in args.path:
+        if os.path.isdir(p):
+            for base, dirs, names in os.walk(p):
+                dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+                pages += [os.path.join(base, n) for n in sorted(names) if n.endswith(".html")]
+        else:
+            pages.append(p)
+    count = 0
+    for path in pages:
+        source_path = os.path.splitext(path)[0] + ".md"
+        with open(path, encoding="utf-8") as f:
+            page = f.read()
+        errors = [(path, x) for x in invisible_errors(page)]
+        if os.path.exists(source_path):
+            with open(source_path, encoding="utf-8") as f:
+                source = f.read()
+            errors += [(path, x) for x in page_errors(page, source)] + [(source_path, x) for x in invisible_errors(source)]
+        else:
+            errors.append((path, "không có file .md cùng tên"))
+        for where, x in errors:
+            print(f"{where.replace(os.sep, '/')}: {x}")
+        count += len(errors)
+    print(f"trang: {len(pages)} · lỗi: {count}")
+    return 1 if count or not pages else 0
+
+
+def selftest_pages():
+    """Trang khớp thì sạch; mỗi kiểu lệch ra đúng một lỗi của kiểu đó."""
+    source = "Gọi `List<int>\nGet()` rồi đọc `Value`.\n"  # tên ngắt dòng giữa chừng trong .md
+    page = ('<a href="#a">A</a><section id="a"><code class="k">List&lt;int&gt; Get()</code> <code>Value</code>'
+            '<pre><code>var x = Other();</code></pre></section>')
+    cases = [
+        ("khớp", page, []),
+        ("tên lạ trong code", page.replace("<code>Value", "<code>Valeu"), ["<code> không có trong .md: Valeu"]),
+        ("mục lục trỏ hụt", page.replace('href="#a"', 'href="#b"'),
+         ["href trỏ id không tồn tại: #b", "section không có trong mục lục: #a"]),
+        ("section thiếu mục lục", page + '<section id="c"></section>', ["section không có trong mục lục: #c"]),
+    ]
+    bad = [f"pages · {name}: {page_errors(p, source)}" for name, p, want in cases if page_errors(p, source) != want]
+    if len(invisible_errors("\ufeffa\nb\u200bc")) != 1 or "dòng 2" not in invisible_errors("\ufeffa\nb\u200bc")[0]:
+        bad.append("pages · ký tự vô hình: BOM đầu file phải qua, ZWSP ở dòng 2 phải đỏ")
+    return bad
+
+
 def selftest_dupes(tmp):
     """Đoạn viết lại vài chữ ở file khác phải ra một cặp; khối code, chữ khuôn lặp mọi file, hàng jsonl không ai chép thì không."""
     repo = os.path.join(tmp, "d")
@@ -536,6 +616,7 @@ def selftest():
         if code != 0:
             bad.append("vocab: đối chứng sạch vẫn đỏ")
         bad += selftest_dupes(tmp)
+        bad += selftest_pages()
         for b in bad:
             print("ĐỎ", b)
         print("selftest: " + ("đỏ" if bad else "xanh"))
@@ -564,10 +645,14 @@ def main():
     p.add_argument("--min-shingles", type=int, default=8)
     p.add_argument("--common", type=int, default=12)
     p.add_argument("--limit", type=int, default=400)
+    p = sub.add_parser("pages")
+    p.add_argument("path", nargs="+", help="trang .html, hay thư mục quét mọi .html trong đó")
     sub.add_parser("selftest")
     args = ap.parse_args()
     if args.cmd == "selftest":
         return selftest()
+    if args.cmd == "pages":
+        return cmd_pages(args)
     if args.cmd == "dupes":
         args.glob = args.glob or ["*.md"]
         return cmd_dupes(args)

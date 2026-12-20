@@ -1,4 +1,5 @@
-"""Kiểm bộ Agent/ của Horcrux: con trỏ, định nghĩa, trần kích thước, tên dự án lọt vào Horcrux (NT8), mục
+"""Kiểm bộ Agent/ của Horcrux: con trỏ, định nghĩa, trần kích thước (cả mỗi mục `## ` của `reference.md`), tên dự án,
+đường dẫn máy và type, namespace của code dự án lọt vào Horcrux (NT8), asmdef Horcrux tham chiếu asmdef dự án (NT4), mục
 developer-only, nội dung so với mốc, và chỗ nối với phần mở rộng dự án đã đăng ký (`SETUP.md` › Phần mở rộng): tên rule,
 skill không trùng, con trỏ và bảng chỉ dẫn của nó trúng đích, rồi lệnh kiểm riêng của nó.
 `all` còn in cảnh báo `CÓ THỂ ĐÃ NÂNG` (không tính lỗi) cho khối memory mà câu Làm phần lớn đã có ở luật, tra cứu hay tài
@@ -7,6 +8,7 @@ liệu công cụ cùng miền — khối nâng rồi mà chưa xoá; đối chi
     python -X utf8 -I check_agent.py all [--base <git-ref>] [--own]
     python -X utf8 -I check_agent.py preserve <git-ref>
     python -X utf8 -I check_agent.py meta
+    python -X utf8 -I check_agent.py selftest
     python -X utf8 -I check_agent.py memory drop <file> "<đầu tiêu đề>" ... [--dry-run]
     python -X utf8 -I check_agent.py memory move <từ> <tới> "<đầu tiêu đề>" ... [--dry-run]
 
@@ -30,17 +32,19 @@ import uuid
 AGENT = pathlib.Path(__file__).resolve().parent.parent
 HORCRUX = AGENT.parent
 RULES = ["workflow", "reuse-gate", "code-design", "async-presentation", "editor-first", "math-physics", "data-integrity", "docs", "lessons"]
-SKILLS = ["feel-tune", "build-size", "compile-check", "ui-reskin", "demo-compare", "merge-audit", "changelog", "role-learn"]
+SKILLS = ["feel-tune", "build-size", "compile-check", "ui-reskin", "demo-compare", "merge-audit", "changelog", "localize", "role-learn"]
 # Đầu phiên chỉ đọc horcrux.md; WORK là hàng bảng chỉ dẫn của mọi việc tạo, sửa (đọc theo việc, không đọc sẵn).
 ALWAYS = []
 WORK = ["workflow", "reuse-gate"]
-CEIL = {"horcrux": 19 * 1024, "rule": 13 * 1024, "skill": 8 * 1024, "memory": 9 * 1024, "knowledge": 16 * 1024}
+CEIL = {"horcrux": 19 * 1024, "rule": 13 * 1024, "skill": 8 * 1024, "memory": 9 * 1024, "knowledge": 16 * 1024,
+        "section": 4 * 1024}
 # Kho tri thức vai trò (`role-learn`): `Projects/` mang từ vựng dự án theo thiết kế — ngoại lệ duy nhất của NT8.
 KNOWLEDGE = HORCRUX / "GameKnowledge~"
 DEV_START, DEV_END = "<!-- DEVELOPER-ONLY: START", "<!-- DEVELOPER-ONLY: END -->"
 LABEL = re.compile(
     r"^`\d{4}-\d{2}` · vấp \d+ · (đã đo|đọc tài liệu|suy luận|chuyển sang, chưa kiểm lại)( · đúng với .+)?$")
-POINTER = re.compile(r"`([a-z-]+)` › (tra cứu › )?(`?[^\s,.;:)·|(]+(?: [^\s,.;:)·|(]+)?)")
+# Mục là chuỗi trong backtick (`.md`) hoặc tối đa hai từ trơn; từ thứ hai có thể là chữ của câu chứa con trỏ.
+POINTER = re.compile(r"`([a-z-]+)` › (tra cứu › )?(`[^`]+`|[^\s,.;:)·|(`]+(?: [^\s,.;:)·|(`]+)?)")
 
 
 def read(p):
@@ -116,10 +120,22 @@ def pointer_errors(where, text):
             target = ref_file(name) if ref else main_file(name)
             if not target.exists():
                 print("KHÔNG CÓ FILE", where, i, m.group(0)); bad += 1; continue
-            first = sec.split(" ")[0]
-            if not any(h.startswith(sec) or h.startswith(first) for h in headings(target)):
+            if not section_found(sec, headings(target)):
                 print("KHÔNG CÓ MỤC", where, i, m.group(0)); bad += 1
     return bad
+
+
+def section_found(sec, heads):
+    """Mục `sec` khớp một tiêu đề khi trùng tên mục (phần trước " — ", bỏ backtick), là đầu tên mục trọn từ, hoặc từ đầu
+    của `sec` trùng trọn tên mục (từ thứ hai là chữ của câu). Không khớp theo nửa từ hay theo riêng từ đầu."""
+    if not sec:
+        return False
+    first = sec.split(" ")[0]
+    for h in heads:
+        name = h.replace("`", "").split(" — ")[0].strip()
+        if name == sec or name.startswith(sec + " ") or name == first:
+            return True
+    return False
 
 
 def check_pointers():
@@ -236,7 +252,33 @@ def check_sizes():
         bad += 1 if over else 0
         print(f"{size:7d} {'ĐẦU PHIÊN' if first else '         '} {'VƯỢT TRẦN' if over else ''} {rel}")
     print("đọc đầu phiên:", always)
-    return bad + check_knowledge_sizes()
+    return bad + check_section_sizes() + check_knowledge_sizes()
+
+
+def sections(text):
+    """[(tên mục `## `, byte LF)] của một file Markdown; phần trước mục đầu không tính."""
+    out, name, buf = [], None, []
+    for line in text.replace("\r\n", "\n").split("\n"):
+        if line.startswith("## "):
+            if name is not None:
+                out.append((name, len("\n".join(buf).encode())))
+            name, buf = line[3:].strip(), [line]
+        elif name is not None:
+            buf.append(line)
+    if name is not None:
+        out.append((name, len("\n".join(buf).encode())))
+    return out
+
+
+def check_section_sizes():
+    """`reference.md` không đọc cả file mà đọc một mục theo bảng Tra cứu: trần đặt trên mỗi mục `## `."""
+    bad = 0
+    for n in RULES + SKILLS:
+        if ref_file(n).exists():
+            for name, size in sections(read(ref_file(n))):
+                if size > CEIL["section"]:
+                    print(f"{size:7d}           VƯỢT TRẦN MỤC {ref_file(n).relative_to(AGENT)} › {name}"); bad += 1
+    return bad
 
 
 def check_knowledge_sizes():
@@ -409,6 +451,91 @@ def check_leaks():
     return bad
 
 
+DECL = re.compile(r"\b(?:class|struct|interface|enum|record)\s+([A-Z][A-Za-z0-9_]*)")
+USES_HORCRUX = re.compile(r"\busing\s+(?:static\s+)?Horcrux\b|\bHorcrux\.[A-Z]")
+
+
+def load_asmdef(path):
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return None
+    meta = path.with_name(path.name + ".meta")
+    m = re.search(r"^guid: *([0-9a-f]+)", read(meta), re.M) if meta.exists() else None
+    return {"path": path, "name": data.get("name", path.stem), "root": data.get("rootNamespace") or "",
+            "refs": set(data.get("references") or []), "guid": m.group(1) if m else None}
+
+
+def project_code(project, horcrux):
+    """Code riêng của dự án — thứ NT8 cấm Horcrux gọi tên, NT4 cấm Horcrux phụ thuộc: asmdef ngoài Horcrux có tham chiếu
+    một assembly Horcrux, và file `.cs` không thuộc asmdef nào mà dùng namespace Horcrux. Code bên thứ ba không phụ thuộc
+    Horcrux nên không vào, dù nằm ở thư mục nào. Trả (asmdef của Horcrux, asmdef của dự án, file `.cs` của dự án)."""
+    assets = project / "Assets"
+    asms = [a for a in (load_asmdef(p) for p in sorted(assets.rglob("*.asmdef"))) if a]
+    own = [a for a in asms if horcrux in a["path"].parents]
+    keys = {a["name"] for a in own} | {f"GUID:{a['guid']}" for a in own if a["guid"]}
+    proj = [a for a in asms if horcrux not in a["path"].parents and a["refs"] & keys]
+    dirs = {a["path"].parent: a for a in asms}
+    files = []
+    for f in sorted(assets.rglob("*.cs")):
+        if horcrux in f.parents:
+            continue
+        owner = next((dirs[d] for d in f.parents if d in dirs), None)
+        if (owner in proj) if owner else bool(USES_HORCRUX.search(f.read_text(encoding="utf-8", errors="replace"))):
+            files.append(f)
+    return own, proj, files
+
+
+def horcrux_text_files(horcrux):
+    knowledge = horcrux / "GameKnowledge~" / "Projects"
+    for f in sorted(horcrux.rglob("*")):
+        rel = f.relative_to(horcrux)
+        if f.suffix in LEAK_EXT and not any(p.startswith(".") or p in ("Library", "__pycache__") for p in rel.parts) \
+                and knowledge not in f.parents:
+            yield f, rel
+
+
+def type_leaks(project, horcrux):
+    """[(file, dòng, tên)] — type khai trong code dự án (≥ hai từ ghép, không trùng type Horcrux tự khai) hay root
+    namespace của asmdef dự án mà text Horcrux gọi tên."""
+    own, proj, files = project_code(project, horcrux)
+    names = {n for f in files for n in DECL.findall(f.read_text(encoding="utf-8", errors="replace"))
+             if len(re.findall(r"[A-Z][a-z0-9]+", n)) >= 2}
+    names -= {n for f in horcrux.rglob("*.cs") for n in DECL.findall(f.read_text(encoding="utf-8", errors="replace"))}
+    names |= {a["root"] for a in proj if len(a["root"]) >= 5}
+    if not names:
+        return []
+    pat = re.compile(r"(?<![A-Za-z0-9_])(" + "|".join(sorted(map(re.escape, names), key=len, reverse=True)) + r")(?![A-Za-z0-9_])")
+    out = []
+    for f, rel in horcrux_text_files(horcrux):
+        for i, line in enumerate(f.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            out += [(rel, i, n) for n in sorted({m.group(1) for m in pat.finditer(line)})]
+    return out
+
+
+def dependency_errors(project, horcrux):
+    """[(asmdef Horcrux, tham chiếu)] — NT4: phụ thuộc một chiều dự án → Horcrux; asmdef Horcrux không tham chiếu asmdef dự án."""
+    own, proj, _ = project_code(project, horcrux)
+    keys = {a["name"]: a["name"] for a in proj} | {f"GUID:{a['guid']}": a["name"] for a in proj if a["guid"]}
+    return [(a["path"].relative_to(horcrux), keys[r]) for a in own for r in sorted(a["refs"]) if r in keys]
+
+
+def check_project_coupling():
+    if not PROJECT:
+        return 0
+    bad, warn = 0, collections.Counter()
+    for rel, i, name in type_leaks(PROJECT, HORCRUX):
+        if rel.parts[0] in LEAK_WARN:
+            warn[rel.as_posix()] += 1
+        else:
+            print("TYPE DỰ ÁN TRONG HORCRUX", rel.as_posix(), i, name); bad += 1
+    for rel, ref in dependency_errors(PROJECT, HORCRUX):
+        print("HORCRUX PHỤ THUỘC DỰ ÁN", rel.as_posix(), ref); bad += 1
+    for path, n in sorted(warn.items()):
+        print(f"cảnh báo: {path} nhắc type dự án {n} dòng")
+    return bad
+
+
 # ---------- dọn memory ----------
 
 
@@ -506,9 +633,73 @@ def memory(args):
     return 0
 
 
+def selftest_coupling():
+    """Tám ca trên một dự án giả trong thư mục tạm: code dự án (asmdef tham chiếu Horcrux, `.cs` rời dùng Horcrux) bị gọi
+    tên thì đỏ; code bên thứ ba, type Horcrux tự khai thì không; asmdef Horcrux tham chiếu asmdef dự án bằng tên hay GUID
+    thì đỏ. Tên type ghép từ mảnh để chính file này không chứa nguyên văn."""
+    import tempfile
+    door, vendor, shared, loose = "Zq" + "ProjDoor", "Zq" + "VendorKnob", "Zq" + "SharedName", "Zq" + "LooseCrate"
+    files = {
+        "Assets/Horcrux/Runtime/hx.asmdef": '{"name": "hx.runtime"}',
+        "Assets/Horcrux/Runtime/hx.asmdef.meta": "guid: 11aa\n",
+        "Assets/Horcrux/Runtime/Own.cs": f"namespace Horcrux {{ class {shared} {{}} }}",
+        "Assets/Game/game.asmdef": '{"name": "game.main", "rootNamespace": "ZqGame", "references": ["GUID:11aa"]}',
+        "Assets/Game/game.asmdef.meta": "guid: 22bb\n",
+        "Assets/Game/Door.cs": f"class {door} {{}} class {shared} {{}}",
+        "Assets/Loose/Crate.cs": f"using Horcrux;\nclass {loose} {{}}",
+        "Assets/Vendor/v.asmdef": '{"name": "vendor.lib"}',
+        "Assets/Vendor/Knob.cs": f"class {vendor} {{}}",
+        "Assets/Horcrux/docs/A.md": f"gọi {door}, {vendor}, {shared}, {loose}, ZqGame.Sub\n",
+    }
+    fail = []
+    with tempfile.TemporaryDirectory() as tmp:
+        root = pathlib.Path(tmp)
+        for rel, text in files.items():
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / rel).write_text(text, encoding="utf-8")
+        hx = root / "Assets" / "Horcrux"
+        got = {n for _, _, n in type_leaks(root, hx)}
+        fail += [("type dự án lọt mà không đỏ", n) for n in (door, loose, "ZqGame") if n not in got]
+        fail += [("đỏ oan type không của dự án", n) for n in (vendor, shared) if n in got]
+        fail += [("phụ thuộc đỏ oan", dependency_errors(root, hx))] if dependency_errors(root, hx) else []
+        for ref in ("game.main", "GUID:22bb"):
+            (hx / "Runtime" / "hx.asmdef").write_text(json.dumps({"name": "hx.runtime", "references": [ref]}), encoding="utf-8")
+            fail += [("Horcrux phụ thuộc dự án mà không đỏ", ref)] if not dependency_errors(root, hx) else []
+    return fail
+
+
+def selftest():
+    """Phép chấm con trỏ và nhãn memory đỏ được trên ca sai, không đỏ oan trên ca đúng. Ca dựng trên tiêu đề giả, không
+    phụ thuộc nội dung luật hiện tại."""
+    heads = ["workflow — một việc", "Nghiệm thu", "Hỏi rõ", "Trần và đo", "Bất biến — fail sớm", "`.md` — tài liệu",
+             "Kỷ luật viết — mọi đầu ra", "Plan — để developer tự triển khai"]
+    ok = ["Nghiệm thu", "Hỏi rõ", "Trần và", "Trần", "Bất biến", ".md", "Kỷ luật", "Plan vào"]
+    bad = ["", "Nghiệm sai", "Hỏi lung", "Bất kỳ", "Trầ", ".khongco", "Kỷ viết", "Khôngcó", "fail sớm"]
+    labels_ok = ["`2026-12` · vấp 1 · đã đo", "`2026-11` · vấp 3 · suy luận · đúng với Windows"]
+    labels_bad = ["`2026-12` · vấp 1", "`2026-12` · vấp n · đã đo", "2026-12 · vấp 1 · đã đo", "`2026-12` · vấp 1 · đoán"]
+    sec = lambda t: POINTER.search(t).group(3).strip("`")
+    fail = [("đỏ oan", s) for s in ok if not section_found(s, heads)]
+    fail += [("xanh oan", s) for s in bad if section_found(s, heads)]
+    fail += [("bắt sai mục", t) for t, want in [("(`docs` › `.md`)", ".md"), ("`workflow` › Hỏi rõ, rồi", "Hỏi rõ"),
+                                                 ("`lessons` › Trần và đo", "Trần và")] if sec(t) != want]
+    secs = sections("đầu\n## A\nx\n## B\r\nyy\r\n")
+    fail += [("đo mục sai", secs)] if secs != [("A", len("## A\nx")), ("B", len("## B\nyy\n"))] else []
+    fail += [("nhãn đỏ oan", l) for l in labels_ok if not LABEL.match(l)]
+    fail += [("nhãn xanh oan", l) for l in labels_bad if LABEL.match(l)]
+    coupling = selftest_coupling()
+    fail += coupling
+    for kind, s in fail:
+        print(kind, repr(s))
+    n = len(ok) + len(bad) + 4 + len(labels_ok) + len(labels_bad) + 8
+    print(f"selftest: {n} ca · sai {len(fail)}")
+    return 1 if fail else 0
+
+
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")  # console Windows mặc định cp1252, không in được tiếng Việt
     cmd = sys.argv[1] if len(sys.argv) > 1 else "all"
+    if cmd == "selftest":
+        sys.exit(selftest())
     if cmd == "memory":
         sys.exit(memory(sys.argv[2:]))
     if cmd == "preserve":
@@ -516,7 +707,7 @@ if __name__ == "__main__":
     elif cmd == "meta":
         write_meta()
     else:
-        bad = check_pointers() + check_definitions() + check_sizes() + check_leaks() + check_extensions("--own" in sys.argv)
+        bad = check_pointers() + check_definitions() + check_sizes() + check_leaks() + check_project_coupling() + check_extensions("--own" in sys.argv)
         check_promoted()
         if "--base" in sys.argv:
             bad += check_dev_block(sys.argv[sys.argv.index("--base") + 1])

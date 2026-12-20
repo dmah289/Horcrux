@@ -1,7 +1,12 @@
 # BuildSize — byte của build Android nằm ở đâu
 
-Một lệnh đọc APK và hai báo cáo Unity sinh sẵn, in ra bảng để trả lời *vì sao build nặng* mà không mở Editor: nhóm nào trong APK
-chiếm bao nhiêu, bundle Addressables nào chứa asset gì, Java dex thuộc SDK nào, player data kéo asset nào vào. Cỡ `du` trên thư
+Hai công cụ:
+
+- `apk_report.py` đọc APK và hai báo cáo Unity sinh sẵn, in ra bảng để trả lời *vì sao build nặng* mà không mở Editor: nhóm nào trong APK
+  chiếm bao nhiêu, bundle Addressables nào chứa asset gì, Java dex thuộc SDK nào, player data kéo asset nào vào.
+- `AssetBuildSize` đo trong Editor **trước khi build game**: thêm asset này thì nặng bao nhiêu, asset này có nằm luôn trong Player không.
+
+Cỡ `du` trên thư
 mục `Assets/` không phải số của build: asset không được tham chiếu không vào build, còn một asset có thể vào hai lần.
 
 ## Ngữ cảnh đã chốt
@@ -11,7 +16,7 @@ mục `Assets/` không phải số của build: asset không được tham chi�
 | Người dùng | agent, khi developer hỏi build size; quy trình ở `Agent/Skills/build-size/SKILL.md` |
 | Đầu vào | APK đã build · `Library/com.unity.addressables/BuildReports/buildlayout_*.json` (Addressables ghi sau mỗi lần build content) · `%LOCALAPPDATA%/Unity/Editor/Editor.log` (khối `Build Report` sau mỗi lần build player) |
 | Ranh giới | tool chỉ **đo và quy nguồn**; kết luận gỡ cái gì là việc đọc code, asset, manifest sau đó. AAB chưa hỗ trợ: đổi cấu trúc thư mục, chưa có nhu cầu |
-| Chỗ đặt | `Editor/BuildSize/Tools~/apk_report.py`: thư mục đuôi `~` Unity không import, không vào build. Không có C# |
+| Chỗ đặt | `Editor/BuildSize/Tools~/apk_report.py`: thư mục đuôi `~` Unity không import, không vào build · `Editor/BuildSize/AssetBuildSize.cs`: assembly Editor |
 
 **Cố ý KHÔNG làm**
 
@@ -65,6 +70,26 @@ Chạy 1–2 giây cho APK 140 MB. Mọi cỡ là **nén** trừ khi bảng ghi 
 
 Lần đọc đầu: `--sections` đúng mục đang hỏi, `--top` nhỏ (12; dex 40).
 
+## `AssetBuildSize` — đo trong Editor
+
+Gọi từ eval ngoài Play (namespace `Horcrux.Editor.BuildSize`), hoặc từ test EditMode. Không cửa sổ, không ghi gì vào `Assets/`.
+
+| Member | Hợp đồng |
+|---|---|
+| `BundleBytes(params string[] assetPaths)` | cỡ một bundle LZ4 chứa các asset đó và mọi thứ chúng kéo theo, platform đang mở, dựng bằng Scriptable Build Pipeline như Addressables. Dựng vào `Temp/`, xoá sau khi đo. Scene đang mở chưa lưu, hay dựng lỗi → ném `InvalidOperationException`. Eval đặt `timeout` 300 |
+| `PlayerRoots()` | scene bật trong Build Settings, asset trong `Resources/` (trừ `/Editor/`), Preloaded Assets |
+| `PulledIntoPlayer(IEnumerable<string> assetPaths)` | asset nào trong danh sách bị Player kéo theo → các gốc kéo nó. Rỗng là không asset nào |
+
+| Câu hỏi | Gọi |
+|---|---|
+| thêm asset này thì build nặng thêm bao nhiêu | `BundleBytes`, cộng thêm một lần nếu nó còn ở `PulledIntoPlayer` |
+| asset để trong bundle có bị Player mang thêm một bản không | `PulledIntoPlayer`; viết thành test thì người kéo nhầm asset vào scene trong build thấy đỏ ngay |
+| hai asset có dùng chung phần nào không | `BundleBytes(a, b)` so với tổng `BundleBytes(a)` và `BundleBytes(b)` |
+| bộ ký tự này làm font nặng bao nhiêu | `LocalizationFonts.CompressedBytes` (`docs/Editor/LocalizationImport.md`) |
+
+Số của phần Player lấy bằng `BundleBytes` là ước lượng: Player nén và chia file khác. Kết luận cuối vẫn là hai APK trước và sau.
+`PulledIntoPlayer` đọc tham chiếu serialize; asset nạp bằng tên qua `Resources.Load` đã nằm trong gốc `Resources/`.
+
 ## Đọc kết quả
 
 | Thấy gì | Nghĩa là | Soi tiếp ở đâu |
@@ -84,6 +109,9 @@ Lần đọc đầu: `--sections` đúng mục đang hỏi, `--top` nhỏ (12; d
 
 ## Nghiệm thu
 
-Chạy trên APK có Addressables và Editor.log cùng phiên build: tổng nén của mục `apk` bằng cỡ file trên đĩa sai số dưới 1 %; tổng mục
+`AssetBuildSize`: cùng một asset đo hai lần lệch vài byte; gán một asset chỉ nằm trong bundle vào scene boot thì `PulledIntoPlayer`
+trả nó kèm tên scene, bỏ ra thì trả rỗng.
+
+`apk_report.py`: Chạy trên APK có Addressables và Editor.log cùng phiên build: tổng nén của mục `apk` bằng cỡ file trên đĩa sai số dưới 1 %; tổng mục
 `aa` bằng dòng `assets/aa` của mục `apk`; số bundle của mục `aa` bằng số bundle của mục `layout`; một asset có ở mục `layout` implicit
 và ở mục `log` là bằng chứng đóng hai lần.

@@ -14,6 +14,7 @@ không theo ngôn ngữ hay miền của việc: công cụ trả lời có th�
 | một lần đổi tên định danh có chỉ đổi tên không | `RenameAudit.md` |
 | lớp code bê từ repo nguồn đã lệch nguồn ở đâu | `ContractDiff.md` |
 | file nào còn ai đọc, chữ của hệ đã bỏ còn sót ở đâu, điều nào viết ở hai nơi | `RepoAudit.md` |
+| trang `.html` còn khớp bản `.md` không, mục lục có trỏ hụt không | `RepoAudit.md` (`pages`) |
 | chuyển dự án sang máy khác, kể cả thứ git không mang | `MachineMove.md` |
 | asset này đang được dùng ở đâu, xoá có an toàn không | `UsageFinder.md`, `AssetReferenceIndex.md` |
 | xoá GameObject, component này có để null reference trong scene, prefab không | `SceneReferenceFinder.md` |
@@ -27,15 +28,19 @@ không theo ngôn ngữ hay miền của việc: công cụ trả lời có th�
 | skeleton Spine có xương, anim, event gì; atlas straight hay PMA | `SpineJson.md` |
 | chữ TMP chuyển sang UniText mà giữ viền, bóng | `TmpToUniText.md` |
 | dựng, soát, chụp prefab UI theo demo; lệch so với ảnh demo theo khối, theo lớp | `UIReskin.md` (`DemoCompare`) |
+| xem nhiều ảnh chụp trong một ảnh lưới có nhãn, cắt cùng một vùng ở mọi ảnh; hai bộ ảnh cùng các màn đặt cạnh nhau | `VideoDemo.md` (`images`) |
 | video demo thành khung hình, đoạn động, đường vị trí kèm ease; lệch nhịp với bản quay | `VideoDemo.md` |
 | thư mục ảnh thành atlas; màn nạp atlas nào, texture nào lẻ, thứ gì chép vào nhiều bundle | `SpriteAtlasBuilder.md` |
-| trạng thái nội bộ, số đo, bố cục, ảnh chụp trong Play | `Probe.md` |
+| trạng thái nội bộ, số đo, bố cục, ảnh chụp, chữ đang hiện trong Play; chữ nào không qua bảng dịch | `Probe.md` |
+| ảnh một cửa sổ Editor, Inspector khi Unity bị che | `Probe.md` (`WindowShot`) |
 | refactor có giữ nguyên chuyển động từng frame không | `FeelTrace.md` |
 | FPS, CPU, ảnh màn, phát lại thao tác, logcat, event analytics trên máy Android thật | `DeviceProbe.md` |
-| build Android nặng ở đâu | `BuildSize.md` |
+| build Android nặng ở đâu; thêm một asset thì nặng bao nhiêu, asset nào bị Player kéo theo | `BuildSize.md` |
 | khoá thêm tay trong project Xcode mất sau mỗi lần build iOS | `IosBuild.md` |
 | class dữ liệu JSON thiếu khoá có ném không, khoá ghi ra đúng bảng cột không | `JsonWireContract.md` |
 | asset remote config lệch template của console ở đâu | `RemoteConfigDiff.md` |
+| nhập bản dịch từ CSV gốc trong repo, câu nào lỗi, ô nào sẽ đổi, sinh hằng số key; lấy câu chưa dịch, điền bản dịch vào CSV theo key; ô nào khác giữa hai bản bảng; người không thấy câu gốc hiểu bản dịch thế nào | `LocalizationImport.md` |
+| build mang những chữ nào, nhãn nào bị code ghi đè, trước khi gắn key; ô key nào trên prefab, config, scene trống hay trỏ key không có; font trong build vẽ đủ mọi câu, mọi giá không; câu dịch nào nhỏ hay tràn ở khung nào; chữ nào trên màn không từ bảng | `LocalizationAudit.md` |
 | camp khớp tập nào, pool kế thừa gì, dữ liệu phân tập hợp lệ chưa | `UserSegmentationSimulator.md` |
 | xem, sửa, xoá PlayerPrefs | `PLayerPrefsEditor.md` |
 | xem một ảnh ngoài `Assets/` ở cỡ thật, phóng, kèm hộp khoanh, từ một tool Editor khác | `ImageViewer.md` |

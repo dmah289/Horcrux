@@ -12,7 +12,7 @@ kiểm tĩnh trước: `PrefabDump` không cần vào Play.
 | Mục | Chốt |
 |---|---|
 | Người dùng | agent, khi chỉnh feeling, dò lỗi trình diễn, đo hiệu năng, dò một luồng runtime treo bằng trạng thái nội bộ; quy trình chọn công cụ ở `Agent/Skills/feel-tune/SKILL.md` |
-| Ranh giới | Horcrux giữ runner, ghi kết quả, sao lưu PlayerPrefs quanh lượt chạy, tóm console của phiên đang mở, reflection, chờ scene, bấm nút, dump prefab, ghép ảnh, cỡ Game view, máy trên Device Simulator, chạy lần lượt nhiều cỡ hay nhiều máy, file máy thật (`Editor/Probe/Devices/`), đo khung object trên màn, vào Play từ scene đầu. Dự án giữ **đường tắt vào trạng thái cần đo** (bấm menu, chờ level, chọn entity), một class Editor của dự án |
+| Ranh giới | Horcrux giữ runner, ghi kết quả, sao lưu PlayerPrefs quanh lượt chạy, tóm console của phiên đang mở, reflection, chờ scene, bấm nút, đặt và nhấc ngón qua raycast, dump prefab, ghép ảnh, cỡ Game view, máy trên Device Simulator, chạy lần lượt nhiều cỡ hay nhiều máy, file máy thật (`Editor/Probe/Devices/`), đo khung object trên màn, vào Play từ scene đầu, chụp cửa sổ Editor. Dự án giữ **đường tắt vào trạng thái cần đo** (bấm menu, chờ level, chọn entity), một class Editor của dự án |
 | Chỗ đặt | C# ở `Editor/Probe/` (assembly `com.horcrux.editor`). Shell ở `Editor/Probe/Tools~/`: Unity không import, không vào build |
 | Quan hệ với FeelTrace | `feeltrace.sh` chạy qua `playrun.sh`; `FeelTraceRecorder` dùng chung cờ `.done` |
 
@@ -36,8 +36,10 @@ kiểm tĩnh trước: `PrefabDump` không cần vào Play.
 | `PlayFrom` nhớ scene khởi động cũ bằng `SessionState` | vào Play có domain reload: biến static mất, `SessionState` còn tới khi đóng Editor |
 | `PlayProbe.Click` gửi thẳng tới object, không raycast | bấm theo tên object không phụ thuộc toạ độ màn và thứ che phía trên; kiểm nút có bị che thì `ClickReceiver` |
 | `ClickReceiver` so handler của hit trên cùng với handler `Click(target)` tới, không so với chính target | chữ, ảnh con của nút là hit hợp lệ: bấm vào nhãn vẫn tới nút cha. Đã sai một lần: `onClick.Invoke()` xanh trong khi bàn phím PIN phủ cả panel, người bấm không tới |
+| `Release` không gửi pointerClick | kịch bản giữ–nhả hay nhả trên một nút thật (mua, xem quảng cáo): click lọt vào là tác dụng phụ ngoài lượt đo. Bấm thật thì `Click`, kiểm nút có bị che thì `ClickReceiver` |
 | `ScreenBox` gốc trên trái, trục y đi xuống | trùng hệ toạ độ ảnh chụp và ảnh demo: số đo so thẳng với `DemoCompare` (`docs/Editor/UIReskin.md`). Tự đổi bằng `WorldToScreenPoint` hay quên lật trục y |
 | `ScreenBox` của object có RectTransform là rect của chính nó, không gộp con | chữ world có RectTransform mà không có Renderer; khung là ô chữ, không phải nét chữ. Cần cả cụm thì đo object cha không có RectTransform |
+| `WindowShot` lấy cỡ từ view chứa cửa sổ, không từ `EditorWindow.position` | `position` không gồm thanh tab, mà vùng chụp tính từ góc dưới: lấy theo nó thì ảnh mất đúng chiều cao thanh tab ở mép trên |
 | `SIZES` đặt cỡ trước khi vào Play, mỗi cỡ một lần Play | game đọc cỡ màn lúc khởi động; đổi giữa Play thì phần tính theo màn lúc boot vẫn theo cỡ cũ |
 | Đo cả Game view lẫn Device Simulator | Game view có `Screen.safeArea` bằng cả màn: mọi thứ neo theo vùng an toàn (tai thỏ, thanh home) đứng đúng ở Game view mà lệch trên máy. Simulator giả cỡ màn, vùng an toàn, cutout của máy |
 | `SimulatorDevice` đổi view Play chính bằng `PlayModeView.SwapMainWindow` qua reflection | không có API công khai chọn máy; swap trong cùng ô dock, Simulator nhớ máy đã chọn qua domain reload. Tên type, method nội bộ kiểm trên Unity 6 |
@@ -71,9 +73,12 @@ playrun.sh: thấy .done → nhớ cursor console → playmode stop → PrefsSna
 | `PlayProbe.DoneFlagPath(string outPath)` | `outPath + ".done"`; FeelTrace dùng chung |
 | `PlayProbe.WaitForActiveAsync(string objectName, CancellationToken ct)` | trả GameObject active đầu tiên mang đúng tên; kiểm mỗi frame ở `Update` |
 | `PlayProbe.WaitForSceneAsync(string sceneName, CancellationToken ct)` | trả `Scene` khi scene đúng tên đã nạp xong. Gọi service của game trước khi scene chứa nó nạp là chạy trước boot |
-| `PlayProbe.Step(string what)` | ghi bước script đang làm; body ném hay bị huỷ thì `LOG` có dòng `probe: dừng ở bước "<what>" sau <n> s` trước exception. Hai hàm `WaitFor…` tự ghi bước; vòng chờ tự viết (`UniTask.WaitUntil`, `while`) gọi `Step` trước vòng |
+| `PlayProbe.Step(string what)` | ghi bước script đang làm; body ném hay bị huỷ thì `LOG` có dòng `probe: dừng ở bước "<what>" sau <n> s` trước exception. Mọi lỗi console lúc bước đang chạy mang nhãn `(<what>)` trong `LOG`: kịch bản nhiều ca gọi `Step` đầu mỗi ca thì biết lỗi thuộc ca nào, không cần tự bắt log. Hai hàm `WaitFor…` tự ghi bước; vòng chờ tự viết (`UniTask.WaitUntil`, `while`) gọi `Step` trước vòng |
 | `PlayProbe.Click(GameObject target)` | pointerDown, pointerUp, pointerClick vào handler gần nhất từ `target` lên cha; cần EventSystem |
 | `PlayProbe.ClickReceiver(GameObject target)` | raycast mọi raycaster tại tâm `ScreenBox.Of(target)`, trả `ok: <target> tại (x,y) trúng <hit> → <handler>` khi handler click của hit trên cùng là handler `Click(target)` tới, không thì `CHẶN: … trúng <hit> → <handler>, Click(target) tới <…>` (hay `không trúng gì`). Toạ độ gốc dưới trái như EventSystem. Không có EventSystem thì ném `InvalidOperationException` |
+| `PlayProbe.PointerPosition(GameObject target, float u = 0.5f, float v = 0.5f)` | điểm `(u, v)` trong `ScreenBox.Of(target)`, mặc định tâm, theo toạ độ EventSystem (gốc dưới trái); `u` từ trái, `v` từ dưới. Đưa vào `HitAt`, `Press`, `FrameSheet.PixelAsync`. Khung đọc lúc gọi: vật đang đổi cỡ thì gọi lại ngay trước khi chụp |
+| `PlayProbe.HitAt(Vector2 point)` | object trên cùng mà chạm thật tại `point` gặp, qua mọi raycaster; không trúng gì thì `null`. Không có EventSystem thì ném `InvalidOperationException` |
+| `PlayProbe.Press(Vector2 point, int pointerId = 0)` · `Release(PointerEventData press)` | ngón đặt xuống và nhấc lên như thật, cho kịch bản giữ, kéo ngón khác, đa chạm: `Press` raycast tại `point`, gửi pointerDown vào handler gần nhất từ hit lên cha (không có thì handler click, như EventSystem), trả `PointerEventData` mà `pointerPress` là object nhận (`null` khi không ai nhận); `pointerId` khác nhau là ngón khác nhau. `Release` gửi pointerUp tới `pointerPress`, **không gửi pointerClick** |
 | `PrefsSnapshot.Take(string path)` · `Restore(string path)` | ngoài Play. `Take` ghi mọi key PlayerPrefs (int, float, string) ra JSON, trả `prefs: chụp N key`. `Restore` ghi lại key đã đổi hay đã mất, xoá key sinh sau lúc chụp, đọc lại để so, trả `prefs: trả N key, xoá M key mới, còn lệch K` — `K` khác 0 là có thứ ghi đè sau lệnh. Đọc registry qua `WindowsPlayerPrefsProvider` (Player Prefs Editor), nên chỉ Windows. Không lấy lại file trong `persistentDataPath` hay dữ liệu đã đẩy lên server. `playrun.sh` tự gọi; eval MCP rời vào Play thì gọi tay trước và sau |
 | `GameViewSize.Set(int width, int height)` · `Restore()` · `Current()` | chọn cỡ cố định (chưa có thì thêm vào nhóm của platform đang chọn, lưu trong preference của máy), trả `index: nhãn`; `Restore` về cỡ trước lần `Set` đầu. Trong và ngoài Play; layout UI cập nhật vài frame sau |
 | `SimulatorDevice.Set(string name)` · `Restore()` · `Current()` · `List()` | đưa Device Simulator lên làm view Play chính và chọn máy theo tên (không phân biệt hoa thường, tên trần khớp máy mẫu Unity có đuôi `" (WxH)"`), trả `index: tên rộng×cao safe x,y,w,h`; không thấy tên thì ném `ArgumentException` kèm danh sách. `Restore` về view và máy trước lần `Set` đầu; `List` mọi máy Simulator thấy. `GameViewSize` tự đưa Game view về trước khi đổi cỡ |
@@ -86,10 +91,17 @@ playrun.sh: thấy .done → nhớ cursor console → playmode stop → PrefsSna
 | `ScreenBox.Of(Renderer renderer)` | khung của riêng renderer đó qua `Camera.main`, không gộp con: cho sprite nền có con nhô ra ngoài. Bounds gồm viền trong suốt của art: so với pixel demo thì lấy cột từ khung này rồi đo màu bằng `DemoCompare.Runs` trên cả demo lẫn ảnh chụp |
 | `StateLog.Start(StringBuilder sb, Func<string> state, CancellationToken ct)` | mỗi frame ở `PostLateUpdate` (sau Spine, Animator, tween) đọc `state()`, ghi `  t=<giây> <chuỗi>` vào `sb` khi chuỗi đổi; lần đọc đầu ở frame kế. Trả lời *chặng nào bắt đầu lúc nào* không cần ghi mỗi frame: chuỗi chỉ gồm thứ đổi theo chặng (tên clip, cờ, số đếm), không gồm vị trí. `state` ném thì ghi một dòng rồi dừng |
 | `StateLog.Restart()` · `Note(string)` · `Elapsed` · `Dispose()` | `Restart` đặt t=0 về bây giờ và ghi lại trạng thái ở lần đọc kế — gọi trong `begin` của `FrameRecorder.RecordAsync` thì t trùng số frame ảnh ÷ 30 · `Note` ghi `  t=… * <chữ>` lên cùng dòng thời gian (thao tác script vừa gõ, vật vừa chạm) · `Dispose` dừng, gọi lại không sao |
+| `TextDump.Active(params string[] skipPaths)` | mọi UniText đang bật trong các scene đã nạp, `List<ShownText>`: `Path` từ object gốc, `Text` là chữ người chơi thấy kèm thẻ định dạng, `Label` là chính UniText đó để đo tiếp. Xếp theo đường dẫn rồi theo chữ nên hai lượt so được bằng `diff`. Bỏ chữ có đường dẫn chứa một trong `skipPaths`. Không biết chữ bị che, canvas tắt, alpha 0 |
+| `new SignalMeter(params (string name, Func<float> read)[] channels)` | đo vài đại lượng (scale, màu, alpha…) qua một lượt diễn mà không viết vòng lấy mẫu. Giá trị nghỉ đọc ngay lúc tạo: tạo **trước** khi kích hoạt. Kênh đầu dẫn lượt diễn |
+| `SignalMeter.RecordAsync(float quietSeconds, CancellationToken ct)` | chờ kênh đầu rời nghỉ, lấy mẫu mỗi frame ở `PostLateUpdate` tới khi nó nghỉ liền `quietSeconds` (`Time.time`; phải dài hơn khoảng nghỉ giữa hai nhịp) |
+| `SignalMeter.ToString()` · `Sample(float time)` | mỗi kênh có đổi một dòng `<tên>: nghỉ= đỉnh= nhịp= dài= lệch pha=`, kênh không đổi gom vào `đứng yên: <tên>=<giá trị>`. Đỉnh là giá trị xa nghỉ nhất, cả chiều xuống. Nhịp là số lần vượt nửa biên độ. Lệch pha là chênh lớn nhất với kênh đầu sau khi đưa mỗi kênh về 0 (nghỉ) tới 1 (đỉnh của chính nó), nên đổi biên độ không phải sửa script. `Sample` cho test hay vòng lặp riêng |
 | `new FrameSheet(RectInt crop, int shrink = 2)` | `crop` theo pixel Game view, gốc dưới trái, `width` 0 là cả màn; `shrink` thu nhỏ nguyên lần |
 | `FrameSheet.CaptureAsync(CancellationToken ct)` | chờ cuối frame hiện tại rồi chụp Game view (gồm UI overlay). Gọi trong `Act` của FeelTrace là chụp đúng frame đó |
+| `FrameSheet.PixelAsync(Vector2 point, CancellationToken ct)` | static; chờ cuối frame rồi trả màu Game view tại `point` (pixel, gốc dưới trái như `PointerPosition`, `WorldToScreenPoint`). Cho câu hỏi *hiệu ứng có lên hình không*: chụp lúc nghỉ và lúc diễn tại cùng điểm rồi so; property block, material đọc lại đúng chưa chứng minh được renderer vẽ ra. Ngoài màn thì ném `ArgumentOutOfRangeException` |
+| `FrameSheet.ShootAsync(string pngPath, int shrink, CancellationToken ct)` | static; một ảnh cả màn, thu nhỏ, ghi ra `pngPath`; thư mục chưa có thì tạo |
 | `FrameSheet.Save(string pngPath, int columns)` · `Count` · `Dispose()` | ghép lưới: ảnh 0 trên trái, đi theo hàng, khe 4 px xám; `Dispose` huỷ texture đã chụp |
 | `FrameSheet.Shrink(...)` · `Compose(...)` | static, dùng khi ghép từ texture có sẵn; texture trả về do người gọi huỷ |
+| `WindowShot.Save(EditorWindow window, string pngPath)` | chụp một cửa sổ Editor (cả thanh tab) ra PNG, trả `rộng×cao`; không cần Play, đúng cả khi Unity bị che hay không focus. Cửa sổ nằm sau tab khác thì ném `InvalidOperationException`: gọi `Show()` hay `Focus()` trước |
 | `FrameRecorder.RecordAsync(string directory, int frameCount, Action begin, CancellationToken ct)` | khoá `Time.captureFramerate` = `FrameRecorder.Framerate` (30), gọi `begin`, chụp `frameCount` frame liền cỡ đủ Game view ra `<directory>/f_0000.png…` (frame 0 là frame `begin` chạy), trả `captureFramerate` về giá trị cũ ở mọi đường ra. Xoá `f_####.png` cũ trong thư mục trước khi ghi. Trả đường dẫn mẫu `…/f_%04d.png` cho `video_demo.py` (`docs/Editor/VideoDemo.md`). `directory` tuyệt đối, ngoài thư mục tạm của `playrun.sh` |
 
 ### Shell — `Editor/Probe/Tools~/playrun.sh`
@@ -111,6 +123,9 @@ lỗi, dừng ngay), không chạy, hay timeout.
 Mặc định runner chụp PlayerPrefs trước Play và trả sau khi thoát Play, in dòng `prefs: …` của `PrefsSnapshot`; `KEEP_SAVE=1` giữ
 save lượt chạy để lại (dựng trạng thái cho lượt sau). Cuối bản in là `EXIT:` khi console có lỗi từ lúc script xong tới khi thoát Play
 hẳn — chỗ lỗi dọn lúc thoát hiện ra; không có lỗi thì không in.
+
+`VARS="LANG=vi;LEVEL=12"` thay `__LANG__`, `__LEVEL__` trong script, cách nhau bằng `;`: một script chạy nhiều ca mà không sinh file
+mới. Tên không có chỗ trong script, hay script còn `__TÊN__` chưa có giá trị, thì dừng trước khi vào Play.
 
 `SIZES="1080x2340 1080x1920"` chạy cùng script một lần mỗi cỡ Game view, đặt cỡ trước khi vào Play. File ra thêm hậu tố cỡ trước đuôi
 (`out.txt` → `out_1080x2340.txt`), mọi `__SIZE__` trong script thành cỡ đó (đặt tên ảnh chụp), xong trả Game view về cỡ trước lần đặt
@@ -181,8 +196,8 @@ Horcrux.Editor.Probe.PlayProbe.Run(outPath, async (sb, ct) =>
 return "playrun";
 ```
 
-Kết quả viết thành **bản tóm tắt** (vài dòng số đã tính), không đổ log mỗi frame: đo theo frame thì dùng FeelTrace rồi
-`feeltrace.py stat`.
+Kết quả viết thành **bản tóm tắt** (vài dòng số đã tính), không đổ log mỗi frame. Vài đại lượng của một lượt diễn (nhún mấy nhịp,
+sáng tới đâu, hai kênh có cùng pha không) thì `SignalMeter`; so trước–sau mọi entity thì FeelTrace rồi `feeltrace.py stat`.
 
 ## Đọc PrefabDump
 
@@ -245,9 +260,18 @@ Run In Background và auto-tick runner tự bật, và trả lại khi thoát �
   `unity status` báo `unreachable`. Lưu hoặc bỏ thay đổi trước khi chạy.
 - **Đúng ở Game view, lệch trên máy thật**: Game view không có tai thỏ, thanh home. Khối neo theo vùng an toàn chỉ lộ lệch trên Simulator
   với máy có inset; kiểm cả hai trước khi build.
+- **Ảnh Inspector chỉ có thanh tab, thân trống**: Inspector dựng lại ở lượt cập nhật kế, mà Editor không focus thì lượt đó chưa tới. Trong
+  một eval: nhớ `Selection.objects`, chọn object, `ActiveEditorTracker.sharedTracker.ForceRebuild()`,
+  `PlayProbe.Call(inspector, "RebuildContentsContainers")`, `WindowShot.Save`, trả lại selection. Đo được với cửa sổ Inspector đang dock, có
+  khối Odin; cửa sổ mở bằng `EditorUtility.OpenPropertyEditor` vẫn trống dù đã gọi `RebuildContentsContainers`.
 - **`FindObjectsByType` mỗi frame cấp phát**: trong script đo GC, gom danh sách một lần lúc vào level.
 - **`Time.captureFramerate` còn khoá sau khi script tự đặt**: `PlayProbe.Run` không trả về 0; script đặt thì tự trả, hoặc dùng
   `FeelTraceRecorder`, `FrameRecorder` (tự trả về giá trị trước đó ở mọi đường ra).
+
+## Tìm chữ viết cứng, không qua bảng dịch
+
+Đọc prefab hay grep code đều sót: chữ có thể đến từ asset config, từ code ghép chuỗi, từ scene. `LocalizationProbe`
+(`LocalizationAudit.md`) đọc thẳng thứ đang hiện. Chữ của mọi màn trong build, kể cả màn chưa mở: `TextInventory`.
 
 ## Kiểm thử
 
@@ -255,13 +279,22 @@ Run In Background và auto-tick runner tự bật, và trả lại khi thoát �
 xen đúng chỗ; chuỗi có vị trí thì ra mỗi frame một dòng (lý do câu "không gồm vị trí" ở bảng API).
 
 `Tests/EditMode/ProbeTests.cs`: `Field`, `Call` với private khai trên base, tên không có thì ném; `Shrink` lấy trung bình trong vùng
-cắt; `Compose` đặt ảnh 0 trên trái theo hàng; `Dump` tính bounds trong hệ toạ độ root và đánh dấu object tắt.
+cắt; `Compose` đặt ảnh 0 trên trái theo hàng; `TextDump.Active` xếp theo đường dẫn, bỏ chữ tắt, object tắt, đường dẫn trong `skipPaths`; `Dump` tính bounds trong hệ toạ độ root và đánh dấu object tắt.
 
 Runner kiểm bằng chạy thật: trace quay qua `playrun.sh` khớp 0 chênh với trace cùng chữ ký quay bằng runner trước nó; một probe vào
 level, tap, chụp bốn ảnh ghép một sheet, đọc field private, in kết quả ba dòng. `ScreenBox` và `SIZES` kiểm cùng một lần chạy hai cỡ:
 khung sprite và ô chữ world khớp số tự tính bằng `WorldToScreenPoint`, rect UI Overlay co theo cỡ màn, Game view về cỡ cũ, `git status`
 của dự án sạch. `SimulatorDevice` và `DEVICES` kiểm bằng một máy đo từ ảnh chụp: ảnh Simulator trùng ảnh máy theo từng dải màu ở
 mọi khối neo mép trên; tên máy sai thì runner dừng và in danh sách; tên trần chọn đúng máy mẫu; view Play về Game view sau lần chạy.
+`Press`, `Release`, `HitAt` kiểm bằng chạy thật: một probe giữ–nhả vùng phủ của popup (giữ, chạm nhanh, ngón thứ hai, tắt giữa lúc mờ,
+giữ trên nút) ra cùng object nhận, cùng hit và cùng trạng thái lúc mờ hẳn, lúc hiện lại với bản viết tay bằng `RaycastAll`, `ExecuteEvents` trước đó.
+`PixelAsync` và nhãn bước trong `LOG` kiểm bằng chạy thật: một probe năm ca trên sprite đổi màu qua property block ra cùng số với bản viết tay bằng `CaptureScreenshotAsTexture`, `logMessageReceived` trước đó; lỗi cố ý ở ca cuối mang đúng nhãn ca cuối.
+`SignalMeter` có test EditMode trên sóng tính tay (kênh tối đi, kênh trễ, kênh đứng yên); chạy thật trên hai hiệu ứng nhịp (sprite, UI) ra cùng đỉnh, số nhịp, lệch pha với hai vòng lấy mẫu viết tay trước đó, độ dài hơn đúng một frame (vòng viết tay dò lúc bắt đầu ở `Update`, trước khi tween ghi ở `LateUpdate`).
+`WindowShot` kiểm bằng chạy thật trên Unity 6000.0, Direct3D 11: ảnh một cửa sổ IMGUI trùng từng pixel với bản chụp viết tay trước đó (lệch 0
+trên 760×420; so với bản lật ngược thì lệch 75 nghìn pixel), Inspector có khối Odin ra đủ field, cửa sổ nằm sau tab khác bị từ chối.
+`TextDump`, `ShootAsync`, `VARS` kiểm bằng chạy thật: một kịch bản mở 35 màn ra cùng 585 dòng chữ với bản viết tay trước đó, chỉ lệch
+đồng hồ; màn tĩnh trùng ảnh 0,00% nên dấu `U+2060` không làm lệch bố cục; một chữ viết cứng cài thêm bị in ra. `VARS` thiếu hay sai tên:
+mã thoát 1, Editor không vào Play.
 `PrefsSnapshot` kiểm ngoài Play: chụp, đổi một key, thêm key int và float, trả — key đổi về giá trị cũ, key thêm bị xoá, còn lệch 0.
 Trong runner: một lượt vào Play từ scene đầu, ghi một key thử rồi thoát — `prefs: trả 10 key, xoá 1 key mới, còn lệch 0` (game boot đổi
 10 key), key thử không còn; hai `LogError` đặt ở `Application.quitting` và `exitCancellationToken` hiện ở `EXIT`, không ở `LOG`.

@@ -20,11 +20,10 @@ xong · thứ mang sang*, để cả hai bên biết đang ở đâu. Việc nh�
 
 ## Chia phiên
 
-Context lớn dần làm mọi lượt sau đắt hơn; phiên mới trắng kèm brief cắt được phần đó, nhưng trả lại sàn cố định và phần
-nạp lại. Tách khi **brief ngắn gói được thứ phần sau cần**, không theo ngưỡng cứng. **Ở Thiết kế:** việc có phần độc lập —
-không cần kết quả của nhau, không chạm cùng file, không cùng chiếm Editor — thì đề xuất mỗi phần một phiên. **Ở mỗi cổng
-ra:** phiên đã dài mà phần còn lại còn nhiều lượt, cần ít thứ trong context, thì đề xuất phiên mới; không cắt giữa bước.
-Đề xuất, developer quyết. Đo, dấu hiệu, brief: tra cứu › Phiên mới.
+Tách khi **brief ngắn gói được thứ phần sau cần**, không theo ngưỡng cứng. **Ở Thiết kế:** việc có phần độc lập — không
+cần kết quả của nhau, không chạm cùng file, không cùng chiếm Editor — thì đề xuất mỗi phần một phiên. **Ở mỗi cổng ra:**
+phiên đã dài mà phần còn lại còn nhiều lượt, cần ít thứ trong context, thì đề xuất phiên mới; không cắt giữa bước.
+Đề xuất, developer quyết. Vì sao, đo, dấu hiệu, brief: tra cứu › Phiên mới.
 
 ## Dừng và hỏi
 
@@ -45,7 +44,7 @@ trên thì vẫn dừng trước khi lên plan hay làm, hỏi gom một lượt
 Mặc định tự chọn rồi làm tiếp, chờ duyệt cả gói, không thay được câu hỏi: đoán sai phạm vi là bỏ cả phần đã làm.
 
 **Đề xuất không phải chỗ dừng** — module hoá, công cụ, hướng developer chưa nghĩ tới: nêu một dòng kèm giá rồi làm tiếp
-phần đã chốt. Vào output khi nào: Phân xử NT1 × NT7 (chờ duyệt), NT1 × NT6 (cải tiến Horcrux việc đang cần thì áp luôn).
+phần đã chốt. Vào output khi nào: `horcrux.md` › Phân xử NT1 × NT7, NT1 × NT6.
 
 ## Hỏi rõ
 
@@ -81,7 +80,7 @@ thao tác, hoặc biết sẽ làm lại); mặc định ở Horcrux, dự án g
 
 ## Triển khai
 
-Mỗi thay đổi truy về một dòng kịch bản; thay đổi không có dòng nào là phạm vi mới — dừng và hỏi. **Số config là nháp của
+Thay đổi không truy về dòng kịch bản nào là phạm vi mới — dừng và hỏi. **Số config là nháp của
 developer** tới khi developer nói chốt: đổi đơn vị, trục, công thức thì giữ hành vi thuật toán, không tự ánh xạ giá trị cũ
 (tra cứu › Config nháp). Commit chỉ mang phần việc mình, theo pathspec; việc đã xác nhận xong thì đề xuất gộp
 commit, cả dự án và submodule (tra cứu › Git).
@@ -89,10 +88,10 @@ commit, cả dự án và submodule (tra cứu › Git).
 ## Nghiệm thu
 
 **Kiểm vừa đủ:** developer còn tự chơi thử, QA còn kiểm logic, nên agent kiểm thứ hai bước đó không thấy hoặc thấy muộn.
-Không chạy lại phép kiểm đã xanh khi phần đổi sau không chạm nó; không dựng phép kiểm cho thứ chơi thử thấy ngay.
+Không chạy lại phép kiểm đã xanh khi phần đổi sau không chạm nó.
 
 **Ca dễ phủ hết, ca khó chọn có chủ đích.** Đường chính của mỗi dòng kịch bản là chỗ người chơi gặp nhiều nhất: phủ hết,
-gom trong một phép kiểm dạng bảng cho rẻ. Lỗi thật hay nằm ở ca khó: trước khi viết phép kiểm, liệt kê chỗ hệ dễ sai
+bằng một phép kiểm dạng bảng cho rẻ, hoặc bằng kịch bản chơi thử khi chơi thử thấy ngay. Lỗi thật hay nằm ở ca khó: trước khi viết phép kiểm, liệt kê chỗ hệ dễ sai
 (tra cứu › Nghiệm thu › Ca khó); ca mà sai thì hỏng dữ liệu ghi ra, thuật toán lõi hay tiến độ người chơi phải có phép
 kiểm, ca còn lại nêu ở *Chưa kiểm*. Trăm ca dễ xanh không thay được một ca khó.
 
@@ -108,13 +107,11 @@ kiểm, ca còn lại nêu ở *Chưa kiểm*. Trăm ca dễ xanh không thay đ
 
 - **Đối chiếu kịch bản:** mỗi dòng kịch bản đã chốt ứng với một bằng chứng hoặc một kịch bản chơi thử đã giao; dòng không
   có gì là chưa xong.
-- **Soát phần thêm của diff** theo yêu cầu không phép kiểm nào khác bắt: NT3 nhịp và cấp phát · NT4, NT8 chiều phụ
-  thuộc, từ vựng dự án · NT5 code tự tìm, nối (tra cứu › Nghiệm thu › Soát diff).
+- **Soát phần thêm của diff** theo NT3, NT4, NT5, NT8 — không phép kiểm nào khác bắt (tra cứu › Nghiệm thu › Soát diff).
 - **Đáp án độc lập với code đang kiểm:** giá trị mong đợi lấy từ kịch bản, tính tay hay một cách tính khác (vét cạn, bản
   cũ đã đúng); không gọi lại hàm đang kiểm, không chép công thức của nó — cùng một cách hiểu thì sai cùng nhau mà vẫn xanh.
-- **Phép kiểm phải đỏ được** khi bỏ bước nó canh, và **tất định**: không dựa vào giờ thật, frame thật, random không seed,
-  state sót từ lượt trước, thứ tự chạy; đỏ chập chờn là lỗi phải tìm, không chạy lại tới khi xanh. **Số đo nằm trên đúng
-  vật được hỏi**, ở điều kiện nơi dùng thật.
+- **Phép kiểm phải đỏ được** khi bỏ bước nó canh, và **tất định**: đỏ chập chờn là lỗi phải tìm, không chạy lại tới khi
+  xanh. **Số đo nằm trên đúng vật được hỏi**, ở điều kiện nơi dùng thật.
 - **Cảm giác — dừng và giao, không dựng proxy.** Báo *"cần chơi thử"* kèm kịch bản: *vào đâu* · *làm gì* (chuỗi ngắn nhất) ·
   *nhìn gì* · *khác trước ra sao* · *dấu hiệu hỏng*. Play qua công cụ chỉ cho thứ developer **không cảm được** (trace, số
   đo, trạng thái nội bộ).
@@ -139,17 +136,28 @@ Tiếp theo       <việc nên làm kế> · <agent tự làm | cần developer>
 
 **Chưng cất là bắt buộc, không đợi nhắc:** tìm tư tưởng, bài học dùng chung từ thứ developer yêu cầu, sửa, đồng ý — tách
 khỏi quyết định riêng, kèm vì sao — có thì ghi theo `lessons`. Tóm phiên để quét: `Agent/Tools~/context_audit.py digest`.
+
 Dòng Học chỉ đề xuất, không đọc `GameKnowledge~`; đồng ý thì brief theo `role-learn` › tra cứu › Brief.
+
+**Luật cứng — mọi bàn giao kết bằng đề xuất *Học cách triển khai*** (khác dòng Học), cả khi Không ghi: một câu hỏi
+một chạm, mời tổng hợp, đúc rút kinh nghiệm triển khai, tri thức, quy trình của task — phiên này và các phiên nó mở —
+vào Horcrux, lưu tool, script tái dùng được vào Horcrux. Đồng ý thì theo tra cứu › Học cách triển khai; lượt ấy không
+đề xuất lại.
 
 ## Tra cứu — `workflow/reference.md`
 
 | Chạm | Mục |
 |---|---|
-| commit, working tree có sửa dở, submodule, file nhiễu, worktree, file đổi giữa phiên, developer thao tác git song song | Git |
+| commit, working tree có sửa dở, submodule, file đổi giữa phiên, developer thao tác git song song | Git |
+| file nhiễu, worktree | File nhiễu, worktree |
 | phỏng vấn, đọc code, asset, cấu hình để đối chiếu | Đối chiếu |
 | viết đề xuất, mở đầu tài liệu, Plan; đề xuất công cụ | Thiết kế |
 | đổi đơn vị, trục, công thức của số trong asset, bảng cấu hình, remote config | Config nháp |
-| chọn ca khó, viết test, đo, hướng dẫn developer tự làm, Play qua công cụ, vét cạn, cheat để kiểm, test trên asset nội dung | Nghiệm thu |
+| soát diff, chọn ca khó, viết test, đối chứng | Nghiệm thu |
+| chọn cách đo, ngưỡng; vét cạn | Heuristic, vét cạn |
+| hướng dẫn developer tự làm, Play qua công cụ, cheat để kiểm, wire format, test trên asset nội dung | Kiểm trên dữ liệu thật |
 | giao việc cho subagent, chạy Plan bằng subagent, soát chéo | Subagent |
-| chia việc sang phiên mới, phiên đã dài, viết brief bàn giao phiên | Phiên mới |
-| chạy script Python, lệnh shell bị harness từ chối | Công cụ |
+| chia việc sang phiên mới, phiên đã dài, viết brief | Phiên mới |
+| lượt Học cách triển khai: quét phiên, script tạm thành công cụ | Học cách triển khai |
+| chạy script Python, lệnh bị harness từ chối | Công cụ |
+| heredoc, script bash, pipeline, Git Bash | Shell trên Windows |

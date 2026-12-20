@@ -16,25 +16,28 @@
   trước bước ghi ra ngoài đọc lại `status`, `reflog`, nhánh remote. Commit, stage của người khác chụp cả file agent đang sửa dở: trước báo cáo cuối
   đọc `git log` từ đầu lượt và cột index của `git status --short` ở dự án và submodule, nêu phần nào đã vào commit, phần nào
   đã stage, phần nào còn ngoài.
-- **File nhiễu:** vào Play hay import làm đổi file không thuộc task (config, scene khởi động, xuống dòng, `.meta` texture
-  Unity tự thêm mục platform mặc định): stage theo danh sách file của task. File thường là nhiễu (group Addressables đổi mỗi
-  lần mở Editor) vẫn **đọc diff trước khi bỏ**: hash, thời điểm là nhiễu; entry (guid, address) task vừa sinh là phần của
-  task — bỏ nó thì nội dung không nạp được mà không lỗi nào báo trước lúc chơi. Cũng vậy với asset **mới** (sprite, atlas,
-  `.meta` thư mục) mà prefab, scene của task trỏ tới, kể cả khi luật dự án bảo không stage `.meta` art (luật đó nhắm nhiễu
-  reimport): để ngoài thì máy khác mất sprite im lặng. Trước push, bàn giao: `merge_audit.py refs` (`docs/Editor/MergeAudit.md`).
 - **Pathspec:** cây có file, con trỏ của người hay phiên khác thì `partial_commit.py changed --exclude <của họ>` ra danh
   sách, soát, rồi `commit --whole @<danh sách>` (`docs/Editor/PartialCommit.md`): nhận file mới, file xoá, cả hai tên của
   file dời. Tự dựng bằng `git commit -- <paths>` thì file chưa track phải `git add` trước, file đã xoá không `git add`
   được — một path hỏng làm hỏng cả lệnh — và danh sách dò rename mất tên cũ của file dời. Không chạy commit nền.
-- **Session mở trong git worktree:** Editor và MCP chỉ mở trên checkout chính; worktree thiếu submodule, art chưa track,
-  Library. Việc cần Editor thì hỏi ngay đầu task làm ở đâu; được làm ở checkout chính thì giữ kiểu xuống dòng của file gốc,
-  không commit nếu developer chưa bảo.
 - **Gộp commit khi việc xong:** chỉ gộp commit của chính việc đó, chưa push, liền nhau, không xen commit của người hay phiên
   khác; đã push thì gộp phải force push, hỏi riêng. Commit submodule chưa push mà commit dự án đã push, nhánh hay worktree
   khác trỏ tới cũng phải giữ: gộp qua nó thì checkout commit dự án đó hỏng submodule. Dự án và submodule gộp cùng lượt,
   submodule trước, commit gộp của dự án trỏ tới commit gộp của submodule. Công cụ: `merge_audit.py squash`
   (`docs/Editor/MergeAudit.md`) — tìm mốc giữ từng repo, ghi commit gộp từ cây đỉnh cũ nên không sót file dời, xoá;
   chạy `--dry-run` trước và đưa phần giữ, phần gộp vào báo cáo.
+
+## File nhiễu, worktree
+
+- **File nhiễu:** vào Play hay import làm đổi file không thuộc task (config, scene khởi động, xuống dòng, `.meta` texture
+  Unity tự thêm mục platform mặc định): stage theo danh sách file của task. File thường là nhiễu (group Addressables đổi mỗi
+  lần mở Editor) vẫn **đọc diff trước khi bỏ**: hash, thời điểm là nhiễu; entry (guid, address) task vừa sinh là phần của
+  task — bỏ nó thì nội dung không nạp được mà không lỗi nào báo trước lúc chơi. Cũng vậy với asset **mới** (sprite, atlas,
+  `.meta` thư mục) mà prefab, scene của task trỏ tới, kể cả khi luật dự án bảo không stage `.meta` art (luật đó nhắm nhiễu
+  reimport): để ngoài thì máy khác mất sprite im lặng. Trước push, bàn giao: `merge_audit.py refs` (`docs/Editor/MergeAudit.md`).
+- **Session mở trong git worktree:** Editor và MCP chỉ mở trên checkout chính; worktree thiếu submodule, art chưa track,
+  Library. Việc cần Editor thì hỏi ngay đầu task làm ở đâu; được làm ở checkout chính thì giữ kiểu xuống dòng của file gốc,
+  không commit nếu developer chưa bảo.
 
 ## Đối chiếu
 
@@ -88,11 +91,18 @@ số là đại lượng gốc**, không phải đại lượng đã bị núm k
   từng hàm thì hai bản sửa không ca nào bắt). **Ca từ chối một input** đổi đúng một trường của fixture, giữ nguyên phần
   còn lại: dựng lại input từ một phần fixture thì khi fixture lớn thêm, ca đỏ vì phần thiếu và vẫn đỏ khi bỏ bước nó canh
   (đã đo: ca "bằng chứng khác file" dựng lại danh sách từ phần tử đầu, fixture thêm phần tử thứ hai, đột biến bỏ phép so
-  file sống sót). **Đột biến sống sót** thì trước khi dựng ca hỏi *bỏ bước này, input sai nào lọt?*
+  file sống sót). **Đầu vào chọn ở chỗ bản sai ra khác**, không theo ví dụ quen: làm tròn, biên, thứ tự, chọn nhánh
+  thường chỉ lệch ở vài đầu vào — dò bằng một vòng nhỏ so hai cách tính (đã đo: 300/1,2 chia số thực vẫn làm tròn ra
+  250 nên ca xanh với cả bản sai; 23,4/1,8 thì lộ). **Đột biến sống sót** là phép kiểm thiếu, không phải đột biến thừa:
+  trước khi dựng ca hỏi *bỏ bước này, input sai nào lọt?*
   Không input nào thì bước đó thừa — bước khác đã bắt đúng tập ấy: bỏ code của bước cùng ca của nó; ca dựng để né bước
   kia là ca giả (đã đo: kiểm một trường của con trỏ nhiều phần sống sót, mọi giá trị sai của trường ấy đã đỏ ở bước tra
   đường dẫn ngay sau).
+- **Tất định:** phép kiểm không dựa vào giờ thật, frame thật, random không seed, state sót từ lượt trước, thứ tự chạy.
 - **Số đo:** mắt developer trái số đo thì nghi chỗ đo trước.
+
+## Heuristic, vét cạn
+
 - **Cách đo và ngưỡng của một heuristic chọn trên ca có đáp án**, không theo cảm tính trước khi có dữ liệu — cách nghĩ
   ra trước chưa thử với ca nào thường hỏng (đã đo hai lần: so nguyên văn từng vế bắt 15/39 khối memory đã nâng, theo cụm
   ba từ bắt 31/39, nhầm 2/34; nới hộp OCR một khoảng cố định ¼ chiều cao kéo khung vào chữ, cap 72 thay vì 39, không nới
@@ -102,12 +112,14 @@ số là đại lượng gốc**, không phải đại lượng đã bị núm k
   (đã đo: sáu ca chọn tay trong mười ba vòng bỏ sót cả hai vòng có đỏ mới). Bộ giữ lại lấy từ việc đã duyệt thường không có
   ca dương: nó đo được số nhầm, không đo được số bắt (đã đo: 0 cờ sai trên 38 ảnh, không ảnh nào có lỗi cần bắt), nên báo
   hai số tách nhau và nói số bắt đang dựa vào bộ nào.
-- **Hướng dẫn developer tự làm cũng là output phải nghiệm thu:** mỗi giá trị, thứ tự, tên ô đã dựng thử trên engine.
 - **Vét cạn** khi có đáp án xác định được và một dấu hiệu: *sức* (không gian đầu vào lớn) · *thiên kiến* (ca biên khó nghĩ
   hết) · *tầm nhìn* (chứng minh **vắng mặt**, kể cả state nội bộ sai khi màn hình đúng) · *nhất quán chéo* (nhiều bản buộc
   khớp, kể cả trước–sau refactor). Sai ở đó hỏng dữ liệu ghi ra hay thuật toán lõi thì làm luôn; còn lại đề xuất một dòng.
   Biên liệt kê theo Ca khó trước khi chạy. Luật thuần chạy qua eval không vào Play; Play chỉ còn cho wiring và
   đường host. **Đổi mô hình của hệ thì chạy lại mọi dòng kịch bản đã chốt** trên dữ liệu asset thật.
+
+## Kiểm trên dữ liệu thật
+
 - **Cheat mở đường tới kịch bản, không mở nắp kỹ thuật** (`code-design` › tra cứu › Cheat); agent dùng cheat khi nó **không đổi chính thứ đang
   kiểm**, báo cáo nêu cheat nào và vì sao.
 - **Wire format** kiểm qua đúng cửa đọc–ghi hệ dùng, không gọi serializer trực tiếp — setting của serializer là một phần
@@ -116,11 +128,6 @@ số là đại lượng gốc**, không phải đại lượng đã bị núm k
 - **Chỗ nhiều vật chồng nhau trên ảnh** thì định vị vật bằng toạ độ runtime của nó ở frame đó rồi mới lấy mẫu.
 - **Điều kiện đo** (chế độ render, đơn vị, quality): số trong tài liệu mang theo đơn vị và điều kiện nó được đo; công cụ
   kiểm đổi điều kiện (chụp ở chế độ render khác) không chứng minh gì cho điều kiện kia.
-- **Model chạy GPU qua thư viện ngoài** (onnxruntime, cuDNN) có thể sập ở đúng một hình dạng tensor trong khi các hình
-  dạng lân cận vẫn chạy (đã đo: một lô 2×3×48×320 sập, 23 cỡ khác chạy; bộ ảnh đo và selftest với mô hình giả đều xanh).
-  Input có hình dạng đổi theo dữ liệu (cỡ lô, độ rộng) thì dò một lưới hình dạng trên runtime thật bằng input tổng hợp,
-  mỗi hình dạng một tiến trình, vì lỗi CUDA làm hỏng ngữ cảnh của cả tiến trình. Script bọc lỗi runtime GPU bằng đường
-  lùi CPU: đọc lại đúng input đó và ghi provider thật vào đầu ra.
 - **Play qua công cụ chạy trên save thật của developer:** sao lưu đúng các key sẽ chạm trước khi vào, trả lại và so khớp
   trước khi báo (`docs/Editor/Probe.md`). Dừng ở phần tĩnh (code, YAML, eval không vào Play) khi thứ cần kiểm developer cảm
   được.
@@ -129,6 +136,7 @@ số là đại lượng gốc**, không phải đại lượng đã bị núm k
   Khẳng định cố định dùng fixture đóng băng trong thư mục test; test cố ý chạy trên dữ liệu sống chỉ khẳng định tính chất
   đúng với mọi dữ liệu hợp lệ. Đỏ mà code không đổi thì chạy lại trên bản asset ngày viết test (lấy từ git) để tách lỗi dữ
   liệu khỏi lỗi code; golden đổi vì field thêm, bớt thì ghi lại kèm cách dựng JSON cũ khớp hash cũ.
+- **Hướng dẫn developer tự làm cũng là output phải nghiệm thu:** mỗi giá trị, thứ tự, tên ô đã dựng thử trên engine.
 
 ## Subagent
 
@@ -155,6 +163,11 @@ chạm, tiêu chí nghiệm thu; thiếu thì báo về, không tự đi đọc 
 - **Báo cáo subagent cần giữ làm bằng chứng** (khảo sát, nghiên cứu mà quyết định sau dựa vào): trích nguyên văn từ
   transcript vào file trong repo bằng `Agent/Tools~/context_audit.py digest --show <#>`, đầu file ghi là output model
   chưa kiểm; không gõ lại qua model — tốn output, và bản gõ lại đã là bản tóm, mất câu trích.
+- **Brief nêu công cụ cho thao tác subagent sẽ làm:** subagent không đọc luật nên không biết công cụ Horcrux, tự viết
+  tay và vấp lại lỗi công cụ đã xử lý (đã đo 2026-12, một lượt Plan 15 subagent: heredoc thay chuỗi thay `text_edit.py`,
+  commit hỏng vì file mới chưa `git add`, Run In Background bật qua MCP không trả; heredoc và cài đặt Editor nay có hook nhắc). Brief có dòng *Công cụ*: sửa chữ
+  nhiều chỗ `text_edit.py` · commit `partial_commit.py`, hay `git add` file mới trước · vào Play qua runner `Probe` ·
+  kiểm `verify.sh` (lệnh đầy đủ).
 
 ## Phiên mới
 
@@ -184,6 +197,21 @@ phiên mới vượt ngưỡng ngay, tốn gấp nhiều lần. Nên tiêu chí 
   đỏ ở file phần khác thì ghi *file · sửa gì · phiên giữ* vào bàn giao và báo phiên đó, không sửa hộ — phiên giữ có thể
   đang viết lại file hay đã sửa ở commit riêng.
 
+## Học cách triển khai
+
+Lượt developer đồng ý ở cuối bàn giao (`workflow` › Bàn giao). Chưng cất lúc bàn giao nhìn chỗ vấp; lượt này quét cả thứ
+agent tự viết ra trong task: đoạn viết tay lặp lại là ứng viên công cụ dù không vấp lần nào (đã đo: task giữ vùng dim
+chạy trơn, chỉ một lỗi công cụ, lượt quét vẫn ra một bài học UGUI và bốn hàm giả lập chạm cho công cụ đo Play).
+
+- **Nguồn:** `Agent/Tools~/context_audit.py digest` của phiên này và từng phiên nó mở (`--session <id>`); mục *lỗi công
+  cụ* là chỗ vấp, mục *script tạm* là ứng viên công cụ. Phiên con đã archive thì đọc file bàn giao nó ghi trong repo.
+- **Mỗi điều qua cổng ghi `lessons`**, khái quát trước: cơ chế lên tầng chung, từ vựng dự án ở `docs/agent-memory/`.
+- **Mỗi script tạm qua `reuse-gate`:** phần cơ chế (khung đo, giả lập input, đọc trạng thái) thành API của công cụ Horcrux
+  đang có — mở rộng, không thêm file cạnh — kèm tài liệu tool; phần đưa game tới trạng thái cần đo thành kịch bản ở dự án
+  (thư mục công cụ của dự án, README có bảng đọc kết quả). Nghiệm thu: chạy lại kịch bản bằng API mới, kết quả khớp bản
+  viết tay.
+- **Plan của task còn chờ gõ** thì thêm bước chạy kịch bản đó vào khối Chuyển dự án.
+
 ## Công cụ
 
 > **Nền tảng** — Python trên Windows: console mặc định cp1252 nên in tiếng Việt ném lỗi encode giữa lượt; `-I` bỏ qua
@@ -193,6 +221,13 @@ phiên mới vượt ngưỡng ngay, tốn gấp nhiều lần. Nên tiêu chí 
 > cũng cp1252: tiến trình con Python đọc lời gửi qua stdin (CLI giả trong selftest, script nhận prompt) thì chữ Việt vỡ
 > mà không báo lỗi, ca so chữ đỏ hay xanh sai; thêm `sys.stdin.reconfigure(encoding="utf-8")` (đo 2026-12).
 
+> **Nền tảng** — các lời gọi công cụ trong cùng một lượt không chờ nhau thành công: Write bị từ chối (file chưa đọc, đã đổi từ
+> lần đọc) thì Bash cạnh nó vẫn chạy, trên file cũ hoặc file không có (2026-12: một spec sửa file bản cũ được áp vào code;
+> bốn lệnh khác hỏng vì file chưa ghi). Lệnh dùng file vừa ghi thì gửi ở lượt sau, hoặc ghi ra tên file mới.
+
+> **Nền tảng** — `<(…)` của Git Bash đưa cho chương trình một đường `/proc/<pid>/fd/…` mà Python của Windows không mở được
+> (`FileNotFoundError`): ghi kết quả ra file rồi đưa đường file đó.
+
 > **Nền tảng** — harness có thể từ chối lệnh xoá (`rm -rf` trong `Assets`, `AssetDatabase.DeleteAsset` trong eval,
 > `git checkout -- <file>`) và chặn cả cụm lệnh gộp cùng; thử lại cùng ý định không qua. Tách lệnh xoá khỏi lệnh sửa để
 > phần sửa vẫn chạy; bước xoá (trong Project window, để `.meta` đi cùng) và bước trả file giao developer ở mục thao tác
@@ -201,16 +236,27 @@ phiên mới vượt ngưỡng ngay, tốn gấp nhiều lần. Nên tiêu chí 
 > `rm -rf` đúng danh sách qua được khi developer chọn xoá hẳn. Bị chặn lần đầu thì dừng, không thử biến thể: đưa
 > developer lệnh tự chạy (lấy lại được) hoặc hỏi xoá hẳn.
 
+## Shell trên Windows
+
 > **Nền tảng** — heredoc dài (script vài chục dòng, file Markdown dài qua `<<'EOF'`) có lúc dừng với `unexpected EOF while
 > looking for matching` quote và không ghi gì; chưa rõ nguyên nhân, chạy từng đoạn riêng thì được. Script, văn bản quá vài
 > chục dòng ghi bằng Write rồi chạy file, hoặc sửa bằng Edit. Thay chữ ở nhiều chỗ, nhiều file thì ghi spec bằng Write
 > rồi chạy `text_edit.py` (`docs/Editor/TextEdit.md`), không viết script thay chuỗi tay: script tay ghi bằng
 > `Path.write_text` trên Windows đổi mọi LF của file thành CRLF (2026-12, bốn file một lượt, chỉ lộ qua cảnh báo
-> `CRLF will be replaced` của `git diff`).
+> `CRLF will be replaced` của `git diff`). Vẫn bị bỏ qua: một lượt chạy Plan 2026-12 có 11 heredoc tự viết hàm thay
+> chuỗi (agent chính 5, 4 trong 15 subagent); từ đó hook trước lệnh shell chặn lần đầu, cả trong subagent.
 
 > **Nền tảng** — bash đọc file script dần trong lúc chạy (đo 2026-12): file bị ghi đè giữa lượt (phiên khác sửa, `git`)
 > thì phần còn lại chạy lệch — lỗi cú pháp ở dòng không sai, lệnh đã chạy chạy lại. Kết quả in trước dòng lỗi vẫn dùng
 > được, bước sau đó không chạy. Script chạy lâu bọc thân sau `set -u` trong `{ … exit; }` để bash đọc hết trước khi chạy.
+
+> **Nền tảng** — Git Bash: mẫu CR dựng qua thay lệnh không còn là CR — `grep -c "$(printf '\r')"` ra 0 trên file toàn CRLF,
+> `grep -c $'\r'` ra đúng (đo 2026-12, file hai dòng: 0 và 2). Soát đuôi dòng bằng đếm byte (`open(f, 'rb')`, đếm
+> `b'\r\n'`) hoặc cảnh báo `CRLF will be replaced` của `git diff`; số 0 từ lệnh shell không chứng minh file là LF.
+
+> **Nền tảng** — mã thoát của một pipeline là của lệnh cuối: `<check> | tail -1 && git commit` vẫn commit khi check đỏ (đã đo
+> 2026-11). Check chạy riêng, đọc dòng kết quả, rồi commit ở lệnh khác. Tiến trình con `&` trong một lệnh chạy nền chết cùng
+> lệnh đó, để lại log rỗng: mỗi việc dài một lệnh `run_in_background` riêng.
 
 > **Nền tảng** — Git Bash (MSYS2) đổi đối số mở đầu bằng `/` thành đường dẫn Windows trước khi chuyển cho file `.exe`:
 > lệnh gạch chéo của một CLI (`<cli> -p /quota`) tới nơi thành `D:/Program Files/Git/quota`. Với CLI agent, lời gọi đó

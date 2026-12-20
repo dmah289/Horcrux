@@ -2805,7 +2805,7 @@ Hai lỗi phụ, nhỏ hơn nhưng rất hay gặp:
 |---|---|
 | **Editor tooling bám schema level của một game** (level painter, JSON→SO, importer level) | Schema mỗi game khác hẳn nhau; tool chỉ hữu ích khi bám sát schema đó. SDK-hoá là nhận nợ maintain cho N schema. Tool **schema-agnostic** (quét asset, bố trí Addressables, dựng atlas, kiểm sorting, kiểm compile, đổi tên) thuộc Horcrux ở `Editor/<Tool>/`, agent viết thẳng, developer review |
 | **Impl vendor** (MAX/AdMob, Firebase, Adjust, IAP, NiceVibrations) | Đổi thường xuyên, license riêng, coupling cao. SDK chỉ giữ contract (§13, §12, §9) |
-| **Localization** | Đã có giải pháp trưởng thành sẵn; và bảng chữ là nội dung game. SDK chỉ dùng **key** (§16 `textKey`), không sở hữu bảng dịch |
+| **Bảng chữ, danh sách ngôn ngữ, bản dịch** | Nội dung game. SDK giữ **cơ chế** tra key theo ngôn ngữ (`Horcrux_Localization_Plan.md`); hệ khác chỉ dùng **key** (§16 `textKey`) |
 | **Gameplay mechanic** (board, match, physics của một game cụ thể) | Định nghĩa của game, không phải hạ tầng |
 | **Nội dung event live-ops cụ thể** (chest, battle pass) | Nội dung; SDK giữ **khung host** (§20) |
 | **Mapping rating → tham số mechanic** | Của game; SDK dừng ở lõi toán + target rating (§19.6) |

@@ -52,10 +52,11 @@ thì ghi vào Không làm kèm giá.
 | Atomicity | ném giữa lúc dựng → không bản ghi nào lộ ra, cờ đi kèm không đổi |
 | Consistency | mỗi luật hợp đồng một case → bản ghi bị từ chối nguyên vẹn, có `LogError` |
 | Isolation | đổi state sau mốc ghi, trước lúc gửi → bản ghi giữ giá trị lúc ghi |
-| Durability | "phiên sau" dựng bằng cách nạp lại từ kho qua đúng đường boot, không `new` state trong test (`workflow` › tra cứu › Nghiệm thu) |
+| Durability | "phiên sau" dựng bằng cách nạp lại từ kho qua đúng đường boot, không `new` state trong test (`workflow` › tra cứu › Kiểm trên dữ liệu thật) |
 
 ## Tra cứu — `data-integrity/reference.md`
 
 | Chạm | Mục |
 |---|---|
-| event gửi bên phân tích, spec tracking, báo cáo QA về event, user id, remote config chọn nhóm, mã giao dịch IAP | Tracking |
+| event gửi bên phân tích, user id, remote config chọn nhóm, mã giao dịch IAP | Tracking |
+| đối chiếu spec tracking, event giao cho SDK, báo cáo QA về event | Spec tracking |

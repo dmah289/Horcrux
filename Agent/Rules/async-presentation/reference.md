@@ -65,6 +65,9 @@
   thao tác giải**, không ngẫu nhiên thuần (có thể ra trạng thái vẫn ổn, cú dạy trông như không làm gì), và tất định theo nội
   dung. Dựng sau mọi thứ đọc bản thiết kế lúc vào, trước lần vẽ đầu, khoá input tới khi thao tác xong; đường không chạy được
   chỉ dẫn thì trả về đích ngay, không diễn.
+
+## Điều phối nhiều module
+
 - **Service overlay giữ cơ chế, nội dung là canvas của consumer.**
 - **Điều phối viên:** giai đoạn cố định trong code, ưu tiên chỉ xếp trong giai đoạn. Luồng idempotent: đọc save, làm phần
   còn nợ, trả tài nguyên trong `finally`, `try/catch` từng luồng. Tín hiệu vào/ra màn qua **một** bridge. Vòng điều phối là
