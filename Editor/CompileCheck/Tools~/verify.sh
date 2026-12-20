@@ -74,32 +74,16 @@ finish() {
   echo "verify: OK${1:-} ($SECONDS s)$DRIFT"; exit 0
 }
 
-# Builder: MSBUILD › dotnet › MSBuild mới nhất của Rider hay Visual Studio. Đặt MSB (rỗng là dotnet); không có thì in lý do, trả 1.
-# Không tìm thấy là FAIL: chạy lệnh không tồn tại không in dòng "error CS" nào, bước build từng báo ok giả.
-# Git Bash không liệt kê ổ đĩa dưới `/`, glob `/?/` không khớp: duyệt từng chữ ổ.
-find_msbuild() {
-  local d c
-  for d in c d e f g h; do
-    for c in "/$d/Program Files/JetBrains/"*/tools/MSBuild/Current/Bin/MSBuild.exe \
-             "/$d/Program Files/Microsoft Visual Studio/"*/*/MSBuild/Current/Bin/MSBuild.exe; do
-      [ -f "$c" ] && echo "$c"
-    done
-  done | sort | tail -1
-}
+# Builder: uỷ cho find_builder.py (MSBUILD › dotnet › MSBuild mới nhất của Rider hay Visual Studio) để luật chọn
+# builder chỉ sống một nơi và plan_check.py dùng thẳng không cần bash. Đặt MSB (rỗng là dotnet); thiếu thì in lý do, trả 1.
 pick_builder() {
-  MSB="${MSBUILD:-}"
-  if [ -z "$MSB" ] && ! command -v dotnet >/dev/null 2>&1; then MSB="$(find_msbuild)"; fi
-  if [ -n "$MSB" ] && [ ! -f "$MSB" ]; then echo "build: MSBuild không có ở $MSB"; return 1; fi
-  if [ -z "$MSB" ] && ! command -v dotnet >/dev/null 2>&1; then
-    echo "build: không có dotnet trên PATH, không tìm thấy MSBuild của Rider hay Visual Studio. Đặt MSBUILD=<đường dẫn MSBuild.exe>"
-    return 1
-  fi
+  local found
+  found="$(python -X utf8 -I "$HERE/find_builder.py" 2>&1 | tr -d '\r')" || { echo "$found"; return 1; }
+  if [ "$found" = "dotnet" ]; then MSB=""; else MSB="$(cygpath -u "$found" 2>/dev/null || echo "$found")"; fi
 }
-# plan_check.py hỏi builder ở đây để luật chọn builder chỉ có một bản.
 if [ $PRINT_BUILDER -eq 1 ]; then
-  pick_builder || exit 1
-  if [ -n "$MSB" ]; then cygpath -w "$MSB"; else echo dotnet; fi
-  exit 0
+  python -X utf8 -I "$HERE/find_builder.py"
+  exit $?
 fi
 
 # Bản tạm lệch Plan: hook Stop buộc chạy verify sau mỗi lần agent sửa .cs, mà bản tạm luôn là code, nên đây là chỗ chắc

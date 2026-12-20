@@ -13,7 +13,7 @@ dùng được làm điều kiện commit.
 | Đầu vào | csproj ở gốc project do Unity sinh (gitignore) · Editor đang mở project (`unity status` ra `ready`) · tên assembly test EditMode |
 | Ranh giới | tool chỉ **chạy và tóm tắt**; sửa lỗi là việc đọc code sau đó. Không chạy PlayMode: PlayMode cần Play và chiếm Editor, developer chạy trong Test Runner |
 | Chỗ đặt | `Editor/CompileCheck/Tools~/verify.sh`: thư mục đuôi `~` Unity không import. Không có C# |
-| Công cụ anh em | `affected_tests.py` — chọn test bị chạm, verify.sh gọi (mục Chọn test) · `plan_check.py` — kiểm code của Plan trước khi giao (mục cùng tên) · `define_check.py` — biên dịch khối bọc define nền tảng không thuộc target đang mở (mục cùng tên) · `plan_drift.py` — bản tạm đổi mà Plan không đổi, verify.sh gọi đầu mỗi lượt (mục cùng tên); hỏi builder qua `verify.sh --print-builder` |
+| Công cụ anh em | `affected_tests.py` — chọn test bị chạm, verify.sh gọi (mục Chọn test) · `plan_check.py` — kiểm code của Plan trước khi giao (mục cùng tên) · `define_check.py` — biên dịch khối bọc define nền tảng không thuộc target đang mở (mục cùng tên) · `plan_drift.py` — bản tạm đổi mà Plan không đổi, verify.sh gọi đầu mỗi lượt (mục cùng tên) · `find_builder.py` — chọn builder C# dùng chung cho `verify.sh` và `plan_check.py` · `run_bash.py` — tìm và gọi Git Bash khi shell là PowerShell không có `bash` trên PATH |
 
 **Cố ý KHÔNG làm**
 
@@ -90,6 +90,8 @@ Trước merge, release thì luôn `--all-tests`.
 
 ```bash
 bash "<horcrux>/Editor/CompileCheck/Tools~/verify.sh" --csproj <A.csproj,B.csproj> --tests <TestAsm1,TestAsm2> [--all-tests] [--project <path>] [--no-unity] [--no-tests] [--timeout 600] [--ready-wait 600]
+# Trên Windows PowerShell không có `bash` trên PATH (chạy ngoài sandbox trên harness có sandbox Windows vì MSYS2 và Unity Pipeline bị chặn):
+python -X utf8 -I "<horcrux>/Editor/CompileCheck/Tools~/run_bash.py" "<horcrux>/Editor/CompileCheck/Tools~/verify.sh" --csproj <A.csproj,B.csproj> --tests <TestAsm1,TestAsm2>
 ```
 
 | Cờ | Nghĩa |
@@ -108,7 +110,7 @@ bash "<horcrux>/Editor/CompileCheck/Tools~/verify.sh" --csproj <A.csproj,B.cspro
 | `UNITY_CLI` | biến môi trường ép đường dẫn `unity.exe`; mặc định `unity` trên PATH |
 | `MSBUILD` | biến môi trường ép đường dẫn `MSBuild.exe`; không đặt thì dùng `dotnet` trên PATH, thiếu nữa thì MSBuild mới nhất của Rider hay Visual Studio trong `Program Files` ổ c–h |
 
-Tên csproj và assembly test của dự án ghi trong file hướng dẫn agent của dự án (`CLAUDE.md`), để Plan và task chỉ chép một
+Tên csproj và assembly test của dự án ghi trong file hướng dẫn agent của dự án (`AGENTS.md`, được `CLAUDE.md` nhập), để Plan và task chỉ chép một
 dòng; chưa có thì lấy từ `.asmdef` trong `Assets/` và csproj cùng tên ở gốc. Task chạm Horcrux thêm
 `com.horcrux.runtime.csproj,com.horcrux.editor.csproj` và `Horcrux.EditModeTests`. Chạy tiền cảnh; hạn giờ lệnh gọi dài
 hơn `--timeout`.
@@ -226,7 +228,7 @@ trích (chỗ chèn vào file có sẵn) thì viết nguyên văn trong khuôn; 
 | Bản chép csproj đặt **cạnh bản gốc** (`PlanCheck.<tên>.csproj`, xoá sau khi build), không ở scratchpad | đường dẫn tương đối trong csproj giữ đúng; viết lại đường dẫn bằng regex từng hỏng vì `\U`, `\b` của đường dẫn Windows. Csproj ở gốc bị gitignore |
 | Output và obj về `Temp/PlanCheck/` | không ghi đè dll của assembly thật trong `Temp/Bin/Debug/` mà Editor và `verify.sh` dùng |
 | `-p:BuildProjectReferences=false` | chỉ build assembly đang kiểm; dll project tham chiếu lấy từ lần `verify.sh` trước — thiếu thì `CS0006`, tool nhắc chạy `verify.sh` |
-| Builder hỏi `verify.sh --print-builder` | luật chọn builder chỉ một bản |
+| Builder lấy từ `find_builder.py` (`verify.sh --print-builder` cũng gọi nó) | luật chọn builder chỉ một bản, `plan_check.py` chạy thuần Python trong Windows sandbox không cần Git Bash |
 | So khối là **chuỗi con** của file mẫu, không so cả file | một khối có thể là cả file mới, hay một đoạn chèn vào file đã có |
 | Code Horcrux mẫu build trong assembly consumer (`Assembly-CSharp`…) hoặc trong bản chép `com.horcrux.runtime.csproj` | consumer chứng minh call site gọi được; `com.horcrux.runtime` chứng minh file Horcrux không lén dùng type dự án |
 

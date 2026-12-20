@@ -108,6 +108,8 @@ playrun.sh: thấy .done → nhớ cursor console → playmode stop → PrefsSna
 
 ```bash
 bash "Assets/Horcrux/Editor/Probe/Tools~/playrun.sh" <script .cs> <file ra> [marker] [token] [timeout giây]
+# Windows PowerShell (ngoài sandbox vì MSYS2 + Unity CLI):
+python -X utf8 -I "Assets/Horcrux/Editor/CompileCheck/Tools~/run_bash.py" "Assets/Horcrux/Editor/Probe/Tools~/playrun.sh" <script .cs> <file ra>
 ```
 
 | Tham số | Mặc định | Nghĩa |
