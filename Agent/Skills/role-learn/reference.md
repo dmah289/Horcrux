@@ -50,6 +50,8 @@ Trên màn, popup, HUD:
 - Người chơi có phải chờ anim xong mới thao tác tiếp không; được bỏ qua không?
 - Anim nào lặp lâu (idle) và có gây mỏi mắt không?
 
+## Ống kính GameDesign, Audio, Monetization
+
 ### GameDesign
 
 - Luật này tạo ra quyết định gì cho người chơi; bỏ đi thì game mất gì?

@@ -1,6 +1,6 @@
 # Cài graphify cho một dự án
 
-Cập nhật: 2026-10-07.
+Cập nhật: 2026-12-18.
 
 Chạy ở terminal, tại root project, theo thứ tự:
 
@@ -26,9 +26,10 @@ Chạy ở terminal, tại root project, theo thứ tự:
    graphify hook install
    ```
 
-6. Tạo thêm git hook post-merge để `git pull` cũng rebuild (graphify không cài sẵn hook này). Copy từ post-commit, đổi dòng tính file thay đổi:
+6. Thêm khối graphify vào git hook post-merge để `git pull` cũng rebuild (graphify không cài sẵn hook này). Chép khối graphify của post-commit, đổi dòng tính file thay đổi, **nối vào cuối** — repo dùng Git LFS đã có post-merge gọi `git lfs post-merge`, ghi đè thì mất:
    ```
-   sed 's|^CHANGED=.*|CHANGED=$(git diff --name-only ORIG_HEAD HEAD 2>/dev/null)|' .git/hooks/post-commit > .git/hooks/post-merge
+   [ -f .git/hooks/post-merge ] || printf '#!/bin/sh\n' > .git/hooks/post-merge
+   grep -q '^# graphify-hook-start' .git/hooks/post-merge || sed -n '/^# graphify-hook-start/,/^# graphify-hook-end/p' .git/hooks/post-commit | sed 's|^CHANGED=.*|CHANGED=$(git diff --name-only ORIG_HEAD HEAD 2>/dev/null)|' >> .git/hooks/post-merge
    chmod +x .git/hooks/post-merge
    ```
 

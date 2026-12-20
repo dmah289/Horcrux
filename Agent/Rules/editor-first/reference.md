@@ -49,6 +49,8 @@
   recompile, import hay lưu kế, kể cả khi prefab sạch trong git: kiểm `PrefabStageUtility.GetCurrentPrefabStage()` bằng
   eval trước khi sửa, đang mở thì hỏi developer đóng; developer commit xong thì soát phần mình bằng `git show <commit>:<path>`.
 
+## Trùng GUID, script trong assembly Editor
+
 > **Nền tảng** — hai asset trùng GUID (thư mục chép kèm `.meta` ngoài Editor) thì Unity giữ GUID cho bản nhập trước, cấp
 > GUID mới cho bản sau và ghi lại `.meta` của nó. `.meta` đổi trong `git status` là Unity tự vá; khôi phục là tạo trùng lần
 > nữa. Reference cũ vẫn trỏ bản gốc, nên thứ chép theo (atlas, ô trong asset cấu hình, entry Addressables) vẫn trỏ thư mục

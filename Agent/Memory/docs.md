@@ -8,7 +8,7 @@
 ### Dòng "thiếu thì hỏng ở đâu" tả triệu chứng theo mục đích của bước, code thật hỏng kiểu khác
 `2026-12` · vấp 1 · suy luận · đúng với bước setup mà chỗ thiếu bị guard bỏ qua, bị caller bắt, hoặc đặt cờ trước chỗ ném
 **Thấy:** soát cuối đọc code bác bốn dòng của một mục *Trước khi chạy* và một đường menu: "key trống → lặp lại mỗi lần mở app" trong khi entry bị bỏ lúc quét, giá trị null, mỗi lần dùng ném và caller bắt — không bao giờ hiện; "thiếu ref → kẹt" trong khi popup vẫn đóng sau timeout còn container giữ cờ bận cả phiên. **Vì:** triệu chứng suy từ việc bước đó để làm gì; đường thật đi qua `continue` của guard, field không serialize để null, `catch` của caller, cờ đặt trước chỗ ném.
-**Làm:** mỗi dòng lần từ chỗ đọc thứ bị thiếu: ném ở đâu · ai bắt · trạng thái nào đã đặt và còn kẹt · người chơi thấy gì; nhãn menu chép từ `MenuItem`; không lần được thì ghi "chưa kiểm" (`workflow` › tra cứu › Nghiệm thu: hướng dẫn developer tự làm cũng là output).
+**Làm:** mỗi dòng lần từ chỗ đọc thứ bị thiếu: ném ở đâu · ai bắt · trạng thái nào đã đặt và còn kẹt · người chơi thấy gì; nhãn menu chép từ `MenuItem`; không lần được thì ghi "chưa kiểm" (`workflow` › tra cứu › Kiểm trên dữ liệu thật: hướng dẫn developer tự làm cũng là output).
 
 ### Con trỏ gãy vì đích bị viết lại, được sửa bằng cách xoá con trỏ
 `2026-12` · vấp 1 · đã đo · đúng với file trỏ vào mục của skill, rule, tài liệu mà phiên khác vừa viết lại

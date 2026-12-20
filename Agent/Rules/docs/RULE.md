@@ -71,4 +71,5 @@ thức cho định lượng, một câu cho trực giác; dễ → khó, tổng 
 |---|---|
 | viết `.md` của hệ, công thức KaTeX, đồng bộ tài liệu | `.md` |
 | viết, sửa, nghiệm thu trang `.html`; demo, Canvas | `.html` |
-| viết, sửa Plan; so code developer gõ với Plan | Plan |
+| khối của Plan, thứ tự khối | Plan |
+| viết, sửa, nghiệm thu Plan; so code developer gõ với Plan | Viết Plan |

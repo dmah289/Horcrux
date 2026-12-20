@@ -37,12 +37,12 @@ Chờ lượt dọn xếp về đúng miền.
 **Thấy:** thay hàm ghi riêng của một module bằng hàm ghi chung rồi xoá hàm cũ; hai script khác gọi `module.hàm_cũ` chỉ đỏ khi chạy tới, và bộ selftest con đã chọn không gồm chúng. **Vì:** Python chỉ tìm thuộc tính lúc chạy; grep tên hàm trong chính file sửa không thấy chỗ gọi qua tên module.
 **Làm:** trước khi xoá một hàm cấp module, grep `<module>.<hàm>` và `from <module> import` trên cả cây; sau đợt sửa, quét AST mọi `mod.attr` với mod là file cục bộ, đối chiếu tên cấp đầu của file đó; chạy cả bộ selftest, không chỉ bộ con của file đã sửa. Repo có lệnh chạy cả bộ selftest thì gắn phép quét vào lệnh đó, chạy cả khi chỉ chọn bộ con (máy canh, dưới một giây cho 50 script).
 
+### Model chạy GPU qua thư viện ngoài sập ở một hình dạng input, các hình dạng lân cận vẫn chạy
+`2026-12` · vấp 1 · đã đo · đúng với onnxruntime trên CUDA, cuDNN; input có cỡ lô, độ rộng đổi theo dữ liệu
+**Thấy:** một lô 2×3×48×320 sập, 23 cỡ khác chạy; bộ ảnh đo và selftest với mô hình giả đều xanh. **Vì:** kernel GPU chọn theo hình dạng; lỗi CUDA làm hỏng ngữ cảnh của cả tiến trình.
+**Làm:** dò một lưới hình dạng trên runtime thật bằng input tổng hợp, mỗi hình dạng một tiến trình. Script bọc lỗi runtime GPU bằng đường lùi CPU: chạy lại đúng input đó và ghi provider thật vào đầu ra.
+
 ### Selftest chép cả cây cho mỗi ca chạy chậm trên Windows, chuyển ca vào trong tiến trình không nhanh hơn
 `2026-12` · vấp 1 · đã đo · đúng với Windows có quét chống virus lúc mở file, selftest dựng bản chép mới cho mỗi ca
 **Thấy:** một selftest 24 ca, mỗi ca chép `Agent/` và `docs/` (~110 file) rồi chạy CLI, mất 17 s; chạy ca trong tiến trình thay CLI chỉ bớt dưới 1 s. cProfile: 6,5 s nằm ở `open`, ~1,7 ms mỗi lần, gần hết là lần mở đầu của file vừa chép; cùng file mở lại thì nhanh. **Vì:** file vừa ghi bị quét ở lần mở đầu *(suy luận từ số đo)*; mỗi ca có cây mới nên mọi lần mở đều là lần đầu.
 **Làm:** đo bằng profiler trước khi chọn cách tăng tốc; ca chỉ sửa vài file thì dùng chung một bản chép, sửa rồi trả các file đó về bản gốc sau mỗi ca (so cỡ và mtime, xoá file mới), chỉ ca cần cây riêng (git, CLI thật) mới chép lại; đối chứng bỏ bước trả file phải làm selftest đỏ. Một lượt đọc cùng file nhiều lần thì nhớ nội dung trong lượt đó.
-
-### Phép kiểm xanh cả khi bỏ đúng bước nó canh, vì giá trị kiểm là chỗ cách làm sai cũng ra đúng
-`2026-12` · vấp 1 · đã đo · đúng với phép kiểm làm tròn, biên, thứ tự, chọn nhánh — nơi cách sai chỉ lệch ở vài đầu vào
-**Thấy:** hàm đổi giây ra số nước dùng phân số để 300/1,2 ra 250; phép kiểm 300/1,2 vẫn xanh khi đột biến đổi sang chia số thực, vì số thực ra 250,000…03, làm tròn xuống vẫn 250. Một nhánh nhìn trước cũng sống sót vì không trạng thái kiểm nào cần tới nó. **Vì:** giá trị kiểm chọn theo ví dụ quen, không theo chỗ hai cách tính khác nhau.
-**Làm:** mỗi phép kiểm chọn đầu vào mà bản sai ra khác (dò bằng một vòng nhỏ so hai cách tính, như 23,4/1,8 số thực ra 12,99…); chạy bộ đột biến trước khi báo xong, ca sống sót là phép kiểm thiếu, không phải đột biến thừa. Chỗ đúng là `workflow`; file đó sát trần nên tạm ở đây.
