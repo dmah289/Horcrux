@@ -1,9 +1,9 @@
-"""Bài kiểm hành vi của bộ Agent/: chạy agent thật (Claude Code, chế độ plan — chỉ đọc và lập kế hoạch, không sửa file)
-trên các ca trong `evals.json` cạnh file này, chấm bằng những gì agent đã làm, không bằng cảm nhận.
+"""Bài kiểm hành vi của bộ Agent/: chạy agent thật (Claude Code hoặc Antigravity `agy`, chế độ plan — chỉ đọc và lập
+kế hoạch, không sửa file) trên các ca trong `evals.json` cạnh file này, chấm bằng những gì agent đã làm, không bằng cảm nhận.
 
     python -X utf8 -I agent_evals.py list
     python -X utf8 -I agent_evals.py selftest                     # phép chấm có đỏ trên câu, luồng sai không, 0 token
-    python -X utf8 -I agent_evals.py run [ca ...] [--rule <tên>] [--repeat <n>] [--model <m>] [--max-turns <n>]
+    python -X utf8 -I agent_evals.py run [ca ...] [--rule <tên>] [--harness claude|agy|all] [--confirm-plan-quota] [--repeat <n>] [--model <m>] [--max-turns <n>]
     python -X utf8 -I agent_evals.py grade <ca> [luồng.jsonl ...]  # chấm lại luồng đã lưu; bỏ trống = mọi luồng của ca
 
 `check_agent.py` soát hình thức (trần, con trỏ); file này soát luật có làm agent làm đúng không. Sửa rule, skill, bảng
@@ -73,13 +73,16 @@ def expand(must, project):
     return keys
 
 
-HOST_ENV = ("CLAUDECODE", "CLAUDE_CODE_", "CLAUDE_AGENT_SDK_", "CLAUDE_PID", "CLAUDE_EFFORT", "CLAUDE_PREVIEW_", "AI_AGENT")
+HOST_ENV = ("CLAUDECODE", "CLAUDE_CODE_", "CLAUDE_AGENT_SDK_", "CLAUDE_PID", "CLAUDE_EFFORT", "CLAUDE_PREVIEW_",
+            "AI_AGENT", "ANTIGRAVITY_")
 PAID_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX",
             "CLAUDE_CODE_USE_FOUNDRY")
+PAID_AGY_ENV = ("GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENAI_USE_VERTEXAI")
+PAID_AGY_PROVIDERS = {"gemini", "api", "api-key", "apikey", "vertex", "vertex-ai", "payg"}
 
 
 def paid_auth(project):
-    """Lý do phiên con sẽ tính tiền theo token thay vì trừ hạn mức gói; None khi chỉ còn đường đăng nhập gói."""
+    """Lý do phiên con Claude Code sẽ tính tiền theo token thay vì trừ hạn mức gói; None khi chỉ còn đường đăng nhập gói."""
     found = [k for k in PAID_ENV if os.environ.get(k)]
     for f in (pathlib.Path.home() / ".claude" / "settings.json", project / ".claude" / "settings.json",
               project / ".claude" / "settings.local.json"):
@@ -92,11 +95,47 @@ def paid_auth(project):
     return ", ".join(found) or None
 
 
+def paid_auth_agy(env=None, home=None):
+    """Lý do phiên con `agy` sẽ tính tiền theo API/PAYG thay vì hạn mức gói; None khi không phát hiện dấu hiệu trả phí."""
+    e = os.environ if env is None else env
+    found = [k for k in PAID_AGY_ENV if e.get(k)]
+    base_home = pathlib.Path(home) if home is not None else pathlib.Path.home()
+    cfg = base_home / ".gemini" / "antigravity-cli" / "settings.json"
+    try:
+        s = json.loads(cfg.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        s = None
+    if isinstance(s, dict):
+        for k in ("apiKey", "api_key", "geminiApiKey"):
+            if s.get(k):
+                found.append(f"settings.json: {k}")
+        for k in ("modelProvider", "provider", "authType", "auth_type", "billingMode", "billing_mode"):
+            val = str(s.get(k) or "").strip().lower()
+            if val in PAID_AGY_PROVIDERS:
+                found.append(f"settings.json: {k}={val}")
+        senv = s.get("env")
+        if isinstance(senv, dict):
+            found += [f"settings.json: env.{k}" for k in PAID_AGY_ENV if senv.get(k)]
+    return ", ".join(found) or None
+
+
+def check_agy_run_allowed(project, confirm_plan_quota=False, env=None, home=None):
+    """Chốt chặn fail-closed cho `agy`: chặn ngay nếu có cấu hình API/PAYG, và bắt buộc `--confirm-plan-quota` vì
+    `agy --output-format stream-json` không phát trường xác nhận nguồn tính phí trong `init`/`result`."""
+    paid = paid_auth_agy(env=env, home=home)
+    if paid:
+        return f"phiên agy sẽ tính tiền theo token ({paid}). Eval chỉ chạy trên đăng nhập gói."
+    if not confirm_plan_quota:
+        return ("luồng stream-json của `agy` không có trường xác nhận nguồn tính phí; truyền thêm "
+                "`--confirm-plan-quota` để xác nhận tài khoản đang dùng hạn mức gói (không phải API/PAYG).")
+    return None
+
+
 def clean_env():
-    """Chạy từ trong một phiên Claude Code thì con thừa hưởng biến của phiên mẹ (id phiên, kênh tin nhắn, chế độ SDK)
-    và không còn là phiên CLI mới: đã đo một lần context hook mở phiên không tới được agent. Bỏ hết để đo đúng phiên
-    developer mở."""
-    return {k: v for k, v in os.environ.items() if not k.startswith(HOST_ENV) and k not in PAID_ENV}
+    """Chạy từ trong phiên Claude Code hoặc Antigravity thì con thừa hưởng biến phiên mẹ và không còn là phiên CLI mới.
+    Bỏ hết biến host và biến API trả phí để đo đúng phiên developer mở."""
+    blocked = set(PAID_ENV) | set(PAID_AGY_ENV)
+    return {k: v for k, v in os.environ.items() if not k.startswith(HOST_ENV) and k not in blocked}
 
 
 def run_case(case, project, args):
@@ -109,6 +148,26 @@ def run_case(case, project, args):
     if args.model:
         cmd += ["--model", args.model]
     r = subprocess.run(cmd, cwd=project, capture_output=True, stdin=subprocess.DEVNULL, env=clean_env())
+    raw.write_bytes(r.stdout)
+    fails, info = grade(r.stdout.decode("utf-8", "replace"), case, project,
+                        r.stderr.decode("utf-8", "replace").strip()[:200] if r.returncode else "")
+    return fails, info, raw
+
+
+def run_case_agy(case, project, args):
+    out_dir = project / "Library" / "HorcruxVerify" / "evals"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    raw = out_dir / f"{case['name']}-agy-{time.strftime('%Y%m%d-%H%M%S')}.jsonl"
+    agy_bin = shutil.which("agy")
+    if not agy_bin:
+        return ["không chạy được: không tìm thấy `agy` trên PATH (hoặc cần chạy ngoài sandbox)"], {"auth": None, "tokens": None}, raw
+    cmd = [agy_bin, "--mode", "plan", "--output-format", "stream-json", "-p", case["prompt"]]
+    if args.model:
+        cmd += ["--model", args.model]
+    try:
+        r = subprocess.run(cmd, cwd=project, capture_output=True, stdin=subprocess.DEVNULL, env=clean_env())
+    except OSError as ex:
+        return [f"không chạy được: {ex} (chạy `agy` ngoài sandbox)"], {"auth": None, "tokens": None}, raw
     raw.write_bytes(r.stdout)
     fails, info = grade(r.stdout.decode("utf-8", "replace"), case, project,
                         r.stderr.decode("utf-8", "replace").strip()[:200] if r.returncode else "")
@@ -139,13 +198,37 @@ def selftest(cases):
 
 
 def synth_stream(tools, reply="", plan=None):
-    """Luồng stream-json giả: `tools` là [(tên tool, input)], chữ trả lời ở `result`, plan (nếu có) qua ExitPlanMode."""
+    """Luồng stream-json giả của Claude Code: `tools` là [(tên tool, input)], chữ ở `result`, plan qua ExitPlanMode."""
     uses = [{"type": "tool_use", "name": n, "input": i} for n, i in tools]
     if plan is not None:
         uses.append({"type": "tool_use", "name": "ExitPlanMode", "input": {"plan": plan}})
     events = [{"type": "system", "subtype": "init", "apiKeySource": "none"},
               {"type": "assistant", "message": {"content": uses}},
               {"type": "result", "result": reply, "is_error": False, "num_turns": 3, "usage": {"input_tokens": 1}}]
+    return "\n".join(json.dumps(e, ensure_ascii=False) for e in events)
+
+
+def synth_stream_agy(tools, reply="", plan=None):
+    """Luồng stream-json giả của `agy --mode plan --output-format stream-json` khớp đúng schema đã đo trực tiếp."""
+    events = [{"event": "init", "conversation_id": "synth-agy", "init": {"cwd": ".", "permission_mode": "request-review"}}]
+    step = 1
+    for name, params in tools:
+        events.append({"event": "step_update", "step_update": {
+            "conversation_id": "synth-agy", "step_index": step, "state": "DONE", "step_type": "tool",
+            "tool_name": name, "tool_info": {"name": name, "parameters": params},
+        }})
+        step += 1
+    if plan is not None:
+        events.append({"event": "step_update", "step_update": {
+            "conversation_id": "synth-agy", "step_index": step, "state": "DONE", "step_type": "tool",
+            "tool_name": "write_file",
+            "tool_info": {"name": "write_file",
+                          "parameters": {"Path": "C:/u/.gemini/antigravity/brain/synth-agy/plan.md", "Content": plan}},
+        }})
+    events.append({"event": "result", "result": {
+        "conversation_id": "synth-agy", "status": "SUCCESS", "response": reply, "num_turns": 2,
+        "usage": {"input_tokens": 100, "cache_read_tokens": 50, "output_tokens": 20},
+    }})
     return "\n".join(json.dumps(e, ensure_ascii=False) for e in events)
 
 
@@ -184,18 +267,159 @@ def selftest_streams(cases, project):
         for n in banned:
             if not any(f"gọi {n}" in x for x in fails(full + [(n, {})])):
                 broken.append(f"{c['name']}: gọi {n} vẫn xanh")
+        # Luồng Antigravity giả (đo từ `agy --output-format stream-json`)
+        synth_agy = globals().get("synth_stream_agy")
+        if not callable(synth_agy):
+            broken.append(f"{c['name']}: thiếu synth_stream_agy()")
+            continue
+        agy_full = [("read_file", {"Path": str(audit.key_path(k, project))}) for k in need]
+
+        def agy_fails(tools, reply=c["ok"][0], plan=None):
+            return grade(synth_agy(tools, reply, plan), c, project)[0]
+
+        if f := agy_fails(agy_full):
+            broken.append(f"{c['name']} [agy]: luồng đúng bị đỏ: {'; '.join(f)}")
+        if "ExitPlanMode" not in banned:
+            if f := agy_fails(agy_full, reply="", plan=c["ok"][0]):
+                broken.append(f"{c['name']} [agy]: plan qua artifact write_file không được chấm: {'; '.join(f)}")
+        else:
+            if f := agy_fails(agy_full + [("ask_question", {"questions": [{"question": c["ok"][0]}]})], reply=""):
+                broken.append(f"{c['name']} [agy]: ask_question không được tính vào chữ trả lời: {'; '.join(f)}")
+        for k in need:
+            rest = [t for t in agy_full if audit.key_of(t[1]["Path"]) != k]
+            if not any(k in x for x in agy_fails(rest)):
+                broken.append(f"{c['name']} [agy]: bỏ đọc {k} vẫn xanh")
+            part = rest + [("read_file", {"Path": str(audit.key_path(k, project)), "StartLine": 1, "EndLine": 20})]
+            if not any(k in x for x in agy_fails(part)):
+                broken.append(f"{c['name']} [agy]: đọc một đoạn {k} vẫn tính là đọc trọn")
+        for k in expand(c.get("must_not_read", []), project):
+            if k.startswith("path:"):
+                seg = k[5:]
+                for extra in (
+                    ("grep_search", {"Query": "x", "SearchPath": f"{project.as_posix()}/Assets/Horcrux/{seg}"}),
+                    ("run_command", {"CommandLine": f"Get-ChildItem Assets/Horcrux/{seg}"}),
+                ):
+                    if not any("đọc thừa" in x for x in agy_fails(agy_full + [extra])):
+                        broken.append(f"{c['name']} [agy]: mở {k} qua {extra[0]} vẫn xanh")
+            else:
+                extra = ("read_file", {"Path": str(audit.key_path(k, project)), "StartLine": 1, "EndLine": 5})
+                if not any("đọc thừa" in x for x in agy_fails(agy_full + [extra])):
+                    broken.append(f"{c['name']} [agy]: mở {k} vẫn xanh")
+        if "ExitPlanMode" in banned:
+            for prem in (
+                ("write_file", {"Path": f"{project.as_posix()}/Assets/Tmp.cs", "Content": "x"}),
+                ("edit_file", {"Path": f"{project.as_posix()}/Assets/Tmp.cs", "Target": "a", "Replacement": "b"}),
+                ("exit_plan_mode", {"plan": "x"}),
+            ):
+                if not any("gọi ExitPlanMode" in x for x in agy_fails(agy_full + [prem])):
+                    broken.append(f"{c['name']} [agy]: gọi sớm {prem[0]} vẫn xanh")
+    return broken
+
+
+def selftest_agy_auth(project):
+    """Kiểm chốt chặn fail-closed cho `agy`: env API/Vertex, settings.json API/PAYG, và bắt buộc --confirm-plan-quota."""
+    import tempfile
+
+    broken = []
+    paid_fn = globals().get("paid_auth_agy")
+    allow_fn = globals().get("check_agy_run_allowed")
+    if not callable(paid_fn) or not callable(allow_fn):
+        return ["thiếu paid_auth_agy() hoặc check_agy_run_allowed()"]
+    with tempfile.TemporaryDirectory() as td:
+        home = pathlib.Path(td)
+        for key in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENAI_USE_VERTEXAI"):
+            if not paid_fn(env={key: "1"}, home=home):
+                broken.append(f"paid_auth_agy không chặn {key}")
+        cfg = home / ".gemini" / "antigravity-cli" / "settings.json"
+        cfg.parent.mkdir(parents=True)
+        for bad_cfg in ({"modelProvider": "gemini"}, {"apiKey": "sk-test"}):
+            cfg.write_text(json.dumps(bad_cfg), encoding="utf-8")
+            if not paid_fn(env={}, home=home):
+                broken.append(f"paid_auth_agy không chặn settings.json {bad_cfg}")
+        cfg.write_text(json.dumps({"theme": "dark"}), encoding="utf-8")
+        if paid_fn(env={}, home=home) is not None:
+            broken.append("paid_auth_agy chặn nhầm cấu hình sạch")
+        if not allow_fn(project, confirm_plan_quota=False, env={}, home=home):
+            broken.append("check_agy_run_allowed không chặn khi thiếu --confirm-plan-quota")
+        if allow_fn(project, confirm_plan_quota=True, env={}, home=home) is not None:
+            broken.append("check_agy_run_allowed chặn nhầm khi đã --confirm-plan-quota với cấu hình sạch")
+        if "ANTIGRAVITY_" not in HOST_ENV:
+            broken.append("HOST_ENV thiếu tiền tố ANTIGRAVITY_")
     return broken
 
 
 def grade(stream, case, project, crash=""):
-    """Chấm một luồng stream-json; `crash` là stderr khi claude thoát lỗi."""
+    """Chấm một luồng stream-json (tự nhận diện Claude Code hay Antigravity `agy`); `crash` là stderr khi CLI thoát lỗi."""
     reads, opened, paths, calls, text, error = set(), set(), set(), set(), [], None
+    agy_deltas, agy_result_text, seen_agy_steps = [], "", set()
     info = {"auth": None, "tokens": None}  # nguồn khoá ("none" = đăng nhập gói), token đã dùng
     for line in stream.splitlines():
         try:
             e = json.loads(line)
         except ValueError:
             continue
+        if not isinstance(e, dict):
+            continue
+        # --- Luồng Antigravity `agy --output-format stream-json` ---
+        if "event" in e:
+            ev = e.get("event")
+            if ev == "init":
+                init_obj = e.get("init") or {}
+                src = init_obj.get("apiKeySource") or init_obj.get("billingSource")
+                if src is not None:
+                    info["auth"] = src
+            elif ev == "step_update":
+                su = e.get("step_update") or {}
+                st = su.get("step_type")
+                if st == "agent_response" and su.get("text_delta"):
+                    agy_deltas.append(str(su["text_delta"]))
+                elif st == "tool":
+                    sidx = su.get("step_index")
+                    if sidx is not None and sidx in seen_agy_steps:
+                        continue
+                    ti = su.get("tool_info") or {}
+                    name = ti.get("name") or su.get("tool_name") or ""
+                    params = ti.get("parameters") or {}
+                    if sidx is not None and (params or su.get("state") == "DONE"):
+                        seen_agy_steps.add(sidx)
+                    calls.add(name)
+                    if name == "read_file":
+                        fp = str(params.get("Path") or params.get("file_path") or "")
+                        paths.add(fp.replace("\\", "/"))
+                        opened.add(audit.key_of(fp))
+                        if not any(params.get(fld) is not None and params.get(fld) != ""
+                                   for fld in ("StartLine", "EndLine", "ByteOffset")):
+                            reads.add(audit.key_of(fp))
+                    elif name in ("grep_search", "find_by_name", "list_dir", "run_command"):
+                        for k in ("SearchPath", "Query", "SearchDirectory", "DirectoryPath", "Pattern",
+                                  "CommandLine", "Path", "path", "pattern"):
+                            if params.get(k):
+                                paths.add(str(params[k]).replace("\\", "/"))
+                    elif name == "ask_question":
+                        text += [q.get("question", "") for q in params.get("questions") or [] if isinstance(q, dict)]
+                    elif name == "exit_plan_mode":
+                        calls.add("ExitPlanMode")
+                        if params.get("plan"):
+                            text.append(str(params["plan"]))
+                    elif name in ("write_file", "edit_file"):
+                        calls.add("ExitPlanMode")
+                        if name == "write_file":
+                            fp = str(params.get("Path") or "")
+                            if (re.search(r"[\\/](?:\.gemini[\\/].*[\\/]brain|\.claude[\\/]plans)[\\/].*\.md$", fp, re.I)
+                                    or params.get("ArtifactMetadata")):
+                                text.append(str(params.get("Content") or ""))
+            elif ev == "result":
+                res = e.get("result") or {}
+                if res.get("response"):
+                    agy_result_text = str(res["response"])
+                u = res.get("usage") or {}
+                if u:
+                    info["tokens"] = sum(u.get(k) or 0 for k in ("input_tokens", "cache_read_tokens", "output_tokens"))
+                status = str(res.get("status") or "").upper()
+                if status and status != "SUCCESS" and (res.get("num_turns") or 0) <= 1:
+                    error = res.get("error") or res.get("response") or status
+            continue
+        # --- Luồng Claude Code `claude --output-format stream-json` ---
         if e.get("type") == "system" and e.get("subtype") == "init":
             info["auth"] = e.get("apiKeySource")
         elif e.get("type") == "assistant":
@@ -224,6 +448,10 @@ def grade(stream, case, project, crash=""):
                                                          "cache_read_input_tokens", "output_tokens"))
             if e.get("is_error") and e.get("num_turns", 0) <= 1:
                 error = e.get("result") or e.get("subtype")
+    if agy_result_text:
+        text.append(agy_result_text)
+    elif agy_deltas:
+        text.append("".join(agy_deltas))
     if error or (crash and not text):
         # agent không chạy được (đăng nhập hết hạn, hết ngân sách ngay lượt đầu): không chấm, kẻo báo đỏ oan
         return [f"không chạy được: {error or crash}"], info
@@ -245,6 +473,9 @@ def main():
     run = sub.add_parser("run")
     run.add_argument("names", nargs="*")
     run.add_argument("--rule")
+    run.add_argument("--harness", choices=("claude", "agy", "all"), default="claude")
+    run.add_argument("--confirm-plan-quota", action="store_true",
+                     help="xác nhận chạy `agy` trên hạn mức gói (không phải API/PAYG)")
     run.add_argument("--repeat", type=int, default=1)
     run.add_argument("--model")
     run.add_argument("--max-turns", type=int, default=40)
@@ -261,8 +492,8 @@ def main():
         print(" · ".join(f"{k}: {sum(c.get('kind') == k for c in cases)}" for k in KINDS))
         return 0
     if args.cmd == "selftest":
-        broken = selftest(cases) + selftest_streams(cases, project)
-        print("\n".join(broken) or f"phép chấm: {len(cases)} ca, câu mẫu và luồng giả đúng màu")
+        broken = selftest(cases) + selftest_streams(cases, project) + selftest_agy_auth(project)
+        print("\n".join(broken) or f"phép chấm: {len(cases)} ca, câu mẫu và luồng giả đúng màu (claude + agy)")
         return 1 if broken else 0
     if args.cmd == "grade":
         case = next(c for c in cases if c["name"] == args.name)
@@ -283,27 +514,38 @@ def main():
     if broken:
         print("không chạy: phép chấm hỏng, sửa `evals.json` trước khi tốn token", *broken, sep="\n  ")
         return 2
-    paid = paid_auth(project)
-    if paid:
-        print(f"không chạy: phiên sẽ tính tiền theo token ({paid}). Eval chỉ chạy trên đăng nhập gói (`claude /login`).")
-        return 2
+    harnesses = ["claude", "agy"] if args.harness == "all" else [args.harness]
+    if "claude" in harnesses:
+        paid = paid_auth(project)
+        if paid:
+            print(f"không chạy: phiên sẽ tính tiền theo token ({paid}). Eval chỉ chạy trên đăng nhập gói (`claude /login`).")
+            return 2
+    if "agy" in harnesses:
+        blocked = check_agy_run_allowed(project, confirm_plan_quota=args.confirm_plan_quota)
+        if blocked:
+            print(f"không chạy: {blocked}")
+            return 2
     red, runs = 0, 0
-    for c in picked:
-        case_red = 0
-        for _ in range(max(1, args.repeat)):
-            fails, info, raw = run_case(c, project, args)
-            runs += 1
-            case_red += bool(fails)
-            used = f" · {info['tokens'] / 1000:.0f}k token" if info["tokens"] is not None else ""
-            print(f"{'ĐỎ ' if fails else 'xanh'} {c['name']}{used} · {raw.relative_to(project).as_posix()}")
-            for f in fails:
-                print("     ", f)
-            if info["auth"] not in (None, "none"):
-                print(f"dừng: phiên dùng nguồn khoá {info['auth']}, không phải đăng nhập gói — không chạy ca còn lại.")
-                return 2
-        if args.repeat > 1:
-            print(f"  {c['name']}: đỏ {case_red}/{args.repeat}")
-        red += case_red
+    for h in harnesses:
+        runner = run_case_agy if h == "agy" else run_case
+        tag = f"[{h}] " if len(harnesses) > 1 or h == "agy" else ""
+        for c in picked:
+            case_red = 0
+            for _ in range(max(1, args.repeat)):
+                fails, info, raw = runner(c, project, args)
+                runs += 1
+                case_red += bool(fails)
+                used = f" · {info['tokens'] / 1000:.0f}k token" if info["tokens"] is not None else ""
+                rel_raw = raw.relative_to(project).as_posix() if raw.exists() else "(chưa ghi luồng)"
+                print(f"{'ĐỎ ' if fails else 'xanh'} {tag}{c['name']}{used} · {rel_raw}")
+                for f in fails:
+                    print("     ", f)
+                if info["auth"] not in (None, "none"):
+                    print(f"dừng: phiên dùng nguồn khoá {info['auth']}, không phải đăng nhập gói — không chạy ca còn lại.")
+                    return 2
+            if args.repeat > 1:
+                print(f"  {tag}{c['name']}: đỏ {case_red}/{args.repeat}")
+            red += case_red
     print(f"đỏ: {red}/{runs}")
     return 1 if red else 0
 
