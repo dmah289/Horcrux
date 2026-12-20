@@ -21,9 +21,9 @@
 **Làm:** đưa cửa sổ Editor lên trước bằng PowerShell `(New-Object -ComObject WScript.Shell).AppActivate(<pid>)`, chờ tới khi pipeline tới được, rồi bật `runInBackground` (`PlayFrom` tự bật); MCP nối lại thì nạp lại tool.
 
 ### Agent cần nối, hay nối lại, với Unity Editor
-`2026-10` · vấp 2 · đã đo · đúng với Unity 6 và Claude Code
-**Thấy:** cần nối agent với Editor; hoặc shell báo không có lệnh `unity` dù đã cài, MCP mất kết nối sau `playmode start`. **Vì:** đường Unity hỗ trợ là Unity CLI (`unity mcp`) nói với Editor qua package `com.unity.pipeline` — MCP trong `com.unity.ai.assistant` đã bị bỏ · shell mở trước lúc cài chưa có CLI trong PATH · MCP và CLI dùng chung cầu nối nhưng CLI mở kết nối mới mỗi lệnh.
-**Làm:** cài `winget install Unity.CLI` · `unity pipeline install` trong dự án · `unity mcp configure claude-code` · `unity skill install claude-code`; Editor phải đang mở dự án (server tìm qua `Library/Pipeline/.unity-pipeline-port`). Gọi `unity.exe` bằng đường dẫn tuyệt đối (memory máy); MCP rớt thì dùng CLI: `unity cmd --project-path <p> --result-only script eval_file --file <đường dẫn Windows>`, `unity cmd --project-path <p> --timeout 600 --result-only test run --mode EditMode --filter <assembly test>`, `unity recompile --project-path <p>`; kiểm bằng `unity pipeline editors` (cột `serverReachable`). Editor compile lỗi thì vào Safe Mode, pipeline không nạp.
+`2026-10` · vấp 2 · đã đo · đúng với Unity 6, Claude Code và Antigravity
+**Thấy:** cần nối agent với Editor; hoặc shell báo không có lệnh `unity` dù đã cài, MCP mất kết nối sau `playmode start`. **Vì:** Unity CLI (`unity mcp`) nói với Editor qua `com.unity.pipeline` (`com.unity.ai.assistant` đã bỏ) · shell cũ chưa nạp PATH · CLI mở kết nối mới mỗi lệnh; trên Antigravity Windows sandbox chặn `unity.exe` và port local.
+**Làm:** cài đặt một lần cho Claude và Antigravity theo `Agent/SETUP.md` › Unity CLI và MCP; Editor phải đang mở dự án (kiểm `unity pipeline editors`, cột `serverReachable`; Safe Mode khi compile lỗi thì pipeline không nạp). MCP rớt thì gọi CLI (ngoài sandbox trên Antigravity): `unity cmd --project-path <p> --result-only script eval_file --file <path>` · `test run` · `unity recompile`.
 
 ### Bản sửa hiệu năng làm theo nguyên nhân ước từ thông số phần cứng chỉ gỡ được một phần
 `2026-11` · vấp 1 · đã đo · đúng với đo FPS trên máy thật

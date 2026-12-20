@@ -1,60 +1,93 @@
 # Cài bộ Agent vào một dự án
 
-Làm một lần cho mỗi dự án dùng Horcrux làm submodule ở `Assets/Horcrux`. Horcrux nằm chỗ khác — lồng trong một repo
-dưới `Assets/` — thì thay `Assets/Horcrux` ở mọi đường dẫn dưới bằng chỗ đó; script tự tìm gốc dự án (thư mục gần nhất
-phía trên có `ProjectSettings/`). Một dự án chỉ chứa **một** bản Horcrux: hai bản là hai assembly `com.horcrux.editor`,
-`install` từ chối cài.
+Làm một lần cho mỗi dự án dùng Horcrux làm submodule ở `Assets/Horcrux`, hỗ trợ song song **Claude Code** và **Google
+Antigravity** (App 2.0 + CLI `agy`). Horcrux nằm chỗ khác — lồng trong một repo dưới `Assets/` — thì thay `Assets/Horcrux`
+ở mọi đường dẫn dưới bằng chỗ đó; script tự tìm gốc dự án (thư mục gần nhất phía trên có `ProjectSettings/`). Một dự án chỉ
+chứa **một** bản Horcrux: hai bản là hai assembly `com.horcrux.editor`, `install` từ chối cài.
 
-## 1. `CLAUDE.md` ở gốc dự án
+## 1. File cửa vào `AGENTS.md` và `CLAUDE.md` ở gốc dự án
+
+Nội dung quy tắc dự án sống ở **một nơi duy nhất** là `AGENTS.md` (Antigravity đọc thẳng); `CLAUDE.md` chỉ là cầu nhập
+`@AGENTS.md` để Claude Code đọc cùng một bản, không chép hai nơi.
+
+`AGENTS.md` (đặt ở gốc dự án):
 
 ```markdown
 ## Hard rule — read before anything else
 
-At the start of every session, read `Assets/Horcrux/Agent/horcrux.md` in full, and only that file, to understand my system design philosophy and how I work with AI. For each task, before touching a domain, read in full every rule and skill the routing table in `horcrux.md` names for that task, plus their memory files when present in both tiers (`Assets/Horcrux/Agent/Memory/<name>.md`, `docs/agent-memory/<name>.md`), and strictly follow them; every task that creates or changes anything reads `workflow` and `reuse-gate` this way. Read each file entirely, do not skim; read nothing the table does not call for. Record lessons by `Assets/Horcrux/Agent/Rules/lessons/RULE.md`: generalize to the shared tier first; machine-local memory holds only machine-specific facts. Never edit the developer-only section at the end of `horcrux.md`.
+At the start of every session, read `Assets/Horcrux/Agent/horcrux.md` in full, and only that file, to understand my system design philosophy and how I work with AI. For each task, before touching a domain, read in full every rule and skill the routing table in `horcrux.md` names for that task, plus their memory files when present in both tiers (`Assets/Horcrux/Agent/Memory/<name>.md`, `docs/agent-memory/<name>.md`), and strictly follow them; every task that creates or changes anything reads `workflow` and `reuse-gate` this way. Read each file entirely, do not skim; read nothing the table does not call for. Horcrux rules, workflow, and routing table take precedence over any global harness or plugin workflow rules/skills; invoke external plugin skills only when the developer asks for them by name. Record lessons by `Assets/Horcrux/Agent/Rules/lessons/RULE.md`: generalize to the shared tier first; machine-local memory holds only machine-specific facts. Never edit the developer-only section at the end of `horcrux.md`.
 ```
+
+`CLAUDE.md` (đặt ở gốc dự án):
+
+```markdown
+@AGENTS.md
+```
+
+*Lưu ý plugin toàn cục trên Antigravity:* câu ưu tiên ở trên giữ hành vi nhất quán với Claude Code ngay cả khi máy có bật
+plugin quy trình toàn cục; tuy nhiên hook `SessionStart` và rule toàn cục của plugin ngoài vẫn cộng vào sàn context — muốn
+sàn nhỏ nhất thì tắt bớt plugin quy trình trùng vai trên máy đó.
 
 ## 2. Memory dự án
 
 Tạo thư mục `docs/agent-memory/` ở gốc dự án, đi theo git. File đặt tên theo rule hoặc skill như `Agent/Memory/`
 (`workflow.md`, `feel-tune.md`, …), chỉ giữ từ vựng, con số, quyết định riêng dự án (`lessons`).
 
-## 3. File mồi skill và hook
+## 3. File mồi skill và hook (Claude Code + Antigravity)
 
 ```bash
 python -X utf8 -I Assets/Horcrux/Agent/Tools~/agent_hooks.py install
 ```
 
-Lệnh đưa `.claude/` của dự án về khớp Horcrux, chạy lại bao nhiêu lần cũng được:
+Lệnh đưa cả `.claude/` và `.agents/` của dự án về khớp Horcrux, chạy lại bao nhiêu lần cũng được:
 
-- `.claude/skills/<việc>/SKILL.md` cho mỗi `Agent/Skills/<việc>`: tạo, cập nhật khi description đổi, xoá khi skill đã bỏ.
-  File mồi chỉ trỏ về bản gốc để Claude Code tìm thấy skill, không chép nội dung.
-- Hook trong `.claude/settings.json`, giữ nguyên hook và cấu hình khác. Mọi sự kiện gọi cùng `agent_hooks.py`; lệnh
-  đọc `CLAUDE_PROJECT_DIR` trong Python nên chạy như nhau dù Claude Code gọi hook bằng bash hay PowerShell.
-- `env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = 300000` khi dự án chưa đặt: mỗi lần gọi model gửi lại cả context, nên compact
-  ở 300k token thay vì sát trần cửa sổ; giá trị dự án đã đặt thì giữ.
+- `.claude/skills/<việc>/SKILL.md` và `.agents/skills/<việc>/SKILL.md` cho mỗi `Agent/Skills/<việc>`: tạo, cập nhật khi
+  description đổi, xoá khi skill đã bỏ. File mồi chỉ trỏ về bản gốc kèm memory hai tầng, không chép nội dung.
+- Hook trong `.claude/settings.json` (Claude Code) và `.agents/hooks.json` (Antigravity, khối `"horcrux"`), giữ nguyên hook
+  và cấu hình khác. Cả hai gọi cùng `agent_hooks.py` (tự nhận harness theo payload stdin): lệnh Claude đọc
+  `CLAUDE_PROJECT_DIR` trong Python; lệnh Antigravity dùng đường dẫn tương đối `../<agent>/Tools~/agent_hooks.py` vì
+  Antigravity luôn chạy hook với CWD tại `.agents/`.
+- `env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = 300000` trong `.claude/settings.json` khi dự án chưa đặt (chỉ áp cho Claude Code).
 
-Horcrux đổi skill hay hook thì phiên mới báo lệch (hook lúc mở phiên); chạy lại lệnh rồi commit phần đổi. `--check` chỉ
-in phần lệch, không ghi.
+Horcrux đổi skill hay hook thì phiên mới báo lệch (hook lúc mở phiên); chạy lại lệnh rồi commit phần đổi. `--check` chỉ in
+phần lệch (mã thoát 1 khi `lệch > 0`) và cảnh báo thủ công (`cảnh báo:` cho thiếu `AGENTS.md`, thiếu `@AGENTS.md` ở
+`CLAUDE.md`, hoặc file xung đột graphify — không làm mã thoát thành 1).
 
-| Hook | Chặn gì | Luật |
-|---|---|---|
-| mở phiên | không chặn; báo khi file mồi hay hook lệch Horcrux | mục này |
-| sau compact | không chặn; nhắc agent đọc lại trọn `horcrux.md` và luật của việc đang làm, vì file đọc bằng Read chỉ còn bản tóm tắt | `horcrux.md` › Nạp ngữ cảnh |
-| trước lệnh shell | `git add -A`, `-u`, `.` · `git commit -a` · commit không `-- <paths>` (trừ lúc merge) · commit vào `Agent/` khi `check_agent.py` báo lỗi ở chính file đó · Windows: lệnh Bash có `\\` trong thân heredoc hay nháy đơn (Git Bash gộp thành `\` sau hook) | `workflow` › tra cứu › Git · `workflow` › tra cứu › Shell trên Windows · `lessons` |
-| trước lệnh shell | mã Python viết thẳng trong lệnh (heredoc, `-c`) vừa `.replace(` trên chuỗi vừa ghi file: chặn lần đầu, chỉ sang `text_edit.py`; chạy lại nguyên lệnh thì qua (regex, logic tool không làm). Thay trên bytes để qua | `workflow` › tra cứu › Shell trên Windows |
-| quanh lệnh MCP Unity (`mcp__*unity*`) | không chặn lệnh đã chạy; chụp file `ProjectSettings/` mà `git status` báo trước và sau lệnh, lệnh vừa ghi file nào thì báo agent trả lại: đổi giá trị thì đặt lại bằng lệnh; chỉ khác xuống dòng mà sạch trước khi phiên ghi thì `git checkout`; file đã sửa từ trước (có thể của developer) không checkout. Thêm ~0,4 s mỗi lệnh | `editor-first` |
-| trước sửa file | sửa mục developer-only của `horcrux.md` | `horcrux.md` › Yêu cầu của developer |
-| sau sửa file, khi dừng | báo xong khi còn `.cs` agent sửa sau lần `verify.sh` chạy tới cuối gần nhất (xanh hay đỏ); chặn một lần mỗi lượt dừng | `compile-check` › Luật |
-| sau lệnh shell, sau sửa file | không chặn lệnh đã chạy; báo agent khi git ghi nhận ≥ 10 dòng của một file đổi chỉ vì CR cuối dòng, ở dự án hay submodule. Đo trên diff: `core.autocrlf=true` chuẩn hoá CR nên im; `autocrlf=false` hay file `-text` thì đổi kiểu xuống dòng thành diff cả file. Mỗi file báo một lần cho mỗi lần sửa | ghi giữ kiểu xuống dòng của file gốc |
+| Hook | Chặn / nhắc gì | Claude Code | Antigravity | Luật |
+|---|---|---|---|---|
+| mở phiên | không chặn; báo lệch `install` và cảnh báo cấu hình đang ảnh hưởng harness | `SessionStart` (`startup`) | `SessionStart` (phiên gốc) | mục này |
+| sau compact | không chặn; nhắc đọc lại trọn `horcrux.md` và luật đang làm | `SessionStart` (`compact`) | *(không có sự kiện compact)* | `horcrux.md` › Nạp ngữ cảnh |
+| trước lệnh shell | `git add -A`/`-u`/`.` · `git commit -a` · commit thiếu `-- <paths>` · commit vào `Agent/` khi lệnh kiểm đỏ · Python tự `.replace(` + ghi file (chặn lần đầu) · riêng Claude Bash Windows: `\\` trong heredoc/nháy đơn | `PreToolUse` (`Bash\|PowerShell`) | `PreToolUse` (`run_command`) | `workflow` › tra cứu › Git, Shell trên Windows · `lessons` |
+| trước sửa file | sửa mục developer-only của `horcrux.md` (cả multi-edit và `Append`) | `PreToolUse` (`Edit\|Write`) | `PreToolUse` (`edit_file\|write_file`) | `horcrux.md` › Yêu cầu của developer |
+| quanh MCP Unity | chụp `ProjectSettings/` trước/sau lệnh, báo file vừa bị ghi để trả lại | `Pre/PostToolUse` (`mcp__*unity*`) | `Pre/PostToolUse` (`call_mcp_tool` / `mcp_*unity*`) → `PostInvocation` | `editor-first` |
+| sau sửa file / shell | ghi `.cs` đã sửa; báo khi git ghi nhận ≥ 10 dòng đổi chỉ vì CR cuối dòng | `PostToolUse` | `PostToolUse` ghi hàng đợi → `PostInvocation` tiêm `systemMessage` (giữ nguyên output tool) | `compile-check` · giữ kiểu xuống dòng |
+| khi dừng | chặn báo xong khi còn `.cs` sửa sau `verify.sh` cuối (trừ khi `verify.sh` đang chạy phủ file đó); Antigravity chỉ chặn khi `terminationReason == NO_TOOL_CALL` | `Stop` (`block`) | `Stop` (`continue`) | `compile-check` › Luật |
 
-Không thấy: `.cs` sửa bằng lệnh shell, vì hook chỉ ghi file sửa qua Edit, Write.
+Không thấy: `.cs` sửa bằng lệnh shell, vì hook chỉ ghi file sửa qua công cụ sửa/ghi file.
 
-Mỗi lần chặn hay nhắc ghi một dòng vào `Library/HorcruxVerify/hook-log.jsonl` (ở lại máy); đếm bằng
-`python -X utf8 -I Assets/Horcrux/Agent/Tools~/context_audit.py hooks`.
+Mỗi lần chặn hay nhắc ghi một dòng vào `Library/HorcruxVerify/hook-log.jsonl` (kèm trường `harness`); đếm bằng
+`python -X utf8 -I Assets/Horcrux/Agent/Tools~/context_audit.py hooks`. Hook Antigravity còn ghi ánh xạ phiên vào
+`Library/HorcruxVerify/agy-sessions.json` để `context_audit.py` đọc đúng transcript dự án.
 
-File mồi skill và hook chỉ tới máy khác khi đi theo git: dự án ignore cả `.claude/` thì máy khác không có gì. Soát bằng
-`git check-ignore -v .claude/settings.json`; bị ignore thì đổi dòng `.claude/` thành `.claude/*`, `!.claude/settings.json`,
-`!.claude/skills/`, và `!.claude/horcrux.json` khi dự án có phần mở rộng (worktree, `settings.local.json` vẫn ở lại máy).
+File mồi và hook chỉ tới máy khác khi đi theo git. Soát bằng `git check-ignore -v .claude/settings.json .agents/hooks.json`;
+dùng mẫu `.gitignore` sau để giữ phần chung và bỏ file máy / skill sinh ngoài:
+
+```gitignore
+.claude/*
+!.claude/settings.json
+!.claude/skills/
+.claude/skills/graphify/
+
+.agents/*
+!.agents/hooks.json
+!.agents/skills/
+.agents/skills/graphify/
+!.agents/rules/
+.agents/rules/*
+!.agents/rules/horcrux-ext-*.md
+```
+
+(Cùng file `.horcrux.json` ở gốc dự án khi có phần mở rộng.)
 
 ## 4. Kiểm
 
@@ -63,57 +96,71 @@ python -X utf8 -I Assets/Horcrux/Agent/Tools~/check_agent.py all
 python -X utf8 -I Assets/Horcrux/Agent/Tools~/agent_hooks.py install --check
 ```
 
-Kết quả `lỗi: 0` và `lệch: 0`.
+Kết quả `lỗi: 0` và `lệch: 0` (và không còn dòng `cảnh báo:` ở dự án đã chuyển sang `AGENTS.md`).
 
 ## 5. Phần mở rộng
 
-Repo khác (một tool, một bộ skill miền) cắm vào bộ này bằng thư mục `Agent/` của chính nó, cùng bố cục `Rules/`,
-`Skills/`, `Memory/`, kèm `Agent/extension.json`:
+Repo khác cắm miền riêng bằng thư mục `Agent/` cùng bố cục `Rules/`, `Skills/`, `Memory/`, kèm `Agent/extension.json`:
 
 ```json
 {
   "name": "<tên phần mở rộng>",
   "entry": "<file cửa vào, tính từ Agent/ của nó>",
   "project_memory": "<thư mục memory dự án của skill nó; mặc định docs/agent-memory>",
-  "hooks": [{"event": "PreToolUse", "matcher": "Bash|PowerShell", "timeout": 30, "script": "Tools~/<script>.py"}],
+  "hooks": [
+    {
+      "event": "PreToolUse",
+      "matcher": "Bash|PowerShell",
+      "antigravity": true,
+      "antigravity_matcher": "run_command",
+      "timeout": 30,
+      "script": "Tools~/<script>.py"
+    }
+  ],
   "check": "Tools~/<script kiểm>.py all"
 }
 ```
 
 | Khoá | Horcrux làm gì với nó |
 |---|---|
-| `entry` | file giữ luật cứng riêng và mục `## Bảng chỉ dẫn` ba cột như `horcrux.md`; `CLAUDE.md` dự án nhập nó bằng một dòng `@<đường dẫn>` sau đoạn hard rule ở bước 1 |
-| `hooks` | `install` thêm mỗi (sự kiện, script) một dòng lệnh riêng vào `.claude/settings.json`; script nhận JSON hook trên stdin, tự chạy, không qua `agent_hooks.py` của Horcrux |
-| `check` | `check_agent.py all` chạy lệnh này và tính mã thoát khác 0 là lỗi; hook trước commit dùng nó cho commit vào `Agent/` của repo đó. Dòng lỗi dùng cùng từ khoá với `check_agent.py` |
+| `entry` | file giữ luật cứng riêng và mục `## Bảng chỉ dẫn` ba cột như `horcrux.md`; `CLAUDE.md` nhập bằng `@<đường dẫn>`, còn Antigravity được `install` tự sinh `.agents/rules/horcrux-ext-<slug>.md` riêng từng phần mở rộng (tránh bị cắt ở trần 24 KB/file) |
+| `hooks` | luôn đăng ký vào `.claude/settings.json`; chỉ đăng ký thêm vào `.agents/hooks.json` (khối `horcrux-ext-<slug>`) khi mục hook khai `"antigravity": true` hoặc `"antigravity_matcher"` (chứng minh script đọc/xuất đúng protojson Antigravity) |
+| `check` | `check_agent.py all` chạy lệnh này và tính mã thoát khác 0 là lỗi; hook trước commit dùng nó cho commit vào `Agent/` của repo đó |
 | `project_memory` | file mồi skill của phần mở rộng trỏ `<thư mục>/<tên skill>.md` |
 
-Đăng ký một lần, rồi commit `.claude/horcrux.json` cùng phần `install` đổi:
+Đăng ký một lần, rồi commit `.horcrux.json` (tự chuyển từ `.claude/horcrux.json` cũ nếu có) cùng phần `install` đổi:
 
 ```bash
 python -X utf8 -I Assets/Horcrux/Agent/Tools~/agent_hooks.py install --extension <đường dẫn Agent/ của phần mở rộng>
 ```
 
-Từ đó `install`, `install --check` và hook mở phiên phủ cả phần mở rộng: file mồi cho skill của nó, hook nó khai, gỡ
-dòng lệnh của script đã mất. `check_agent.py all` kiểm chỗ nối: tên rule, skill không trùng tên của Horcrux; tên trong
-`Bảng chỉ dẫn` của nó có thật; con trỏ `` `tên` › Mục `` từ file của nó sang rule, skill Horcrux trúng mục. Khuôn, trần,
-con trỏ nội bộ của phần mở rộng do lệnh `check` của nó lo. Memory nó đặt ở `Agent/Memory/<tên>.md` cùng tên một skill
-Horcrux được file mồi skill đó trỏ tới.
+Từ đó `install`, `install --check` và hook mở phiên phủ cả phần mở rộng trên hai harness. `check_agent.py all` kiểm chỗ nối:
+tên rule, skill không trùng Horcrux; tên trong `Bảng chỉ dẫn` có thật; con trỏ sang Horcrux trúng mục.
 
-## 6. Chuyển sang máy khác
+## 6. Unity CLI và MCP
+
+Cài một lần trên máy và trong dự án (Editor phải mở dự án; kiểm bằng `unity pipeline editors`, cột `serverReachable`):
+
+- **Cài chung:** `winget install Unity.CLI` · chạy `unity pipeline install` tại gốc dự án.
+- **Claude Code:** `unity mcp configure claude-code` · `unity skill install claude-code`.
+- **Antigravity:** khai báo Unity MCP (stdio, lệnh `unity mcp serve` hoặc đường dẫn `unity.exe`) trong
+  `~/.gemini/config/mcp_config.json` (xem mục MCP Servers trong UI Antigravity), và bật plugin `unity` nếu cần. Khi chạy
+  lệnh `unity` CLI hay script `.sh` qua `run_bash.py` trên Windows, tách chạy riêng lệnh đó ngoài sandbox (`workflow` › tra
+  cứu › Công cụ).
+
+## 7. Chuyển sang máy khác
 
 Máy mới chỉ nhận thứ git mang. Trước khi rời máy cũ:
 
-1. **Luật, bài học ra khỏi memory máy.** `machine_move.py scan` in memory máy của agent; mọi thứ không phải đường dẫn cài
-   đặt, bản đã cài, cấu hình local thì ghi vào repo theo `lessons`, rồi xoá khỏi memory máy.
-2. **Cấu hình ngoài repo thành ghi chú.** Plugin, MCP server, đăng nhập CLI, gói Python và lệnh mà hook trong
-   `.claude/settings.json` gọi (hook gọi lệnh chưa cài thì lỗi mỗi lượt) — mỗi thứ một lệnh cài, kèm phiên bản, trong ghi
-   chú bàn giao của dự án. Phiên bản gói chép từ máy đang chạy (`python -m pip freeze`), không gõ lại: có gói đánh số bốn
-   phần, mà `==` ba phần chỉ khớp bản đuôi `.0` nên máy mới báo không có bản nào. Trước khi đưa lệnh, giải thử cả bộ cho
-   nền máy mới mà không cài (với uv: `uv pip compile <file> --python-platform <nền> --python-version <bản>`).
-3. **Thứ git không mang:** `machine_move.py scan`, kê gói cần mang vào `move.json` của dự án, `pack`; chuyển thư mục zip qua
-   ổ chung (`docs/Editor/MachineMove.md`).
+1. **Luật, bài học ra khỏi cấu hình máy.** `machine_move.py scan` in memory máy Claude và cấu hình máy Antigravity
+   (`~/.gemini/AGENTS.md`, `GEMINI.md`, `config/rules/`, tên MCP server, plugin); mọi thứ không phải đường dẫn cài đặt, bản
+   đã cài, cấu hình local thì ghi vào repo theo `lessons`, rồi xoá khỏi máy.
+2. **Cấu hình ngoài repo thành ghi chú.** Plugin, MCP server (cả Claude và Antigravity), đăng nhập CLI, gói Python và lệnh
+   mà hook gọi — mỗi thứ một lệnh cài, kèm phiên bản lấy từ `python -m pip freeze`, giải thử cho nền máy mới
+   (`uv pip compile <file> --python-platform <nền> --python-version <bản>`).
+3. **Thứ git không mang:** `machine_move.py scan`, kê vào `move.json`, `pack`, chuyển zip qua ổ chung
+   (`docs/Editor/MachineMove.md`).
 4. **Commit, gộp, push** theo thứ tự submodule sâu nhất trước, dự án sau (`workflow` › tra cứu › Git).
 
-Ở máy mới: `git clone --recursive`, rồi checkout nhánh trong từng submodule (clone để submodule ở HEAD tách rời) · cài theo
-ghi chú bàn giao · `machine_move.py unpack --from <thư mục>` · bước 3 và 4 ở trên (`install` dựng lại file mồi, hook theo
-đường dẫn máy mới) · ghi memory máy mới chỉ cho sự thật của máy đó.
+Ở máy mới: `git clone --recursive`, checkout nhánh trong từng submodule · cài theo ghi chú bàn giao ·
+`machine_move.py unpack --from <thư mục>` · chạy bước 3 và 4 ở trên (`install` dựng lại `.claude/` và `.agents/`).

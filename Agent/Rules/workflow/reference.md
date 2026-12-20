@@ -158,8 +158,8 @@ chạm, tiêu chí nghiệm thu; thiếu thì báo về, không tự đi đọc 
   đỏ ca đối chứng ở module giao hàng) · bộ ca đối chứng cũ (`old` của ca không còn khớp code mới) · phép đo trần của repo:
   ca đỏ-trước làm số dòng tăng, đo sau mỗi module và hỏi nâng trần ngay một lượt (đã đo: đo một lần ở cuối, sáu trần
   đỏ cùng lúc chặn commit tới khi developer trả lời).
-- **Subagent nền dùng chung browser pane:** lệnh không có `tabId` đi vào tab đang ở trước. Agent chính mở tab riêng
-  (`tabs_create`) và truyền `tabId` trong mọi lệnh. Brief nghiên cứu web chỉ cho tìm kiếm và tải trang.
+- **Subagent nền dùng chung browser pane:** lệnh không có `tabId` đi vào tab đang ở trước. Agent chính mở tab riêng và
+  truyền `tabId` trong mọi lệnh. Brief nghiên cứu web chỉ cho tìm kiếm và tải trang.
 - **Báo cáo subagent cần giữ làm bằng chứng** (khảo sát, nghiên cứu mà quyết định sau dựa vào): trích nguyên văn từ
   transcript vào file trong repo bằng `Agent/Tools~/context_audit.py digest --show <#>`, đầu file ghi là output model
   chưa kiểm; không gõ lại qua model — tốn output, và bản gõ lại đã là bản tóm, mất câu trích.
@@ -221,9 +221,14 @@ chạy trơn, chỉ một lỗi công cụ, lượt quét vẫn ra một bài h�
 > cũng cp1252: tiến trình con Python đọc lời gửi qua stdin (CLI giả trong selftest, script nhận prompt) thì chữ Việt vỡ
 > mà không báo lỗi, ca so chữ đỏ hay xanh sai; thêm `sys.stdin.reconfigure(encoding="utf-8")` (đo 2026-12).
 
-> **Nền tảng** — các lời gọi công cụ trong cùng một lượt không chờ nhau thành công: Write bị từ chối (file chưa đọc, đã đổi từ
-> lần đọc) thì Bash cạnh nó vẫn chạy, trên file cũ hoặc file không có (2026-12: một spec sửa file bản cũ được áp vào code;
+> **Nền tảng** — các lời gọi công cụ trong cùng một lượt không chờ nhau thành công: ghi file (`Write`/`write_file`) bị từ chối (file chưa đọc, đã đổi từ
+> lần đọc) thì lệnh shell (`Bash`/`run_command`) cạnh nó vẫn chạy, trên file cũ hoặc file không có (2026-12: một spec sửa file bản cũ được áp vào code;
 > bốn lệnh khác hỏng vì file chưa ghi). Lệnh dùng file vừa ghi thì gửi ở lượt sau, hoặc ghi ra tên file mới.
+
+> **Nền tảng** — terminal sandbox của harness trên Windows (Antigravity): chỉ tách chạy ngoài sandbox đúng **một** lệnh
+> thật sự cần — lệnh chạm Unity CLI/Pipeline (port local), `adb`, script `.sh` qua Git Bash (`run_bash.py`, vì MSYS2
+> crash `0xC0000022` trong sandbox), hoặc lệnh ghi vào `.git/` (`git add`/`commit`/`checkout` bị chặn `.lock`). Mọi
+> bước pure Python, `git status`/`diff`/`log`, `dotnet`, `plan_check.py` giữ trong sandbox; không đánh cả chuỗi lệnh.
 
 > **Nền tảng** — `<(…)` của Git Bash đưa cho chương trình một đường `/proc/<pid>/fd/…` mà Python của Windows không mở được
 > (`FileNotFoundError`): ghi kết quả ra file rồi đưa đường file đó.
@@ -256,7 +261,12 @@ chạy trơn, chỉ một lỗi công cụ, lượt quét vẫn ra một bài h�
 
 > **Nền tảng** — mã thoát của một pipeline là của lệnh cuối: `<check> | tail -1 && git commit` vẫn commit khi check đỏ (đã đo
 > 2026-11). Check chạy riêng, đọc dòng kết quả, rồi commit ở lệnh khác. Tiến trình con `&` trong một lệnh chạy nền chết cùng
-> lệnh đó, để lại log rỗng: mỗi việc dài một lệnh `run_in_background` riêng.
+> lệnh đó, để lại log rỗng: mỗi việc dài một lệnh chạy nền riêng (`run_in_background` / `WaitMsBeforeAsync`).
+
+> **Nền tảng** — Windows PowerShell 5.1 (shell mặc định của Antigravity Windows): không hỗ trợ `&&`/`||` (dùng `;` và kiểm
+> `$LASTEXITCODE`), `bash` thường không có trên PATH và Git Bash (MSYS2) crash `0xC0000022` trong Windows sandbox → chạy
+> script `.sh` qua `Editor/CompileCheck/Tools~/run_bash.py` ngoài sandbox; `Out-File -Encoding utf8` ghi BOM, cần ghi
+> UTF-8 không BOM thì dùng Python hoặc `[IO.File]::WriteAllText`.
 
 > **Nền tảng** — Git Bash (MSYS2) đổi đối số mở đầu bằng `/` thành đường dẫn Windows trước khi chuyển cho file `.exe`:
 > lệnh gạch chéo của một CLI (`<cli> -p /quota`) tới nơi thành `D:/Program Files/Git/quota`. Với CLI agent, lời gọi đó

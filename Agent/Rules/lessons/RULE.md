@@ -21,7 +21,7 @@ Một điều mới đi từ trên xuống, dừng ở câu đầu tiên trả l
 | 0 | Có "vì sao" lặp lại được không? | *Không → không ghi* (hằng số, tên, trạng thái task, thứ git đã ghi) | |
 | 1 | Chỉ đúng cho bài toán hoặc hệ đang làm? | Plan (đang dựng) · tài liệu module (đã dựng) | ghi thẳng |
 | 2 | Chỉ đúng cho máy này — đường dẫn cài đặt, bản đã cài, cấu hình local? | memory máy | ghi thẳng |
-| 3 | Chỉ đúng cho dự án này? **Khái quát trước**: phần cơ chế đi tiếp xuống câu 5–7, chỉ phần từ vựng dừng ở đây | *ràng buộc* → `CLAUDE.md` của dự án · *sự thật, bài học, quyết định* → `docs/agent-memory/` | đề xuất · ghi thẳng |
+| 3 | Chỉ đúng cho dự án này? **Khái quát trước**: phần cơ chế đi tiếp xuống câu 5–7, chỉ phần từ vựng dừng ở đây | *ràng buộc* → `AGENTS.md` của dự án (file cửa vào) · *sự thật, bài học, quyết định* → `docs/agent-memory/` | đề xuất · ghi thẳng |
 | 4 | Nói về chính developer? | mục developer-only | **agent không ghi**, nêu trong báo cáo |
 | 5 | Là tư tưởng và công cụ cho một loại việc sẽ lặp lại? | `Skills/<việc>/` (Sổ tay vào `reference.md` của skill, cách dùng tool vào tài liệu tool) | đề xuất |
 | 6 | Là **lựa chọn** của ta — có phương án hợp lệ khác mà ta không chọn? Đúng cho ít nhất hai loại game? | `Rules/<miền>/RULE.md` | đề xuất |
