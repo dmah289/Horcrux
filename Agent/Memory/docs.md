@@ -15,10 +15,10 @@
 **Thấy:** `check_agent.py all` báo bốn con trỏ gãy sau khi skill đích được viết lại; ba con trỏ dời sang mục mới, một bị xoá vì câu không có nó vẫn đọc được. Developer: "thêm con trỏ dòng 47 sang Feedback". **Vì:** con trỏ là đường người đọc tới lý do và chi tiết ở nơi duy nhất định nghĩa nó; câu còn đọc được không chứng minh người đọc còn đủ thứ cần; nội dung của mục cũ thường chỉ dời mục, không mất.
 **Làm:** con trỏ gãy thì lấy chữ của mục cũ (`git show <rev trước>:<file đích>`), grep trong file đích hiện tại, trỏ sang mục đang giữ nó; chỉ bỏ con trỏ khi nội dung đã rời mọi nơi, và nêu dòng đó trong báo cáo.
 
-### Plan trích sẵn đoạn thêm vào file `Agent/` đã sát trần
-`2026-11` · vấp 1 · đã đo
-**Thấy:** một Plan đưa nguyên văn hai gạch đầu dòng cho một `SKILL.md` còn 7 byte dưới trần; làm đúng như Plan thì `check_agent all` đỏ. **Vì:** Plan viết khi chưa có kích thước từng file; trần chỉ ràng buộc lúc làm, không lúc lập kế hoạch.
-**Làm:** Plan thêm chữ vào file `Agent/` thì ghi kích thước và chỗ còn trống của từng đích (lấy từ `check_agent.py all --sizes`); đích hết chỗ thì nêu chữ đi đâu (file reference cho Sổ tay) hay cắt gì.
+### Plan đưa nguyên văn chữ, code hay số đo không khớp với repo lúc làm
+`2026-12` · vấp 2 · đã đo
+**Thấy:** một Plan đưa nguyên văn hai gạch đầu dòng cho một `SKILL.md` còn 7 byte dưới trần; làm đúng như Plan thì `check_agent all` đỏ. Vấp 2: một Plan đưa nguyên văn hàm gọi một helper đo ảnh như thể nó luôn trả hộp; helper trả `None` khi không thấy vùng cần tìm, ca kiểm của chính Plan ném `TypeError`; cùng Plan ghi số ca đo hôm trước (13 ca, 34 ảnh, 200 hộp), hôm sau đếm lại ra 16, 72, 408 trên dữ liệu không đổi. **Vì:** Plan viết khi chưa chạy thứ nó trích trên repo và dữ liệu thật; trần, nhánh trả về rỗng của hàm có sẵn, số đếm chỉ ràng buộc lúc làm.
+**Làm:** Plan thêm chữ vào file `Agent/` thì ghi kích thước và chỗ còn trống của từng đích (`check_agent.py all --sizes`); đích hết chỗ thì nêu chữ đi đâu (file reference cho Sổ tay) hay cắt gì. Plan đưa code gọi hàm có sẵn thì đọc nhánh trả về rỗng của hàm ấy và chạy đoạn code một lần trên dữ liệu thật; số đo trong Plan kèm lệnh tái lập. Người làm theo Plan chạy ca kiểm và lệnh đếm của Plan trước khi dựa vào chúng; lệch thì sửa, ghi vào báo cáo là lỗi của Plan. Đề xuất nâng ③: "code, số trong Plan đã chạy trên dữ liệu thật lúc viết, kèm lệnh tái lập" vào `docs` › Plan.
 
 ### Tài liệu bền trích bằng chứng bằng tên job, số phiên, thư mục đo của một đợt việc
 `2026-12` · vấp 1 · đã đo · đúng với ngưỡng, phép kiểm, quyết định ghi trong lúc một đợt việc dài còn chạy
