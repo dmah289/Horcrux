@@ -103,6 +103,34 @@ namespace Horcrux.Tests
             Assert.IsEmpty(DelimitedText.ReadCsv(text, new List<string>()));
         }
 
+        [Test]
+        public void FormatCsvRow_QuotesSpecialCharacters_AndTreatsNullAsEmpty()
+        {
+            string row = DelimitedText.FormatCsvRow(new[] { "Plain", "a, b", "5\" pipe", "one\ntwo", "x\ry", null, "" });
+
+            Assert.AreEqual("Plain,\"a, b\",\"5\"\" pipe\",\"one\ntwo\",\"x\ry\",,", row);
+        }
+
+        [Test]
+        public void FormatCsvRow_NullOrEmptySequence_ReturnsEmptyString()
+        {
+            Assert.AreEqual(string.Empty, DelimitedText.FormatCsvRow(null));
+            Assert.AreEqual(string.Empty, DelimitedText.FormatCsvRow(Array.Empty<string>()));
+        }
+
+        [Test]
+        public void FormatCsvRow_RoundTripsThroughReadCsv()
+        {
+            var expected = new[] { "Baking", "Bread, Pastry", "Say \"Hi\"", "Line 1\nLine 2", " spaced ", "", "9" };
+            var problems = new List<string>();
+
+            var rows = DelimitedText.ReadCsv(DelimitedText.FormatCsvRow(expected) + "\n", problems);
+
+            Assert.IsEmpty(problems);
+            Assert.AreEqual(1, rows.Count);
+            CollectionAssert.AreEqual(expected, rows[0].Cells);
+        }
+
         [Serializable]
         public class Row
         {

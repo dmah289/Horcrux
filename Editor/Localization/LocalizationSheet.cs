@@ -44,8 +44,6 @@ namespace Horcrux.Editor.Localization
         private static readonly Regex KeyPattern = new(@"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$", RegexOptions.CultureInvariant);
         private static readonly Regex LanguagePattern = new(@"^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$", RegexOptions.CultureInvariant);
 
-        private static readonly char[] QuotedCharacters = { ',', '"', '\n', '\r' };
-
         /// <summary>Column names in sheet order, for rows added to the sheet.</summary>
         public IReadOnlyList<string> Header { get; private set; }
 
@@ -88,8 +86,7 @@ namespace Horcrux.Editor.Localization
         }
 
         /// <summary>One CSV line that <see cref="Read"/> takes apart into the same cells.</summary>
-        public static string FormatRow(IEnumerable<string> cells) => string.Join(",", cells.Select(cell =>
-            cell.IndexOfAny(QuotedCharacters) < 0 ? cell : "\"" + cell.Replace("\"", "\"\"") + "\""));
+        public static string FormatRow(IEnumerable<string> cells) => DelimitedText.FormatCsvRow(cells);
 
         /// <summary>The language of each column, null for a column without texts. Null when the sheet cannot be read by column.</summary>
         private static string[] ReadHeader(string[] header, List<DelimitedLine> lines, ALocalizationImportProject project, LocalizationIssues issues)
