@@ -166,7 +166,8 @@ chạm, tiêu chí nghiệm thu; thiếu thì báo về, không tự đi đọc 
 - **Brief nêu công cụ cho thao tác subagent sẽ làm:** subagent không đọc luật nên không biết công cụ Horcrux, tự viết
   tay và vấp lại lỗi công cụ đã xử lý (đã đo 2026-12, một lượt Plan 15 subagent: heredoc thay chuỗi thay `text_edit.py`,
   commit hỏng vì file mới chưa `git add`, Run In Background bật qua MCP không trả; heredoc và cài đặt Editor nay có hook nhắc). Brief có dòng *Công cụ*: sửa chữ
-  nhiều chỗ `text_edit.py` · commit `partial_commit.py`, hay `git add` file mới trước · vào Play qua runner `Probe` ·
+  nhiều chỗ `text_edit.py` · commit `partial_commit.py`, hay `git add` file mới trước · đỏ-trước của bản sửa
+  `mutate_check.py revert`, không trả cả file về bản cũ · vào Play qua runner `Probe` ·
   kiểm `verify.sh` (lệnh đầy đủ).
 
 ## Phiên mới
@@ -187,9 +188,12 @@ phiên mới vượt ngưỡng ngay, tốn gấp nhiều lần. Nên tiêu chí 
 - **Chỗ nối tốt:** sau khi chốt kịch bản hay Plan · sau mỗi giai đoạn Plan đã commit · sau Nghiệm thu, trước việc kế tiếp.
 - **Không tách:** brief phải kể lại phần lớn điều vừa tìm ra · phần còn lại vài lượt là xong · đang dò lỗi, giả thuyết và
   dấu vết nằm trong context.
-- **Brief tự chứa như giai đoạn Plan** (cùng chuẩn prompt Subagent): kịch bản, phạm vi đã chốt · quyết định kèm lý do,
-  phương án đã loại · nhánh, commit, file đã chạm · việc còn lại, tiêu chí nghiệm thu, chỗ dừng hỏi. Trỏ đường dẫn, không
-  chép code; phiên mới tự đọc luật theo bảng chỉ dẫn và khảo sát lại code nó sửa.
+- **Brief tự chứa như giai đoạn Plan** (cùng chuẩn prompt Subagent, cả dòng *Công cụ*): kịch bản, phạm vi đã chốt ·
+  quyết định kèm lý do, phương án đã loại · nhánh, commit, file đã chạm · việc còn lại, tiêu chí nghiệm thu, chỗ dừng
+  hỏi. Trỏ đường dẫn, không chép code; phiên mới tự đọc luật theo bảng chỉ dẫn và khảo sát lại code nó sửa.
+- **Một câu hỏi chỉ hỏi ở một phiên**, phiên giữ ngữ cảnh của nó: developer trả lời ở nơi câu hỏi hiện ra, phiên khác
+  không thấy. Brief ghi câu đang chờ ở phiên nào, dặn không hỏi lại; trước khi ghi một quyết định là đã chốt, đọc câu
+  trả lời ở mọi phiên đã hỏi (đã đo 2026-12: ba lần một câu hỏi ở hai phiên, hai lần hai câu trả lời khác nhau).
 - **Trước khi rời phiên:** commit hoặc nêu rõ trạng thái working tree · chưng cất bài học (Bàn giao) — phiên mới không thấy
   hội thoại.
 - **Cách đề xuất:** harness có công cụ mở phiên thì đề xuất qua đó, một phần một phiên; không có thì đưa brief trong một

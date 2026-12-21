@@ -111,16 +111,17 @@ kiểm, ca còn lại nêu ở *Chưa kiểm*. Trăm ca dễ xanh không thay đ
 - **Đáp án độc lập với code đang kiểm:** giá trị mong đợi lấy từ kịch bản, tính tay hay một cách tính khác (vét cạn, bản
   cũ đã đúng); không gọi lại hàm đang kiểm, không chép công thức của nó — cùng một cách hiểu thì sai cùng nhau mà vẫn xanh.
 - **Phép kiểm phải đỏ được** khi bỏ bước nó canh, và **tất định**: đỏ chập chờn là lỗi phải tìm, không chạy lại tới khi
-  xanh. **Số đo nằm trên đúng vật được hỏi**, ở điều kiện nơi dùng thật.
+  xanh. **Số đo nằm trên đúng vật được hỏi**, ở điều kiện nơi dùng thật: quy trình, cơ chế mới cho agent chạy thử một
+  lần trên việc thật đã có, so với bản cũ, trước khi coi là xong.
 - **Cảm giác — dừng và giao, không dựng proxy.** Báo *"cần chơi thử"* kèm kịch bản: *vào đâu* · *làm gì* (chuỗi ngắn nhất) ·
   *nhìn gì* · *khác trước ra sao* · *dấu hiệu hỏng*. Play qua công cụ chỉ cho thứ developer **không cảm được** (trace, số
   đo, trạng thái nội bộ).
 
 ## Bàn giao
 
-Báo cáo theo NT11, thêm: thuật ngữ buộc dùng thì giải nghĩa lần đầu · gọi khái niệm **đúng tên trong code** · ví dụ kiểm
-trên code trước khi đưa. Trước khi báo, đọc lại trạng thái git nếu đã có lượt chờ dài (tra cứu › Git). Kết bằng khối, bỏ
-dòng trống:
+Báo cáo theo NT10, NT11, thêm: mỗi *đã làm, đã xanh* truy về kết quả tool sau thay đổi cuối chạm phần nó nói ·
+thuật ngữ buộc dùng thì giải nghĩa lần đầu · gọi khái niệm **đúng tên trong code** · ví dụ kiểm trên code trước khi
+đưa. Trước khi báo, đọc lại trạng thái git nếu đã có lượt chờ dài (tra cứu › Git). Kết bằng khối, bỏ dòng trống:
 
 ```
 Kịch bản        <dòng> → <bằng chứng | cần chơi thử: …>
