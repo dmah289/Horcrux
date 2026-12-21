@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Horcrux.Editor.Probe;
 using LightSide;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -20,6 +21,14 @@ namespace Horcrux.Tests
         }
 
         private sealed class Derived : Base { }
+
+        private sealed class DummyBenchWindow : EditorWindow
+        {
+            private void OnGUI()
+            {
+                GUILayout.Label("bench");
+            }
+        }
 
         [TearDown]
         public void TearDown()
@@ -132,6 +141,45 @@ namespace Horcrux.Tests
 
             Assert.AreEqual("text_dump_root/a=first, text_dump_root/b=second",
                 string.Join(", ", found.ConvertAll(shown => shown.Path + "=" + shown.Text)));
+        }
+
+        [Test]
+        public void WindowBench_InvalidArguments_Throw()
+        {
+            Assert.Throws<ArgumentNullException>(() => WindowBench.Measure(null));
+            var win = ScriptableObject.CreateInstance<DummyBenchWindow>();
+            try
+            {
+                Assert.Throws<ArgumentOutOfRangeException>(() => WindowBench.Measure(win, repaints: 0));
+                Assert.Throws<ArgumentOutOfRangeException>(() => WindowBench.Measure(win, repaints: 5, warmup: -1));
+                Assert.Throws<InvalidOperationException>(() => WindowBench.Measure(win, repaints: 5, warmup: 0));
+            }
+            finally
+            {
+                Object.DestroyImmediate(win);
+            }
+        }
+
+        [Test]
+        public void WindowBench_VisibleWindow_MeasuresWithValidControl()
+        {
+            var win = ScriptableObject.CreateInstance<DummyBenchWindow>();
+            try
+            {
+                win.ShowUtility();
+                WindowBenchResult result = WindowBench.Measure(win, repaints: 5, warmup: 1);
+
+                Assert.AreEqual(5, result.Repaints);
+                Assert.GreaterOrEqual(result.ControlBytes, 64);
+                Assert.GreaterOrEqual(result.ControlAllocs, 1);
+                Assert.GreaterOrEqual(result.BytesPerRepaint, 0d);
+                Assert.GreaterOrEqual(result.MsPerRepaint, 0d);
+                StringAssert.Contains("ctrl64B=", result.ToString());
+            }
+            finally
+            {
+                win.Close();
+            }
         }
 
         private static UniText AddText(GameObject parent, string name, string value)

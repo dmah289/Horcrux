@@ -33,6 +33,7 @@ không theo ngôn ngữ hay miền của việc: công cụ trả lời có th�
 | thư mục ảnh thành atlas; màn nạp atlas nào, texture nào lẻ, thứ gì chép vào nhiều bundle | `SpriteAtlasBuilder.md` |
 | trạng thái nội bộ, số đo, bố cục, ảnh chụp, chữ đang hiện trong Play; chữ nào không qua bảng dịch | `Probe.md` |
 | ảnh một cửa sổ Editor, Inspector khi Unity bị che | `Probe.md` (`WindowShot`) |
+| đo GC (byte, số lần cấp phát) và thời gian mỗi lần repaint của một EditorWindow kèm đối chứng | `Probe.md` (`WindowBench`) |
 | refactor có giữ nguyên chuyển động từng frame không | `FeelTrace.md` |
 | FPS, CPU, ảnh màn, phát lại thao tác, logcat, event analytics trên máy Android thật | `DeviceProbe.md` |
 | build Android nặng ở đâu; thêm một asset thì nặng bao nhiêu, asset nào bị Player kéo theo | `BuildSize.md` |

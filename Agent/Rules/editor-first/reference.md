@@ -143,3 +143,15 @@ bảng tính), `FormatCsvRow` để xuất dòng CSV khớp `ReadCsv`; lỗi tá
 **Sổ tay** — cache IMGUI: `static readonly` cho bất biến (`Color`, `GUILayoutOption[]`, `GUIContent` chỉ text) · static
 lazy trong `EnsureStyles()` cho thứ cần `GUI.skin` · dirty flag cho layout khi resize · tính nặng (filter, sort, format) ở
 `EventType.Layout`, `Repaint` dùng lại.
+
+> **Nền tảng** — mỗi `OnGUI`, `UnityEngine.Object.name` qua native bridge và cấp phát `string` mới; `SessionState.GetBool`/
+> `SetBool` qua native bridge mỗi lần gọi. Danh sách vẽ bằng `GUILayout.BeginHorizontal` + nhiều `GUILayout.Button` sinh
+> `GUILayoutGroup` và `GUILayoutEntry` mỗi dòng (đo Unity 6000.0 trên 38 dòng: ~31 KB, ~536 alloc/repaint). Cờ
+> `[NonSerialized]` cho cache trong lớp `[Serializable]` dùng chiều dương mặc định `false` (`_namesCached`, `_foldoutLoaded`),
+> tránh `_dirty = true` vì deserialization có thể giữ mặc định.
+
+**Sổ tay** — danh sách cao cố định: 1 `GUILayoutUtility.GetRect(0f, totalHeight, ExpandWidth)`, thoát sớm khi `EventType.Layout`;
+các event khác cắt `Rect` vẽ bằng `GUI.Button`/`EditorGUI.*` kèm culling theo `_scroll.y` + chiều cao view (`GetLastRect().height`
+sau `EndScrollView` ở `Repaint`), dùng lại 1 `GUIContent`. Cache tên vào `List<string>` tái dùng buffer, đọc `SessionState` 1 lần
+và ghi khi đổi, làm mới qua `projectChanged`/`sceneListChanged` (`OnEnable`/`OnDisable`), dùng `DelayedTextField` khi sửa tên.
+Đo trước–sau `EditorWindow` bằng `WindowBench.Measure` (`docs/Editor/Probe.md`).
