@@ -1,0 +1,152 @@
+/* Quick Access Window — layout and refinements built on Horcrux Editor UI Kit */
+
+.qa-scene-pill {
+    flex-shrink: 1;
+    margin-left: 8px;
+    max-width: 210px;
+}
+
+.qa-scene-pill .hx-pill-btn__label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex-shrink: 1;
+    -unity-font-style: normal;
+}
+
+.qa-hero-wrap {
+    padding: 4px 12px 10px 12px;
+    flex-shrink: 0;
+}
+
+.qa-play-btn {
+    height: 34px;
+    border-radius: 17px;
+    font-size: 13px;
+}
+
+.qa-play-btn .hx-pill-btn__icon {
+    width: 18px;
+    height: 18px;
+    margin-right: 7px;
+}
+
+/* ──────────────── Group Header ──────────────── */
+
+.qa-group-header {
+    flex-direction: row;
+    align-items: center;
+    min-height: 26px;
+}
+
+.qa-group-toggle {
+    flex-direction: row;
+    align-items: center;
+    flex-grow: 1;
+    flex-shrink: 1;
+    overflow: hidden;
+    padding: 2px 4px 2px 2px;
+    border-radius: var(--hx-radius-sm);
+    transition-property: background-color;
+    transition-duration: 0.12s;
+    transition-timing-function: ease-out;
+}
+
+.qa-group-toggle:hover {
+    background-color: var(--hx-bg-hover);
+}
+
+.qa-chevron {
+    width: 18px;
+    padding: 0;
+    margin: 0 4px 0 0;
+    font-size: 18px;
+    color: var(--hx-text-secondary);
+    -unity-text-align: middle-center;
+    flex-shrink: 0;
+}
+
+.qa-chevron--open {
+    color: var(--hx-accent);
+}
+
+.qa-group-title {
+    padding: 0;
+    margin: 0 6px 0 0;
+    font-size: 12.5px;
+    -unity-font-style: bold;
+    color: var(--hx-text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex-shrink: 1;
+}
+
+.qa-group-actions {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+    margin-left: 4px;
+}
+
+/* ──────────────── Inline Edit & Items ──────────────── */
+
+.qa-edit-wrap {
+    margin-top: 7px;
+    margin-bottom: 2px;
+}
+
+.qa-items {
+    margin-top: 7px;
+    padding-top: 5px;
+    border-top-width: 1px;
+    border-top-color: var(--hx-border-subtle);
+}
+
+.qa-item-main {
+    flex-direction: row;
+    align-items: center;
+    flex-grow: 1;
+    flex-shrink: 1;
+    overflow: hidden;
+    height: 28px;
+}
+
+.qa-item-name {
+    padding: 0;
+    margin: 0;
+    font-size: 12px;
+    color: var(--hx-text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex-shrink: 1;
+}
+
+.qa-item-row--missing .qa-item-name {
+    color: var(--hx-text-muted);
+    -unity-font-style: italic;
+}
+
+.qa-item-row--missing .hx-icon-tile {
+    opacity: 0.65;
+}
+
+.qa-item-actions {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+    margin-left: 4px;
+}
+
+.qa-item-actions .hx-icon-btn {
+    opacity: 0.62;
+}
+
+.hx-row:hover .qa-item-actions .hx-icon-btn {
+    opacity: 1;
+}
+
+.qa-item-actions .hx-icon-btn:disabled {
+    opacity: 0.24;
+}

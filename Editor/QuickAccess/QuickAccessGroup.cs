@@ -61,11 +61,13 @@ namespace Horcrux.Editor.QuickAccess
             }
         }
 
+        public string DisplayTitle => string.IsNullOrEmpty(title) ? UnnamedTitle : title;
+
         public GUIContent TitleContent
         {
             get
             {
-                string display = string.IsNullOrEmpty(title) ? UnnamedTitle : title;
+                string display = DisplayTitle;
                 if (_titleContent == null)
                 {
                     _titleContent = new GUIContent(display);

@@ -121,6 +121,7 @@ namespace Horcrux.Tests
         public void TitleContent_FallsBackToUnnamed_WhenTitleEmpty()
         {
             var group = new QuickAccessGroup { title = "" };
+            Assert.AreEqual(QuickAccessGroup.UnnamedTitle, group.DisplayTitle);
             Assert.AreEqual(QuickAccessGroup.UnnamedTitle, group.TitleContent.text);
             Assert.AreEqual("QuickAccess_Foldout_" + QuickAccessGroup.UnnamedTitle, group.FoldoutSessionKey);
         }
