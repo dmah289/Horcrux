@@ -5,7 +5,7 @@ Code: `Editor/MergeAudit/Tools~/merge_audit.py`
 Bốn phép kiểm cho một lần merge, một phép trước push. `plan`, chạy trước merge, chỉ ra chỗ git sẽ ghép sai: commit dời thư mục, cặp rename khác
 GUID, asset không đi theo `.meta`, file mới lạc vào thư mục bên kia đã dời. `lines`, chạy sau merge, chứng minh mỗi dòng
 một cha thêm vẫn còn trong merge. `assets` chứng minh merge không sinh GUID trùng, `.meta` lệch, tham chiếu gãy, thư mục
-sống lại, entry Addressables mất hay con trỏ submodule lùi. `refs`, chạy trước push, chỉ ra YAML trong một khoảng commit
+sống lại, field một cha đã bỏ mà merge còn ghi, entry Addressables mất hay con trỏ submodule lùi. `refs`, chạy trước push, chỉ ra YAML trong một khoảng commit
 trỏ GUID mà commit không mang — asset mới còn nằm ngoài git. `replay` dựng lại merge tự động của một merge commit có sẵn và chỉ ra phần người merge
 sửa tay. `move` dời chuỗi commit chưa push sang nhánh khác: chép lên đích, chứng minh bản chép mang đúng thay đổi, rồi
 mới lùi nhánh nguồn. `squash` gộp commit chưa push của dự án và mọi submodule, giữ lại commit mà ref khác hay commit
@@ -29,6 +29,7 @@ repo cha còn trỏ tới. Git chỉ báo conflict text; ghép nhầm file, đ�
 | Phán dòng mất là đúng hay sai | dòng một cha xoá có chủ ý cũng hiện như dòng rơi; chỉ đọc hai phía mới biết |
 | Kiểm `.meta` trong `lines` | `.meta` đổi chủ yếu do Unity tự serialize lại; GUID và cặp ghép đã do `plan`, `assets` lo |
 | Kiểm nội dung prefab, scene (fileID trùng, cây Transform) | YAML không thấy override của prefab lồng; kiểm bằng mở trong Editor hoặc quét object đã dựng |
+| Đổi field cũ sang field mới trong file bị báo | giá trị mới tính từ giá trị cũ theo luật của dự án (bảng ánh xạ, đổi đơn vị); quy trình ở skill `merge-audit` › tra cứu › Merge qua một lần đổi dữ liệu |
 
 **Quyết định trái trực giác**
 
@@ -40,6 +41,8 @@ repo cha còn trỏ tới. Git chỉ báo conflict text; ghép nhầm file, đ�
 | `lines` tìm file đích trong merge theo GUID của `.meta` | file một cha sửa có thể đã bị cha kia dời; tra theo đường dẫn thì báo "không còn" sai |
 | `assets` chỉ đếm lỗi **mới do merge** | dự án lớn luôn có tham chiếu gãy có sẵn; lỗi có sẵn ở một cha in số đếm, `--all` mới liệt kê, mỗi dòng gắn `[cha 1]`, `[cha 2]` hay `[cả hai]` — lỗi chỉ ở cha nhánh nguồn là mới với nhánh đích dù không do merge sinh ra |
 | Tham chiếu gãy tính là có sẵn khi GUID đó đã gãy ở một cha, kể cả ở file khác | file dời giữa hai cha mang theo tham chiếu gãy cũ |
+| Field đã bỏ xét theo từng script (GUID `m_Script`), không theo tên khoá toàn repo | tên field như `level`, `speed` lặp ở nhiều script; một script đổi tên field không nói gì về script khác giữ tên đó |
+| Field đã bỏ chỉ tính khi cha bỏ nó còn file dùng script đó, và base có field đó | cha xoá cả script thì phần tham chiếu gãy báo; field chỉ nhánh kia mới thêm không phải field bị bỏ |
 | `refs` chỉ đếm GUID chưa gãy ở đầu khoảng | dự án có sẵn hàng chục tham chiếu gãy (asset xoá từ lâu); GUID gãy sẵn ở base không do khoảng này, kể cả khi file mới trong khoảng trỏ thêm vào nó |
 | `move` chép bằng `merge-tree --merge-base` rồi `commit-tree`, không checkout | worktree của dự án Unity nặng; chép trên object git không chạm checkout Editor đang mở, nhánh đích đang checkout ở đâu thì `merge --ff-only` ở đó |
 | `move` so dòng bỏ, dòng thêm từng file, không so patch-id | đích có sửa khác gần chỗ đó thì ngữ cảnh lệch, patch-id khác dù bản chép đúng; file ra cùng nội dung với commit gốc thì khỏi so |
@@ -66,6 +69,8 @@ assets merge
   merge, cha 1, cha 2, base: ls-tree, guid map, grep "guid: …" trên YAML, m_GUID trong AssetGroups
   lỗi(merge) − lỗi(cha 1) − lỗi(cha 2) → mới do merge
   gitlink(merge) là tổ tiên thật của gitlink(cha k) trong submodule (merge-base --is-ancestor) → con trỏ lùi
+  field: file YAML khác giữa cha k và merge ── khoá mỗi document MonoBehaviour theo GUID m_Script
+         khoá ∈ merge  ∧  khoá ∉ mọi file của script đó ở cha k  ∧  khoá ∈ base  → field cha k đã bỏ mà merge còn ghi
 
 refs a..b
   gãy(b) − GUID gãy(a) → mới · GUID đó có trong .meta chưa track (ls-files --others --exclude-standard) → đường dẫn cần commit
@@ -109,7 +114,7 @@ python -X utf8 -I "<horcrux>/Editor/MergeAudit/Tools~/merge_audit.py" squash [-m
 | `<a>..<b>`, `<commit>` | `refs`: khoảng kiểm, một commit là `commit^..commit`; mặc định `@{upstream}..HEAD` (commit chưa push) |
 | `--find-renames` | `replay`: ngưỡng rename khi dựng lại |
 
-Mã thoát: 0 sạch · 1 có phát hiện (`move`: conflict) · 2 dùng sai hoặc git lỗi (`move`: bị chặn trước khi đổi nhánh). Mỗi lệnh chạy dưới 5 giây trên repo vài nghìn asset.
+Mã thoát: 0 sạch · 1 có phát hiện (`move`: conflict) · 2 dùng sai hoặc git lỗi (`move`: bị chặn trước khi đổi nhánh). Trên repo 16 nghìn file: `assets` khoảng 15 giây (mục field đã bỏ chiếm một nửa), các lệnh khác dưới 5 giây.
 Merge commit tạo bằng `commit-tree` hay merge thường đều đọc được; `lines` và `assets` mặc định đọc `HEAD`.
 
 ## Đọc kết quả
@@ -125,6 +130,7 @@ Merge commit tạo bằng `commit-tree` hay merge thường đều đọc đư�
 | `assets` GUID trùng mới | hai file cùng GUID: Unity sinh GUID mới cho một bên lúc import, tham chiếu trỏ lệch | giữ bản có tham chiếu, xoá bản kia |
 | `assets` tham chiếu gãy mới, ghi `từng là X ở cha k` | một cha xoá asset mà file của cha kia còn dùng | gắn asset thay thế, hoặc khôi phục asset |
 | `assets` thư mục sống lại | file thêm vào thư mục cũ sau khi bên kia dời | `git mv` sang thư mục mới |
+| `assets` `<Script>.<field> — cha k bỏ; merge còn ghi ở n file` | cha k đã đổi tên hay bỏ field (migrate dữ liệu); file của cha kia viết trên dữ liệu cũ, kể cả file git tự ghép hay file mới. Unity bỏ qua khoá lạ không báo, field mới nhận giá trị mặc định | đổi từng file sang field mới theo luật migrate của cha k; field có `[FormerlySerializedAs]` thì Unity tự đổi, ghi là chủ ý |
 | `assets` entry Addressables mất | entry một cha thêm không còn | thêm lại entry |
 | `assets` con trỏ submodule lùi | cha kia đổi con trỏ về bản cũ (máy người đẩy chưa cập nhật submodule), cha này không đổi so với base nên git nhận bản cũ không báo | commit mới trả con trỏ về bản của cha k; báo người đẩy chạy `git submodule update` |
 | `assets` `gỡ chủ ý theo merge ba chiều` | một cha gỡ entry, cha kia giữ như base | soát ý định: thường là chủ ý (đổi sang asset khác cùng address) |
@@ -176,3 +182,10 @@ trỏ commit giữa cụm submodule thì giữ tới đó và gộp phần sau, 
 index thật khớp; nhánh khác, worktree tách rời, con trỏ đỉnh trỏ commit giữa cụm đều giữ đúng mốc; thiếu message, submodule
 tách rời, con trỏ đã stage chặn mã 2 không đổi gì; cây gộp bị làm lệch thì dừng trước khi đổi nhánh. Dự án thật ba tầng
 (dự án, công cụ, framework): `--dry-run` giữ đúng 9 commit tới commit mà dự án đã push trỏ tới, như đã gộp tay.
+
+Mục field đã bỏ của `assets`, trên repo giả (`Tools~/merge_audit_fields_test.py`), đáp án viết tay, 6/6 ca: đổi tên field
+thì file mới và file conflict lấy bản nhánh kia bị báo, file git tự ghép không bị báo; đổi hết thì 0; field cùng tên ở
+script khác, field nhánh kia mới thêm, script bị một cha xoá đều không báo; cha 2 bỏ field, prefab nhiều document với field
+trong phần tử list báo đúng document của script đó. Bỏ từng điều kiện (base có field, cha còn dùng script, khoá trong phần tử
+list) thì 5, 1, 1 ca đỏ. Repo thật: nhánh nội dung viết trên field tham chiếu đã đổi sang field enum ở nhánh đích, merge lấy
+nguyên bản nhánh nội dung báo đúng một dòng 28 file, trùng 28 file conflict; merge đã đổi báo 0.

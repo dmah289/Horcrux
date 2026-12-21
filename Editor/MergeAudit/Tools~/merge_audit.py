@@ -29,6 +29,9 @@ BUNDLE_DIR_SUFFIXES = (".androidlib", ".framework", ".xcframework", ".bundle", "
 TRIVIAL = re.compile(r"^[{}()\[\];,]*$")
 GUID_LINE = re.compile(r"^guid: ([0-9a-f]{32})", re.M)
 AA_ENTRY = re.compile(r"m_GUID: ([0-9a-f]{32})\s*\n\s*m_Address: (.*)")
+DOC_SPLIT = re.compile(r"^--- !u!", re.M)
+SCRIPT_REF = re.compile(r"^\s*m_Script: \{fileID: -?\d+, guid: ([0-9a-f]{32})", re.M)
+YAML_KEY = re.compile(r"^[ \t]*(?:- )?([A-Za-z_]\w*):", re.M)
 
 
 class Usage(Exception):
@@ -397,6 +400,59 @@ def aa_entries(repo, rev, blobs, groups_dir):
     return res
 
 
+def script_keys(text):
+    """Script GUID → các khoá YAML trong document MonoBehaviour trỏ script đó (mọi mức thụt, kể cả phần tử list)."""
+    res = collections.defaultdict(set)
+    for doc in DOC_SPLIT.split(text or ""):
+        m = SCRIPT_REF.search(doc)
+        if m:
+            res[m.group(1)].update(YAML_KEY.findall(doc))
+    return res
+
+
+def keys_by_script(repo, rev, blobs, scripts):
+    """Khoá YAML của mỗi script trên mọi file ở rev. Script không file nào dùng thì không có trong kết quả."""
+    res, scripts = collections.defaultdict(set), sorted(scripts)
+    for i in range(0, len(scripts), 200):
+        pats = [x for s in scripts[i:i + 200] for x in ("-e", f"guid: {s}")]
+        out = git(repo, "grep", "-l", "-F", *pats, rev, "--", *YAML_GLOBS, ok=(0, 1))
+        for line in out.splitlines():
+            for s, keys in script_keys(blobs.text(rev, line[len(rev) + 1:])).items():
+                if s in scripts:
+                    res[s] |= keys
+    return res
+
+
+def dropped_fields(repo, revs, guids):
+    """Field mà một cha đã bỏ khỏi mọi file của script (base còn có) nhưng merge vẫn ghi. Unity bỏ qua khoá lạ không báo,
+    field thay nó nhận giá trị mặc định: file của nhánh viết trên dữ liệu cũ merge sạch mà mất giá trị."""
+    blobs, rows = Blobs(repo), []
+    for k in ("cha 1", "cha 2"):
+        # File merge có khoá cha k đã bỏ thì phải khác bản cha k: chỉ đọc file đổi giữa cha k và merge.
+        found = collections.defaultdict(lambda: collections.defaultdict(list))
+        for line in git(repo, "diff", "--name-only", "--no-renames", "--diff-filter=AM", revs[k], revs["merge"],
+                        "--", *YAML_GLOBS).splitlines():
+            for s, keys in script_keys(blobs.text(revs["merge"], line)).items():
+                for key in keys:
+                    found[s][key].append(line)
+        if not found:
+            continue
+        kept = keys_by_script(repo, revs[k], blobs, found.keys())
+        had = keys_by_script(repo, revs["base"], blobs, found.keys())
+        for s, by_key in found.items():
+            if s not in kept:
+                continue  # cha k không còn file nào dùng script: không biết field bị bỏ hay script bị bỏ
+            name = next((posixpath.splitext(posixpath.basename(guids[r][s][0]))[0]
+                         for r in ("merge", k, "base") if s in guids[r]), s[:8])
+            for key, paths in by_key.items():
+                if key not in kept[s] and key in had[s]:
+                    more = f" … +{len(paths) - 3}" if len(paths) > 3 else ""
+                    rows.append(f"{name}.{key} — {k} bỏ; merge còn ghi ở {len(paths)} file: "
+                                + ", ".join(sorted(paths)[:3]) + more)
+    blobs.close()
+    return rows
+
+
 def cmd_assets(a):
     merge, p1, p2, base = merge_parents(a.repo, a.merge)
     revs = {"merge": merge, "cha 1": p1, "cha 2": p2, "base": base}
@@ -456,6 +512,8 @@ def cmd_assets(a):
     section("thư mục một cha đã bỏ mà sống lại trong merge", rows, [])
 
     section("con trỏ submodule lùi", submodule_rollbacks(a.repo, merge, {"cha 1": p1, "cha 2": p2}), [])
+
+    section("field một cha đã bỏ khỏi mọi file của script mà merge còn ghi", dropped_fields(a.repo, revs, G), [])
 
     blobs = Blobs(a.repo)
     E = {k: aa_entries(a.repo, r, blobs, a.groups) for k, r in revs.items()}
@@ -937,7 +995,7 @@ def build_parser():
     l.add_argument("--samples", type=int, default=3, help="số dòng mẫu mỗi file")
     l.set_defaults(run=cmd_lines)
 
-    s = sub.add_parser("assets", help="sau merge: GUID trùng, meta, tham chiếu gãy, thư mục sống lại, Addressables")
+    s = sub.add_parser("assets", help="sau merge: GUID trùng, meta, tham chiếu gãy, thư mục sống lại, field đã bỏ, Addressables")
     s.add_argument("merge", nargs="?", default="HEAD")
     s.add_argument("--all", action="store_true", help="in cả lỗi có sẵn ở một cha")
     s.add_argument("--groups", default=GROUPS_DIR, help=f"thư mục group Addressables, mặc định {GROUPS_DIR}")
