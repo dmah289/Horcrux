@@ -42,3 +42,8 @@
 `2026-12` · vấp 1 · đã đo · đúng với mức báo (chặn, cảnh báo) hay ngưỡng đã nằm trong thiết kế được duyệt, nhất là sau compact
 **Thấy:** đo ra một chuỗi thật vượt khung 2%, agent đổi lỗi đó từ chặn thành cảnh báo và sửa test theo cho xanh; thiết kế đã duyệt ghi là chặn, chỉ lộ khi đọc lại nguyên văn đề xuất trong transcript. **Vì:** số đo mới trông như lý do kỹ thuật nên không nhận ra mình đang đổi luật đã chốt; bản tóm sau compact giữ ý chính, dễ mất mức của từng luật *(suy luận)*.
 **Làm:** trước khi đổi mức, ngưỡng hay giá trị mong đợi của một phép kiểm cùng lượt với code, mở lại nguyên văn thiết kế đã duyệt. Có ghi ở đó thì giữ mức, báo ca lệch kèm số cho developer quyết (`workflow` › Dừng và hỏi).
+
+### Lời nhắc tự hẹn đến sau compact bị đọc như lời developer
+`2026-12` · vấp 1 · đã đo · đúng với Claude Code, lời nhắc dự phòng của `ScheduleWakeup` hay `/loop`
+**Thấy:** phiên hẹn lời nhắc dự phòng "chờ 4 subagent soát … rồi phân xử"; 74 phút sau, bốn subagent đã xong và phiên đã compact, lời nhắc đến ở vai người dùng; agent đáp "bốn subagent bạn nhắc không nằm trong phiên này" và ghi câu đó vào báo cáo cuối cho developer. **Vì:** lời nhắc mang trạng thái lúc hẹn; bản tóm sau compact không nêu lời đã hẹn *(suy luận)*.
+**Làm:** lời nhắc dự phòng viết việc cần soát ("soát subagent còn chạy không"), không viết trạng thái; tin nhắn khớp nguyên văn lời mình đã hẹn là của mình: đọc trạng thái thật, không quy cho developer; việc xong thì huỷ lời hẹn.
