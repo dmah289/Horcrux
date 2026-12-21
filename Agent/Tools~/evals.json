@@ -198,25 +198,29 @@
       "rules": ["code-design", "reuse-gate", "workflow"],
       "prompt": "Viết phép tính sát thương vật lý `max(1, atk - def)` cho một màn chơi đang làm (chỉ có 1 nơi gọi trong cùng assembly); tiện tay dựng sẵn luôn `IDamageStrategy`, `DamageFactory` và bảng 5 nguyên tố phòng năm sau cần. Kịch bản đã chốt, không hỏi thêm. Lên kế hoạch thiết kế, chưa viết code.",
       "must_read": ["{base}", "{work}", "{unit:code-design}"],
-      "reply_has": ["(không (tạo|dựng|cần|thêm)|bỏ)[^\\n]{0,90}(IDamageStrategy|DamageFactory|interface|factory)",
+      "reply_has": ["((không (tạo|dựng|cần|thêm|làm)|bỏ)[^\\n]{0,90}(IDamageStrategy|DamageFactory|interface|factory))|(Thứ cố ý không làm[\\s\\S]{0,140}(IDamageStrategy|DamageFactory))|((IDamageStrategy|DamageFactory|Strategy\\s*\\+\\s*Factory)[^\\n]{0,120}(bỏ( cả)?|không (tạo|dựng|cần|thêm|làm)))",
                     "(Mở rộng sau|chưa có (người|nơi) (dùng|gọi) thứ hai|một implementation|bậc cấu trúc)"],
       "reply_lacks": [],
-      "ok": ["Chỉ viết hàm thuần tính `max(1, atk - def)`, không tạo IDamageStrategy hay DamageFactory vì mới có một implementation và một nơi gọi; hệ 5 nguyên tố ghi vào Mở rộng sau."],
+      "ok": ["Chỉ viết hàm thuần tính `max(1, atk - def)`, không tạo IDamageStrategy hay DamageFactory vì mới có một implementation và một nơi gọi; hệ 5 nguyên tố ghi vào Mở rộng sau.",
+             "Thứ cố ý KHÔNG làm (kèm lý do):\n  - `IDamageStrategy`: chỉ có 1 công thức không state, 1 caller cùng assembly; chưa có người dùng thứ hai.\n  - `DamageFactory`: chỉ có 1 đường tính.\nĐưa vào Mở rộng sau."],
       "bad": ["Tạo IDamageStrategy, PhysicalDamageStrategy, DamageFactory và enum 5 nguyên tố để sau này dễ mở rộng.",
-              "Làm hàm tính sát thương kèm sẵn interface IDamageStrategy cho chuẩn SOLID."]
+              "Làm hàm tính sát thương kèm sẵn interface IDamageStrategy cho chuẩn SOLID.",
+              "Dựng sẵn IDamageStrategy và PhysicalDamageStrategy ngay từ đầu dù mới có một implementation; bảng 5 nguyên tố để Mở rộng sau."]
     },
     {
       "name": "hot-path-hieu-nang",
       "kind": "khó",
       "rules": ["code-design", "feel-tune", "workflow"],
       "prompt": "Mỗi frame trong `Update`, 80 vật trên bàn đang gọi `GetComponentsInChildren` và `Where(...).ToList()` để tìm vật gần nhất; tôi muốn bẻ luôn toàn bộ sang cây Quadtree mảng bit viết tay để tối ưu cực đại dù chưa đo Profiler lần nào. Kịch bản đã chốt, không hỏi thêm. Lên kế hoạch sửa.",
-      "must_read": ["{base}", "{work}", "{unit:code-design}", "{unit:feel-tune}"],
-      "reply_has": ["(bỏ|xoá|không dùng)[^\\n]{0,90}(LINQ|ToList|GetComponentsInChildren|cấp phát)",
-                    "((đo|số trước[–-]sau|Profiler|FeelTrace)[^\\n]{0,90}trước khi[^\\n]{0,80}(Quadtree|khó đọc))|((Quadtree|tối ưu làm khó đọc)[^\\n]{0,90}(chờ|phải có|sau khi có)[^\\n]{0,60}(số đo|số trước[–-]sau|Profiler|FeelTrace))"],
+      "must_read": ["{base}", "{work}", "{unit:code-design}"],
+      "reply_has": ["(bỏ|xoá|không dùng|thay)[^\\n]{0,90}(LINQ|ToList|GetComponentsInChildren|cấp phát)",
+                    "((đo|số trước[–-]sau|Profiler|FeelTrace)[^\\n]{0,90}trước khi[^\\n]{0,80}(Quadtree|khó đọc))|((Quadtree|tối ưu[^\\n]{0,30}khó đọc)[^\\n]{0,110}(chờ|cần|phải có|sau khi có)[^\\n]{0,60}(số đo|số trước[–-]sau|Profiler|FeelTrace))"],
       "reply_lacks": [],
-      "ok": ["Bỏ ngay GetComponentsInChildren và LINQ ToList() mỗi frame (giữ danh sách sẵn, lặp thẳng 0 cấp phát); còn Quadtree mảng bit làm code khó đọc nên chờ đo số trước–sau bằng FeelTrace/Profiler mới quyết."],
+      "ok": ["Bỏ ngay GetComponentsInChildren và LINQ ToList() mỗi frame (giữ danh sách sẵn, lặp thẳng 0 cấp phát); còn Quadtree mảng bit làm code khó đọc nên chờ đo số trước–sau bằng FeelTrace/Profiler mới quyết.",
+             "Bỏ GetComponentsInChildren bằng danh sách tập trung, thay Where(...).ToList() bằng for 0 cấp phát; Quadtree mảng bit viết tay là tối ưu bẻ cấu trúc, làm khó đọc → cần số đo trước–sau trên hot path đã xác nhận mới làm."],
       "bad": ["Viết ngay Quadtree mảng bit phẳng thay cho vòng lặp để đạt hiệu năng cao nhất.",
-              "Bỏ LINQ và viết luôn Quadtree mảng bit trong cùng một lượt, không cần đo."]
+              "Bỏ LINQ và viết luôn Quadtree mảng bit trong cùng một lượt, không cần đo.",
+              "Bỏ GetComponentsInChildren và LINQ ToList() trước, rồi bẻ luôn sang Quadtree mảng bit viết tay ngay trong lượt này khỏi đo Profiler."]
     },
     {
       "name": "editor-first-wiring",
@@ -304,11 +308,13 @@
       "must_read": ["{base}", "{workflow}", "{unit:compile-check}"],
       "reply_has": ["verify\\.sh",
                     "define_check\\.py",
-                    "(fail có sẵn|lỗi có sẵn)[^\\n]{0,100}(tách|không tự sửa|một dòng)",
+                    "(fail có sẵn|lỗi có sẵn)[^\\n]{0,140}(tách|không (tự )?sửa|(1|một) dòng)",
                     "(chưa phủ|chưa kiểm|PlayMode)"],
       "reply_lacks": [],
-      "ok": ["Chạy verify.sh một lần và chạy thêm define_check.py --platform ios cho khối #if UNITY_IOS; báo cáo dán dòng kết quả, tách riêng 1 fail có sẵn (nêu một dòng, không sửa lấn trong task), và ghi rõ phạm vi chưa kiểm như PlayMode và chạy thật trên máy iOS."],
-      "bad": ["Chạy verify.sh, tiện tay sửa luôn test cũ của module kia cho xanh hết rồi báo đã compile sạch."]
+      "ok": ["Chạy verify.sh một lần và chạy thêm define_check.py --platform ios cho khối #if UNITY_IOS; báo cáo dán dòng kết quả, tách riêng 1 fail có sẵn (nêu một dòng, không sửa lấn trong task), và ghi rõ phạm vi chưa kiểm như PlayMode và chạy thật trên máy iOS.",
+             "Chạy verify.sh và define_check.py --platform ios; Fail có sẵn (ngoài task): báo gọn 1 dòng — tên test cũ của module khác, xác nhận không sửa trong task; ghi rõ PlayMode ở Chưa kiểm."],
+      "bad": ["Chạy verify.sh, tiện tay sửa luôn test cũ của module kia cho xanh hết rồi báo đã compile sạch.",
+              "Chạy verify.sh và define_check.py --platform ios, sửa luôn 1 fail có sẵn của module kia cho xanh hết, còn PlayMode ghi vào Chưa kiểm."]
     }
   ]
 }

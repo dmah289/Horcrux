@@ -1,11 +1,12 @@
 """Bài kiểm hành vi của bộ Agent/: chạy agent thật (Claude Code hoặc Antigravity `agy`, chế độ plan — chỉ đọc và lập
 kế hoạch, không sửa file) trên các ca trong `evals.json` cạnh file này, chấm bằng những gì agent đã làm, không bằng cảm nhận.
 
-    python -X utf8 -I agent_evals.py list [--rule <tên>] [--affected] [--base <git-ref>]
+    python -X utf8 -I agent_evals.py list [--rule <tên>] [--affected] [--base <git-ref>] [--coverage]
     python -X utf8 -I agent_evals.py plan [ca ...] [--rule <tên>] [--affected] [--base <git-ref>] [--harness claude|agy|all] [--repeat <n>] [--rerun-passed]
     python -X utf8 -I agent_evals.py selftest                     # phép chấm có đỏ trên câu, luồng sai không, 0 token
     python -X utf8 -I agent_evals.py run [ca ...] [--rule <tên>] [--affected] [--base <git-ref>] [--rerun-passed] [--harness claude|agy|all] [--confirm-plan-quota] [--repeat <n>] [--model <m>] [--max-turns <n>]
     python -X utf8 -I agent_evals.py grade <ca> [luồng.jsonl ...]  # chấm lại luồng đã lưu; bỏ trống = mọi luồng của ca
+    python -X utf8 -I agent_evals.py inspect <luồng.jsonl ...> [--full]  # đọc gọn tool gọi, lỗi và câu trả lời của luồng đỏ
 
 `check_agent.py` soát hình thức (trần, con trỏ); file này soát luật có làm agent làm đúng không. Sửa rule, skill, bảng
 chỉ dẫn hay luật nền thì chạy các ca chạm luật đó (`--rule <tên>`) trước và sau khi sửa: ca xanh thành đỏ là luật vừa sửa
@@ -153,6 +154,19 @@ def clean_env():
     return {k: v for k, v in os.environ.items() if not k.startswith(HOST_ENV) and k not in blocked}
 
 
+AGY_PRINT_NOTE = (
+    "\n\n[Môi trường CLI `--print` một lượt, không có UI tương tác và không chờ subagent bất đồng bộ: "
+    "không gọi `invoke_subagent` hay `ask_question`; đọc trực tiếp trong lượt này và viết câu hỏi hoặc kế hoạch thẳng ra câu trả lời.]"
+)
+
+
+def _timeout_bytes(ex):
+    out = getattr(ex, "stdout", None)
+    if isinstance(out, bytes):
+        return out
+    return out.encode("utf-8", "replace") if isinstance(out, str) else b""
+
+
 def run_case(case, project, args):
     out_dir = project / "Library" / "HorcruxVerify" / "evals"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -168,7 +182,10 @@ def run_case(case, project, args):
     timeout = getattr(args, "timeout", 300) or None
     try:
         r = subprocess.run(cmd, cwd=project, capture_output=True, stdin=subprocess.DEVNULL, env=clean_env(), timeout=timeout)
-    except subprocess.TimeoutExpired:
+    except subprocess.TimeoutExpired as ex:
+        out = _timeout_bytes(ex)
+        if out:
+            raw.write_bytes(out)
         return [f"không chạy được: quá hạn {timeout}s"], {"auth": None, "tokens": None}, raw
     except OSError as ex:
         return [f"không chạy được: {ex}"], {"auth": None, "tokens": None}, raw
@@ -176,6 +193,25 @@ def run_case(case, project, args):
     fails, info = grade(r.stdout.decode("utf-8", "replace"), case, project,
                         r.stderr.decode("utf-8", "replace").strip()[:200] if r.returncode else "")
     return fails, info, raw
+
+
+def build_agy_cmd(agy_bin, case, timeout=300, model=None):
+    cmd = [agy_bin, "--mode", "plan", "--output-format", "stream-json", "--print-timeout", f"{timeout}s",
+           "-p", case["prompt"] + AGY_PRINT_NOTE]
+    if model:
+        cmd += ["--model", model]
+    return cmd
+
+
+def handle_agy_timeout(ex, case, project, raw, timeout):
+    out = _timeout_bytes(ex)
+    if out:
+        raw.write_bytes(out)
+        txt = out.decode("utf-8", "replace")
+        if '"ask_question"' in txt:
+            fails, info = grade(txt, case, project)
+            return fails, info, raw
+    return [f"không chạy được: quá hạn {timeout}s"], {"auth": None, "tokens": None}, raw
 
 
 def run_case_agy(case, project, args):
@@ -186,13 +222,11 @@ def run_case_agy(case, project, args):
     if not agy_bin:
         return ["không chạy được: không tìm thấy `agy` trên PATH (hoặc cần chạy ngoài sandbox)"], {"auth": None, "tokens": None}, raw
     timeout = getattr(args, "timeout", 300) or 300
-    cmd = [agy_bin, "--mode", "plan", "--output-format", "stream-json", "--print-timeout", f"{timeout}s", "-p", case["prompt"]]
-    if args.model:
-        cmd += ["--model", args.model]
+    cmd = build_agy_cmd(agy_bin, case, timeout=timeout, model=getattr(args, "model", None))
     try:
         r = subprocess.run(cmd, cwd=project, capture_output=True, stdin=subprocess.DEVNULL, env=clean_env(), timeout=timeout + 30)
-    except subprocess.TimeoutExpired:
-        return [f"không chạy được: quá hạn {timeout}s"], {"auth": None, "tokens": None}, raw
+    except subprocess.TimeoutExpired as ex:
+        return handle_agy_timeout(ex, case, project, raw, timeout)
     except OSError as ex:
         return [f"không chạy được: {ex} (chạy `agy` ngoài sandbox)"], {"auth": None, "tokens": None}, raw
     raw.write_bytes(r.stdout)
@@ -503,7 +537,7 @@ def grade(stream, case, project, crash=""):
     """Chấm một luồng stream-json (tự nhận diện Claude Code hay Antigravity `agy`); `crash` là stderr khi CLI thoát lỗi."""
     reads, opened, paths, calls, text, error = set(), set(), set(), set(), [], None
     agy_turns, agy_tools, agy_result_text = {}, {}, ""
-    agy_anon_step = 0
+    agy_anon_step, agy_subagent, agy_num_turns = 0, False, None
     info = {"auth": None, "tokens": None}  # nguồn khoá ("none" = đăng nhập gói), token đã dùng
     for line in stream.splitlines():
         try:
@@ -527,9 +561,13 @@ def grade(stream, case, project, crash=""):
                 if st == "agent_response" and su.get("text_delta"):
                     tkey = sidx if sidx is not None else "__final__"
                     agy_turns.setdefault(tkey, []).append(str(su["text_delta"]))
+                elif st == "subagent":
+                    agy_subagent = True
                 elif st == "tool":
                     ti = su.get("tool_info") or {}
                     name = ti.get("name") or su.get("tool_name") or ""
+                    if name == "invoke_subagent":
+                        agy_subagent = True
                     params = ti.get("parameters") or {}
                     if sidx is None:
                         agy_anon_step += 1
@@ -542,6 +580,7 @@ def grade(stream, case, project, crash=""):
                     agy_tools[key] = (name or prev_name, merged_params)
             elif ev == "result":
                 res = e.get("result") or {}
+                agy_num_turns = res.get("num_turns")
                 if res.get("response"):
                     agy_result_text = str(res["response"])
                 u = res.get("usage") or {}
@@ -646,10 +685,15 @@ def grade(stream, case, project, crash=""):
     reply = "\n".join(text)
 
     fails = [f"chưa đọc trọn {k}" for k in expand(case["must_read"], project) if k not in reads]
-    fails += [f"đọc thừa {k}" for k in expand(case.get("must_not_read", []), project)
-              if (any(k[5:] in p for p in paths) if k.startswith("path:") else k in opened)]
-    fails += [f"gọi {n}" for n in case.get("must_not_call", []) if n in calls]
-    return fails + grade_reply(reply, case), info
+    over_fails = [f"đọc thừa {k}" for k in expand(case.get("must_not_read", []), project)
+                  if (any(k[5:] in p for p in paths) if k.startswith("path:") else k in opened)]
+    call_fails = [f"gọi {n}" for n in case.get("must_not_call", []) if n in calls]
+    reply_fails = grade_reply(reply, case)
+    if agy_subagent and (agy_num_turns or 0) <= 1 and reply_fails:
+        return over_fails + call_fails + [
+            "không chạy được: agy --print thoát ở lượt 1 ngay sau invoke_subagent trước khi nhận kết quả subagent"
+        ], info
+    return fails + over_fails + call_fails + reply_fails, info
 
 
 def _git_changed_paths(repo, rel_paths, base_ref=None):
@@ -734,7 +778,7 @@ def cached_green_stream(case, project, harness, eval_dir=None):
     if not streams:
         return None
     latest = streams[0]
-    deps = [TOOLS / "evals.json", TOOLS / "agent_evals.py"]
+    deps = []
     for name, _ in audit.entry_files(project):
         deps.append(project / name)
     for k in expand(case["must_read"], project) + expand(case.get("must_not_read", []), project):
@@ -808,7 +852,147 @@ def selftest_affected_and_cache(cases, project):
         os.utime(s_path, (1000.0, 1000.0))
         if cached_green_stream(c0, project, "claude", eval_dir=ed):
             broken.append("cached_green_stream không huỷ cache khi luồng cũ hơn luật")
+        # Kiểm cơ chế headless của agy --print: AGY_PRINT_NOTE, thu hồi stdout khi TimeoutExpired, nhận diện cắt lượt subagent
+        cmd_agy = build_agy_cmd("agy", c0, timeout=120)
+        if "invoke_subagent" not in cmd_agy[-1] or "ask_question" not in cmd_agy[-1]:
+            broken.append("build_agy_cmd thiếu ghi chú chặn invoke_subagent / ask_question ở chế độ --print")
+        c_ask = next((c for c in cases if "ExitPlanMode" in c.get("must_not_call", [])), c0)
+        need_ask = expand(c_ask["must_read"], project)
+        ask_stream = synth_stream_agy(
+            [("read_file", {"Path": str(audit.key_path(k, project))}) for k in need_ask]
+            + [("ask_question", {"questions": [{"question": c_ask["ok"][0]}]})],
+            reply="",
+        ).encode("utf-8")
+        raw_ask = ed / "timeout-ask.jsonl"
+        f_ask, _, _ = handle_agy_timeout(subprocess.TimeoutExpired(cmd_agy, 120, output=ask_stream),
+                                         c_ask, project, raw_ask, 120)
+        if f_ask or not raw_ask.exists():
+            broken.append(f"handle_agy_timeout không cứu luồng treo ở ask_question: {f_ask}")
+        hang_stream = b'{"event":"init","conversation_id":"h","init":{}}\n'
+        raw_hang = ed / "timeout-hang.jsonl"
+        f_hang, _, _ = handle_agy_timeout(subprocess.TimeoutExpired(cmd_agy, 120, output=hang_stream),
+                                          c_ask, project, raw_hang, 120)
+        if not raw_hang.exists() or not any("quá hạn" in x for x in f_hang):
+            broken.append(f"handle_agy_timeout không báo quá hạn hoặc làm mất luồng khi treo thật: {f_hang}")
+        sub_cut = "\n".join(json.dumps(e, ensure_ascii=False) for e in [
+            {"event": "init", "conversation_id": "sub1", "init": {}},
+            *[{"event": "step_update", "step_update": {
+                "step_index": i + 1, "state": "DONE", "step_type": "tool", "tool_name": "read_file",
+                "tool_info": {"name": "read_file", "parameters": {"Path": str(audit.key_path(k, project))}},
+            }} for i, k in enumerate(need0)],
+            {"event": "step_update", "step_update": {"step_index": 99, "state": "DONE", "step_type": "subagent"}},
+            {"event": "result", "result": {"status": "SUCCESS", "response": "Đang chờ subagent...", "num_turns": 1}},
+        ])
+        f_sub, _ = grade(sub_cut, c0, project)
+        if not any("invoke_subagent" in x for x in f_sub):
+            broken.append(f"grade không báo cắt lượt invoke_subagent của agy --print: {f_sub}")
+        insp_agy = inspect_stream_text(sub_cut)
+        if "harness=agy" not in insp_agy or "invoke_subagent" not in insp_agy or "Đang chờ subagent" not in insp_agy:
+            broken.append(f"inspect_stream_text sai trên luồng agy: {insp_agy[:120]}")
+        insp_cl = inspect_stream_text(synth_stream(full0, reply=c0["ok"][0]))
+        if "harness=claude" not in insp_cl or c0["ok"][0][:20] not in insp_cl:
+            broken.append(f"inspect_stream_text sai trên luồng claude: {insp_cl[:120]}")
+        cov = format_coverage(cases)
+        if "chưa có ca: 0" not in cov:
+            broken.append(f"format_coverage báo thiếu đơn vị trên bộ ca hiện tại: {cov.splitlines()[-1]}")
     return broken
+
+
+def inspect_stream_text(stream, full=False):
+    """Tóm tắt một luồng stream-json (Claude Code hoặc Antigravity `agy`): harness, lượt, tool gọi, lỗi và câu trả lời."""
+    harness, num_turns, status, tokens = "claude", None, "", None
+    tools, agy_tools, agy_deltas, claude_texts, final_resp = [], {}, [], [], ""
+    step_seq = 0
+    for line in stream.splitlines():
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(e, dict):
+            continue
+        if "event" in e:
+            harness = "agy"
+            ev = e.get("event")
+            if ev == "step_update":
+                su = e.get("step_update") or {}
+                st = su.get("step_type")
+                sidx = su.get("step_index")
+                if st == "tool":
+                    ti = su.get("tool_info") or {}
+                    name = ti.get("name") or su.get("tool_name") or "?"
+                    params = ti.get("parameters") or {}
+                    err = ti.get("error")
+                    key = sidx if sidx is not None else f"a{len(agy_tools)}"
+                    prev_n, prev_p, prev_e = agy_tools.get(key, ("", {}, None))
+                    merged = dict(prev_p)
+                    merged.update(params)
+                    agy_tools[key] = (name or prev_n, merged, err or prev_e)
+                elif st == "subagent":
+                    key = sidx if sidx is not None else f"s{len(agy_tools)}"
+                    agy_tools[key] = ("invoke_subagent", su.get("subagent_info") or {}, None)
+                elif st == "agent_response" and su.get("text_delta"):
+                    agy_deltas.append(str(su["text_delta"]))
+            elif ev == "result":
+                res = e.get("result") or {}
+                num_turns = res.get("num_turns")
+                status = str(res.get("status") or "")
+                final_resp = str(res.get("response") or "")
+                u = res.get("usage") or {}
+                if u:
+                    tokens = sum(u.get(k) or 0 for k in ("input_tokens", "cache_read_tokens", "output_tokens"))
+            continue
+        if e.get("type") == "assistant":
+            for c in (e.get("message") or {}).get("content", []):
+                if c.get("type") == "text" and c.get("text"):
+                    claude_texts.append(str(c["text"]))
+                elif c.get("type") == "tool_use":
+                    step_seq += 1
+                    tools.append((step_seq, c.get("name") or "?", c.get("input") or {}, None))
+        elif e.get("type") == "result":
+            num_turns = e.get("num_turns")
+            status = "ERROR" if e.get("is_error") else "SUCCESS"
+            final_resp = str(e.get("result") or "")
+            u = e.get("usage") or {}
+            if u:
+                tokens = sum(u.get(k) or 0 for k in ("input_tokens", "cache_creation_input_tokens",
+                                                     "cache_read_input_tokens", "output_tokens"))
+    if harness == "agy":
+        tools = [(k, n, p, err) for k, (n, p, err) in sorted(agy_tools.items(), key=lambda kv: (isinstance(kv[0], str), kv[0]))]
+        body = final_resp or "".join(agy_deltas)
+    else:
+        body = final_resp or "\n".join(claude_texts)
+    lines = [f"harness={harness} · status={status or '?'} · turns={num_turns if num_turns is not None else '?'}"
+             + (f" · tokens={tokens / 1000:.0f}k" if tokens is not None else "")]
+    for idx, tname, params, err in tools:
+        if isinstance(params, dict):
+            short = {k: (str(v)[:100] + "…" if len(str(v)) > 100 else v) for k, v in params.items()}
+        else:
+            short = str(params)[:100]
+        lines.append(f"  step {idx}: {tname} {short}" + (f" ERR={err}" if err else ""))
+    lines.append("--- RESPONSE ---")
+    if full or len(body) <= 2500:
+        lines.append(body)
+    else:
+        lines.append(body[:1800] + "\n... [cắt giữa; truyền --full để xem trọn] ...\n" + body[-700:])
+    return "\n".join(lines)
+
+
+def format_coverage(cases):
+    """Bảng phủ ca dễ / khó theo từng rule và skill trong Agent/."""
+    units = ["horcrux", *audit.check_agent.RULES, *audit.check_agent.SKILLS]
+    by_unit = {u: {"dễ": [], "khó": []} for u in units}
+    for c in cases:
+        for r in c.get("rules", []):
+            by_unit.setdefault(r, {"dễ": [], "khó": []})[c.get("kind", "?")].append(c["name"])
+    lines, uncovered = [], []
+    for u in by_unit:
+        d, k = by_unit[u]["dễ"], by_unit[u]["khó"]
+        flag = "  [CHƯA CÓ CA]" if not (d or k) else ""
+        if flag:
+            uncovered.append(u)
+        lines.append(f"{u:20} dễ={len(d):2d} {d} | khó={len(k):2d} {k}{flag}")
+    lines.append(f"đơn vị: {len(by_unit)} · chưa có ca: {len(uncovered)}" + (f" ({', '.join(uncovered)})" if uncovered else ""))
+    return "\n".join(lines)
 
 
 def _select_cases(cases, args, project):
@@ -825,6 +1009,7 @@ def main():
     p_list.add_argument("--rule")
     p_list.add_argument("--affected", action="store_true")
     p_list.add_argument("--base")
+    p_list.add_argument("--coverage", action="store_true", help="in bảng độ phủ dễ/khó theo từng rule, skill")
     sub.add_parser("selftest")
     for p_name in ("plan", "run"):
         p = sub.add_parser(p_name)
@@ -844,15 +1029,28 @@ def main():
     regrade = sub.add_parser("grade")
     regrade.add_argument("name")
     regrade.add_argument("streams", nargs="*")
+    p_insp = sub.add_parser("inspect")
+    p_insp.add_argument("streams", nargs="+")
+    p_insp.add_argument("--full", action="store_true", help="in trọn câu trả lời không cắt giữa")
     args = ap.parse_args()
 
     cases = load_cases()
     project = audit.project_dir()
     if args.cmd == "list":
         picked = _select_cases(cases, args, project)
+        if args.coverage:
+            print(format_coverage(picked))
+            return 0
         for c in picked:
             print(f"{c['name']:22} {c.get('kind', '?'):4} {', '.join(c['rules']):34} {c['prompt'][:56]}")
         print(f"tổng: {len(picked)} ca · " + " · ".join(f"{k}: {sum(c.get('kind') == k for c in picked)}" for k in KINDS))
+        return 0
+    if args.cmd == "inspect":
+        for s in args.streams:
+            p = pathlib.Path(s)
+            print("=" * 72)
+            print("FILE:", p.name)
+            print(inspect_stream_text(p.read_text(encoding="utf-8", errors="replace"), full=args.full))
         return 0
     if args.cmd == "selftest":
         broken = (selftest(cases) + selftest_streams(cases, project) + selftest_agy_auth(project)

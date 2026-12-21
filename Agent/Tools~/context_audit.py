@@ -985,6 +985,21 @@ def digest_agy(path, project, args):
     return _print_digest(session_id_of(path), compacts, users, errors, scripts, shown if show else None, args)
 
 
+def _can_read_file(path):
+    try:
+        with path.open("rb"):
+            return True
+    except OSError:
+        return False
+
+
+def _pick_digest_transcript(files, session=None):
+    """Chọn transcript khớp `session` (hoặc bản đọc được mới nhất khi không truyền `session`, bỏ qua file bị sandbox chặn)."""
+    if session:
+        return next((f for f in files if f.stem.startswith(session) or session_id_of(f).startswith(session)), None)
+    return next((f for f in files if _can_read_file(f)), None)
+
+
 def cmd_digest(args):
     """Một phiên → lời developer, lỗi công cụ gộp theo dấu hiệu, script tạm đã viết hay chạy. Đọc để chưng cất
     (`workflow` › Bàn giao): lỗi lặp là ứng viên memory, script tạm là ứng viên công cụ, lời developer là thứ đã chốt hay sửa."""
@@ -994,11 +1009,13 @@ def cmd_digest(args):
         path = pathlib.Path(args.session)
     else:
         files = transcript_files(args.transcripts, project, 200, harness)
-        path = next((f for f in files if not args.session
-                     or f.stem.startswith(args.session) or session_id_of(f).startswith(args.session)), None)
+        path = _pick_digest_transcript(files, args.session)
         if path is None:
-            print("không thấy transcript")
+            print("không thấy transcript đọc được")
             return 1
+    if not _can_read_file(path):
+        print(f"không đọc được transcript: {path}")
+        return 1
     if detect_format(path) == "agy":
         return digest_agy(path, project, args)
     names, users, errors, scripts, compacts, idx = {}, [], {}, [], 0, 0
@@ -1285,8 +1302,10 @@ def cmd_selftest(args):
                 try:
                     ratio, n = calibrate([_BadPath()])
                     check(ratio == DEFAULT_RATIO and n == 0, f"calibrate PermissionError trả sai: {(ratio, n)}")
+                    picked = _pick_digest_transcript([_BadPath(), a_path])
+                    check(picked == a_path, f"_pick_digest_transcript không bỏ qua file bị sandbox chặn: {picked}")
                 except PermissionError as ex:
-                    check(False, f"calibrate crash trên PermissionError: {ex}")
+                    check(False, f"calibrate/digest crash trên PermissionError: {ex}")
             finally:
                 if old_env is None:
                     os.environ.pop("CLAUDE_PROJECT_DIR", None)

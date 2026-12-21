@@ -18,3 +18,8 @@
 `2026-12` · vấp 1 · đã đo · đúng với một lượt gửi nhiều câu hỏi có–không cho model chấm ảnh hay chữ
 **Thấy:** trong 151 ca, model trả "có" (lỗi) cho 5 ảnh tốt ở câu "mọi nút còn đủ viền chưa?", trong khi dòng bằng chứng của chính nó nói viền còn nguyên; viết lại để "có" là lỗi thì còn 0. **Vì:** các câu khác trong lượt đều hỏi "có lỗi không", câu lạc chiều bị đọc theo số đông *(suy luận)*.
 **Làm:** mọi câu có–không trong một lượt hỏi cùng chiều, "có" luôn là lỗi và bắt kể tên ("có … nào không? kể tên"); khi chấm, đối chiếu câu trả lời với bằng chứng model đưa, hai bên chọi nhau là dấu hiệu câu hỏi sai chiều.
+
+### `agy -p` thoát ngay sau `invoke_subagent` và treo tới hết giờ ở `ask_question`
+`2026-12` · vấp 1 · đã đo · đúng với Antigravity CLI chế độ `--print` (`-p`) không tương tác
+**Thấy:** trong 10 ca `agy --mode plan -p`, 3 ca gọi `invoke_subagent` đều kết thúc ở `num_turns: 1` với câu chờ khảo sát (69–104 ký tự) trước khi subagent trả lời, và 1 ca dừng hỏi treo hết trần `300s` làm rơi luồng. **Vì:** `invoke_subagent` chạy bất đồng bộ và cần lượt đánh thức tiếp theo mà `--print` một lượt không chờ; `ask_question` đợi người dùng chọn trên UI nên treo khi `stdin` đóng, và `TimeoutExpired` làm mất `ex.stdout` nếu không tự ghi ra file.
+**Làm:** chạy `agy -p` không tương tác thì dặn rõ cuối prompt không gọi `invoke_subagent` hay `ask_question` (đọc trực tiếp và viết thẳng câu hỏi hoặc kế hoạch ra câu trả lời); khi bắt `TimeoutExpired`, luôn ghi `ex.stdout` ra file luồng trước khi xử lý quá hạn.
