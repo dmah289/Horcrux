@@ -24,7 +24,9 @@ namespace Horcrux.Editor.Probe
             PlayProbe.Call(view, "RepaintImmediately");
             var size = ViewProperty<Rect>(view, "position").size * EditorGUIUtility.pixelsPerPoint;
             int width = Mathf.RoundToInt(size.x), height = Mathf.RoundToInt(size.y);
-            var target = RenderTexture.GetTemporary(width, height, 0);
+            // RenderTextureReadWrite.Linear disables hardware sRGB conversion so GrabPixels preserves
+            // exact screen sRGB bytes in Linear ColorSpace projects instead of double-gamma encoding.
+            var target = RenderTexture.GetTemporary(width, height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
             var shot = new Texture2D(width, height, TextureFormat.RGB24, false);
             var previous = RenderTexture.active;
             try

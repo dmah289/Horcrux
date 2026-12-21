@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using Horcrux.Editor.Probe;
 using LightSide;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 using Object = UnityEngine.Object;
 
 namespace Horcrux.Tests
@@ -27,6 +29,15 @@ namespace Horcrux.Tests
             private void OnGUI()
             {
                 GUILayout.Label("bench");
+            }
+        }
+
+        private sealed class DummyColorWindow : EditorWindow
+        {
+            private void CreateGUI()
+            {
+                rootVisualElement.style.flexGrow = 1f;
+                rootVisualElement.style.backgroundColor = (Color)new Color32(56, 56, 56, 255); // #383838
             }
         }
 
@@ -179,6 +190,34 @@ namespace Horcrux.Tests
             finally
             {
                 win.Close();
+            }
+        }
+
+        [Test]
+        public void WindowShot_PreservesExactSrgbColor()
+        {
+            var win = ScriptableObject.CreateInstance<DummyColorWindow>();
+            string pngPath = Path.Combine(Path.GetTempPath(), $"horcrux_wshot_{Guid.NewGuid():N}.png");
+            try
+            {
+                win.ShowUtility();
+                win.position = new Rect(100, 100, 160, 160);
+                win.Focus();
+
+                WindowShot.Save(win, pngPath);
+                byte[] bytes = File.ReadAllBytes(pngPath);
+                var loaded = Track(new Texture2D(2, 2, TextureFormat.RGB24, false));
+                Assert.IsTrue(loaded.LoadImage(bytes));
+
+                Color32 pixel = loaded.GetPixel(loaded.width / 2, loaded.height / 2);
+                Assert.That(pixel.r, Is.InRange(54, 58), $"Expected #383838 (56), got #{pixel.r:X2}{pixel.g:X2}{pixel.b:X2}");
+                Assert.That(pixel.g, Is.InRange(54, 58), $"Expected #383838 (56), got #{pixel.r:X2}{pixel.g:X2}{pixel.b:X2}");
+                Assert.That(pixel.b, Is.InRange(54, 58), $"Expected #383838 (56), got #{pixel.r:X2}{pixel.g:X2}{pixel.b:X2}");
+            }
+            finally
+            {
+                win.Close();
+                if (File.Exists(pngPath)) File.Delete(pngPath);
             }
         }
 

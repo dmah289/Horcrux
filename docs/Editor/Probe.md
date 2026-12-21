@@ -40,6 +40,7 @@ kiểm tĩnh trước: `PrefabDump` không cần vào Play.
 | `ScreenBox` gốc trên trái, trục y đi xuống | trùng hệ toạ độ ảnh chụp và ảnh demo: số đo so thẳng với `DemoCompare` (`docs/Editor/UIReskin.md`). Tự đổi bằng `WorldToScreenPoint` hay quên lật trục y |
 | `ScreenBox` của object có RectTransform là rect của chính nó, không gộp con | chữ world có RectTransform mà không có Renderer; khung là ô chữ, không phải nét chữ. Cần cả cụm thì đo object cha không có RectTransform |
 | `WindowShot` lấy cỡ từ view chứa cửa sổ, không từ `EditorWindow.position` | `position` không gồm thanh tab, mà vùng chụp tính từ góc dưới: lấy theo nó thì ảnh mất đúng chiều cao thanh tab ở mép trên |
+| `WindowShot` cấp `RenderTexture` bằng `RenderTextureReadWrite.Linear` | `GrabPixels` đã chứa byte sRGB của màn hình; dùng `Default` trong project Linear ColorSpace bị chuyển gamma hai lần (`#383838` thành `#818181`) |
 | `WindowBench` đo bằng `ProfilerRecorder` và ép chạy đối chứng 64 B | trên Mono Unity 6 `GC.GetAllocatedBytesForCurrentThread()` trả 0 và `GetMonoUsedSizeLong` bỏ sót burst nhỏ trong free block của Boehm GC; đối chứng đỏ ngay nếu đồng hồ hỏng |
 | `SIZES` đặt cỡ trước khi vào Play, mỗi cỡ một lần Play | game đọc cỡ màn lúc khởi động; đổi giữa Play thì phần tính theo màn lúc boot vẫn theo cỡ cũ |
 | Đo cả Game view lẫn Device Simulator | Game view có `Screen.safeArea` bằng cả màn: mọi thứ neo theo vùng an toàn (tai thỏ, thanh home) đứng đúng ở Game view mà lệch trên máy. Simulator giả cỡ màn, vùng an toàn, cutout của máy |
@@ -295,7 +296,7 @@ giữ trên nút) ra cùng object nhận, cùng hit và cùng trạng thái lúc
 `PixelAsync` và nhãn bước trong `LOG` kiểm bằng chạy thật: một probe năm ca trên sprite đổi màu qua property block ra cùng số với bản viết tay bằng `CaptureScreenshotAsTexture`, `logMessageReceived` trước đó; lỗi cố ý ở ca cuối mang đúng nhãn ca cuối.
 `SignalMeter` có test EditMode trên sóng tính tay (kênh tối đi, kênh trễ, kênh đứng yên); chạy thật trên hai hiệu ứng nhịp (sprite, UI) ra cùng đỉnh, số nhịp, lệch pha với hai vòng lấy mẫu viết tay trước đó, độ dài hơn đúng một frame (vòng viết tay dò lúc bắt đầu ở `Update`, trước khi tween ghi ở `LateUpdate`).
 `WindowShot` kiểm bằng chạy thật trên Unity 6000.0, Direct3D 11: ảnh một cửa sổ IMGUI trùng từng pixel với bản chụp viết tay trước đó (lệch 0
-trên 760×420; so với bản lật ngược thì lệch 75 nghìn pixel), Inspector có khối Odin ra đủ field, cửa sổ nằm sau tab khác bị từ chối.
+trên 760×420; so với bản lật ngược thì lệch 75 nghìn pixel), Inspector có khối Odin ra đủ field, cửa sổ nằm sau tab khác bị từ chối; `ProbeTests.WindowShot_PreservesExactSrgbColor` kiểm giữ đúng byte sRGB `#383838` trong project Linear ColorSpace.
 `TextDump`, `ShootAsync`, `VARS` kiểm bằng chạy thật: một kịch bản mở 35 màn ra cùng 585 dòng chữ với bản viết tay trước đó, chỉ lệch
 đồng hồ; màn tĩnh trùng ảnh 0,00% nên dấu `U+2060` không làm lệch bố cục; một chữ viết cứng cài thêm bị in ra. `VARS` thiếu hay sai tên:
 mã thoát 1, Editor không vào Play.
