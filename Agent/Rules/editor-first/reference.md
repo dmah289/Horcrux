@@ -118,9 +118,9 @@ override, ô tham chiếu và soát bằng mở prefab lồng nó.
 > đã lưu tới lần lưu kế. Excel ở locale dùng dấu phẩy thập phân (vi-VN, de-DE…) lưu CSV phân cách bằng `;`.
 
 **Sổ tay** — ghi nhiều asset: một Undo group; so bản serialize trước–sau, chỉ `RecordObject` và lưu asset đổi; Manual nói
-phải lưu lại sau Ctrl+Z. Đọc CSV người dùng gửi: tách dòng, ô bằng `DelimitedText` (`Runtime/Utilities/Common`):
+phải lưu lại sau Ctrl+Z. Đọc–ghi CSV: dùng `DelimitedText` (`Runtime/Utilities/Common`):
 `ReadLines` cho bảng dán hay CSV đơn giản (nhận tab và phẩy), `ReadCsv` khi ô có ngoặc kép, phẩy hay xuống dòng (CSV tải từ
-bảng tính); lỗi tách cột thì nêu dấu phân cách đang thấy.
+bảng tính), `FormatCsvRow` để xuất dòng CSV khớp `ReadCsv`; lỗi tách cột thì nêu dấu phân cách đang thấy.
 
 ## IMGUI
 
