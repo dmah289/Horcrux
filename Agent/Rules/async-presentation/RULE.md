@@ -28,7 +28,7 @@ quanh từng callback trong vòng dispatch).
   trình diễn chỉ cần không để rác — snap đích, tắt.
 - **Về pool cũng là một đường ra:** bỏ liên kết **trước** khi dừng tween, sau `await` kiểm liên kết còn là của mình mới
   ghi. Object về pool không chứa con tự huỷ theo đồng hồ riêng.
-- **Mobile không có mốc rời phiên tin được:** việc dở dang lúc app chết phải để lại trạng thái vô hại, không chốt ở pause.
+- **Việc dở dang lúc app chết để lại trạng thái vô hại**, không đợi chốt ở mốc pause/quit (tra cứu › Stack async).
 
 ## Trình diễn một thay đổi cho người chơi
 

@@ -205,20 +205,76 @@ def _notice_dir(ev):
     return state_dir(ev) / "pending-notices" / safe
 
 
+def _queue_agy_notice(ev, reason):
+    nd = _notice_dir(ev)
+    nd.mkdir(parents=True, exist_ok=True)
+    tid = re.sub(r"[^\w.-]", "_", ev.get("tool_id") or "") or f"{os.getpid()}-{abs(hash(reason))}"
+    nf = nd / f"{tid}-{abs(hash(reason)) % 100000}.json"
+    tmp_nf = nd / f".{nf.stem}.{os.getpid()}.tmp"
+    tmp_nf.write_text(json.dumps([reason], ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp_nf, nf)
+
+
 def emit_post_notice(ev, rule, detail, reason):
     """Claude nhắc ngay ở PostToolUse; Antigravity ghi mỗi lời gọi 1 file riêng để PostInvocation tiêm systemMessage (không đè nhau khi chạy song song)."""
     log_event(ev, rule, detail)
     if ev["harness"] == "antigravity":
-        nd = _notice_dir(ev)
-        nd.mkdir(parents=True, exist_ok=True)
-        tid = re.sub(r"[^\w.-]", "_", ev.get("tool_id") or "") or f"{os.getpid()}-{abs(hash(reason))}"
-        nf = nd / f"{tid}.json"
-        tmp_nf = nd / f".{tid}.{os.getpid()}.tmp"
-        tmp_nf.write_text(json.dumps([reason], ensure_ascii=False), encoding="utf-8")
-        os.replace(tmp_nf, nf)
+        _queue_agy_notice(ev, reason)
         return False
     print(json.dumps({"decision": "block", "reason": reason}, ensure_ascii=False))
     return True
+
+
+def check_agy_compact(ev):
+    """Antigravity không phát SessionStart khi compact mà ghi bước `CHECKPOINT` vào transcript. Phát hiện `CHECKPOINT`
+    mới để xếp lời nhắc đọc lại luật vào hàng đợi `PostInvocation`, đồng bộ hành vi với Claude `SessionStart(compact)`."""
+    if ev.get("harness") != "antigravity" or ev.get("is_subagent") or not ev.get("transcript_path"):
+        return
+    tp = pathlib.Path(ev["transcript_path"])
+    if tp.name == "transcript_full.jsonl" and tp.with_name("transcript.jsonl").is_file():
+        tp = tp.with_name("transcript.jsonl")
+    try:
+        st = tp.stat()
+    except OSError:
+        return
+    safe = re.sub(r"[^\w.-]", "_", ev.get("session_id") or "unknown")
+    cache_f = state_dir(ev) / "agy-compact" / f"{safe}.json"
+    prev = {}
+    if cache_f.exists():
+        try:
+            prev = json.loads(cache_f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            prev = {}
+    if prev.get("mtime_ns") == st.st_mtime_ns and prev.get("size") == st.st_size:
+        return
+    checkpoints = 0
+    try:
+        with tp.open(encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if "CHECKPOINT" in line:
+                    try:
+                        if json.loads(line).get("type") == "CHECKPOINT":
+                            checkpoints += 1
+                    except ValueError:
+                        pass
+    except OSError:
+        return
+    prev_cp = int(prev.get("checkpoints") or 0)
+    try:
+        cache_f.parent.mkdir(parents=True, exist_ok=True)
+        tmp_cf = cache_f.with_name(f".{cache_f.name}.{os.getpid()}.tmp")
+        tmp_cf.write_text(json.dumps({"mtime_ns": st.st_mtime_ns, "size": st.st_size,
+                                      "checkpoints": max(prev_cp, checkpoints)}), encoding="utf-8")
+        os.replace(tmp_cf, cache_f)
+    except OSError:
+        pass
+    if checkpoints > prev_cp:
+        project = project_dir(ev)
+        msg = ("Phiên vừa compact: nội dung luật đọc đầu phiên chỉ còn bản tóm tắt. Trước bước tiếp, đọc lại trọn "
+               + ", ".join(f"`{f}`" for f in reread_list(project))
+               + ", và rule, skill, memory hàng bảng chỉ dẫn của việc đang làm.")
+        log_event(ev, "compact-reread", f"checkpoint {prev_cp}->{checkpoints}")
+        _queue_agy_notice(ev, msg)
 
 
 def post_invocation(ev):
@@ -359,26 +415,32 @@ def agent_check_command(top):
 
 
 def agent_errors(top, paths, command):
-    """Dòng lỗi của lệnh kiểm thuộc chính các file sắp commit dưới Agent/."""
-    rels = []
+    """Dòng lỗi của lệnh kiểm thuộc chính các file sắp commit trong repo `top` (cả dưới Agent/ lẫn file khác của Horcrux)."""
+    top_rels, agent_rels = [], []
     for p in paths:
+        rp = p.resolve()
         try:
-            rels.append(p.resolve().relative_to(top / "Agent").as_posix())
+            top_rels.append(rp.relative_to(top.resolve()).as_posix())
         except ValueError:
             continue
-    if not rels:
+        try:
+            agent_rels.append(rp.relative_to((top / "Agent").resolve()).as_posix())
+        except ValueError:
+            pass
+    if not top_rels:
         return []
     r = subprocess.run([sys.executable, "-X", "utf8", "-I", *command], capture_output=True, cwd=top)
-    keys = set(rels)
-    keys |= {parts[1] for parts in (rel.split("/") for rel in rels) if len(parts) > 2 and parts[0] in ("Rules", "Skills")}
+    keys = set(top_rels) | set(agent_rels)
+    keys |= {parts[1] for parts in (rel.split("/") for rel in agent_rels) if len(parts) > 2 and parts[0] in ("Rules", "Skills")}
     out = []
     for line in r.stdout.decode("utf-8").replace("\\", "/").splitlines():
         error = "VƯỢT TRẦN" in line or "ĐÃ BỊ ĐỔI" in line or "THIẾU DẤU" in line or re.match(
-            r"(KHÔNG CÓ|THIẾU|TRA CỨU TRỎ HỤT|CÒN BẪY|SAI DÒNG)", line)
+            r"(KHÔNG CÓ|THIẾU|TRA CỨU TRỎ HỤT|CÒN BẪY|SAI DÒNG|TÊN DỰ ÁN TRONG HORCRUX|HORCRUX PHỤ THUỘC DỰ ÁN|"
+            r"PHẦN MỞ RỘNG HỎNG|TRÙNG TÊN|BẢNG CHỈ DẪN TRỎ HỤT)", line)
         if not error:
             continue
         if "developer-only" in line:
-            if "horcrux.md" in keys:
+            if "horcrux.md" in keys or "Agent/horcrux.md" in keys:
                 out.append(line.strip())
         elif any(re.search(rf"(^|[\s/]){re.escape(k)}($|[\s/:])", line) for k in keys):
             out.append(line.strip())
@@ -409,6 +471,25 @@ def inline_python(command):
     return codes
 
 
+CHECK_TOOL_RE = re.compile(
+    r"\b(?:verify\.sh|check_agent\.py|agent_evals\.py|agent_hooks\.py|context_audit\.py|repo_audit\.py|"
+    r"plan_check\.py|mutate_check\.py|selftests?\.py)\b|\bselftest\b"
+)
+PIPE_FILTER_RE = re.compile(r"^\s*(?:tail|head|grep|egrep|fgrep|Select-Object|Select-String)\b", re.I)
+
+
+def check_pipe_hits(command):
+    """Lệnh kiểm nối thẳng qua pipe vào `tail`/`head`/`grep`: nuốt mã thoát đỏ và giữ output tới cuối lượt."""
+    clean = QUOTED.sub('""', PS_HERE.sub(" H ", HEREDOC.sub(" H ", command)))
+    hits = []
+    for stmt in re.split(r"&&|\|\||[;\n]", clean):
+        parts = re.split(r"\|(?![|])", stmt)
+        for left, right in zip(parts, parts[1:]):
+            if CHECK_TOOL_RE.search(left) and PIPE_FILTER_RE.search(right.lstrip("&")):
+                hits.append(f"{left.strip()} | {right.strip()}")
+    return hits
+
+
 def hand_replace(command):
     """Script tay thay chuỗi trên str rồi ghi file — việc `text_edit.py` làm sẵn. Thay trên bytes (sửa xuống dòng) để qua."""
     return [c for c in inline_python(command) if STR_REPLACE.search(c) and FILE_WRITE.search(c)]
@@ -437,6 +518,10 @@ def pre_shell(data):
                         "Lệnh có `\\\\` trong thân heredoc hoặc chuỗi nháy đơn: Bash tool trên Windows gộp `\\\\` thành `\\` "
                         "trước khi bash chạy, chương trình nhận khác điều bạn viết (" + hits[0][:60] + "). Ghi script, "
                         "nội dung bằng Write rồi chạy file; sửa file bằng Edit.")
+    if check_pipe := check_pipe_hits(command):
+        return deny(ev, "check-pipe", check_pipe[0][:200],
+                    f"Không nối lệnh kiểm qua pipe (`{check_pipe[0][:80]}`): pipe che mã thoát đỏ và giữ toàn bộ dòng "
+                    "tới khi lệnh xong. Chạy lệnh kiểm thẳng (hoặc ghi ra file rồi kiểm mã thoát).")
     # 2026-12, một lượt chạy Plan: 11 heredoc tự viết hàm thay chuỗi (agent chính 5, subagent 6) dù tool đã có.
     if hand_replace(command) and first_time(ev, "hand-replace", command):
         tool = rel(AGENT.parent / "Editor" / "TextEdit" / "Tools~" / "text_edit.py", project_dir(ev))
@@ -943,9 +1028,12 @@ def advisories_for(project, exts):
             adv.append(("missing-claude-ext", f"`CLAUDE.md` chưa có `@{entry_rel}` cho phần mở rộng `{manifest['name']}`."))
     if re.search(r"(?m)^## graphify\b", agents_text):
         conflicts = [p for p in (".agents/rules/graphify.md", ".agents/workflows/graphify.md") if (project / p).exists()]
+        cl_sub = project / ".claude" / "CLAUDE.md"
+        if cl_sub.exists() and "graphify" in cl_sub.read_text(encoding="utf-8", errors="replace").lower():
+            conflicts.append(".claude/CLAUDE.md")
         if conflicts:
             adv.append(("graphify-conflict",
-                        f"Xung đột graphify: đã có `## graphify` trong `AGENTS.md` nhưng còn {', '.join(f'`{c}`' for c in conflicts)} — xoá các file này (xem `docs/ToolUsage/Graphify_Setup.md`)."))
+                        f"Xung đột graphify: đã có `## graphify` trong `AGENTS.md` nhưng còn {', '.join(f'`{c}`' for c in conflicts)} — xoá các file này để Claude và Antigravity nạp cùng một nguồn."))
     return adv
 
 
@@ -1121,10 +1209,17 @@ def selftest():
         own.write_text(big, "utf-8")
         if not any("VƯỢT TRẦN" in e for e in agent_errors(top, [own], check)):
             bad.append("file Horcrux vượt trần mà không bị chặn")
-        bad += selftest_hand_replace() + selftest_editor_setting(project) + selftest_stop(project)
+        (project / "Assets").mkdir(exist_ok=True)
+        leak_doc = top / "docs" / "Leak.md"
+        leak_doc.parent.mkdir(parents=True, exist_ok=True)
+        leak_doc.write_text("Nhắc tên dự án zzhookproj trong tài liệu Horcrux.\n", "utf-8")
+        if not any("TÊN DỰ ÁN TRONG HORCRUX" in e for e in agent_errors(top, [leak_doc], check)):
+            bad.append("commit file ngoài Agent/ chứa tên dự án không bị chặn")
+        leak_doc.unlink()
+        bad += selftest_hand_replace() + selftest_check_pipe(project) + selftest_editor_setting(project) + selftest_stop(project)
         bad += selftest_git_dir(top)
         bad += selftest_antigravity_pre_shell(project) + selftest_antigravity_dev_only(top, project)
-        bad += selftest_antigravity_post_queue(project) + selftest_antigravity_stop(project)
+        bad += selftest_antigravity_post_queue(project) + selftest_antigravity_compact(project) + selftest_antigravity_stop(project)
         bad += selftest_dual_install_and_advisories(tmp)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -1271,6 +1366,55 @@ def selftest_antigravity_post_queue(project):
     idx = project / "Library" / "HorcruxVerify" / "agy-sessions.json"
     if not idx.exists() or "agy-q" not in json.loads(idx.read_text(encoding="utf-8")):
         bad.append("agy-sessions.json không ghi conversationId")
+    return bad
+
+
+def selftest_check_pipe(project):
+    bad = []
+    cases = [
+        ("bash Assets/Horcrux/Editor/CompileCheck/Tools~/verify.sh --csproj A | tail -20", True),
+        ("python -X utf8 -I Assets/Horcrux/Agent/Tools~/check_agent.py all | tail -1 && git commit -m x -- a", True),
+        ("python -X utf8 -I repo_audit.py selftest | grep -v ok", True),
+        ("python -X utf8 -I check_agent.py selftest | Select-Object -Last 5", True),
+        ("bash verify.sh --csproj A > verify.log 2>&1", False),
+        ("python check_agent.py all || echo red", False),
+        ("git log --oneline | head -5", False),
+        ("echo 'verify.sh | tail' > note.txt", False),
+    ]
+    for cmd, want in cases:
+        if bool(check_pipe_hits(cmd)) != want:
+            bad.append(f"check-pipe {'sót' if want else 'bắt nhầm'}: {cmd}")
+    ag_out = _run_hook({"hookEventName": "PreToolUse", "conversationId": "cp1", "cwd": str(project),
+                        "workspacePaths": [str(project)],
+                        "toolCall": {"id": "p1", "name": "run_command",
+                                     "args": {"CommandLine": "python check_agent.py all | tail -1"}}})
+    if json.loads(ag_out or "{}").get("decision") != "deny":
+        bad.append(f"agy PreToolUse không chặn check-pipe: {ag_out[:120]}")
+    return bad
+
+
+def selftest_antigravity_compact(project):
+    bad = []
+    tpath = project / "compact_transcript.jsonl"
+    tpath.write_text(json.dumps({"step_index": 0, "type": "USER_INPUT", "content": "hi"}) + "\n", encoding="utf-8")
+    base = {"conversationId": "agy-cmp", "cwd": str(project), "workspacePaths": [str(project)],
+            "transcriptPath": str(tpath)}
+    if _run_hook({**base, "hookEventName": "PostInvocation"}) != "{}":
+        bad.append("agy compact nhắc oan khi chưa có CHECKPOINT")
+    time.sleep(0.02)
+    with tpath.open("a", encoding="utf-8") as f:
+        f.write(json.dumps({"step_index": 1, "source": "SYSTEM", "type": "CHECKPOINT", "content": "# compact"}) + "\n")
+    o1 = _run_hook({**base, "hookEventName": "PostInvocation"})
+    if "horcrux.md" not in o1 or "compact" not in o1:
+        bad.append(f"agy compact không tiêm nhắc sau CHECKPOINT 1: {o1[:160]}")
+    if _run_hook({**base, "hookEventName": "PostInvocation"}) != "{}":
+        bad.append("agy compact nhắc lặp khi chưa có CHECKPOINT mới")
+    time.sleep(0.02)
+    with tpath.open("a", encoding="utf-8") as f:
+        f.write(json.dumps({"step_index": 2, "source": "SYSTEM", "type": "CHECKPOINT", "content": "# compact 2"}) + "\n")
+    o2 = _run_hook({**base, "hookEventName": "PostInvocation"})
+    if "horcrux.md" not in o2:
+        bad.append(f"agy compact không tiêm nhắc sau CHECKPOINT 2: {o2[:160]}")
     return bad
 
 
@@ -1521,6 +1665,8 @@ def selftest_editor_setting(project):
 def handle_event(raw):
     ev = normalize_event(raw)
     record_agy_session(ev)
+    if ev["event"] in ("PreToolUse", "PostToolUse", "PostInvocation"):
+        check_agy_compact(ev)
     event, kind = ev["event"], ev["tool_kind"]
     emitted = False
     if event == "PreToolUse" and kind == "shell":

@@ -1,5 +1,20 @@
 # ui-reskin — tra cứu
 
+## Chọn công cụ
+
+| Câu hỏi | Công cụ |
+|---|---|
+| cây, override, wiring của prefab trước và sau khi sửa | `PrefabDump`, `PrefabAudit` |
+| sửa, thay khối, tạo variant prefab | `PrefabEdit` |
+| bố cục ngoài Play; một look ở vài giá trị; vật world | `UICapture` |
+| vùng chữ được phép nằm, lớp của chữ art, số lệch với demo | `DemoCompare` |
+| chữ có tràn khung không, cả thư mục | `PrefabAudit.TextFit` |
+| chuyển chữ TMP sang UniText giữ kiểu viền bóng | `TmpToUniText` |
+| atlas thiếu, trùng, trang thưa; art cũ object tắt còn giữ | `AtlasAudit`, `SpriteAtlasBuilder`, `HiddenArt` |
+| màn cần service, nhiều cỡ màn | `playrun.sh` với `SIZES` (`Probe`) |
+
+Lệnh, API: `docs/Editor/UIReskin.md`, `TmpToUniText.md`, `SpriteAtlasBuilder.md`, `Probe.md`; hạt và Spine trên canvas khi dự án dùng hai thư viện đó: `docs/ToolUsage/UIParticle.md`, `Spine.md`.
+
 ## Dựng prefab
 
 - **Skin trên prefab có hành vi:** script, address, reference đã nối là hợp đồng với code; dựng lại là nối lại từng ô và mất

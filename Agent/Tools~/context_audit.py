@@ -119,6 +119,31 @@ def kb(nbytes):
 
 # ---------- plan: theo bảng chỉ dẫn ----------
 
+NON_CREATE_UNITS = {"lessons", "changelog", "role-learn", "build-size", "compile-check"}
+
+
+def _parse_routing_col(col, known):
+    """Tách cột bảng chỉ dẫn thành ([tên rule/skill đọc trọn], [(tên, mục) chỉ đọc một mục tra cứu])."""
+    sec_ptrs = []
+    for m in check_agent.POINTER.finditer(col):
+        name, is_ref, sec = m.group(1), bool(m.group(2)), m.group(3).strip("`")
+        if name in known and is_ref:
+            sec_ptrs.append((name, sec))
+    stripped = check_agent.POINTER.sub(lambda m: "" if (m.group(1) in known and m.group(2)) else m.group(0), col)
+    units = [n for n in re.findall(r"`([a-z-]+)`", stripped) if n in known]
+    return units, sec_ptrs
+
+
+def _ref_section_bytes(name, sec):
+    rf = check_agent.ref_file(name)
+    if not rf.exists():
+        return 0
+    for head, nbytes in check_agent.sections(check_agent.read(rf)):
+        if check_agent.section_found(sec, [head]):
+            return nbytes
+    return size(rf)
+
+
 def routing_rows():
     text = (AGENT / "horcrux.md").read_text(encoding="utf-8")
     block = text.split("## Bảng chỉ dẫn", 1)[1].split("\n## ", 1)[0]
@@ -127,8 +152,9 @@ def routing_rows():
         cols = [c.strip() for c in line.strip().strip("|").split("|")]
         if len(cols) != 3 or cols[0] in ("Loại việc", "---") or set(cols[0]) <= set("-"):
             continue
-        names = lambda col: [n for n in re.findall(r"`([a-z-]+)`", col) if n in known]
-        yield cols[0], names(cols[1]), names(cols[2])
+        m_units, m_secs = _parse_routing_col(cols[1], known)
+        e_units, e_secs = _parse_routing_col(cols[2], known)
+        yield cols[0], m_units, e_units, m_secs, e_secs
 
 
 def entry_files(project):
@@ -163,17 +189,25 @@ def cmd_plan(args):
     print(f"\n{'loại việc':52} {'bắt buộc':>22} {'chạm hết':>22}")
     seen_base = {f.resolve() for f in base}
     rows = list(routing_rows())
-    # Việc tạo, sửa có điều đáng ghi thì cuối việc đọc thêm hàng "Ghi bài học": tính vào cột chạm hết.
-    lesson = next((m for t, m, _ in rows if t.startswith("Ghi bài học")), [])
-    for task, must, extra in rows:
-        if must == check_agent.WORK:
+    # Việc làm có điều đáng ghi thì cuối việc đọc thêm hàng "Ghi bài học": tính vào cột chạm hết.
+    lesson = next((m for t, m, *_ in rows if t.startswith("Ghi bài học")), [])
+    wf_only = getattr(check_agent, "WORKFLOW", ["workflow"])
+    for task, must, extra, m_secs, e_secs in rows:
+        if (must in (wf_only, ["reuse-gate"], check_agent.WORK)) and not m_secs:
             continue
         if not task.startswith("Hỏi, đọc"):
-            must, extra = check_agent.WORK + must, extra + lesson
-        def load(names):
-            fs = {f.resolve() for n in names for f in unit_files(n, project) if f.exists()} - seen_base
-            return sum(size(f) for f in fs)
-        m, e = nb + load(must), nb + load(must + extra)
+            no_create = (not must and bool(m_secs) and all(n == "workflow" for n, _ in m_secs)) or (
+                bool(must) and not m_secs and set(must) <= NON_CREATE_UNITS)
+            base_work = wf_only if no_create else check_agent.WORK
+            must, extra = base_work + must, extra + lesson
+
+        def load(names, secs):
+            unit_set = set(names)
+            fs = {f.resolve() for n in unit_set for f in unit_files(n, project) if f.exists()} - seen_base
+            sec_bytes = sum(_ref_section_bytes(n, s) for n, s in dict.fromkeys(secs) if n not in unit_set)
+            return sum(size(f) for f in fs) + sec_bytes
+
+        m, e = nb + load(must, m_secs), nb + load(must + extra, m_secs + e_secs)
         label = task if len(task) <= 50 else task[:49] + "…"
         print(f"{label:52} {kb(m):>9} ≈{tok(m, ratio):>11} {kb(e):>9} ≈{tok(e, ratio):>11}")
     return 0
@@ -1223,6 +1257,9 @@ def cmd_selftest(args):
                 check(prc == 0, f"cmd_plan exit {prc}")
                 check("AGENTS.md" in pout and "CLAUDE.md" not in pout,
                       f"cmd_plan phải dùng AGENTS.md và không đếm đôi @AGENTS.md bridge: {pout.splitlines()[:3]}")
+                u_only, s_only = _parse_routing_col("`editor-first` › tra cứu › Gói asset từ ngoài", set(check_agent.RULES))
+                check(u_only == [] and len(s_only) == 1 and 200 < _ref_section_bytes(*s_only[0]) <= check_agent.CEIL["section"],
+                      f"con trỏ mục tra cứu phải chỉ tính cỡ mục đó: {(u_only, s_only)}")
 
                 # cmd_hooks với hook-log hỗn hợp có/không có trường harness
                 hlog = proj / "Library" / "HorcruxVerify" / "hook-log.jsonl"

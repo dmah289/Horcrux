@@ -20,11 +20,6 @@
 **Thấy:** sau lệnh vào Play mọi lệnh báo pipeline unreachable kéo dài, `serverReachable` false. **Vì:** Editor không focus thì không tick Play, nên không tới được bước bật `runInBackground`.
 **Làm:** đưa cửa sổ Editor lên trước bằng PowerShell `(New-Object -ComObject WScript.Shell).AppActivate(<pid>)`, chờ tới khi pipeline tới được, rồi bật `runInBackground` (`PlayFrom` tự bật); MCP nối lại thì nạp lại tool.
 
-### Agent cần nối, hay nối lại, với Unity Editor
-`2026-10` · vấp 2 · đã đo · đúng với Unity 6, Claude Code và Antigravity
-**Thấy:** cần nối agent với Editor; hoặc shell báo không có lệnh `unity` dù đã cài, MCP mất kết nối sau `playmode start`. **Vì:** Unity CLI (`unity mcp`) nói với Editor qua `com.unity.pipeline` (`com.unity.ai.assistant` đã bỏ) · shell cũ chưa nạp PATH · CLI mở kết nối mới mỗi lệnh; trên Antigravity Windows sandbox chặn `unity.exe` và port local.
-**Làm:** cài đặt một lần cho Claude và Antigravity theo `Agent/SETUP.md` › Unity CLI và MCP; Editor phải đang mở dự án (kiểm `unity pipeline editors`, cột `serverReachable`; Safe Mode khi compile lỗi thì pipeline không nạp). MCP rớt thì gọi CLI (ngoài sandbox trên Antigravity): `unity cmd --project-path <p> --result-only script eval_file --file <path>` · `test run` · `unity recompile`.
-
 ### Bản sửa hiệu năng làm theo nguyên nhân ước từ thông số phần cứng chỉ gỡ được một phần
 `2026-11` · vấp 1 · đã đo · đúng với đo FPS trên máy thật
 **Thấy:** chốt nguyên nhân GPU bằng phép tính × số pixel ÷ GFLOPS của chip, cộng tương quan FPS giữa hai lần đo cách nhau; sửa xong chỉ lên 4–8 FPS. **Vì:** ước từ thông số lệch nhiều lần (băng thông, trần xung bị siết); hai lần đo cách nhau phút lẫn biến khác (trần xung trôi, quảng cáo, vừa vào màn).

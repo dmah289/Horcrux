@@ -6,7 +6,7 @@
 
 | # | Làm | Vì sao ở chỗ này |
 |---|---|---|
-| 1 | Hỏi gom một lượt: ngôn ngữ phát hành · nội dung còn thêm không · font từng ngôn ngữ là bản chốt hay tạm · có màn chọn ngôn ngữ không | câu trả lời đổi cả font, bộ chữ lẫn phạm vi; hỏi ở cuối đợt thì dựng lại |
+| 1 | Hỏi gom một lượt: ngôn ngữ phát hành · nội dung còn thêm không · font từng ngôn ngữ là bản chốt hay tạm (chọn font đủ bộ chữ phổ thông, ký hiệu tiền, độ đậm/rộng cạnh font gốc, rõ quyền nhúng) · có màn chọn ngôn ngữ không | câu trả lời đổi cả font, bộ chữ lẫn phạm vi; hỏi ở cuối đợt thì dựng lại |
 | 2 | Kiểm kê chữ build mang; chụp mọi màn và lưu chữ đang hiện làm bản "trước" | sửa code rồi thì không còn gì để chứng minh câu gốc không đổi. Mở ảnh xem trước khi tin: lớp phủ như quảng cáo thử che mất màn |
 | 3 | Trình danh sách ba nhóm: có key · không dịch, kèm lý do · người chơi không thấy | phạm vi là của developer, duyệt một lần trên danh sách rẻ hơn gỡ key |
 | 4 | Chốt thuật ngữ, câu dùng chung key, và khung hẹp nhất của từng câu | key chung mà một khung hẹp hơn hẳn thì cả các màn kia phải chịu câu ngắn: tách key lúc này rẻ |

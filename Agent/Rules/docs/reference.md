@@ -24,19 +24,11 @@ liệu thì grep **tham chiếu chết** trong comment, file hướng dẫn agen
 | **Flow** | dữ liệu đi qua những bước nào | luồng ASCII → diagram |
 | **Lưu ý** | chỗ dễ dùng sai | bẫy · Safety · Platform · quyết định trái trực giác chạm tới consumer |
 
-**Không mang sang:** chữ ký API đầy đủ · cấu trúc file · test · thuật toán bên trong · performance · quyết định chỉ người
-sửa hệ cần. Demo chỉ khi biểu đồ và bảng không đủ. **Nghiệm thu:** người mới đọc xong dựng và dùng được hệ không mở code ·
-một file `.html`, không bước build · TOC khớp · đọc được trên màn hình nhỏ, khi in · tắt JavaScript hay mất mạng thì chữ,
-bảng vẫn đủ, sơ đồ lùi về mã nguồn · không tương tác thì không tiến trình nào chạy.
+**Không mang sang:** chữ ký API đầy đủ · cấu trúc file · test · thuật toán bên trong · performance · quyết định chỉ người sửa hệ cần. Demo chỉ khi biểu đồ và bảng không đủ. **Nghiệm thu:** người mới đọc xong dựng và dùng được hệ không mở code · một file `.html`, không bước build · TOC khớp · đọc được trên màn nhỏ, khi in · tắt JS hay mất mạng vẫn đủ chữ, bảng, sơ đồ lùi về mã nguồn · không tương tác thì không tiến trình nào chạy.
 
-**Hình thức theo loại nội dung:** luồng, rẽ nhánh → flowchart · thứ tự, vòng đời → sơ đồ trạng thái hoặc timeline · so
-sánh, tình huống → kết quả → bảng · định lượng → công thức, đồ thị · giá trị liên tục → Canvas · nhiều bước → step. Số
-trong demo cũng là "bản chết" nếu không đối chiếu `.md`. Kịch bản là **kịch bản dùng**, không phải kịch bản chơi thử của
-một game. `.md` đổi ở luật, "Trước khi chạy", luồng, bẫy hay API consumer gọi thì `.html` đổi
-theo.
+**Hình thức theo nội dung:** luồng, rẽ nhánh → flowchart · thứ tự, vòng đời → sơ đồ trạng thái, timeline · so sánh, tình huống → kết quả → bảng · định lượng → công thức, đồ thị · giá trị liên tục → Canvas · nhiều bước → step. Số trong demo đối chiếu `.md`. Kịch bản là **kịch bản dùng**, không phải kịch bản chơi thử một game. `.md` đổi ở luật, "Trước khi chạy", luồng, bẫy hay API consumer gọi thì `.html` đổi theo.
 
-**Sổ tay** — quét máy: `repo_audit.py pages <trang>` (`docs/Editor/RepoAudit.md`): mọi chuỗi trong `<code>` của `.html` có
-trong `.md`, mục lục khớp `id` section, không ký tự vô hình. Đọc tay: mọi dòng "Trước khi chạy" của `.md` có trong `.html`.
+**Sổ tay** — quét máy: `repo_audit.py pages <trang>` (`docs/Editor/RepoAudit.md`); đọc tay: mọi dòng "Trước khi chạy" của `.md` có trong `.html`.
 
 **Trang là chương trình:**
 - **Thư viện ngoài được dùng** khi làm trang rõ, đẹp hơn mà tự viết thì tốn: sơ đồ (Mermaid), công thức (KaTeX), tô màu

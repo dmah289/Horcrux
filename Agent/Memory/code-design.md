@@ -40,11 +40,6 @@
 **Thấy:** bộ chọn nước nhìn trước 3 bước xanh trên level thử vài món; trên level cỡ thật (khoảng 140 nước mỗi lượt) một lượt chơi mất 275 s. **Vì:** chi phí là nhánh mũ độ sâu, mà ca thử có nhánh nhỏ nên không lộ.
 **Làm:** đo một lượt trên đầu vào cỡ thật ngay khi thuật toán chạy được, trước khi viết test quanh nó. Rút gọn (chỉ xét bước có lợi, giữ kết quả bước không bị chạm từ trạng thái cha) thì so với bản tìm trọn trên ca nhỏ cùng seed — tỉ lệ thắng, lựa chọn — và giữ một phép kiểm so hai bản trên nhiều trạng thái ngẫu nhiên; một biến thể rút gọn khác trượt phép so này và bị bỏ.
 
-### Test dựng gốc tạm bằng cách chép một phần repo đỏ vì import, sau khi code thật thêm phụ thuộc sang thư mục mới
-`2026-12` · vấp 1 · đã đo · đúng với test chép script, cấu hình sang gốc tạm theo một danh sách thư mục viết tay
-**Thấy:** thêm module ở một thư mục mới và cho module lõi import nó; mọi selftest khác xanh, riêng test dựng gốc tạm theo danh sách thư mục thì đỏ `ModuleNotFoundError`, ở xa chỗ vừa sửa. **Vì:** danh sách chép là bản thứ hai của đồ thị phụ thuộc; không gì giữ nó khớp với import thật.
-**Làm:** gốc tạm chép trọn cây, chỉ loại thứ nặng hay sinh ra (model, cache); phải chọn lọc thì mỗi lần thêm import sang thư mục mới, grep mọi chỗ dựng gốc tạm (`copytree`, danh sách thư mục) và chạy hết selftest trước khi báo xong.
-
 ### Cờ "đang chạy" dựng từ cặp sự kiện bắt đầu–kết thúc kẹt bật hoặc không bật
 `2026-12` · vấp 1 · đọc tài liệu · đúng với trạng thái mà nhiều nơi tự phát sự kiện (tutorial, popup, trình diễn)
 **Thấy:** Plan cho hệ gợi ý dừng đếm bằng cờ bật ở sự kiện bắt đầu, tắt ở sự kiện kết thúc của tutorial; review lần theo mọi nơi phát: một luồng thoát sớm chỉ phát bắt đầu (cờ kẹt bật, gợi ý không bao giờ hiện), các luồng cùng loại khác không phát gì (cờ không bật). **Vì:** mỗi nơi phát tự lo cặp của nó; đường thoát sớm, ngoại lệ, huỷ không đi qua lệnh phát kết thúc, và không ai sở hữu trạng thái.

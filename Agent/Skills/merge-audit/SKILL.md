@@ -20,8 +20,7 @@ Lệnh, cờ, cách đọc: `docs/Editor/MergeAudit.md`, `docs/Editor/PrefabYaml
 - **"Không conflict" không phải bằng chứng merge sạch.** Git dò rename theo độ giống; `.meta` cùng importer giống nhau ~90%,
   prefab dựng lại rớt ngưỡng — thay đổi đổ sang file khác không một dòng báo. Bằng chứng là `lines` và `assets` sau merge.
   `git pull` ra merge commit cũng là merge; con trỏ submodule lùi im lặng khi phía kia đẩy con trỏ cũ.
-- **Một nhánh có commit dời thư mục thì merge theo bậc** (tới cha commit dời → commit dời → đỉnh), mọi bậc rename nguyên
-  vẹn; file mới phía kia ở thư mục cũ phải dời tay.
+- **Nhánh có commit dời thư mục thì merge theo bậc** (tới cha commit dời → commit dời → đỉnh) để giữ trọn rename và dời tay file mới sinh ở đường dẫn cũ (tra cứu › Merge theo bậc).
 - **Merge trong worktree riêng, ngoài checkout Unity đang mở:** Editor import `.meta` và asset còn dấu conflict, sinh GUID
   mới cho file nó đọc không được. Nhánh đã tách hai phía thì `pull` là merge: dựng worktree trước lệnh merge đầu tiên; file
   developer đang sửa hay đã stage để nguyên.

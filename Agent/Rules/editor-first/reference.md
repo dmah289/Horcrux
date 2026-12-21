@@ -88,9 +88,9 @@ khác đang sửa) rồi chờ; câu hỏi YAML trả lời được thì đọc
 **Sổ tay** — type `internal` của dự án: `System.Type.GetType("Ns.Type, TênAssembly")` rồi `AddComponent(type)`; field
 `[SerializeField]` gán qua `SerializedObject.FindProperty(...)` · nối ô trong scene (ngoài Play): `Horcrux.Editor.Utilities.SceneEdit`
 — `Edit(path, scene => …)` mở additive nếu chưa mở, lưu, đóng, ném khi scene đang mở có thay đổi chưa lưu; `Find(scene,
-"Root/Con")` nhận đường dẫn `prefab_yaml.py path` in; soát bằng `Read` (scene chưa mở thì đọc bản trên đĩa) ở lượt eval sau,
+"Root/Con")` nhận đường dẫn `prefab_yaml.py path` in; soát bằng `SceneEdit.Read` (scene chưa mở thì đọc bản trên đĩa) ở lượt eval sau,
 rồi `git diff` chỉ còn khối vừa thêm · sửa prefab qua helper Horcrux (`docs/Editor/UIReskin.md` › `PrefabEdit`); tự mở thì `UnloadPrefabContents` huỷ cây vừa sửa — giá trị cần trả dựng thành chuỗi trước khi dỡ; lỗi ở
-dòng `return` sau khi đã lưu thì soát file trên đĩa trước khi chạy lại · script dài viết file `.cs`, chạy `eval_file` để
+dòng `return` sau khi đã lưu thì soát file trên đĩa trước khi chạy lại · sau lượt Play qua công cụ có ghi vào `ScriptableObject` nạp bằng `Resources.Load`, gọi `Resources.UnloadAsset` rồi `AssetDatabase.ImportAsset(path, ForceUpdate)` trước khi chạy test EditMode để test không đọc bản bẩn trong bộ nhớ · script dài viết file `.cs`, chạy `eval_file` để
 sửa một chỗ rồi chạy lại; gọi từ Git Bash thì `MSYS_NO_PATHCONV=1` và đường dẫn Windows từ `cygpath -w` (MSYS đổi đối số
 trông như đường dẫn POSIX).
 
@@ -110,13 +110,9 @@ override, ô tham chiếu và soát bằng mở prefab lồng nó.
 
 ## Import/export và UX của tool
 
-- **Không sửa giá trị import:** ngoài tầm hợp lệ thì từ chối cả file hoặc bỏ entry kèm cảnh báo; clamp là xuất bản lệch
-  không ai biết. Bỏ entry hỏng, không bịa entry mới.
-- **Chỉ sở hữu phần mình hiểu:** export clone dữ liệu gốc rồi ghi đè đúng khoá tool sở hữu. **Dữ liệu gốc đi theo đối
-  tượng**, không tra lại theo toạ độ hay vị trí mảng. Import và Export nằm trong một file.
+- **Bảo toàn phần ngoài tầm tool** (`editor-first` › Import/export): export clone dữ liệu gốc rồi ghi đè đúng khoá tool sở hữu; **dữ liệu gốc đi theo đối tượng**, không tra lại theo toạ độ hay vị trí mảng; Import và Export nằm chung một file.
 - **Vai trò của vùng:** ghi dữ liệu / đổi cách xem / dùng mọi lúc.
-- **Không giấu thứ có thật:** điều kiện vẽ là *"có dữ liệu"*, tra thiếu tài nguyên thì vẽ dạng lỗi kèm id; field chỉ-đọc vẫn
-  hiện, khác kiểu field sửa được. Kiểm hợp lệ không chạy nền mỗi thay đổi.
+- **Không giấu thứ có thật:** điều kiện vẽ là *"có dữ liệu"*, tra thiếu tài nguyên thì vẽ dạng lỗi kèm id; field chỉ-đọc vẫn hiện, khác kiểu field sửa được. Kiểm hợp lệ không chạy nền mỗi thay đổi.
 
 > **Nền tảng** — ghi nhiều asset rồi `AssetDatabase.SaveAssetIfDirty`: Ctrl+Z trả bản trong bộ nhớ, file trên đĩa giữ bản
 > đã lưu tới lần lưu kế. Excel ở locale dùng dấu phẩy thập phân (vi-VN, de-DE…) lưu CSV phân cách bằng `;`.
