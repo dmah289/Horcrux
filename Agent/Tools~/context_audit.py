@@ -119,7 +119,7 @@ def kb(nbytes):
 
 # ---------- plan: theo bảng chỉ dẫn ----------
 
-NON_CREATE_UNITS = {"lessons", "changelog", "role-learn", "build-size", "compile-check"}
+NON_CREATE_UNITS = {"lessons", "changelog", "weekly-report", "role-learn", "build-size", "compile-check"}
 
 
 def _parse_routing_col(col, known):

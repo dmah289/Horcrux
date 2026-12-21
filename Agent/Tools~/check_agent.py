@@ -32,7 +32,7 @@ import uuid
 AGENT = pathlib.Path(__file__).resolve().parent.parent
 HORCRUX = AGENT.parent
 RULES = ["workflow", "reuse-gate", "code-design", "async-presentation", "editor-first", "math-physics", "data-integrity", "docs", "lessons"]
-SKILLS = ["feel-tune", "build-size", "compile-check", "ui-reskin", "demo-compare", "merge-audit", "changelog", "localize", "role-learn"]
+SKILLS = ["feel-tune", "build-size", "compile-check", "ui-reskin", "demo-compare", "merge-audit", "changelog", "weekly-report", "localize", "role-learn"]
 # Đầu phiên chỉ đọc horcrux.md; WORKFLOW cho mọi việc làm, WORK cộng thêm reuse-gate cho việc tạo, sửa, lên Plan.
 ALWAYS = []
 WORKFLOW = ["workflow"]

@@ -124,6 +124,7 @@ cắt; đổi rồi không để bản cũ làm cầu. Chi tiết: `docs` › K�
 | Build nặng, giảm size | `build-size` | `reuse-gate` khi sửa asset, cấu hình hay công cụ đo |
 | Gắn key cho chữ; thêm ngôn ngữ, font; dịch, soát hay sửa bản dịch | `localize` | `ui-reskin` · `editor-first` · `compile-check` |
 | Viết changelog từ commit A tới B | `changelog` | |
+| Viết báo cáo tuần trong khoảng hai ngày A tới B | `weekly-report` | |
 | Học kỹ năng, tư duy vai trò ngoài developer; tổng hợp lên dòng game — chỉ khi được yêu cầu | `role-learn` | |
 | Kết thúc task sửa code C#, trước khi báo xong hay commit | `compile-check` | |
 | Merge nhánh, `git pull` ra merge commit, soát merge người khác đẩy, dời commit sang nhánh khác | `merge-audit`, `compile-check` | `editor-first` khi ghép prefab, scene |
