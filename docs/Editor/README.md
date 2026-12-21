@@ -44,5 +44,5 @@ không theo ngôn ngữ hay miền của việc: công cụ trả lời có th�
 | camp khớp tập nào, pool kế thừa gì, dữ liệu phân tập hợp lệ chưa | `UserSegmentationSimulator.md` |
 | xem, sửa, xoá PlayerPrefs | `PLayerPrefsEditor.md` |
 | xem một ảnh ngoài `Assets/` ở cỡ thật, phóng, kèm hộp khoanh, từ một tool Editor khác | `ImageViewer.md` |
-| mở nhanh scene build, chơi từ scene nạp, nhóm asset hay dùng | `QuickAccess.md` |
+| chơi từ scene nạp, nhóm asset và folder hay dùng (ghim thủ công) | `QuickAccess.md` |
 | mục lục và trang HTML của kho GameKnowledge | `KnowledgeHtml.md` |

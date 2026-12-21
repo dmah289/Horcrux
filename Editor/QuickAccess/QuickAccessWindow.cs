@@ -1,24 +1,32 @@
 using System;
 using System.Collections.Generic;
-using Horcrux.Editor.Serializables;
+using System.IO;
+using Horcrux.Editor.Common;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Object = UnityEngine.Object;
-using Horcrux.Editor.Common;
 
 namespace Horcrux.Editor.QuickAccess
 {
     public class QuickAccessWindow : EditorWindow
     {
-        // ──────────────── Types ────────────────
+        // ──────────────── Layout constants ────────────────
 
-        private enum ItemSource { Loaded, Pinned }
-        
-        // Theme-aware separator (translucent line under section titles).
-        private static Color SeparatorColor =>
-            EditorGUIUtility.isProSkin ? new Color(1f, 1f, 1f, 0.10f) : new Color(0f, 0f, 0f, 0.15f);
+        private const float HeaderHeight     = 20f;
+        private const float RowHeight        = 20f;
+        private const float RowSpacing       = 2f;
+        private const float RowStep          = RowHeight + RowSpacing;
+        private const float ControlGap       = 2f;
+        private const float PingWidth        = 46f;
+        private const float RemoveWidth      = 56f;
+        private const float EditBtnWidth     = 40f;
+        private const float MiniBtnWidth     = 24f;
+        private const float ScrollWheelBoost = 20f;
+
+        private static readonly GUILayoutOption[] ExpandWidth = { GUILayout.ExpandWidth(true) };
+        private static readonly GUIContent NoBuildScenesItem  = new("No scenes in Build Settings");
 
         // ──────────────── Build-scenes cache (shared across windows) ────────────────
 
@@ -30,10 +38,11 @@ namespace Horcrux.Editor.QuickAccess
 
         private QuickAccessConfig _config;
         private Vector2           _scroll;
-        private readonly List<Rect> _groupRects = new();
-        private int  _hoveredGroup = -1;
-        private bool _hoverPinMode;
-        private int  _pendingRemoveGroup = -1;
+        private float             _scrollViewHeight;
+        private readonly List<Rect> _groupRects = new(8);
+        private readonly GUIContent _itemLabel  = new();
+        private int _hoveredGroup = -1;
+        private int _pendingConfirmRemoveGroup = -1;
 
         // ──────────────── Lifecycle ────────────────
 
@@ -47,30 +56,60 @@ namespace Horcrux.Editor.QuickAccess
 
         private void OnEnable()
         {
-            MarkBuildScenesDirty();
+            _config = QuickAccessConfig.instance;
+            _buildScenesDirty = true;
+            _config.MarkAllNamesDirty();
+
+            EditorBuildSettings.sceneListChanged += OnBuildScenesChanged;
+            EditorApplication.projectChanged += OnProjectChanged;
+        }
+
+        private void OnDisable()
+        {
+            EditorBuildSettings.sceneListChanged -= OnBuildScenesChanged;
+            EditorApplication.projectChanged -= OnProjectChanged;
+            _hoveredGroup = -1;
+        }
+
+        private void OnBuildScenesChanged()
+        {
+            _buildScenesDirty = true;
+            Repaint();
+        }
+
+        private void OnProjectChanged()
+        {
+            _config?.MarkAllNamesDirty();
+            Repaint();
         }
 
         private void OnGUI()
         {
             StaticStyles.Ensure();
             StaticGUIContent.EnsureIcons();
-            _config = QuickAccessConfig.instance;
+            if (_config == null) _config = QuickAccessConfig.instance;
             EnsureSceneNames();
 
-            if (Event.current.type == EventType.Repaint)
+            Event evt = Event.current;
+            EventType eventType = evt.type;
+
+            if (eventType == EventType.Repaint)
                 _groupRects.Clear();
 
-            HandleScrollWheelBoost();
+            HandleScrollWheelBoost(evt);
 
             DrawToolbar();
 
             _scroll = GUILayout.BeginScrollView(_scroll);
-            DrawFavouriteSection();
-            DrawGroupsSection();
-            HandleDragAndDrop();
+            DrawPlaySection();
+            DrawGroupsSection(eventType);
+            HandleDragAndDrop(evt);
             GUILayout.EndScrollView();
 
-            ApplyPendingRemovals();
+            if (eventType == EventType.Repaint)
+                _scrollViewHeight = GUILayoutUtility.GetLastRect().height;
+
+            ProcessPendingRemoveDialog();
         }
 
         // ──────────────── Scene-name cache (for loading-scene picker) ────────────────
@@ -86,16 +125,14 @@ namespace Horcrux.Editor.QuickAccess
 
             for (int i = 0; i < n; i++)
             {
-                string path  = scenes[i].path;
-                Object asset = AssetDatabase.LoadAssetAtPath<Object>(path);
+                string path = scenes[i].path;
+                bool exists = !string.IsNullOrEmpty(path) && !string.IsNullOrEmpty(AssetDatabase.AssetPathToGUID(path));
                 _buildScenePaths[i] = path;
-                _buildSceneNames[i] = asset != null ? asset.name : "<missing>";
+                _buildSceneNames[i] = exists ? Path.GetFileNameWithoutExtension(path) : QuickAccessGroup.MissingLabel;
             }
 
             _buildScenesDirty = false;
         }
-
-        private static void MarkBuildScenesDirty() => _buildScenesDirty = true;
 
         // ──────────────── Toolbar ────────────────
 
@@ -104,7 +141,11 @@ namespace Horcrux.Editor.QuickAccess
             EditorGUILayout.BeginHorizontal(EditorStyles.toolbar);
 
             if (GUILayout.Button(StaticGUIContent.AddGroup, EditorStyles.toolbarButton, StaticGUILayout.TbAddGroup))
-                _config.AddGroup("New Group", true, true);
+            {
+                _config.AddGroup("New Group");
+                Repaint();
+                GUIUtility.ExitGUI();
+            }
 
             GUILayout.FlexibleSpace();
 
@@ -120,7 +161,7 @@ namespace Horcrux.Editor.QuickAccess
             var menu = new GenericMenu();
             if (_buildSceneNames.Length == 0)
             {
-                menu.AddDisabledItem(new GUIContent("No scenes in Build Settings"));
+                menu.AddDisabledItem(NoBuildScenesItem);
                 menu.ShowAsContext();
                 return;
             }
@@ -128,50 +169,52 @@ namespace Horcrux.Editor.QuickAccess
             string current = _config.loadingSceneName;
             for (int i = 0; i < _buildSceneNames.Length; i++)
             {
-                string name = _buildSceneNames[i]; // captured per-iteration by the closure below
-                menu.AddItem(new GUIContent(name), name == current, () =>
-                {
-                    _config.loadingSceneName = name;
-                    _config.Persist();
-                });
+                string sceneName = _buildSceneNames[i];
+                menu.AddItem(new GUIContent(sceneName), sceneName == current, OnSelectLoadingScene, sceneName);
             }
             menu.ShowAsContext();
         }
 
-        private void RefreshGroup(QuickAccessGroup group)
+        private void OnSelectLoadingScene(object userData)
         {
-            group.RebuildLoaded();
+            if (userData is not string sceneName) return;
+            if (_config.loadingSceneName == sceneName) return;
+            _config.loadingSceneName = sceneName;
+            _config.Persist();
             Repaint();
         }
 
         // ──────────────── Top-level sections ────────────────
 
-        private void DrawFavouriteSection()
+        private void DrawPlaySection()
         {
             GUILayout.Space(10);
 
-            using (new EditorGUI.DisabledScope(string.IsNullOrEmpty(_config.loadingSceneName)))
-            {
-                Color savedBg = GUI.backgroundColor;
-                GUI.backgroundColor = StaticColor.PlayTintColor;
-                if (GUILayout.Button(StaticGUIContent.PlayGame, StaticStyles.PlayButton, StaticGUILayout.PlayBtn))
-                    PlayLoadingScene();
-                GUI.backgroundColor = savedBg;
-            }
+            bool disabled = string.IsNullOrEmpty(_config.loadingSceneName);
+            EditorGUI.BeginDisabledGroup(disabled);
+            Color savedBg = GUI.backgroundColor;
+            GUI.backgroundColor = StaticColor.PlayTintColor;
+            if (GUILayout.Button(StaticGUIContent.PlayGame, StaticStyles.PlayButton, StaticGUILayout.PlayBtn))
+                PlayLoadingScene();
+            GUI.backgroundColor = savedBg;
+            EditorGUI.EndDisabledGroup();
 
             GUILayout.Space(8);
         }
 
-        private void DrawGroupsSection()
+        private void DrawGroupsSection(EventType eventType)
         {
-            if (_config.groups == null) return;
-            for (int i = 0; i < _config.groups.Count; i++)
-                DrawGroup(i, _config.groups[i]);
+            List<QuickAccessGroup> groups = _config.groups;
+            if (groups == null) return;
+
+            int count = groups.Count;
+            for (int i = 0; i < count; i++)
+                DrawGroup(i, count, groups[i], eventType);
         }
 
         // ──────────────── Group rendering ────────────────
 
-        private void DrawGroup(int index, QuickAccessGroup group)
+        private void DrawGroup(int index, int groupCount, QuickAccessGroup group, EventType eventType)
         {
             bool hovered = _hoveredGroup == index;
             Color savedBg = default;
@@ -179,48 +222,85 @@ namespace Horcrux.Editor.QuickAccess
             if (hovered)
             {
                 savedBg = GUI.backgroundColor;
-                GUI.backgroundColor = _hoverPinMode ? StaticColor.PinHoverColor : StaticColor.RootHoverColor;
+                GUI.backgroundColor = StaticColor.PinHoverColor;
             }
 
             EditorGUILayout.BeginVertical(StaticStyles.GroupBox);
             if (hovered) GUI.backgroundColor = savedBg;
 
-            DrawGroupHeader(index, group);
+            DrawGroupHeader(index, groupCount, group, eventType);
             if (group.editExpanded)    DrawGroupEditor(index, group);
-            if (group.foldoutExpanded) DrawGroupItems(index, group);
+            if (group.FoldoutExpanded) DrawGroupItems(index, group, eventType);
 
             EditorGUILayout.EndVertical();
 
-            if (Event.current.type == EventType.Repaint)
+            if (eventType == EventType.Repaint)
                 _groupRects.Add(GUILayoutUtility.GetLastRect());
         }
 
-        private void DrawGroupHeader(int index, QuickAccessGroup group)
+        private void DrawGroupHeader(int index, int groupCount, QuickAccessGroup group, EventType eventType)
         {
-            EditorGUILayout.BeginHorizontal();
+            Rect row = EditorGUILayout.GetControlRect(false, HeaderHeight);
+            if (eventType == EventType.Layout) return;
 
-            string title = string.IsNullOrEmpty(group.title) ? "unnamed" : group.title;
-            string sessionKey = group.FoldoutSessionKey;
-            group.foldoutExpanded = SessionState.GetBool(sessionKey, false);
-            group.foldoutExpanded = EditorGUILayout.Foldout(group.foldoutExpanded, title, true, StaticStyles.GroupTitle);
-            SessionState.SetBool(sessionKey, group.foldoutExpanded);
-            GUILayout.FlexibleSpace();
+            // Slice fixed-width action buttons from right to left so foldout fills the rest.
+            float xRight = row.xMax;
 
-            if (GUILayout.Button(StaticGUIContent.Edit, EditorStyles.miniButton, StaticGUILayout.Mini40))
+            xRight -= MiniBtnWidth;
+            var trashRect = new Rect(xRight, row.y, MiniBtnWidth, row.height);
+
+            xRight -= MiniBtnWidth + ControlGap;
+            var downRect = new Rect(xRight, row.y, MiniBtnWidth, row.height);
+
+            xRight -= MiniBtnWidth + ControlGap;
+            var upRect = new Rect(xRight, row.y, MiniBtnWidth, row.height);
+
+            xRight -= EditBtnWidth + ControlGap;
+            var editRect = new Rect(xRight, row.y, EditBtnWidth, row.height);
+
+            var foldoutRect = new Rect(row.x, row.y, Mathf.Max(0f, xRight - row.x - ControlGap), row.height);
+
+            bool wasExpanded = group.FoldoutExpanded;
+            bool nowExpanded = EditorGUI.Foldout(foldoutRect, wasExpanded, group.TitleContent, true, StaticStyles.GroupTitle);
+            if (nowExpanded != wasExpanded)
+            {
+                group.SetFoldoutExpanded(nowExpanded);
+                Repaint();
+                GUIUtility.ExitGUI();
+            }
+
+            if (GUI.Button(editRect, StaticGUIContent.Edit, EditorStyles.miniButton))
+            {
                 group.editExpanded = !group.editExpanded;
-            if (GUILayout.Button(StaticGUIContent.Refresh, EditorStyles.miniButton, StaticGUILayout.Mini24))
-                RefreshGroup(group);
+                Repaint();
+                GUIUtility.ExitGUI();
+            }
 
-            int last = _config.groups.Count - 1;
-            using (new EditorGUI.DisabledScope(index == 0))
-                if (GUILayout.Button(StaticGUIContent.MoveUp,   EditorStyles.miniButton, StaticGUILayout.Mini24)) _config.MoveGroup(index, -1);
-            using (new EditorGUI.DisabledScope(index >= last))
-                if (GUILayout.Button(StaticGUIContent.MoveDown, EditorStyles.miniButton, StaticGUILayout.Mini24)) _config.MoveGroup(index, +1);
+            EditorGUI.BeginDisabledGroup(index == 0);
+            bool moveUp = GUI.Button(upRect, StaticGUIContent.MoveUp, EditorStyles.miniButton);
+            EditorGUI.EndDisabledGroup();
+            if (moveUp)
+            {
+                _config.MoveGroup(index, -1);
+                Repaint();
+                GUIUtility.ExitGUI();
+            }
 
-            if (DangerButton(StaticGUIContent.Trash, EditorStyles.miniButton, StaticGUILayout.Mini24))
-                ConfirmRemoveGroup(index, group);
+            EditorGUI.BeginDisabledGroup(index >= groupCount - 1);
+            bool moveDown = GUI.Button(downRect, StaticGUIContent.MoveDown, EditorStyles.miniButton);
+            EditorGUI.EndDisabledGroup();
+            if (moveDown)
+            {
+                _config.MoveGroup(index, +1);
+                Repaint();
+                GUIUtility.ExitGUI();
+            }
 
-            EditorGUILayout.EndHorizontal();
+            if (DangerButton(trashRect, StaticGUIContent.Trash, EditorStyles.miniButton))
+            {
+                _pendingConfirmRemoveGroup = index;
+                Repaint();
+            }
         }
 
         private void DrawGroupEditor(int index, QuickAccessGroup group)
@@ -228,161 +308,120 @@ namespace Horcrux.Editor.QuickAccess
             EditorGUILayout.BeginVertical(EditorStyles.helpBox);
 
             float savedLabelWidth = EditorGUIUtility.labelWidth;
-            EditorGUIUtility.labelWidth = 250;
+            EditorGUIUtility.labelWidth = 50f;
 
             EditorGUI.BeginChangeCheck();
-            string title             = EditorGUILayout.TextField(StaticGUIContent.TitleField, group.title);
-            bool   loadFiles         = EditorGUILayout.Toggle(StaticGUIContent.LoadFilesFromRoots, group.enableLoadingFilesFromRootFolders);
-            bool   loadSubfolders    = EditorGUILayout.Toggle(StaticGUIContent.LoadSubfoldersFromRoots, group.enableLoadingSubfoldersFromRootFolders);
-            bool   loadRecursively   = EditorGUILayout.Toggle(StaticGUIContent.LoadRecursively, group.enableLoadingRecursively);
+            string newTitle = EditorGUILayout.DelayedTextField(StaticGUIContent.TitleField, group.title);
             if (EditorGUI.EndChangeCheck())
             {
-                group.title          = title;
-                group.enableLoadingFilesFromRootFolders = loadFiles;
-                group.enableLoadingSubfoldersFromRootFolders = loadSubfolders;
-                group.enableLoadingRecursively = loadRecursively;
-                group.RebuildLoaded();
-                _config.Persist();
+                EditorGUIUtility.labelWidth = savedLabelWidth;
+                EditorGUILayout.EndVertical();
+                _config.RenameGroup(index, newTitle);
+                Repaint();
+                GUIUtility.ExitGUI();
             }
-
-            GUILayout.Space(4);
-            EditorGUILayout.LabelField(StaticGUIContent.RootFolders, EditorStyles.boldLabel);
-            DrawRootsEditor(index, group);
 
             EditorGUIUtility.labelWidth = savedLabelWidth;
             EditorGUILayout.EndVertical();
         }
 
-        private void DrawRootsEditor(int index, QuickAccessGroup group)
+        private void DrawGroupItems(int groupIndex, QuickAccessGroup group, EventType eventType)
         {
-            List<FolderReference> roots = group.roots;
-            if (roots == null || roots.Count == 0)
+            int totalRows = group.TotalItemCount;
+            if (totalRows == 0)
             {
-                GUILayout.Label(StaticGUIContent.EmptyRoots, StaticStyles.DropHint);
+                GUILayout.Label(StaticGUIContent.EmptyGroup, StaticStyles.DropHint);
                 return;
             }
 
-            int removeAt = -1;
-            for (int j = 0; j < roots.Count; j++)
+            float totalHeight = totalRows * RowStep - RowSpacing;
+            Rect listRect = GUILayoutUtility.GetRect(0f, totalHeight, ExpandWidth);
+            if (eventType == EventType.Layout) return;
+
+            // Viewport culling in scroll-content coordinates.
+            float viewHeight = _scrollViewHeight > 0f ? _scrollViewHeight : position.height;
+            float visibleTop = _scroll.y - RowStep;
+            float visibleBottom = _scroll.y + viewHeight + RowStep;
+            if (listRect.yMax < visibleTop || listRect.y > visibleBottom) return;
+
+            int firstRow = Mathf.Max(0, (int)((visibleTop - listRect.y) / RowStep));
+            int lastRow  = Mathf.Min(totalRows - 1, (int)((visibleBottom - listRect.y) / RowStep));
+
+            group.EnsureNamesCache();
+
+            int assetCount = group.AssetCount;
+            for (int row = firstRow; row <= lastRow; row++)
             {
-                EditorGUILayout.BeginHorizontal();
+                float y = listRect.y + row * RowStep;
+                var rowRect = new Rect(listRect.x, y, listRect.width, RowHeight);
 
-                FolderReference fr = roots[j];
-                // Single GUIDToAssetPath call — IsValid would call Path again under the hood.
-                string path  = fr != null ? fr.Path : null;
-                bool   valid = !string.IsNullOrEmpty(path) && AssetDatabase.IsValidFolder(path);
-
-                using (new EditorGUI.DisabledScope(!valid))
+                if (row < assetCount)
+                    DrawAssetRow(rowRect, group.pinnedAssets[row], group.GetAssetName(row), groupIndex, row);
+                else
                 {
-                    if (GUILayout.Button(valid ? path : "<invalid>", EditorStyles.objectField))
-                    {
-                        Object folder = AssetDatabase.LoadAssetAtPath<Object>(path);
-                        if (folder != null) EditorGUIUtility.PingObject(folder);
-                    }
+                    int folderIdx = row - assetCount;
+                    DrawFolderRow(rowRect, group.pinnedFolders[folderIdx], group.GetFolderName(folderIdx), groupIndex, folderIdx);
                 }
-
-                if (DangerButton(StaticGUIContent.TrashSmall, StaticGUILayout.Mini24)) removeAt = j;
-
-                EditorGUILayout.EndHorizontal();
             }
-
-            if (removeAt >= 0) _config.RemoveRootFolderFromGroup(index, removeAt);
         }
 
-        private void DrawGroupItems(int index, QuickAccessGroup group)
+        private void DrawAssetRow(Rect row, Object asset, string displayName, int groupIndex, int assetIndex)
         {
-            bool hasPinned = HasItems(group.pinnedAssets) || HasItems(group.pinnedFolders);
-            bool hasLoaded = (group.enableLoadingFilesFromRootFolders      && HasItems(group.loadedAssets))
-                          || (group.enableLoadingSubfoldersFromRootFolders && HasItems(group.loadedSubfolders));
+            bool valid = asset != null;
 
-            if (hasPinned)
-            {
-                DrawSubsectionLabel(StaticGUIContent.PinnedSection);
-                DrawAssetRows(group.pinnedAssets,  ItemSource.Pinned, index);
-                DrawFolderRows(group.pinnedFolders, ItemSource.Pinned, index);
-            }
+            var pingRect   = new Rect(row.x, row.y, PingWidth, row.height);
+            var removeRect = new Rect(row.xMax - RemoveWidth, row.y, RemoveWidth, row.height);
+            float nameX    = pingRect.xMax + ControlGap;
+            var nameRect   = new Rect(nameX, row.y, Mathf.Max(0f, removeRect.x - nameX - ControlGap), row.height);
 
-            if (hasLoaded)
-            {
-                if (hasPinned) GUILayout.Space(4);
-                DrawSubsectionLabel(StaticGUIContent.LoadedSection);
-                if (group.enableLoadingFilesFromRootFolders)      DrawAssetRows(group.loadedAssets,     ItemSource.Loaded, index);
-                if (group.enableLoadingSubfoldersFromRootFolders) DrawFolderRows(group.loadedSubfolders, ItemSource.Loaded, index);
-            }
-
-            if (!hasPinned && !hasLoaded)
-                GUILayout.Label(StaticGUIContent.EmptyGroup, StaticStyles.DropHint);
-        }
-
-        private void ConfirmRemoveGroup(int index, QuickAccessGroup group)
-        {
-            if (EditorUtility.DisplayDialog("Remove group",
-                    $"Remove group '{group.title}'? This cannot be undone.", "Remove", "Cancel"))
-                _pendingRemoveGroup = index;
-        }
-
-        // ──────────────── Item rendering ────────────────
-
-        private void DrawAssetRows(List<Object> list, ItemSource source, int groupIndex)
-        {
-            if (list == null) return;
-            for (int i = 0; i < list.Count; i++)
-                DrawAssetRow(list[i], source, groupIndex);
-        }
-
-        private void DrawFolderRows(List<Object> list, ItemSource source, int groupIndex)
-        {
-            if (list == null) return;
-            for (int i = 0; i < list.Count; i++)
-                DrawFolderRow(list[i], source, groupIndex);
-        }
-
-        private void DrawAssetRow(Object asset, ItemSource source = ItemSource.Loaded, int groupIndex = -1)
-        {
-            if (asset == null) return;
-
-            GUILayout.BeginHorizontal();
-            
-            if (GUILayout.Button(StaticGUIContent.Ping, StaticGUILayout.Ping))
+            if (!valid) EditorGUI.BeginDisabledGroup(true);
+            if (GUI.Button(pingRect, StaticGUIContent.Ping) && valid)
                 EditorGUIUtility.PingObject(asset);
 
-            if (GUILayout.Button(asset.name, StaticStyles.AssetButton, StaticGUILayout.AssetName)
-                && AssetDatabase.OpenAsset(asset))
+            GUIContent label = valid ? SetItemLabel(displayName) : StaticGUIContent.MissingItem;
+            if (GUI.Button(nameRect, label, StaticStyles.AssetButton) && valid && AssetDatabase.OpenAsset(asset))
                 EditorApplication.ExecuteMenuItem("Window/General/Inspector");
-            
-            if (DangerButton(StaticGUIContent.Remove, StaticGUILayout.Remove))
-                RemoveAsset(asset, source, groupIndex);
-            
-            GUILayout.EndHorizontal();
+            if (!valid) EditorGUI.EndDisabledGroup();
+
+            if (DangerButton(removeRect, StaticGUIContent.Remove, GUI.skin.button))
+            {
+                _config.RemovePinnedAssetAt(groupIndex, assetIndex);
+                Repaint();
+                GUIUtility.ExitGUI();
+            }
         }
 
-        private void DrawFolderRow(Object folder, ItemSource source = ItemSource.Loaded, int groupIndex = -1)
+        private void DrawFolderRow(Rect row, Object folder, string displayName, int groupIndex, int folderIndex)
         {
-            if (folder == null) return;
+            bool valid = folder != null;
 
-            GUILayout.BeginHorizontal();
-            if (GUILayout.Button(folder.name, StaticStyles.AssetButton, StaticGUILayout.FolderName)) EditorGUIUtility.PingObject(folder);
-            if (DangerButton(StaticGUIContent.Remove, StaticGUILayout.Remove))                          RemoveFolder(folder, source, groupIndex);
-            GUILayout.EndHorizontal();
+            var removeRect = new Rect(row.xMax - RemoveWidth, row.y, RemoveWidth, row.height);
+            var nameRect   = new Rect(row.x, row.y, Mathf.Max(0f, removeRect.x - row.x - ControlGap), row.height);
+
+            if (!valid) EditorGUI.BeginDisabledGroup(true);
+            GUIContent label = valid ? SetItemLabel(displayName) : StaticGUIContent.MissingItem;
+            if (GUI.Button(nameRect, label, StaticStyles.AssetButton) && valid)
+                EditorGUIUtility.PingObject(folder);
+            if (!valid) EditorGUI.EndDisabledGroup();
+
+            if (DangerButton(removeRect, StaticGUIContent.Remove, GUI.skin.button))
+            {
+                _config.RemovePinnedFolderAt(groupIndex, folderIndex);
+                Repaint();
+                GUIUtility.ExitGUI();
+            }
         }
 
-        private void RemoveAsset(Object asset, ItemSource source, int groupIndex)
+        private GUIContent SetItemLabel(string text)
         {
-            if (source == ItemSource.Pinned) _config.RemovePinnedFromGroup(groupIndex, asset);
-            else                             _config.RemoveLoadedAsset(asset);
+            _itemLabel.text = text;
+            return _itemLabel;
         }
 
-        private void RemoveFolder(Object folder, ItemSource source, int groupIndex)
-        {
-            if (source == ItemSource.Pinned) _config.RemovePinnedFromGroup(groupIndex, folder);
-            else                             _config.RemoveLoadedFolder(folder);
-        }
+        // ──────────────── Drag-drop (pin only) ────────────────
 
-        // ──────────────── Drag-drop ────────────────
-
-        private void HandleDragAndDrop()
+        private void HandleDragAndDrop(Event evt)
         {
-            Event evt = Event.current;
             EventType et = evt.type;
 
             if (et == EventType.DragExited)
@@ -404,30 +443,20 @@ namespace Horcrux.Editor.QuickAccess
                 return;
             }
 
-            // Default is pin mode. Shift + all-folders → root (files cannot be roots).
-            bool pinMode = !evt.shift || !AreAllFolders(dragged);
-
-            UpdateHover(targetGroup, pinMode);
+            UpdateHover(targetGroup);
             DragAndDrop.visualMode = DragAndDropVisualMode.Copy;
 
             if (et == EventType.DragPerform)
             {
                 DragAndDrop.AcceptDrag();
-                if (pinMode) _config.AddPinnedToGroup(targetGroup, dragged);
-                else         _config.AddRootFoldersToGroup(targetGroup, dragged);
+                _config.AddPinnedToGroup(targetGroup, dragged);
                 ClearHover();
+                evt.Use();
+                Repaint();
+                GUIUtility.ExitGUI();
             }
-            evt.Use();
-        }
 
-        private static bool AreAllFolders(Object[] items)
-        {
-            for (int i = 0; i < items.Length; i++)
-            {
-                string p = AssetDatabase.GetAssetPath(items[i]);
-                if (string.IsNullOrEmpty(p) || !AssetDatabase.IsValidFolder(p)) return false;
-            }
-            return true;
+            evt.Use();
         }
 
         private int FindGroupAt(Vector2 pos)
@@ -437,37 +466,46 @@ namespace Horcrux.Editor.QuickAccess
             return -1;
         }
 
-        private void UpdateHover(int group, bool pinMode)
+        private void UpdateHover(int group)
         {
-            if (_hoveredGroup == group && _hoverPinMode == pinMode) return;
+            if (_hoveredGroup == group) return;
             _hoveredGroup = group;
-            _hoverPinMode = pinMode;
             Repaint();
         }
 
         private void ClearHover()
         {
-            if (_hoveredGroup == -1 && !_hoverPinMode) return;
+            if (_hoveredGroup == -1) return;
             _hoveredGroup = -1;
-            _hoverPinMode = false;
             Repaint();
         }
 
         // ──────────────── Misc ────────────────
 
-        private void HandleScrollWheelBoost()
+        private void HandleScrollWheelBoost(Event evt)
         {
-            if (Event.current.type != EventType.ScrollWheel) return;
-            _scroll += Event.current.delta * 20f;
-            Event.current.Use();
+            if (evt.type != EventType.ScrollWheel) return;
+            _scroll += evt.delta * ScrollWheelBoost;
+            evt.Use();
         }
 
-        private void ApplyPendingRemovals()
+        // Runs outside BeginScrollView/BeginVertical so opening the modal dialog never breaks IMGUI layout groups.
+        private void ProcessPendingRemoveDialog()
         {
-            if (_pendingRemoveGroup < 0) return;
-            _config.RemoveGroup(_pendingRemoveGroup);
-            _pendingRemoveGroup = -1;
+            if (_pendingConfirmRemoveGroup < 0) return;
+
+            int index = _pendingConfirmRemoveGroup;
+            _pendingConfirmRemoveGroup = -1;
+
+            if (_config.groups == null || index >= _config.groups.Count) return;
+
+            string title = _config.groups[index].title;
+            if (EditorUtility.DisplayDialog("Remove group",
+                    $"Remove group '{title}'? This cannot be undone.", "Remove", "Cancel"))
+                _config.RemoveGroup(index);
+
             Repaint();
+            GUIUtility.ExitGUI();
         }
 
         private void PlayLoadingScene()
@@ -482,43 +520,11 @@ namespace Horcrux.Editor.QuickAccess
             EditorApplication.isPlaying = true;
         }
 
-        // ──────────────── Layout helpers ────────────────
-
-        private static void DrawSectionTitle(GUIContent label)
-        {
-            GUILayout.Space(4);
-            GUILayout.Label(label, StaticStyles.SectionTitle);
-            DrawSeparator();
-            GUILayout.Space(2);
-        }
-
-        private static void DrawSubsectionLabel(GUIContent label)
-        {
-            GUILayout.Label(label, EditorStyles.miniBoldLabel);
-        }
-
-        private static void DrawSeparator()
-        {
-            Rect r = EditorGUILayout.GetControlRect(false, 1);
-            EditorGUI.DrawRect(r, SeparatorColor);
-        }
-
-        private static bool HasItems(List<Object> list) => list != null && list.Count > 0;
-
-        private static bool DangerButton(GUIContent content, GUIStyle style, GUILayoutOption[] options)
+        private static bool DangerButton(Rect rect, GUIContent content, GUIStyle style)
         {
             Color bg = GUI.backgroundColor;
             GUI.backgroundColor = StaticColor.DangerColor;
-            bool clicked = GUILayout.Button(content, style, options);
-            GUI.backgroundColor = bg;
-            return clicked;
-        }
-
-        private static bool DangerButton(GUIContent content, GUILayoutOption[] options)
-        {
-            Color bg = GUI.backgroundColor;
-            GUI.backgroundColor = StaticColor.DangerColor;
-            bool clicked = GUILayout.Button(content, options);
+            bool clicked = GUI.Button(rect, content, style);
             GUI.backgroundColor = bg;
             return clicked;
         }

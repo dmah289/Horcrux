@@ -13,21 +13,13 @@ namespace Horcrux.Editor.Common
             public static readonly GUIContent Ping           = new("Ping", "Highlight in Project window");
             public static readonly GUIContent Remove         = new("Remove");
             public static readonly GUIContent PlayGame       = new("▶ Play Game", "Open the loading scene and enter Play mode");
-            public static readonly GUIContent BuildScenes    = new("Build Scenes");
             public static readonly GUIContent TitleField     = new("Title");
-            public static readonly GUIContent LoadFilesFromRoots      = new("Enable Loading Files From Root Folders");
-            public static readonly GUIContent LoadSubfoldersFromRoots = new("Enable Loading Subfolders From Root Folders");
-            public static readonly GUIContent LoadRecursively         = new("Enable Loading Recursively");
-            public static readonly GUIContent RootFolders    = new("Root Folders");
-            public static readonly GUIContent PinnedSection  = new("📌 Pinned", "Items pinned directly to this group (folders here are reference-only).");
-            public static readonly GUIContent LoadedSection  = new("From root folders");
-            public static readonly GUIContent EmptyRoots     = new("Hold Shift + drop folders here to load all below references.");
-            public static readonly GUIContent EmptyGroup     = new("Drop to pin, or hold Shift while dropping folders to add as roots.");
+            public static readonly GUIContent EmptyGroup     = new("Drop assets or folders here to pin.");
+            public static readonly GUIContent MissingItem    = new("<missing>", "Asset was deleted or moved outside the project.");
 
             // Icon-bearing content — lazy-init from EditorGUIUtility (icons require editor skin).
             public static GUIContent Refresh;
             public static GUIContent Trash;     // group/header X
-            public static GUIContent TrashSmall; // root folder X (smaller scale)
 
             // PlayerPrefs Editor — per-row icon buttons
             public static GUIContent PrefsSave;
@@ -47,9 +39,8 @@ namespace Horcrux.Editor.Common
                 if (_iconsLoaded) return;
                 _iconsLoaded = true;
 
-                Refresh    = WithIcon("Refresh",            "Reload all groups and rescan build scenes", "↻");
-                Trash      = WithIcon("d_TreeEditor.Trash", "Remove",                                    "X");
-                TrashSmall = WithIcon("d_TreeEditor.Trash", "Remove",                                    "×");
+                Refresh    = WithIcon("Refresh",            "Refresh", "↻");
+                Trash      = WithIcon("d_TreeEditor.Trash", "Remove",  "X");
 
                 PrefsSave     = WithIcon("d_SaveAs",           "Save",      "💾");
                 PrefsRevert   = WithIcon("d_RotateTool",       "Revert",    "↩");
