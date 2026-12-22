@@ -4,6 +4,15 @@ using UnityEngine.UIElements;
 
 namespace Horcrux.Editor.UI
 {
+    public enum HorcruxNoticeTone
+    {
+        Neutral,
+        Info,
+        Warning,
+        Error,
+        Success
+    }
+
     /// <summary>
     /// Factories for standardized Horcrux Editor UI Toolkit primitives styled by <c>HorcruxComponents.uss</c>.
     /// </summary>
@@ -156,12 +165,149 @@ namespace Horcrux.Editor.UI
             return (container, field);
         }
 
-        public static Label CreateNotice(string text, bool warning = false)
+        public static Label CreateNotice(string text, bool warning = false) =>
+            CreateNotice(text, warning ? HorcruxNoticeTone.Warning : HorcruxNoticeTone.Neutral);
+
+        public static Label CreateNotice(string text, HorcruxNoticeTone tone)
         {
             var notice = new Label(text ?? string.Empty);
             notice.AddToClassList("hx-notice");
-            if (warning) notice.AddToClassList("hx-notice--warning");
+            SetNoticeTone(notice, tone);
             return notice;
+        }
+
+        public static void SetNoticeTone(Label notice, HorcruxNoticeTone tone)
+        {
+            if (notice == null) return;
+            notice.EnableInClassList("hx-notice--info", tone == HorcruxNoticeTone.Info);
+            notice.EnableInClassList("hx-notice--warning", tone == HorcruxNoticeTone.Warning);
+            notice.EnableInClassList("hx-notice--error", tone == HorcruxNoticeTone.Error);
+            notice.EnableInClassList("hx-notice--success", tone == HorcruxNoticeTone.Success);
+        }
+
+        public static TextField CreateTextField(string initialValue, Action<string> onChanged, string placeholder = null)
+        {
+            var field = new TextField { value = initialValue ?? string.Empty };
+            field.AddToClassList("hx-field");
+            if (!string.IsNullOrEmpty(placeholder))
+                field.textEdition.placeholder = placeholder;
+            if (onChanged != null)
+                field.RegisterValueChangedCallback(evt => onChanged(evt.newValue));
+            return field;
+        }
+
+        public static TextField CreateMultilineField(string initialValue, Action<string> onChanged, string placeholder = null, bool delayed = false)
+        {
+            var field = new TextField
+            {
+                value = initialValue ?? string.Empty,
+                multiline = true,
+                isDelayed = delayed
+            };
+            field.AddToClassList("hx-textarea");
+            if (!string.IsNullOrEmpty(placeholder))
+                field.textEdition.placeholder = placeholder;
+            if (onChanged != null)
+                field.RegisterValueChangedCallback(evt => onChanged(evt.newValue));
+            return field;
+        }
+
+        public static Label CreateSectionTitle(string text)
+        {
+            var label = new Label(text ?? string.Empty);
+            label.AddToClassList("hx-section-title");
+            return label;
+        }
+
+        public static Label CreateFieldLabel(string text, string tooltip = null)
+        {
+            var label = new Label(text ?? string.Empty) { tooltip = tooltip ?? string.Empty };
+            label.AddToClassList("hx-field-label");
+            return label;
+        }
+
+        public static (VisualElement Root, Button[] Buttons) CreateSegmentedControl(
+            string[] labels,
+            int initialIndex,
+            Action<int> onSelected)
+        {
+            var root = new VisualElement();
+            root.AddToClassList("hx-segmented");
+            int count = labels?.Length ?? 0;
+            var buttons = new Button[count];
+            for (int i = 0; i < count; i++)
+            {
+                int index = i;
+                var btn = new Button(() => onSelected?.Invoke(index)) { text = labels[i] ?? string.Empty };
+                btn.AddToClassList("hx-segmented__btn");
+                buttons[i] = btn;
+                root.Add(btn);
+            }
+            SetSegmentedState(buttons, initialIndex);
+            return (root, buttons);
+        }
+
+        public static void SetSegmentedState(Button[] buttons, int activeIndex, int successIndex = -1, int dangerIndex = -1)
+        {
+            if (buttons == null) return;
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                bool active = i == activeIndex;
+                buttons[i].EnableInClassList("hx-segmented__btn--active", active && i != successIndex && i != dangerIndex);
+                buttons[i].EnableInClassList("hx-segmented__btn--success", active && i == successIndex);
+                buttons[i].EnableInClassList("hx-segmented__btn--danger", active && i == dangerIndex);
+            }
+        }
+
+        public static (VisualElement Card, VisualElement Header, Label Title, VisualElement Body, Action<bool> SetExpanded) CreateFoldoutCard(
+            string title,
+            bool expanded,
+            Action<bool> onToggled = null,
+            VisualElement trailing = null)
+        {
+            var card = new VisualElement();
+            card.AddToClassList("hx-card");
+
+            var bar = new VisualElement();
+            bar.AddToClassList("hx-foldout__bar");
+
+            var header = new VisualElement();
+            header.AddToClassList("hx-foldout__header");
+
+            var chevron = new Label(expanded ? "▾" : "▸") { pickingMode = PickingMode.Ignore };
+            chevron.AddToClassList("hx-foldout__chevron");
+            chevron.EnableInClassList("hx-foldout__chevron--open", expanded);
+            header.Add(chevron);
+
+            var titleLabel = new Label(title ?? string.Empty) { pickingMode = PickingMode.Ignore };
+            titleLabel.AddToClassList("hx-foldout__title");
+            header.Add(titleLabel);
+
+            bar.Add(header);
+            if (trailing != null) bar.Add(trailing);
+
+            var body = new VisualElement();
+            body.AddToClassList("hx-foldout__body");
+            body.style.display = expanded ? DisplayStyle.Flex : DisplayStyle.None;
+
+            bool isOpen = expanded;
+            void Apply(bool open)
+            {
+                isOpen = open;
+                chevron.text = open ? "▾" : "▸";
+                chevron.EnableInClassList("hx-foldout__chevron--open", open);
+                body.style.display = open ? DisplayStyle.Flex : DisplayStyle.None;
+            }
+
+            header.RegisterCallback<ClickEvent>(_ =>
+            {
+                Apply(!isOpen);
+                onToggled?.Invoke(isOpen);
+            });
+
+            card.Add(bar);
+            card.Add(body);
+            return (card, header, titleLabel, body, Apply);
         }
 
         public static (VisualElement Bar, Label Label) CreateStatusBar(string initialText = "")

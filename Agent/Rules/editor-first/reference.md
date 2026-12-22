@@ -187,10 +187,12 @@ và ghi khi đổi, làm mới qua `projectChanged`/`sceneListChanged` (`OnEnabl
 
 > **Nền tảng** — Unity 6 đặt `-unity-font-definition` đè `style.unityFont`: font tùy biến (vd `Consolas`) gán qua
 > `style.unityFontDefinition = FontDefinition.FromFont(font)`. `TextField.value = ...` chỉ phát `ChangeEvent` khi gắn `Panel`:
-> test EditMode gắn control vào `EditorWindow` tạm (`Show()`/`Close()`).
+> test EditMode gắn control vào `EditorWindow` tạm (`Show()`/`Close()`), và giả lập click `Button` bằng `NavigationSubmitEvent` đã gán `evt.target = btn` rồi `btn.SendEvent(evt)` (không gán `target` sẽ không gọi `clicked`).
 
 > **Nền tảng** — icon Unity `16×16` có lề trong suốt, glyph Unicode (`▸`, `▾`, `✎`) chiếm nửa `em-box`: đặt cỡ icon lớn hơn
 > chữ kề bên (`16–18px` cho chữ `12.5–13px`) để cân khối.
+
+> **Nền tảng** — Unity 6000.3 UI Toolkit: `background-repeat: repeat` cấp phát mảng quad mỗi repaint (`82–106 KB/rep` trên 19 ô caro); nướng sẵn 1 texture cache lớn (`512×512`, `background-repeat: no-repeat`) giữ `0 B/ô`. Container bọc `ListView` cần `height` xác định (chỉ đặt `max-height` làm đo lại mỗi repaint); đo `WindowBench.Measure` ngay sau đổi `window.position` qua breakpoint dùng `warmup >= 10`. Ở Light skin, `PopupField` cần ghi đè rõ `.unity-base-popup-field__text { color: var(--hx-text-primary); }`. Chụp hai chế độ Dark/Light dùng `WindowShot.SaveDarkLight`.
 
 **Sổ tay** — dùng `Editor/UI/` (`docs/Editor/EditorUI.md`): `HorcruxTheme.Apply(root, accent)` nạp và cache token +
 component, nhận `EditorGUIUtility.isProSkin`; nạp `.uss` cửa sổ bằng `HorcruxTheme.LoadRelativeStyleSheet(...)` theo

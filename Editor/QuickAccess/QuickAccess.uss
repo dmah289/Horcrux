@@ -31,55 +31,14 @@
     margin-right: 7px;
 }
 
-/* ──────────────── Group Header ──────────────── */
+/* ──────────────── Group Header & Actions ──────────────── */
 
-.qa-group-header {
-    flex-direction: row;
-    align-items: center;
-    min-height: 26px;
-}
-
-.qa-group-toggle {
-    flex-direction: row;
-    align-items: center;
-    flex-grow: 1;
-    flex-shrink: 1;
-    overflow: hidden;
-    padding: 2px 4px 2px 2px;
-    border-radius: var(--hx-radius-sm);
-    transition-property: background-color;
-    transition-duration: 0.12s;
-    transition-timing-function: ease-out;
-}
-
-.qa-group-toggle:hover {
-    background-color: var(--hx-bg-hover);
-}
-
-.qa-chevron {
-    width: 18px;
-    padding: 0;
-    margin: 0 4px 0 0;
-    font-size: 18px;
-    color: var(--hx-text-secondary);
-    -unity-text-align: middle-center;
-    flex-shrink: 0;
-}
-
-.qa-chevron--open {
-    color: var(--hx-accent);
-}
-
-.qa-group-title {
-    padding: 0;
-    margin: 0 6px 0 0;
+.qa-foldout-title {
     font-size: 12.5px;
-    -unity-font-style: bold;
-    color: var(--hx-text-primary);
+    flex-grow: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    flex-shrink: 1;
 }
 
 .qa-group-actions {
@@ -94,13 +53,6 @@
 .qa-edit-wrap {
     margin-top: 7px;
     margin-bottom: 2px;
-}
-
-.qa-items {
-    margin-top: 7px;
-    padding-top: 5px;
-    border-top-width: 1px;
-    border-top-color: var(--hx-border-subtle);
 }
 
 .qa-item-main {

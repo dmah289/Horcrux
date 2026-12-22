@@ -1,4 +1,4 @@
-Code: `Editor/ImageViewer/ImageViewerWindow.cs`
+Code: `Editor/ImageViewer/ImageViewerWindow.cs`, `Editor/ImageViewer/ImageViewer.uss`
 
 # ImageViewer — xem một ảnh PNG/JPG ở cỡ thật, phóng, kéo, kèm hộp khoanh
 
@@ -41,6 +41,4 @@ Từ 200% trở lên ảnh vẽ không lọc (point) để thấy từng pixel.
 
 ## Kiểm
 
-`Tests/EditMode/ImageViewMathTests.cs` kiểm phép tính phóng (`ImageViewMath`): vừa khung lấy cạnh chật hơn, phóng
-quanh con trỏ giữ nguyên pixel dưới nó. Phần vẽ IMGUI kiểm bằng mắt: mở một ảnh có hộp, lăn chuột trên một góc hộp thì
-góc đó không trôi.
+`Tests/EditMode/ImageViewMathTests.cs` kiểm phép tính phóng (`ImageViewMath`: vừa khung lấy cạnh chật hơn, phóng quanh con trỏ giữ nguyên pixel dưới nó) và dựng UI Toolkit theo `HorcruxTheme` (`Open_WithTempPngAndBoxes_BuildsThemedUIToolkitView`). Cảm giác lăn chuột/kéo pan trên ảnh lớn kiểm trực quan trên Editor.

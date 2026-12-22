@@ -1,0 +1,64 @@
+/* ImageViewerWindow — Horcrux UI Toolkit styles */
+
+.iv-topbar {
+    background-color: var(--hx-bg-card);
+    border-bottom-width: 1px;
+    border-bottom-color: var(--hx-border-subtle);
+    padding: 6px 10px;
+}
+
+.iv-file {
+    font-size: 12px;
+    -unity-font-style: bold;
+    color: var(--hx-text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex-grow: 1;
+    flex-shrink: 1;
+    margin-right: 8px;
+}
+
+.iv-actions {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.iv-actions .hx-pill-btn {
+    margin-left: 6px;
+}
+
+.iv-viewport {
+    flex-grow: 1;
+    overflow: hidden;
+    background-color: var(--hx-bg-inset);
+}
+
+.iv-notice-wrap {
+    padding: 12px;
+}
+
+.iv-image {
+    position: absolute;
+    -unity-background-scale-mode: stretch-to-fill;
+}
+
+.iv-box {
+    position: absolute;
+    border-width: 2px;
+    border-color: #FFCC26;
+}
+
+.iv-box__label {
+    position: absolute;
+    left: 2px;
+    top: 2px;
+    padding: 1px 4px;
+    margin: 0;
+    background-color: rgba(0, 0, 0, 0.65);
+    color: #FFFFFF;
+    font-size: 10px;
+    border-radius: 3px;
+    white-space: nowrap;
+}

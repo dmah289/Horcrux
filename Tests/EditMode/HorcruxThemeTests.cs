@@ -105,5 +105,66 @@ namespace Horcrux.Tests
             Assert.IsTrue(bar.ClassListContains("hx-statusbar"));
             Assert.AreEqual("10 entries", label.text);
         }
+
+        [Test]
+        public void CreateNotice_Tones_SwitchExclusively()
+        {
+            Label notice = HorcruxControls.CreateNotice("Err", HorcruxNoticeTone.Error);
+            Assert.IsTrue(notice.ClassListContains("hx-notice--error"));
+            Assert.IsFalse(notice.ClassListContains("hx-notice--info"));
+
+            HorcruxControls.SetNoticeTone(notice, HorcruxNoticeTone.Info);
+            Assert.IsFalse(notice.ClassListContains("hx-notice--error"));
+            Assert.IsTrue(notice.ClassListContains("hx-notice--info"));
+
+            HorcruxControls.SetNoticeTone(notice, HorcruxNoticeTone.Success);
+            Assert.IsFalse(notice.ClassListContains("hx-notice--info"));
+            Assert.IsTrue(notice.ClassListContains("hx-notice--success"));
+        }
+
+        [Test]
+        public void CreateSegmentedControl_SwitchesActiveSuccessAndDangerClasses()
+        {
+            var (root, buttons) = HorcruxControls.CreateSegmentedControl(new[] { "Approve", "Reject" }, -1, null);
+            Assert.IsTrue(root.ClassListContains("hx-segmented"));
+            Assert.AreEqual(2, buttons.Length);
+
+            HorcruxControls.SetSegmentedState(buttons, 0, successIndex: 0, dangerIndex: 1);
+            Assert.IsTrue(buttons[0].ClassListContains("hx-segmented__btn--success"));
+            Assert.IsFalse(buttons[1].ClassListContains("hx-segmented__btn--danger"));
+
+            HorcruxControls.SetSegmentedState(buttons, 1, successIndex: 0, dangerIndex: 1);
+            Assert.IsFalse(buttons[0].ClassListContains("hx-segmented__btn--success"));
+            Assert.IsTrue(buttons[1].ClassListContains("hx-segmented__btn--danger"));
+        }
+
+        [Test]
+        public void CreateFoldoutCard_TogglesBodyVisibility_AndHostsTrailingElement()
+        {
+            var trailing = new VisualElement { name = "actions" };
+            var (card, header, title, body, setExpanded) = HorcruxControls.CreateFoldoutCard("Section", expanded: false, trailing: trailing);
+            Assert.IsTrue(card.ClassListContains("hx-card"));
+            Assert.AreEqual("Section", title.text);
+            Assert.AreEqual(DisplayStyle.None, body.style.display.value);
+            Assert.AreSame(header.parent, trailing.parent, "header toggle and trailing actions share the foldout bar");
+            Assert.IsTrue(header.parent.ClassListContains("hx-foldout__bar"));
+
+            setExpanded(true);
+            Assert.AreEqual(DisplayStyle.Flex, body.style.display.value);
+
+            setExpanded(false);
+            Assert.AreEqual(DisplayStyle.None, body.style.display.value);
+        }
+
+        [Test]
+        public void CheckerboardTexture_IsCachedAndValid()
+        {
+            var a = HorcruxTheme.CheckerboardTexture;
+            var b = HorcruxTheme.CheckerboardTexture;
+            Assert.IsNotNull(a);
+            Assert.AreEqual(a.GetInstanceID(), b.GetInstanceID());
+            Assert.AreEqual(512, a.width);
+            Assert.AreEqual(512, a.height);
+        }
     }
 }

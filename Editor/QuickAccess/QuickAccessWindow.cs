@@ -281,34 +281,7 @@ namespace Horcrux.Editor.QuickAccess
         {
             editField = null;
 
-            var card = new VisualElement();
-            card.AddToClassList("hx-card");
-
             bool expanded = group.FoldoutExpanded;
-
-            // Header row: [▾ Title (count)]  [Edit] [↑] [↓] [Trash]
-            var header = new VisualElement();
-            header.AddToClassList("qa-group-header");
-
-            var toggle = new VisualElement();
-            toggle.AddToClassList("qa-group-toggle");
-
-            var chevron = new Label(expanded ? "▾" : "▸") { pickingMode = PickingMode.Ignore };
-            chevron.AddToClassList("qa-chevron");
-            if (expanded) chevron.AddToClassList("qa-chevron--open");
-            toggle.Add(chevron);
-
-            var titleLabel = new Label(group.DisplayTitle) { pickingMode = PickingMode.Ignore };
-            titleLabel.AddToClassList("qa-group-title");
-            toggle.Add(titleLabel);
-
-            toggle.Add(HorcruxControls.CreateBadge(group.TotalItemCount.ToString()));
-            toggle.RegisterCallback<ClickEvent>(_ =>
-            {
-                group.SetFoldoutExpanded(!group.FoldoutExpanded);
-                RebuildGroups();
-            });
-            header.Add(toggle);
 
             var actions = new VisualElement();
             actions.AddToClassList("qa-group-actions");
@@ -350,10 +323,23 @@ namespace Horcrux.Editor.QuickAccess
                 danger: true);
             actions.Add(trashBtn);
 
-            header.Add(actions);
-            card.Add(header);
+            VisualElement body = null;
+            var (card, header, titleLabel, foldBody, _) = HorcruxControls.CreateFoldoutCard(
+                group.DisplayTitle,
+                expanded,
+                open =>
+                {
+                    group.SetFoldoutExpanded(open);
+                    if (open && body != null && body.childCount == 0)
+                        PopulateGroupBody(body, index, group);
+                },
+                trailing: actions);
+            body = foldBody;
 
-            // Inline title editor
+            titleLabel.AddToClassList("qa-foldout-title");
+            header.Add(HorcruxControls.CreateBadge(group.TotalItemCount.ToString()));
+
+            // Inline title editor sits between header bar and items body
             if (group.editExpanded)
             {
                 var editWrap = new VisualElement();
@@ -365,26 +351,23 @@ namespace Horcrux.Editor.QuickAccess
                     titleLabel.text = group.DisplayTitle;
                 });
                 editWrap.Add(editField);
-                card.Add(editWrap);
+                card.Insert(1, editWrap);
             }
 
-            // Pinned items body
+            // Pinned items body (lazily populated when collapsed)
             if (expanded)
-                card.Add(BuildGroupBody(index, group));
+                PopulateGroupBody(body, index, group);
 
             return card;
         }
 
-        private VisualElement BuildGroupBody(int groupIndex, QuickAccessGroup group)
+        private void PopulateGroupBody(VisualElement body, int groupIndex, QuickAccessGroup group)
         {
-            var body = new VisualElement();
-            body.AddToClassList("qa-items");
-
             int totalRows = group.TotalItemCount;
             if (totalRows == 0)
             {
                 body.Add(HorcruxControls.CreateEmptyHint(EmptyGroupHint));
-                return body;
+                return;
             }
 
             group.EnsureNamesCache();
@@ -396,8 +379,6 @@ namespace Horcrux.Editor.QuickAccess
             int folderCount = group.FolderCount;
             for (int i = 0; i < folderCount; i++)
                 body.Add(BuildFolderRow(group.pinnedFolders[i], group.GetFolderName(i), groupIndex, i));
-
-            return body;
         }
 
         private VisualElement BuildAssetRow(Object asset, string displayName, int groupIndex, int assetIndex)

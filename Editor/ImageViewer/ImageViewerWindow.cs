@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using System.IO;
+using Horcrux.Editor.UI;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace Horcrux.Editor.ImageViewer
 {
@@ -12,11 +14,7 @@ namespace Horcrux.Editor.ImageViewer
     /// </summary>
     public sealed class ImageViewerWindow : EditorWindow
     {
-        const float ToolbarHeight = 21f;
-        static readonly Color Background = new Color(0.16f, 0.16f, 0.16f);
-        static readonly Color BoxColour = new Color(1f, 0.8f, 0.15f);
-        static readonly Color LabelBack = new Color(0f, 0f, 0f, 0.6f);
-        static readonly GUILayoutOption[] ButtonWidth = { GUILayout.Width(72) };
+        static StyleSheet _sheet;
 
         [SerializeField] string path = "";
         [SerializeField] List<Rect> boxes = new List<Rect>();
@@ -26,10 +24,22 @@ namespace Horcrux.Editor.ImageViewer
         [SerializeField] bool fitted = true;
 
         Texture2D texture;
-        string error = "", fileText = "", zoomText = "";
-        Vector2 lastViewSize;
-        GUIStyle labelStyle;
-        readonly List<float> labelWidths = new List<float>();
+        string error = "";
+        bool dragging;
+        int dragPointerId = -1;
+        Vector2 lastPointerPos;
+        bool uiBuilt;
+
+        Label fileLabel;
+        Label zoomBadge;
+        Button fitBtn;
+        Button oneToOneBtn;
+        VisualElement noticeWrap;
+        Label noticeLabel;
+        VisualElement viewport;
+        VisualElement imageEl;
+        VisualElement overlayLayer;
+        readonly List<VisualElement> boxEls = new List<VisualElement>();
 
         /// <summary>Opens (or reuses) the viewer on one image file; boxes are in image pixels, origin top-left.</summary>
         public static void Open(string imagePath, IReadOnlyList<Rect> boxes = null, IReadOnlyList<string> labels = null)
@@ -39,15 +49,15 @@ namespace Horcrux.Editor.ImageViewer
             window.boxes = boxes == null ? new List<Rect>() : new List<Rect>(boxes);
             window.labels = labels == null ? new List<string>() : new List<string>(labels);
             window.fitted = true;
-            window.labelWidths.Clear();
-            window.lastViewSize = Vector2.zero;
             window.Load();
-            window.Repaint();
+            window.SyncView(refit: true);
         }
 
         void OnEnable()
         {
+            minSize = new Vector2(280f, 220f);
             if (path.Length > 0) Load();
+            if (uiBuilt) SyncView(refit: fitted);
         }
 
         void OnDisable() => Unload();
@@ -56,6 +66,73 @@ namespace Horcrux.Editor.ImageViewer
         {
             if (texture != null) DestroyImmediate(texture);
             texture = null;
+        }
+
+        void CreateGUI()
+        {
+            VisualElement root = rootVisualElement;
+            root.Clear();
+            HorcruxTheme.Apply(root, HorcruxAccent.Amber);
+            _sheet ??= HorcruxTheme.LoadRelativeStyleSheet("ImageViewer.uss");
+            if (_sheet != null && !root.styleSheets.Contains(_sheet))
+                root.styleSheets.Add(_sheet);
+
+            var topBar = new VisualElement();
+            topBar.AddToClassList("hx-topbar");
+            topBar.AddToClassList("iv-topbar");
+
+            fileLabel = new Label();
+            fileLabel.AddToClassList("iv-file");
+            topBar.Add(fileLabel);
+
+            var actions = new VisualElement();
+            actions.AddToClassList("iv-actions");
+
+            zoomBadge = HorcruxControls.CreateBadge("100%");
+            zoomBadge.AddToClassList("hx-badge--accent");
+            actions.Add(zoomBadge);
+
+            fitBtn = HorcruxControls.CreatePillButton("Vừa khung", OnFitClicked);
+            actions.Add(fitBtn);
+
+            oneToOneBtn = HorcruxControls.CreatePillButton("1:1", OnOneToOneClicked);
+            actions.Add(oneToOneBtn);
+
+            topBar.Add(actions);
+            root.Add(topBar);
+
+            noticeWrap = new VisualElement();
+            noticeWrap.AddToClassList("iv-notice-wrap");
+            noticeLabel = HorcruxControls.CreateNotice("Chưa có ảnh.", HorcruxNoticeTone.Info);
+            noticeWrap.Add(noticeLabel);
+            root.Add(noticeWrap);
+
+            viewport = new VisualElement();
+            viewport.AddToClassList("iv-viewport");
+
+            imageEl = new VisualElement { pickingMode = PickingMode.Ignore };
+            imageEl.AddToClassList("iv-image");
+            viewport.Add(imageEl);
+
+            overlayLayer = new VisualElement { pickingMode = PickingMode.Ignore };
+            overlayLayer.style.position = Position.Absolute;
+            overlayLayer.style.left = 0;
+            overlayLayer.style.top = 0;
+            overlayLayer.style.right = 0;
+            overlayLayer.style.bottom = 0;
+            viewport.Add(overlayLayer);
+
+            viewport.RegisterCallback<GeometryChangedEvent>(OnViewportResized);
+            viewport.RegisterCallback<WheelEvent>(OnWheel);
+            viewport.RegisterCallback<PointerDownEvent>(OnPointerDown);
+            viewport.RegisterCallback<PointerMoveEvent>(OnPointerMove);
+            viewport.RegisterCallback<PointerUpEvent>(OnPointerUp);
+            viewport.RegisterCallback<PointerCaptureOutEvent>(OnPointerCaptureOut);
+
+            root.Add(viewport);
+
+            uiBuilt = true;
+            SyncView(refit: fitted);
         }
 
         void Load()
@@ -75,128 +152,169 @@ namespace Horcrux.Editor.ImageViewer
                 return;
             }
             titleContent = new GUIContent(Path.GetFileName(path));
-            fileText = $"{Path.GetFileName(path)}   {texture.width}×{texture.height} px";
             SetZoom(zoom);
         }
 
         void SetZoom(float value)
         {
             zoom = ImageViewMath.ClampZoom(value);
-            zoomText = $"{Mathf.RoundToInt(zoom * 100f)}%";
             if (texture != null) texture.filterMode = zoom >= 2f ? FilterMode.Point : FilterMode.Bilinear;
+            if (zoomBadge != null) zoomBadge.text = $"{Mathf.RoundToInt(zoom * 100f)}%";
         }
 
-        void OnGUI()
+        void SyncView(bool refit)
         {
-            if (labelStyle == null)
+            if (!uiBuilt) return;
+            bool hasImage = texture != null;
+            fileLabel.text = hasImage ? $"{Path.GetFileName(path)}   {texture.width}×{texture.height} px" : "";
+            zoomBadge.style.display = hasImage ? DisplayStyle.Flex : DisplayStyle.None;
+            fitBtn.SetEnabled(hasImage);
+            oneToOneBtn.SetEnabled(hasImage);
+
+            noticeWrap.style.display = hasImage ? DisplayStyle.None : DisplayStyle.Flex;
+            viewport.style.display = hasImage ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!hasImage)
             {
-                labelStyle = new GUIStyle(EditorStyles.whiteMiniLabel) { padding = new RectOffset(2, 2, 0, 0) };
-                labelWidths.Clear();
-            }
-            if (labelWidths.Count != labels.Count) MeasureLabels();
-            var view = new Rect(0, ToolbarHeight, position.width, Mathf.Max(1f, position.height - ToolbarHeight));
-            if (texture != null && fitted && view.size != lastViewSize) Fit(view.size);
-            lastViewSize = view.size;
-            DrawToolbar(view.size);
-            if (texture == null)
-            {
-                EditorGUILayout.HelpBox(error.Length > 0 ? error : "Chưa có ảnh.", MessageType.Info);
+                noticeLabel.text = error.Length > 0 ? error : "Chưa có ảnh.";
+                HorcruxControls.SetNoticeTone(noticeLabel, error.Length > 0 ? HorcruxNoticeTone.Error : HorcruxNoticeTone.Info);
+                imageEl.style.backgroundImage = StyleKeyword.None;
                 return;
             }
-            HandleInput(view);
-            if (Event.current.type != EventType.Repaint) return;
-            EditorGUI.DrawRect(view, Background);
-            GUI.BeginClip(view);
-            var image = new Rect(offset.x, offset.y, texture.width * zoom, texture.height * zoom);
-            GUI.DrawTexture(image, texture, ScaleMode.StretchToFill);
-            for (int i = 0; i < boxes.Count; i++) DrawBox(boxes[i], i < labels.Count ? labels[i] : "", i);
-            GUI.EndClip();
+
+            imageEl.style.backgroundImage = new StyleBackground(texture);
+            RebuildBoxElements();
+
+            Vector2 viewSize = ViewportSize();
+            if (refit && viewSize.x > 1f && viewSize.y > 1f) Fit(viewSize);
+            else ApplyTransform();
         }
 
-        // Labels change only on Open, so their widths are measured once instead of on every repaint.
-        void MeasureLabels()
+        void RebuildBoxElements()
         {
-            labelWidths.Clear();
-            foreach (var label in labels) labelWidths.Add(labelStyle.CalcSize(new GUIContent(label)).x);
-        }
-
-        void DrawToolbar(Vector2 viewSize)
-        {
-            using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
+            overlayLayer.Clear();
+            boxEls.Clear();
+            for (int i = 0; i < boxes.Count; i++)
             {
-                GUILayout.Label(fileText, EditorStyles.toolbarButton);
-                GUILayout.FlexibleSpace();
-                GUILayout.Label(zoomText, EditorStyles.toolbarButton);
-                using (new EditorGUI.DisabledScope(texture == null))
+                var boxEl = new VisualElement { pickingMode = PickingMode.Ignore };
+                boxEl.AddToClassList("iv-box");
+                string labelText = i < labels.Count ? labels[i] : "";
+                if (!string.IsNullOrEmpty(labelText))
                 {
-                    if (GUILayout.Button("Vừa khung", EditorStyles.toolbarButton, ButtonWidth))
-                    {
-                        fitted = true;
-                        Fit(viewSize);
-                    }
-                    if (GUILayout.Button("1:1", EditorStyles.toolbarButton, ButtonWidth))
-                    {
-                        fitted = false;
-                        ZoomAround(viewSize * 0.5f, 1f);
-                    }
+                    var lbl = new Label(labelText) { pickingMode = PickingMode.Ignore };
+                    lbl.AddToClassList("iv-box__label");
+                    boxEl.Add(lbl);
                 }
+                overlayLayer.Add(boxEl);
+                boxEls.Add(boxEl);
             }
+        }
+
+        Vector2 ViewportSize()
+        {
+            Rect r = viewport.contentRect;
+            if (r.width > 1f && r.height > 1f) return r.size;
+            return new Vector2(Mathf.Max(1f, position.width), Mathf.Max(1f, position.height - 40f));
         }
 
         void Fit(Vector2 viewSize)
         {
+            if (texture == null) return;
             SetZoom(ImageViewMath.FitZoom(new Vector2(texture.width, texture.height), viewSize));
             offset = (viewSize - new Vector2(texture.width, texture.height) * zoom) * 0.5f;
+            ApplyTransform();
         }
 
         void ZoomAround(Vector2 pointInView, float newZoom)
         {
+            if (texture == null) return;
             float before = zoom;
             SetZoom(newZoom);
             offset = ImageViewMath.OffsetKeepingPoint(offset, before, zoom, pointInView);
+            ApplyTransform();
         }
 
-        // A pan only follows a drag that began with a MouseDown inside the view.
-        bool dragging;
-
-        void HandleInput(Rect view)
+        void ApplyTransform()
         {
-            var e = Event.current;
-            if (e.type == EventType.MouseUp) dragging = false;
-            if (!view.Contains(e.mousePosition) && e.type != EventType.MouseDrag) return;
-            var local = e.mousePosition - view.position;
-            switch (e.type)
+            if (texture == null || imageEl == null) return;
+            imageEl.style.left = offset.x;
+            imageEl.style.top = offset.y;
+            imageEl.style.width = texture.width * zoom;
+            imageEl.style.height = texture.height * zoom;
+
+            for (int i = 0; i < boxEls.Count && i < boxes.Count; i++)
             {
-                case EventType.ScrollWheel:
-                    fitted = false;
-                    ZoomAround(local, zoom * (e.delta.y > 0 ? 1f / 1.15f : 1.15f));
-                    e.Use();
-                    break;
-                case EventType.MouseDown when e.button == 0 || e.button == 2:
-                    dragging = true;
-                    break;
-                case EventType.MouseDrag when dragging && (e.button == 0 || e.button == 2):
-                    fitted = false;
-                    offset += e.delta;
-                    e.Use();
-                    break;
-                case EventType.Repaint:
-                    EditorGUIUtility.AddCursorRect(view, MouseCursor.Pan);
-                    break;
+                Rect b = boxes[i];
+                VisualElement el = boxEls[i];
+                el.style.left = offset.x + b.x * zoom;
+                el.style.top = offset.y + b.y * zoom;
+                el.style.width = b.width * zoom;
+                el.style.height = b.height * zoom;
             }
         }
 
-        void DrawBox(Rect box, string label, int index)
+        void OnFitClicked()
         {
-            var r = new Rect(offset.x + box.x * zoom, offset.y + box.y * zoom, box.width * zoom, box.height * zoom);
-            EditorGUI.DrawRect(new Rect(r.x, r.y, r.width, 2), BoxColour);
-            EditorGUI.DrawRect(new Rect(r.x, r.yMax - 2, r.width, 2), BoxColour);
-            EditorGUI.DrawRect(new Rect(r.x, r.y, 2, r.height), BoxColour);
-            EditorGUI.DrawRect(new Rect(r.xMax - 2, r.y, 2, r.height), BoxColour);
-            if (label.Length == 0) return;
-            var labelRect = new Rect(r.x + 2, r.y + 2, labelWidths[index], 14f);
-            EditorGUI.DrawRect(labelRect, LabelBack);
-            GUI.Label(labelRect, label, labelStyle);
+            if (texture == null) return;
+            fitted = true;
+            Fit(ViewportSize());
+        }
+
+        void OnOneToOneClicked()
+        {
+            if (texture == null) return;
+            fitted = false;
+            ZoomAround(ViewportSize() * 0.5f, 1f);
+        }
+
+        void OnViewportResized(GeometryChangedEvent evt)
+        {
+            if (texture != null && fitted && evt.newRect.width > 1f && evt.newRect.height > 1f)
+                Fit(evt.newRect.size);
+        }
+
+        void OnWheel(WheelEvent evt)
+        {
+            if (texture == null) return;
+            fitted = false;
+            ZoomAround(evt.localMousePosition, zoom * (evt.delta.y > 0 ? 1f / 1.15f : 1.15f));
+            evt.StopPropagation();
+        }
+
+        void OnPointerDown(PointerDownEvent evt)
+        {
+            if (texture == null || (evt.button != 0 && evt.button != 2)) return;
+            dragging = true;
+            dragPointerId = evt.pointerId;
+            lastPointerPos = evt.localPosition;
+            viewport.CapturePointer(dragPointerId);
+            evt.StopPropagation();
+        }
+
+        void OnPointerMove(PointerMoveEvent evt)
+        {
+            if (!dragging || evt.pointerId != dragPointerId || texture == null) return;
+            Vector2 pos = evt.localPosition;
+            Vector2 delta = pos - lastPointerPos;
+            lastPointerPos = pos;
+            fitted = false;
+            offset += delta;
+            ApplyTransform();
+            evt.StopPropagation();
+        }
+
+        void OnPointerUp(PointerUpEvent evt)
+        {
+            if (!dragging || evt.pointerId != dragPointerId) return;
+            dragging = false;
+            viewport.ReleasePointer(dragPointerId);
+            dragPointerId = -1;
+            evt.StopPropagation();
+        }
+
+        void OnPointerCaptureOut(PointerCaptureOutEvent evt)
+        {
+            dragging = false;
+            dragPointerId = -1;
         }
     }
 

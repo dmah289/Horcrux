@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
+using Horcrux.Editor.UI;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -71,6 +72,29 @@ namespace Horcrux.Editor.Probe
             }
 
             return $"{width}×{height}";
+        }
+
+        /// <summary>
+        /// Chụp một cửa sổ UI Toolkit dùng <see cref="HorcruxTheme"/> ở cả hai skin Dark và Light,
+        /// tự khôi phục đúng class <c>.hx-dark</c>/<c>.hx-light</c> ban đầu trong <c>finally</c>.
+        /// </summary>
+        public static string SaveDarkLight(EditorWindow window, string darkPngPath, string lightPngPath, bool settleTransitions = true)
+        {
+            if (window == null) throw new ArgumentNullException(nameof(window));
+            VisualElement root = window.rootVisualElement;
+            bool wasDark = root != null ? root.ClassListContains("hx-dark") : EditorGUIUtility.isProSkin;
+            try
+            {
+                if (root != null) HorcruxTheme.ApplySkin(root, true);
+                string size = Save(window, darkPngPath, settleTransitions);
+                if (root != null) HorcruxTheme.ApplySkin(root, false);
+                Save(window, lightPngPath, settleTransitions);
+                return size;
+            }
+            finally
+            {
+                if (root != null) HorcruxTheme.ApplySkin(root, wasDark);
+            }
         }
 
         private static void SuppressTransitions(
