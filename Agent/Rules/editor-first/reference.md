@@ -26,7 +26,9 @@
   bắt buộc cho asset nội dung thì ghi dữ liệu vào mọi asset cùng bước, trước lượt verify (test quét asset thật đỏ tới lúc
   đó); fixture test dựng asset điền đủ mặc định ở một helper để test cũ không đỏ theo.
 - **Sửa asset bằng text (shader, YAML) thì import lại file đó trước khi đọc qua API:** Editor chưa thấy file đổi thì trả bản
-  cũ, không báo gì.
+  cũ, không báo gì. Với scene đang mở khi sửa trên đĩa (nhất là trong lúc Play): thoát Play phục hồi snapshot bộ nhớ cũ chứ
+  không tự nạp đĩa — gọi `EditorSceneManager.OpenScene(path, OpenSceneMode.Single)` để nạp lại. Component `HideInInspector`
+  (như `*Initializer` của InitArgs) cũng ẩn ở chế độ Debug Inspector — kiểm bằng `PrefabDump.Dump` hoặc Normal Inspector.
 - **Diff scene, prefab đọc bằng `--diff-algorithm=histogram`:** diff mặc định ghép nhầm các khối YAML na ná nhau, báo xoá
   cả dòng không đổi.
 - **File mới do package tự sinh khi Editor chạm** (setting trong `Resources`) là cấu hình của build, không phải rác: thiếu
