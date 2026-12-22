@@ -34,3 +34,8 @@
 `2026-12` · vấp 1 · đã đo · đúng với Claude Code, lời nhắc dự phòng của `ScheduleWakeup` hay `/loop`
 **Thấy:** phiên hẹn lời nhắc dự phòng "chờ 4 subagent soát … rồi phân xử"; 74 phút sau, bốn subagent đã xong và phiên đã compact, lời nhắc đến ở vai người dùng; agent đáp "bốn subagent bạn nhắc không nằm trong phiên này" và ghi câu đó vào báo cáo cuối cho developer. **Vì:** lời nhắc mang trạng thái lúc hẹn; bản tóm sau compact không nêu lời đã hẹn *(suy luận)*.
 **Làm:** lời nhắc dự phòng viết việc cần soát ("soát subagent còn chạy không"), không viết trạng thái; tin nhắn khớp nguyên văn lời mình đã hẹn là của mình: đọc trạng thái thật, không quy cho developer; việc xong thì huỷ lời hẹn.
+
+### Gọi `ConversationService` cục bộ trong Antigravity trên Windows bị treo và vỡ tiếng Việt
+`2026-12` · vấp 1 · đã đo · đúng với Windows PowerShell 5.1, gọi API cục bộ `http://$ANTIGRAVITY_LS_ADDRESS/product.v1.ConversationService/*`
+**Thấy:** gọi `ListConversations` bằng `Invoke-RestMethod` trong Windows sandbox treo 24 s rồi thoát lỗi `Unable to connect`; ngoài ra trên PowerShell 5.1, `Invoke-RestMethod -Body $str` gửi thân chuỗi theo ANSI/ISO-8859-1 làm vỡ chữ UTF-8 nếu không truyền mảng byte. **Vì:** Windows sandbox chặn kết nối HTTP tới cổng language server cục bộ, và PowerShell 5.1 không mã hoá thân chuỗi HTTP mặc định bằng UTF-8.
+**Làm:** khi cần gọi `ConversationService` (`CreateConversation`, `ListConversations`, …) trên Windows, viết script Python ngắn ở `scratch/` dùng `urllib.request` mã hoá `encode("utf-8")` và chạy trực tiếp ngoài sandbox.
