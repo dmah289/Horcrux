@@ -1,556 +1,733 @@
-using System;
 using System.Collections.Generic;
-using Horcrux.Editor.Common;
+using Horcrux.Editor.UI;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace Horcrux.Editor.PlayerPrefsEditor
 {
     public class PlayerPrefsEditor : EditorWindow
     {
-        private IPlayerPrefsProvider playerPrefsProvider =
-#if UNITY_EDITOR_WIN
-            new WindowsPlayerPrefsProvider();
-#else
-            null;
-#endif
+        private const float CompactBreakpointWidth = 600f;
+        private const string UnsupportedPlatformMessage = "PlayerPrefs Editor is only supported on Windows.";
+        private const string EmptyPrefsHint = "No PlayerPrefs found for this project.";
+        private const string EmptyFilterHint = "No entries match the search filter.";
 
-        private string searchField = "";
-        private Vector2 scrollPos;
-        private Dictionary<string, string> inputPlayerPrefs = new();
-        private Dictionary<string, Vector2> m_stringScrollPositions = new();
-        private HashSet<string> tempKeyBuffer = new();
-        private List<PlayerPrefsPair> currentPairs;
-        private int visibleCount;
-        private const int MAX_STRING_LINES = 7;
+        private static StyleSheet _windowStyleSheet;
 
-        // Cached per-row data — rebuilt once per Layout event, reused across Repaint
-        private string[] cachedValueStrs = Array.Empty<string>();
-        private bool[] cachedIsJson = Array.Empty<bool>();
-        private string[] cachedAliasTypes = Array.Empty<string>();
-        private Color[] cachedTypeColors = Array.Empty<Color>();
+        private PlayerPrefsModel _model;
+        private readonly Dictionary<string, RowView> _boundRows = new(32);
+        private readonly List<string> _errorBuffer = new(8);
 
-        // O(1) key→index lookup — rebuilt alongside per-row data
-        private readonly Dictionary<string, int> keyToIndex = new();
+        // Chrome elements
+        private Button _saveAllBtn;
+        private Button _revertAllBtn;
+        private Button _deleteAllBtn;
+        private TextField _searchField;
+        private ListView _listView;
+        private VisualElement _emptyWrap;
+        private Label _emptyHint;
+        private Label _statusLabel;
+        private Label _modifiedBadge;
 
-        // Reusable GUIContent for CalcHeight — avoids GC alloc per string row per frame
-        private readonly GUIContent m_calcHeightContent = new();
+        // Cached status bar values — avoid string allocation when unchanged
+        private int _lastStatusTotal = -1;
+        private int _lastStatusVisible = -1;
+        private int _lastStatusModified = -1;
+        private bool _lastStatusHasSearch;
 
-        // Styles
-        private GUIStyle typeStyle;
-        private GUIStyle wordWrapStyle;
+        private bool _isCompact;
+        private bool _uiBuilt;
 
-        // Layout options — rebuilt only when window width changes
-        private float cachedWidth;
-        private float cachedValueWidth;
-        private GUILayoutOption[] keyWidthOpt, typeWidthOpt, valueWidthOpt, actionWidthOpt;
-
-        // String row height — rebuilt once when style inits or lineHeight changes
-        private float cachedLineHeight;
-        private float cachedStringMaxHeightValue;
-        private GUILayoutOption[] cachedStringMaxHeightOpt;
-        private static readonly GUILayoutOption[] jsonBtnWidth = { GUILayout.Width(24) };
-        private static readonly GUILayoutOption[] searchLabelWidth = { GUILayout.Width(50) };
-        private static readonly GUILayoutOption[] clearSearchWidth = { GUILayout.Width(20) };
-        private static readonly GUILayoutOption[] expandWidthTrue = { GUILayout.ExpandWidth(true) };
-        private static readonly GUILayoutOption[] refreshBtnWidth = { GUILayout.Width(80) };
-        private const float RefreshBtnFixedWidth = 80f;
-        private const float ToolbarSpacing = 16f;
-        private GUILayoutOption[] quickBtnWidthOpt;
-        private static readonly GUIContent clearSearchContent = new("X", "Clear search");
-
-        // Colors
-        private static readonly Color RowEvenColor = new(0f, 0f, 0f, 0.06f);
-        private static readonly Color RowOddColor = new(0f, 0f, 0f, 0.14f);
-        private static readonly Color ModifiedBgColor = new(1f, 0.6f, 0.2f, 0.5f);
-        private static readonly Color SaveColor = new(0.35f, 0.85f, 0.45f, 1f);
-        private static readonly Color RevertColor = new(0.55f, 0.75f, 1f, 1f);
-
-        // Status bar — only rebuild string when values change
-        private readonly GUIContent statusContent = new();
-        private int lastStatusTotal = -1, lastStatusVisible = -1, lastStatusModified = -1;
-        private bool lastStatusHasSearch;
+        public PlayerPrefsModel Model => EnsureModel();
 
         [MenuItem("Horcrux/Player Prefs Editor")]
         public static void ShowWindow()
         {
             var window = GetWindow<PlayerPrefsEditor>();
-            window.minSize = new Vector2(760f, 300);
+            window.minSize = new Vector2(360f, 300f);
             window.titleContent = new GUIContent("Player Prefs Editor");
             window.Show();
+        }
+
+        /// <summary>
+        /// Replaces the backing provider (primarily for EditMode tests using a mock provider
+        /// without touching the OS Registry) and refreshes the UI if already built.
+        /// </summary>
+        public void SetProvider(IPlayerPrefsProvider provider)
+        {
+            EnsureModel().SetProvider(provider);
+            if (_uiBuilt)
+                RebuildView();
+        }
+
+        public void SetSearchFilter(string query)
+        {
+            if (_searchField != null)
+            {
+                _searchField.value = query ?? string.Empty;
+                return;
+            }
+
+            if (EnsureModel().SetSearch(query) && _uiBuilt)
+                SyncFilteredView();
         }
 
         #region Lifecycle
 
         private void OnEnable()
         {
-            playerPrefsProvider?.MarkDirty();
+            minSize = new Vector2(360f, 300f);
+            EnsureModel();
             EditorApplication.playModeStateChanged += OnPlayModeChanged;
+
+            if (_uiBuilt)
+                RefreshFromSource();
         }
 
         private void OnDisable()
         {
             EditorApplication.playModeStateChanged -= OnPlayModeChanged;
+            _boundRows.Clear();
         }
 
         private void OnFocus()
         {
-            RefreshFromSource();
+            if (_uiBuilt)
+                RefreshFromSource();
         }
 
         private void OnPlayModeChanged(PlayModeStateChange change)
         {
-            RefreshFromSource();
+            if (_uiBuilt)
+                RefreshFromSource();
         }
 
-        private void RefreshFromSource()
+        private PlayerPrefsModel EnsureModel()
         {
-            playerPrefsProvider?.MarkDirty();
-            Repaint();
+            if (_model != null) return _model;
+
+            IPlayerPrefsProvider defaultProvider =
+#if UNITY_EDITOR_WIN
+                new WindowsPlayerPrefsProvider();
+#else
+                null;
+#endif
+            _model = new PlayerPrefsModel(defaultProvider);
+            return _model;
         }
 
         #endregion
 
-        private void OnGUI()
-        {
-            StaticStyles.Ensure();
-            StaticGUIContent.EnsureIcons();
-            EnsureLocalStyles();
-            CacheLayoutOptions();
+        #region UI Construction
 
-            if (playerPrefsProvider == null)
+        private void CreateGUI()
+        {
+            EnsureModel();
+
+            VisualElement root = rootVisualElement;
+            root.Clear();
+            _boundRows.Clear();
+
+            HorcruxTheme.Apply(root, HorcruxAccent.Sky);
+            if (_windowStyleSheet == null)
+                _windowStyleSheet = HorcruxTheme.LoadRelativeStyleSheet("PlayerPrefsEditor.uss");
+            if (_windowStyleSheet != null && !root.styleSheets.Contains(_windowStyleSheet))
+                root.styleSheets.Add(_windowStyleSheet);
+
+            root.RegisterCallback<GeometryChangedEvent>(OnRootGeometryChanged);
+
+            if (!_model.HasProvider)
             {
-                EditorGUILayout.HelpBox("PlayerPrefs Editor is only supported on Windows.", MessageType.Warning);
+                var unsupportedWrap = new VisualElement();
+                unsupportedWrap.AddToClassList("ppe-unsupported-wrap");
+                unsupportedWrap.Add(HorcruxControls.CreateNotice(UnsupportedPlatformMessage, warning: true));
+                root.Add(unsupportedWrap);
+                _uiBuilt = true;
                 return;
             }
 
-            CacheStringMaxHeight();
+            BuildToolbar(root);
+            BuildSearchBar(root);
+            BuildTableCard(root);
+            BuildStatusBar(root);
 
-            if (Event.current.type == EventType.Layout)
-            {
-                currentPairs = playerPrefsProvider.PlayerPrefsPairs;
-                CachePerRowData();
-                PurgeStaleDirtyEntries();
-            }
-
-            if (currentPairs == null) return;
-
-            HandleScrollWheelBoost();
-            GUILayout.Label("Player Prefs Editor", StaticStyles.SectionTitle);
-            DrawQuickButtons();
-            DrawSearchField();
-            DrawColumnHeaders();
-            DrawPlayerPrefs();
-            DrawStatusBar();
+            _uiBuilt = true;
+            UpdateCompactLayout(root.resolvedStyle.width > 0f ? root.resolvedStyle.width : position.width);
+            RefreshFromSource();
         }
 
-        // ──────────────── Init ────────────────
-
-        private void EnsureLocalStyles()
+        private void RebuildView()
         {
-            if (typeStyle != null) return;
-            typeStyle = new GUIStyle(EditorStyles.label)
+            CreateGUI();
+        }
+
+        private void BuildToolbar(VisualElement root)
+        {
+            var toolbar = new VisualElement();
+            toolbar.AddToClassList("hx-topbar");
+            toolbar.AddToClassList("ppe-toolbar");
+
+            var actions = new VisualElement();
+            actions.AddToClassList("ppe-toolbar-actions");
+
+            _saveAllBtn = HorcruxControls.CreatePillButton(
+                "Save All",
+                OnSaveAllClicked,
+                primary: true,
+                iconName: "d_SaveAs",
+                tooltip: "Save all modified entries");
+            _saveAllBtn.AddToClassList("ppe-toolbar-btn");
+            actions.Add(_saveAllBtn);
+
+            _revertAllBtn = HorcruxControls.CreatePillButton(
+                "Revert All",
+                OnRevertAllClicked,
+                primary: false,
+                iconName: "d_RotateTool",
+                tooltip: "Revert all uncommitted changes");
+            _revertAllBtn.AddToClassList("ppe-toolbar-btn");
+            actions.Add(_revertAllBtn);
+
+            _deleteAllBtn = HorcruxControls.CreatePillButton(
+                "Delete All",
+                OnDeleteAllClicked,
+                primary: false,
+                iconName: "d_TreeEditor.Trash",
+                tooltip: "Delete all PlayerPrefs entries",
+                danger: true);
+            _deleteAllBtn.AddToClassList("ppe-toolbar-btn");
+            actions.Add(_deleteAllBtn);
+
+            toolbar.Add(actions);
+
+            Button refreshBtn = HorcruxControls.CreatePillButton(
+                "Refresh",
+                RefreshFromSource,
+                primary: false,
+                iconName: "Refresh",
+                tooltip: "Reload PlayerPrefs from storage");
+            refreshBtn.AddToClassList("ppe-toolbar-refresh");
+            toolbar.Add(refreshBtn);
+
+            root.Add(toolbar);
+        }
+
+        private void BuildSearchBar(VisualElement root)
+        {
+            var wrap = new VisualElement();
+            wrap.AddToClassList("ppe-search-wrap");
+
+            (VisualElement container, TextField field) = HorcruxControls.CreateSearchField(
+                "Search by key, value, or type...",
+                OnSearchChanged);
+            _searchField = field;
+            if (!string.IsNullOrEmpty(_model.SearchQuery))
+                _searchField.SetValueWithoutNotify(_model.SearchQuery);
+
+            wrap.Add(container);
+            root.Add(wrap);
+        }
+
+        private void BuildTableCard(VisualElement root)
+        {
+            var card = new VisualElement();
+            card.AddToClassList("hx-card");
+            card.AddToClassList("ppe-table-card");
+
+            // Column headers (auto-hidden in compact mode)
+            var header = new VisualElement();
+            header.AddToClassList("ppe-header");
+
+            var metaHeader = new VisualElement();
+            metaHeader.AddToClassList("ppe-meta");
+
+            var keyHeader = new Label("Key");
+            keyHeader.AddToClassList("ppe-header__label");
+            keyHeader.AddToClassList("ppe-col-key");
+            metaHeader.Add(keyHeader);
+
+            var typeHeader = new Label("Type");
+            typeHeader.AddToClassList("ppe-header__label");
+            typeHeader.AddToClassList("ppe-header__type");
+            typeHeader.AddToClassList("ppe-col-type");
+            metaHeader.Add(typeHeader);
+
+            header.Add(metaHeader);
+
+            var editHeader = new VisualElement();
+            editHeader.AddToClassList("ppe-edit");
+
+            var valueHeader = new Label("Value");
+            valueHeader.AddToClassList("ppe-header__label");
+            valueHeader.AddToClassList("ppe-col-value");
+            editHeader.Add(valueHeader);
+
+            var actionsHeader = new Label("Actions");
+            actionsHeader.AddToClassList("ppe-header__label");
+            actionsHeader.AddToClassList("ppe-header__actions");
+            actionsHeader.AddToClassList("ppe-col-actions");
+            editHeader.Add(actionsHeader);
+
+            header.Add(editHeader);
+            card.Add(header);
+
+            // Virtualized ListView with dynamic row heights
+            _listView = new ListView
             {
-                alignment = TextAnchor.MiddleCenter,
-                fontStyle = FontStyle.Bold,
+                itemsSource = _model.FilteredIndices,
+                virtualizationMethod = CollectionVirtualizationMethod.DynamicHeight,
+                selectionType = SelectionType.None,
+                reorderable = false,
+                makeItem = MakeRowElement,
+                bindItem = BindRowElement,
+                unbindItem = UnbindRowElement
             };
-            wordWrapStyle = new GUIStyle(EditorStyles.textArea)
+            _listView.AddToClassList("hx-scroll");
+            _listView.AddToClassList("ppe-list");
+            card.Add(_listView);
+
+            // Empty state hint (shown when visible count == 0)
+            _emptyWrap = new VisualElement();
+            _emptyWrap.AddToClassList("ppe-empty-wrap");
+            _emptyHint = HorcruxControls.CreateEmptyHint(EmptyPrefsHint);
+            _emptyWrap.Add(_emptyHint);
+            _emptyWrap.style.display = DisplayStyle.None;
+            card.Add(_emptyWrap);
+
+            root.Add(card);
+        }
+
+        private void BuildStatusBar(VisualElement root)
+        {
+            (VisualElement bar, Label label) = HorcruxControls.CreateStatusBar();
+            _statusLabel = label;
+
+            _modifiedBadge = HorcruxControls.CreateBadge(string.Empty);
+            _modifiedBadge.AddToClassList("hx-badge--warning");
+            _modifiedBadge.AddToClassList("ppe-status-modified");
+            _modifiedBadge.style.display = DisplayStyle.None;
+            bar.Add(_modifiedBadge);
+
+            root.Add(bar);
+        }
+
+        private void OnRootGeometryChanged(GeometryChangedEvent evt)
+        {
+            UpdateCompactLayout(evt.newRect.width);
+        }
+
+        private void UpdateCompactLayout(float width)
+        {
+            if (width <= 0f) return;
+
+            bool compact = width < CompactBreakpointWidth;
+            if (compact == _isCompact && rootVisualElement.ClassListContains("ppe-compact") == compact)
+                return;
+
+            _isCompact = compact;
+            rootVisualElement.EnableInClassList("ppe-compact", compact);
+            _listView?.RefreshItems();
+        }
+
+        #endregion
+
+        #region ListView Recycling & Binding
+
+        private VisualElement MakeRowElement()
+        {
+            var rowView = new RowView(this);
+            return rowView.Root;
+        }
+
+        private void BindRowElement(VisualElement element, int listIndex)
+        {
+            if (element.userData is not RowView rowView) return;
+            if (listIndex < 0 || listIndex >= _model.FilteredIndices.Count) return;
+
+            int entryIndex = _model.FilteredIndices[listIndex];
+            PlayerPrefsEntry entry = _model.Entries[entryIndex];
+            string displayValue = _model.GetDisplayValue(entryIndex, out bool isDirty);
+
+            if (!string.IsNullOrEmpty(rowView.BoundKey) &&
+                _boundRows.TryGetValue(rowView.BoundKey, out RowView existing) &&
+                existing == rowView)
             {
-                wordWrap = true,
-            };
-        }
-
-        private void CacheLayoutOptions()
-        {
-            float w = position.width;
-            if (keyWidthOpt != null && Math.Abs(w - cachedWidth) < 1f) return;
-            cachedWidth = w;
-
-            int max = Mathf.Max((int)w, 1);
-            keyWidthOpt = new[] { GUILayout.Width((int)(max * 0.25f)) };
-            typeWidthOpt = new[] { GUILayout.Width((int)(max * 0.1f)) };
-            valueWidthOpt = new[] { GUILayout.Width((int)(max * 0.4f)) };
-            actionWidthOpt = new[] { GUILayout.Width((int)(max * 0.23f / 3f)) };
-            cachedValueWidth = max * 0.4f;
-
-            float btnWidth = Mathf.Max((w - RefreshBtnFixedWidth - ToolbarSpacing) / 3f, 60f);
-            quickBtnWidthOpt = new[] { GUILayout.Width(btnWidth) };
-        }
-
-        private void CacheStringMaxHeight()
-        {
-            float lineHeight = wordWrapStyle.lineHeight > 0 ? wordWrapStyle.lineHeight : EditorGUIUtility.singleLineHeight;
-            if (cachedStringMaxHeightOpt != null && Math.Abs(lineHeight - cachedLineHeight) < 0.01f) return;
-            cachedLineHeight = lineHeight;
-            cachedStringMaxHeightValue = lineHeight * MAX_STRING_LINES + wordWrapStyle.padding.vertical;
-            cachedStringMaxHeightOpt = new[] { GUILayout.Height(cachedStringMaxHeightValue) };
-        }
-
-        private void CachePerRowData()
-        {
-            int count = currentPairs.Count;
-            if (cachedValueStrs.Length < count
-                || cachedAliasTypes.Length < count
-                || cachedTypeColors.Length < count)
-            {
-                cachedValueStrs = new string[count];
-                cachedIsJson = new bool[count];
-                cachedAliasTypes = new string[count];
-                cachedTypeColors = new Color[count];
+                _boundRows.Remove(rowView.BoundKey);
             }
 
-            keyToIndex.Clear();
-            for (int i = 0; i < count; i++)
-            {
-                PlayerPrefsPair pair = currentPairs[i];
-                object v = pair.Value;
-
-                cachedValueStrs[i] = v is string s ? s : v?.ToString() ?? string.Empty;
-                cachedIsJson[i] = v is string && JsonEditWindow.IsJsonLike(cachedValueStrs[i]);
-                cachedAliasTypes[i] = pair.AliasType;
-                cachedTypeColors[i] = pair.TypeColor;
-                keyToIndex[pair.Key] = i;
-            }
+            rowView.Bind(entry, displayValue, isDirty, isAlt: (listIndex & 1) == 1);
+            _boundRows[entry.Key] = rowView;
         }
 
-        // ──────────────── Draw ────────────────
-
-        private void DrawQuickButtons()
+        private void UnbindRowElement(VisualElement element, int listIndex)
         {
-            Color origBg = GUI.backgroundColor;
-            bool hasModified = inputPlayerPrefs.Count > 0;
-            bool hasEntries = currentPairs.Count > 0;
+            if (element.userData is not RowView rowView) return;
 
-            GUILayout.BeginHorizontal();
-
-            GUI.enabled = hasModified;
-            GUI.backgroundColor = SaveColor;
-            if (GUILayout.Button(StaticGUIContent.PrefsSaveAll, quickBtnWidthOpt))
-                SaveAll();
-
-            GUI.backgroundColor = RevertColor;
-            if (GUILayout.Button(StaticGUIContent.PrefsRevertAll, quickBtnWidthOpt))
-                RevertAll();
-
-            GUI.enabled = hasEntries;
-            GUI.backgroundColor = StaticColor.DangerColor;
-            if (GUILayout.Button(StaticGUIContent.PrefsDeleteAll, quickBtnWidthOpt))
+            if (!string.IsNullOrEmpty(rowView.BoundKey) &&
+                _boundRows.TryGetValue(rowView.BoundKey, out RowView existing) &&
+                existing == rowView)
             {
-                string message = searchField.Length > 0
-                    ? $"This will delete ALL {currentPairs.Count} entries, not just the filtered results.\nThis cannot be undone."
-                    : $"Delete all {currentPairs.Count} entries? This cannot be undone.";
-
-                if (EditorUtility.DisplayDialog("Delete All PlayerPrefs", message, "Delete All", "Cancel"))
-                    DeleteAll();
+                _boundRows.Remove(rowView.BoundKey);
             }
 
-            GUI.enabled = true;
-            GUI.backgroundColor = origBg;
-
-            // Refresh — fixed width, right-aligned
-            GUILayout.FlexibleSpace();
-            if (GUILayout.Button(StaticGUIContent.Refresh, refreshBtnWidth))
-                RefreshFromSource();
-
-            GUILayout.EndHorizontal();
+            rowView.Unbind();
         }
 
-        private void DrawSearchField()
+        #endregion
+
+        #region Data & Interaction Handlers
+
+        private void RefreshFromSource()
         {
-            GUILayout.BeginHorizontal(EditorStyles.toolbar);
-            GUILayout.Label("Search", searchLabelWidth);
-            searchField = GUILayout.TextField(searchField);
+            if (!_model.HasProvider) return;
 
-            // Keep control count stable: always render the button, disable when empty
-            bool hasSearchText = searchField.Length > 0;
-            GUI.enabled = hasSearchText;
-            if (GUILayout.Button(clearSearchContent, clearSearchWidth) && hasSearchText)
-                searchField = "";
-            GUI.enabled = true;
-
-            GUILayout.EndHorizontal();
+            _model.Reload(markDirty: true);
+            SyncFilteredView();
         }
 
-        private void DrawColumnHeaders()
+        private void OnSearchChanged(string newQuery)
         {
-            EditorGUILayout.BeginHorizontal(EditorStyles.toolbar);
-            GUILayout.Label("Key", EditorStyles.boldLabel, keyWidthOpt);
-            GUILayout.Label("Type", EditorStyles.boldLabel, typeWidthOpt);
-            GUILayout.Label("Value", EditorStyles.boldLabel, valueWidthOpt);
-            GUILayout.FlexibleSpace();
-            EditorGUILayout.EndHorizontal();
+            if (!_model.SetSearch(newQuery)) return;
+            SyncFilteredView();
         }
 
-        private void DrawPlayerPrefs()
+        private void SyncFilteredView()
         {
-            scrollPos = EditorGUILayout.BeginScrollView(scrollPos);
-            Color origBg = GUI.backgroundColor;
-            visibleCount = 0;
-            bool hasSearch = searchField.Length > 0;
-
-            for (int i = 0; i < currentPairs.Count; i++)
+            bool hasVisible = _model.VisibleCount > 0;
+            if (_listView != null)
             {
-                PlayerPrefsPair pair = currentPairs[i];
+                _listView.style.display = hasVisible ? DisplayStyle.Flex : DisplayStyle.None;
+                _listView.RefreshItems();
+            }
 
-                // Safety: skip rows that exceed the cached data range
-                // (can happen if currentPairs was mutated between Layout and Repaint)
-                if (i >= cachedValueStrs.Length) break;
+            if (_emptyWrap != null)
+            {
+                _emptyWrap.style.display = hasVisible ? DisplayStyle.None : DisplayStyle.Flex;
+                if (!hasVisible && _emptyHint != null)
+                    _emptyHint.text = _model.TotalCount == 0 ? EmptyPrefsHint : EmptyFilterHint;
+            }
 
-                string valueStr = cachedValueStrs[i];
-                bool isJson = cachedIsJson[i];
-                bool isString = pair.Value is string;
+            SyncChromeState();
+        }
 
-                string aliasType = cachedAliasTypes[i];
+        private void SyncChromeState()
+        {
+            bool hasModified = _model.ModifiedCount > 0;
+            bool hasEntries = _model.TotalCount > 0;
 
-                if (hasSearch)
+            _saveAllBtn?.SetEnabled(hasModified);
+            _revertAllBtn?.SetEnabled(hasModified);
+            _deleteAllBtn?.SetEnabled(hasEntries);
+
+            UpdateStatusBar();
+        }
+
+        private void UpdateStatusBar()
+        {
+            int total = _model.TotalCount;
+            int visible = _model.VisibleCount;
+            int modified = _model.ModifiedCount;
+            bool hasSearch = _model.HasSearch;
+
+            if (total == _lastStatusTotal && visible == _lastStatusVisible
+                && modified == _lastStatusModified && hasSearch == _lastStatusHasSearch)
+                return;
+
+            _lastStatusTotal = total;
+            _lastStatusVisible = visible;
+            _lastStatusModified = modified;
+            _lastStatusHasSearch = hasSearch;
+
+            if (_statusLabel != null)
+            {
+                _statusLabel.text = hasSearch
+                    ? $"{visible} / {total} entries"
+                    : $"{total} entries";
+            }
+
+            if (_modifiedBadge != null)
+            {
+                if (modified > 0)
                 {
-                    bool match = pair.Key.IndexOf(searchField, StringComparison.OrdinalIgnoreCase) >= 0
-                                 || valueStr.IndexOf(searchField, StringComparison.OrdinalIgnoreCase) >= 0
-                                 || aliasType.IndexOf(searchField, StringComparison.OrdinalIgnoreCase) >= 0;
-                    if (!match) continue;
-                }
-
-                Rect row = EditorGUILayout.BeginHorizontal();
-                EditorGUI.DrawRect(row, visibleCount % 2 == 0 ? RowEvenColor : RowOddColor);
-                visibleCount++;
-
-                // Key
-                GUILayout.Label(pair.Key, keyWidthOpt);
-
-                // Type
-                typeStyle.normal.textColor = cachedTypeColors[i];
-                GUILayout.Label(aliasType, typeStyle, typeWidthOpt);
-
-                // Value
-                bool isChanged = inputPlayerPrefs.TryGetValue(pair.Key, out string dirtyValue);
-                string displayValue = isChanged ? dirtyValue : valueStr;
-
-                if (isChanged)
-                    GUI.backgroundColor = ModifiedBgColor;
-
-                string editedValue;
-                if (isString)
-                {
-                    m_calcHeightContent.text = displayValue;
-                    float fullHeight = wordWrapStyle.CalcHeight(m_calcHeightContent, cachedValueWidth);
-
-                    if (fullHeight > cachedStringMaxHeightValue)
-                    {
-                        if (!m_stringScrollPositions.TryGetValue(pair.Key, out Vector2 strScroll))
-                            strScroll = Vector2.zero;
-
-                        strScroll = EditorGUILayout.BeginScrollView(strScroll, cachedStringMaxHeightOpt[0], valueWidthOpt[0]);
-                        editedValue = EditorGUILayout.TextArea(displayValue, wordWrapStyle, expandWidthTrue);
-                        EditorGUILayout.EndScrollView();
-
-                        m_stringScrollPositions[pair.Key] = strScroll;
-                    }
-                    else
-                    {
-                        editedValue = EditorGUILayout.TextArea(displayValue, wordWrapStyle, valueWidthOpt);
-                    }
+                    _modifiedBadge.text = $"{modified} modified";
+                    _modifiedBadge.style.display = DisplayStyle.Flex;
                 }
                 else
                 {
-                    editedValue = GUILayout.TextArea(displayValue, valueWidthOpt);
+                    _modifiedBadge.style.display = DisplayStyle.None;
                 }
+            }
+        }
 
-                if (editedValue != displayValue)
+        private void OnRowValueEdited(RowView rowView, string newValue)
+        {
+            string key = rowView.BoundKey;
+            if (string.IsNullOrEmpty(key)) return;
+
+            bool isDirty = _model.SetEdit(key, newValue);
+            rowView.ApplyDirtyState(isDirty);
+            SyncChromeState();
+        }
+
+        private void OnRowJsonClicked(RowView rowView)
+        {
+            string key = rowView.BoundKey;
+            if (string.IsNullOrEmpty(key)) return;
+
+            int entryIndex = _model.FindEntryIndex(key);
+            if (entryIndex < 0) return;
+
+            string currentValue = _model.GetDisplayValue(entryIndex, out _);
+            string capturedKey = key;
+
+            JsonEditWindow.Open(capturedKey, currentValue, compact =>
+            {
+                bool isDirty = _model.SetEdit(capturedKey, compact);
+                if (_boundRows.TryGetValue(capturedKey, out RowView boundRow))
+                    boundRow.SyncValue(compact, isDirty);
+                SyncChromeState();
+            });
+        }
+
+        private void OnRowSaveClicked(RowView rowView)
+        {
+            string key = rowView.BoundKey;
+            if (string.IsNullOrEmpty(key)) return;
+
+            if (_model.TrySave(key, out string error))
+                SyncFilteredView();
+            else if (!string.IsNullOrEmpty(error))
+                Debug.LogWarning(error);
+        }
+
+        private void OnRowRevertClicked(RowView rowView)
+        {
+            string key = rowView.BoundKey;
+            if (string.IsNullOrEmpty(key)) return;
+
+            int entryIndex = _model.FindEntryIndex(key);
+            if (!_model.Revert(key) || entryIndex < 0) return;
+
+            rowView.SyncValue(_model.Entries[entryIndex].ValueText, isDirty: false);
+            SyncChromeState();
+        }
+
+        private void OnRowDeleteClicked(RowView rowView)
+        {
+            string key = rowView.BoundKey;
+            if (string.IsNullOrEmpty(key)) return;
+
+            if (_model.Delete(key))
+                SyncFilteredView();
+        }
+
+        private void OnSaveAllClicked()
+        {
+            _errorBuffer.Clear();
+            int savedCount = _model.SaveAll(_errorBuffer);
+
+            for (int i = 0; i < _errorBuffer.Count; i++)
+                Debug.LogWarning(_errorBuffer[i]);
+            _errorBuffer.Clear();
+
+            if (savedCount > 0)
+                SyncFilteredView();
+        }
+
+        private void OnRevertAllClicked()
+        {
+            if (_model.ModifiedCount == 0) return;
+
+            _model.RevertAll();
+            foreach (var kvp in _boundRows)
+            {
+                int entryIndex = _model.FindEntryIndex(kvp.Key);
+                if (entryIndex >= 0)
+                    kvp.Value.SyncValue(_model.Entries[entryIndex].ValueText, isDirty: false);
+            }
+
+            SyncChromeState();
+        }
+
+        private void OnDeleteAllClicked()
+        {
+            int count = _model.TotalCount;
+            if (count == 0) return;
+
+            string message = _model.HasSearch
+                ? $"This will delete ALL {count} entries, not just the filtered results.\nThis cannot be undone."
+                : $"Delete all {count} entries? This cannot be undone.";
+
+            if (!EditorUtility.DisplayDialog("Delete All PlayerPrefs", message, "Delete All", "Cancel"))
+                return;
+
+            _model.DeleteAll();
+            SyncFilteredView();
+        }
+
+        #endregion
+
+        #region Recycled Row View
+
+        private sealed class RowView
+        {
+            public readonly VisualElement Root;
+            private readonly Label _keyLabel;
+            private readonly Label _typeBadge;
+            private readonly TextField _valueField;
+            private readonly Button _jsonBtn;
+            private readonly Button _saveBtn;
+            private readonly Button _revertBtn;
+
+            private bool _isBinding;
+            private PlayerPrefsValueType _boundType = PlayerPrefsValueType.Unknown;
+
+            public string BoundKey { get; private set; }
+
+            public RowView(PlayerPrefsEditor owner)
+            {
+                Root = new VisualElement { userData = this };
+                Root.AddToClassList("ppe-row");
+
+                // Meta track: Key + Type badge
+                var meta = new VisualElement();
+                meta.AddToClassList("ppe-meta");
+
+                var keyWrap = new VisualElement();
+                keyWrap.AddToClassList("ppe-col-key");
+                _keyLabel = new Label();
+                _keyLabel.AddToClassList("ppe-key-label");
+                keyWrap.Add(_keyLabel);
+                meta.Add(keyWrap);
+
+                var typeWrap = new VisualElement();
+                typeWrap.AddToClassList("ppe-col-type");
+                _typeBadge = HorcruxControls.CreateBadge(string.Empty);
+                _typeBadge.AddToClassList("ppe-type-badge");
+                typeWrap.Add(_typeBadge);
+                meta.Add(typeWrap);
+
+                Root.Add(meta);
+
+                // Edit track: Value (+ optional JSON button) + Save / Revert / Delete
+                var edit = new VisualElement();
+                edit.AddToClassList("ppe-edit");
+
+                var valueWrap = new VisualElement();
+                valueWrap.AddToClassList("ppe-col-value");
+
+                _valueField = new TextField();
+                _valueField.AddToClassList("hx-field");
+                _valueField.AddToClassList("ppe-value-field");
+                _valueField.RegisterValueChangedCallback(evt =>
                 {
-                    if (editedValue != valueStr)
-                        inputPlayerPrefs[pair.Key] = editedValue;
-                    else
-                        inputPlayerPrefs.Remove(pair.Key);
-                }
+                    if (!_isBinding)
+                        owner.OnRowValueEdited(this, evt.newValue);
+                });
+                valueWrap.Add(_valueField);
 
-                GUI.backgroundColor = origBg;
+                _jsonBtn = HorcruxControls.CreateIconButton(
+                    "d_UnityEditor.ConsoleWindow",
+                    "{ }",
+                    "Edit JSON",
+                    () => owner.OnRowJsonClicked(this));
+                _jsonBtn.AddToClassList("ppe-json-btn");
+                _jsonBtn.style.display = DisplayStyle.None;
+                valueWrap.Add(_jsonBtn);
 
-                // JSON button — always rendered for string+json rows (stable control count)
-                if (isJson)
+                edit.Add(valueWrap);
+
+                var actions = new VisualElement();
+                actions.AddToClassList("ppe-col-actions");
+                actions.AddToClassList("ppe-row-actions");
+
+                _saveBtn = HorcruxControls.CreateIconButton(
+                    "d_SaveAs",
+                    "✓",
+                    "Save",
+                    () => owner.OnRowSaveClicked(this));
+                actions.Add(_saveBtn);
+
+                _revertBtn = HorcruxControls.CreateIconButton(
+                    "d_RotateTool",
+                    "↩",
+                    "Revert",
+                    () => owner.OnRowRevertClicked(this));
+                actions.Add(_revertBtn);
+
+                Button deleteBtn = HorcruxControls.CreateIconButton(
+                    "d_TreeEditor.Trash",
+                    "✕",
+                    "Delete",
+                    () => owner.OnRowDeleteClicked(this),
+                    danger: true);
+                actions.Add(deleteBtn);
+
+                edit.Add(actions);
+                Root.Add(edit);
+            }
+
+            public void Bind(in PlayerPrefsEntry entry, string displayValue, bool isDirty, bool isAlt)
+            {
+                _isBinding = true;
+                BoundKey = entry.Key;
+
+                Root.EnableInClassList("ppe-row--alt", isAlt);
+
+                _keyLabel.text = entry.Key;
+                _keyLabel.tooltip = entry.Key;
+
+                ApplyTypeBadge(entry.ValueType, entry.AliasType);
+
+                bool isString = entry.ValueType == PlayerPrefsValueType.String;
+                if (_valueField.multiline != isString)
                 {
-                    if (GUILayout.Button(StaticGUIContent.PrefsJsonEdit, jsonBtnWidth))
-                    {
-                        string capturedKey = pair.Key;
-                        JsonEditWindow.Open(capturedKey, displayValue, compact =>
-                        {
-                            inputPlayerPrefs[capturedKey] = compact;
-                        });
-                    }
+                    _valueField.multiline = isString;
+                    _valueField.verticalScrollerVisibility = isString ? ScrollerVisibility.Auto : ScrollerVisibility.Hidden;
+                    _valueField.EnableInClassList("ppe-value-field--multiline", isString);
                 }
+                _valueField.SetValueWithoutNotify(displayValue);
 
-                // Save / Revert — disabled when not dirty
-                GUI.enabled = isChanged;
+                _jsonBtn.style.display = entry.IsJson ? DisplayStyle.Flex : DisplayStyle.None;
 
-                GUI.backgroundColor = SaveColor;
-                if (GUILayout.Button(StaticGUIContent.PrefsSave, actionWidthOpt) && isChanged)
-                {
-                    if (Save(pair.Key, pair.Value, dirtyValue))
-                    {
-                        inputPlayerPrefs.Remove(pair.Key);
-                        PlayerPrefs.Save();
-                        playerPrefsProvider.MarkDirty();
-                    }
-                }
-
-                GUI.backgroundColor = RevertColor;
-                if (GUILayout.Button(StaticGUIContent.PrefsRevert, actionWidthOpt))
-                    inputPlayerPrefs.Remove(pair.Key);
-
-                GUI.enabled = true;
-
-                // Delete — always enabled
-                GUI.backgroundColor = StaticColor.DangerColor;
-                if (GUILayout.Button(StaticGUIContent.PrefsDelete, actionWidthOpt))
-                {
-                    inputPlayerPrefs.Remove(pair.Key);
-                    m_stringScrollPositions.Remove(pair.Key);
-                    PlayerPrefs.DeleteKey(pair.Key);
-                    PlayerPrefs.Save();
-                    playerPrefsProvider.MarkDirty();
-                }
-
-                GUI.backgroundColor = origBg;
-                EditorGUILayout.EndHorizontal();
+                ApplyDirtyState(isDirty);
+                _isBinding = false;
             }
 
-            if (visibleCount == 0)
+            public void Unbind()
             {
-                string hint = currentPairs.Count == 0
-                    ? "No PlayerPrefs found for this project."
-                    : "No entries match the search filter.";
-                EditorGUILayout.HelpBox(hint, MessageType.Info);
+                BoundKey = null;
             }
 
-            GUI.backgroundColor = origBg;
-            EditorGUILayout.EndScrollView();
-        }
-
-        private void DrawStatusBar()
-        {
-            int total = currentPairs.Count;
-            int modified = inputPlayerPrefs.Count;
-            bool hasSearch = searchField.Length > 0;
-
-            if (total != lastStatusTotal || visibleCount != lastStatusVisible
-                || modified != lastStatusModified || hasSearch != lastStatusHasSearch)
+            public void SyncValue(string value, bool isDirty)
             {
-                lastStatusTotal = total;
-                lastStatusVisible = visibleCount;
-                lastStatusModified = modified;
-                lastStatusHasSearch = hasSearch;
-
-                statusContent.text = hasSearch
-                    ? $"{visibleCount} / {total} entries"
-                    : $"{total} entries";
-                if (modified > 0)
-                    statusContent.text += $"  |  {modified} modified";
+                _isBinding = true;
+                _valueField.SetValueWithoutNotify(value ?? string.Empty);
+                ApplyDirtyState(isDirty);
+                _isBinding = false;
             }
 
-            GUILayout.BeginHorizontal(EditorStyles.toolbar);
-            GUILayout.Label(statusContent, EditorStyles.miniLabel);
-            GUILayout.EndHorizontal();
-        }
-
-        // ──────────────── Data ────────────────
-
-        private bool Save(string ppKey, object oldValue, string ppNewValue)
-        {
-            switch (oldValue)
+            public void ApplyDirtyState(bool isDirty)
             {
-                case int:
-                    if (int.TryParse(ppNewValue, out int intVal))
-                    {
-                        PlayerPrefs.SetInt(ppKey, intVal);
-                        return true;
-                    }
-                    Debug.LogWarning($"[PlayerPrefsEditor] Cannot parse \"{ppNewValue}\" as int for key \"{ppKey}\"");
-                    break;
-                case float:
-                    if (float.TryParse(ppNewValue, out float floatVal))
-                    {
-                        PlayerPrefs.SetFloat(ppKey, floatVal);
-                        return true;
-                    }
-                    Debug.LogWarning($"[PlayerPrefsEditor] Cannot parse \"{ppNewValue}\" as float for key \"{ppKey}\"");
-                    break;
-                case string:
-                    PlayerPrefs.SetString(ppKey, ppNewValue);
-                    return true;
+                Root.EnableInClassList("ppe-row--dirty", isDirty);
+                _saveBtn.SetEnabled(isDirty);
+                _saveBtn.EnableInClassList("hx-icon-btn--active", isDirty);
+                _revertBtn.SetEnabled(isDirty);
             }
-            return false;
-        }
 
-        private void SaveAll()
-        {
-            foreach (var input in inputPlayerPrefs)
+            private void ApplyTypeBadge(PlayerPrefsValueType type, string alias)
             {
-                int index = FindPairIndex(input.Key);
-                if (index >= 0 && Save(input.Key, currentPairs[index].Value, input.Value))
-                    tempKeyBuffer.Add(input.Key);
-            }
+                _typeBadge.text = alias;
+                if (_boundType == type) return;
+                _boundType = type;
 
-            if (tempKeyBuffer.Count > 0)
-            {
-                foreach (var key in tempKeyBuffer)
-                    inputPlayerPrefs.Remove(key);
-                tempKeyBuffer.Clear();
-                PlayerPrefs.Save();
-                playerPrefsProvider.MarkDirty();
+                _typeBadge.EnableInClassList("hx-badge--info", type == PlayerPrefsValueType.Int);
+                _typeBadge.EnableInClassList("hx-badge--violet", type == PlayerPrefsValueType.Float);
+                _typeBadge.EnableInClassList("hx-badge--success", type == PlayerPrefsValueType.String);
             }
         }
 
-        private void RevertAll()
-        {
-            inputPlayerPrefs.Clear();
-            m_stringScrollPositions.Clear();
-        }
-
-        private void DeleteAll()
-        {
-            for (int i = 0; i < currentPairs.Count; i++)
-                PlayerPrefs.DeleteKey(currentPairs[i].Key);
-            inputPlayerPrefs.Clear();
-            m_stringScrollPositions.Clear();
-            PlayerPrefs.Save();
-            playerPrefsProvider.MarkDirty();
-        }
-
-        private int FindPairIndex(string key)
-        {
-            return keyToIndex.TryGetValue(key, out int index) ? index : -1;
-        }
-
-        private void HandleScrollWheelBoost()
-        {
-            if (Event.current.type != EventType.ScrollWheel) return;
-            scrollPos += Event.current.delta * 20f;
-            Event.current.Use();
-        }
-
-        private void PurgeStaleDirtyEntries()
-        {
-            if (inputPlayerPrefs.Count == 0 && m_stringScrollPositions.Count == 0) return;
-
-            tempKeyBuffer.Clear();
-            foreach (var key in inputPlayerPrefs.Keys)
-            {
-                if (FindPairIndex(key) < 0)
-                    tempKeyBuffer.Add(key);
-            }
-
-            foreach (var key in m_stringScrollPositions.Keys)
-            {
-                if (FindPairIndex(key) < 0)
-                    tempKeyBuffer.Add(key);
-            }
-
-            foreach (var key in tempKeyBuffer)
-            {
-                inputPlayerPrefs.Remove(key);
-                m_stringScrollPositions.Remove(key);
-            }
-            tempKeyBuffer.Clear();
-        }
-
+        #endregion
     }
 }

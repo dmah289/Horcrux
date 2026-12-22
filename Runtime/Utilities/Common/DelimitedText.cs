@@ -20,8 +20,8 @@ namespace Horcrux.Runtime.Utilities.Common
     }
 
     /// <summary>
-    /// Splits text pasted from a sheet or saved as CSV into lines and cells. Header, comments and cell rules stay with the
-    /// caller. ReadLines knows no quotes; a downloaded CSV, whose cells may hold commas and line breaks, goes through ReadCsv.
+    /// Splits text pasted from a sheet or saved as CSV into lines and cells, and formats cells back into a CSV row.
+    /// Header, comments and cell rules stay with the caller.
     /// </summary>
     /// <remarks>Editor authoring only, like the importers that call it.</remarks>
     public static class DelimitedText
@@ -30,6 +30,8 @@ namespace Horcrux.Runtime.Utilities.Common
         private const char Comma = ',';
         private const char Quote = '"';
         private const char ByteOrderMark = (char)0xFEFF;
+
+        private static readonly char[] QuotedCharacters = { Comma, Quote, '\n', '\r' };
 
         /// <summary>
         /// Non-blank lines in source order, trailing empty cells kept. A line holding a tab splits on tabs, since a copy
@@ -113,6 +115,38 @@ namespace Horcrux.Runtime.Utilities.Common
             }
 
             return rows;
+        }
+
+        /// <summary>One comma-separated row that <see cref="ReadCsv"/> splits back into the same cells; null becomes an empty cell.</summary>
+        public static string FormatCsvRow(IEnumerable<string> cells)
+        {
+            if (cells == null) return string.Empty;
+
+            var row = new StringBuilder();
+            bool hasFirstCell = false;
+            foreach (string raw in cells)
+            {
+                if (hasFirstCell) row.Append(Comma);
+                hasFirstCell = true;
+
+                string cell = raw ?? string.Empty;
+                if (cell.IndexOfAny(QuotedCharacters) < 0)
+                {
+                    row.Append(cell);
+                    continue;
+                }
+
+                row.Append(Quote);
+                for (int i = 0; i < cell.Length; i++)
+                {
+                    if (cell[i] == Quote) row.Append(Quote);
+                    row.Append(cell[i]);
+                }
+
+                row.Append(Quote);
+            }
+
+            return row.ToString();
         }
     }
 }

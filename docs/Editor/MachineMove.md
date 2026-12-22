@@ -53,13 +53,14 @@ zip ghi không nén. Gói không khớp file nào thì bỏ qua và in ra.
 |---|---|---|
 | `scan` dòng `bỏ qua`, `chưa track` lớn | thứ git không mang | đưa vào `move.json` nếu máy mới cần và không dựng lại được |
 | `scan` memory máy có file ngoài sự thật của máy | luật, bài học nằm ở nơi máy khác không đọc | dời vào repo theo `lessons` trước khi chuyển |
+| `scan` cấu hình máy Antigravity (`~/.gemini/`) | rule máy, tên server MCP (không in bí mật) và tên plugin cục bộ | luật dự án dời vào repo; cài lại MCP/plugin trên máy mới theo `Agent/SETUP.md` |
 | `verify` `sai sha256 X` | zip hỏng khi tải lên, tải về | tải lại riêng zip đó |
 | `unpack` `ĐỎ … khác nội dung` | máy này đã có file cùng đường dẫn khác nội dung (so CRC, không chỉ cỡ); gói đó không bung | so hai bản, xoá bản thừa rồi chạy lại |
 | `unpack` `đường dẫn ra ngoài gốc` | zip có tên `..` hay tuyệt đối | không bung; zip không phải do `pack` tạo |
 
 ## Nghiệm thu
 
-`selftest` 13/13: gói, bỏ mục không có, bung, chạy lại không đổi, file cùng cỡ khác nội dung đỏ và không bị ghi đè, zip
-hỏng đỏ ở `verify` và `unpack`, tên `..` không thoát gốc, config tên sai bị từ chối. Dự án thật: 6 gói 1,07 GB tạo bằng bản
+`selftest` 17/17: gói, bỏ mục không có, bung, chạy lại không đổi, file cùng cỡ khác nội dung đỏ và không bị ghi đè, zip
+hỏng đỏ ở `verify` và `unpack`, tên `..` không thoát gốc, config tên sai bị từ chối, quét cấu hình máy Antigravity (chỉ in tên server MCP, không lộ bí mật). Dự án thật: 6 gói 1,07 GB tạo bằng bản
 tiền thân của tool `verify` khớp sha256; `unpack` trên chính máy cũ ra `ok` năm gói và đỏ đúng gói đồ thị đã dựng lại sau
 khi gói (11 file khác nội dung).

@@ -1,12 +1,13 @@
-"""Đo ngữ cảnh bộ Agent/ nạp cho agent: theo bảng chỉ dẫn (lý thuyết) và theo transcript Claude Code (thực đọc).
+"""Đo ngữ cảnh bộ Agent/ nạp cho agent: theo bảng chỉ dẫn (lý thuyết) và theo transcript Claude Code / Antigravity (thực đọc).
 
-    python -X utf8 -I context_audit.py plan
-    python -X utf8 -I context_audit.py sessions [--last N] [--transcripts <dir>]
-    python -X utf8 -I context_audit.py files    [--last N] [--transcripts <dir>]
-    python -X utf8 -I context_audit.py split    [--last N] [--transcripts <dir>]
-    python -X utf8 -I context_audit.py hooks    [--days N]
+    python -X utf8 -I context_audit.py plan     [--harness claude|agy|all] [--transcripts <dir>]
+    python -X utf8 -I context_audit.py sessions [--last N] [--harness claude|agy|all] [--transcripts <dir>]
+    python -X utf8 -I context_audit.py files    [--last N] [--harness claude|agy|all] [--transcripts <dir>]
+    python -X utf8 -I context_audit.py split    [--last N] [--harness claude|agy|all] [--transcripts <dir>]
+    python -X utf8 -I context_audit.py hooks    [--days N] [--harness claude|agy|all]
     python -X utf8 -I context_audit.py hook-time [--runs 10] [--settings .claude/settings.json]
-    python -X utf8 -I context_audit.py digest   [--session <id | file.jsonl>] [--width 160] [--show <#,#>]
+    python -X utf8 -I context_audit.py digest   [--session <id | file.jsonl>] [--harness claude|agy|all] [--width 160] [--show <#,#>]
+    python -X utf8 -I context_audit.py selftest
 
 plan      mỗi hàng bảng chỉ dẫn: nền (mọi phiên đọc) + Bắt buộc, và khi chạm hết cột Thêm khi chạm. Hàng việc tạo, sửa
           cộng hàng mọi việc tạo, sửa; cột chạm hết cộng thêm hàng ghi bài học. Hàng trỏ một mục (`tên` › Mục)
@@ -62,7 +63,15 @@ PROJECT_MEMORY = re.compile(r"/docs/agent-memory/([\w-]+)\.md$")
 SHELL_READ = re.compile(r"^\s*(cat|head|tail|sed|less|more|type|Get-Content|gc)\b")
 SHELL_PATH = re.compile(r"((?:Agent/)(?:horcrux\.md|(?:Rules|Skills)/[\w-]+/[\w-]+\.md|Memory/[\w-]+\.md)"
                         r"|docs/agent-memory/[\w-]+\.md)")
-EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
+EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit", "edit_file", "write_file"}
+AGY_META_RE = re.compile(
+    r"<(?:ADDITIONAL_METADATA|USER_SETTINGS_CHANGE|SYSTEM_MESSAGE)>.*?</(?:ADDITIONAL_METADATA|USER_SETTINGS_CHANGE|SYSTEM_MESSAGE)>",
+    re.S,
+)
+AGY_TS_HEADER = re.compile(r"^(?:Created At:[^\n]*\n)?(?:Completed At:[^\n]*\n)?")
+AGY_EXIT_RE = re.compile(r"(?:^|\n)Command exited with code (\d+)\b")
+AGY_CMD_OUT_RE = re.compile(r"Command output:\s*\n(.*)", re.S)
+PS_HERE = re.compile(r"@(['\"])\r?\n(?P<body>.*?)\r?\n\1@", re.S)
 
 
 def project_dir():
@@ -114,6 +123,31 @@ def kb(nbytes):
 
 # ---------- plan: theo bảng chỉ dẫn ----------
 
+NON_CREATE_UNITS = {"lessons", "changelog", "weekly-report", "role-learn", "build-size", "compile-check"}
+
+
+def _parse_routing_col(col, known):
+    """Tách cột bảng chỉ dẫn thành ([tên rule/skill đọc trọn], [(tên, mục) chỉ đọc một mục tra cứu])."""
+    sec_ptrs = []
+    for m in check_agent.POINTER.finditer(col):
+        name, is_ref, sec = m.group(1), bool(m.group(2)), m.group(3).strip("`")
+        if name in known and is_ref:
+            sec_ptrs.append((name, sec))
+    stripped = check_agent.POINTER.sub(lambda m: "" if (m.group(1) in known and m.group(2)) else m.group(0), col)
+    units = [n for n in re.findall(r"`([a-z-]+)`", stripped) if n in known]
+    return units, sec_ptrs
+
+
+def _ref_section_bytes(name, sec):
+    rf = check_agent.ref_file(name)
+    if not rf.exists():
+        return 0
+    for head, nbytes in check_agent.sections(check_agent.read(rf)):
+        if check_agent.section_found(sec, [head]):
+            return nbytes
+    return size(rf)
+
+
 def routing_rows():
     text = (AGENT / "horcrux.md").read_text(encoding="utf-8")
     block = text.split("## Bảng chỉ dẫn", 1)[1].split("\n## ", 1)[0]
@@ -122,33 +156,62 @@ def routing_rows():
         cols = [c.strip() for c in line.strip().strip("|").split("|")]
         if len(cols) != 3 or cols[0] in ("Loại việc", "---") or set(cols[0]) <= set("-"):
             continue
-        names = lambda col: [n for n in re.findall(r"`([a-z-]+)`", col) if n in known]
-        yield cols[0], names(cols[1]), names(cols[2])
+        m_units, m_secs = _parse_routing_col(cols[1], known)
+        e_units, e_secs = _parse_routing_col(cols[2], known)
+        yield cols[0], m_units, e_units, m_secs, e_secs
+
+
+def entry_files(project):
+    """File cửa vào dự án: ưu tiên AGENTS.md, không đếm đôi CLAUDE.md khi chỉ là cầu `@AGENTS.md`."""
+    agents_md = project / "AGENTS.md"
+    claude_md = project / "CLAUDE.md"
+    if agents_md.exists():
+        entries = [("AGENTS.md", size(agents_md))]
+        if claude_md.exists():
+            try:
+                lines = [ln.strip() for ln in claude_md.read_text(encoding="utf-8-sig").splitlines() if ln.strip()]
+            except OSError:
+                lines = []
+            is_bridge = bool(lines) and any(ln == "@AGENTS.md" for ln in lines) and all(ln.startswith("@") for ln in lines)
+            if not is_bridge:
+                entries.append(("CLAUDE.md", size(claude_md)))
+        return entries
+    return [("CLAUDE.md", size(claude_md))]
 
 
 def cmd_plan(args):
     project = project_dir()
-    ratio = calibrate(transcript_files(args.transcripts, project, 30))[0]
+    harness = getattr(args, "harness", "all")
+    ratio = calibrate(transcript_files(args.transcripts, project, 30, harness))[0]
     base = base_files(project)
-    claude_md = project / "CLAUDE.md"
-    nb = sum(size(f) for f in base) + size(claude_md)
+    entries = entry_files(project)
+    nb = sum(size(f) for f in base) + sum(n for _, n in entries)
     print(f"tỉ lệ {ratio:.2f} byte/token")
-    print(f"nền {kb(nb)} ≈ {tok(nb, ratio)}: CLAUDE.md {kb(size(claude_md))} · " +
+    entry_str = " · ".join(f"{name} {kb(n)}" for name, n in entries)
+    print(f"nền {kb(nb)} ≈ {tok(nb, ratio)}: {entry_str} · " +
           " · ".join(f"{file_key(f, project)} {kb(size(f))}" for f in base))
     print(f"\n{'loại việc':52} {'bắt buộc':>22} {'chạm hết':>22}")
     seen_base = {f.resolve() for f in base}
     rows = list(routing_rows())
-    # Việc tạo, sửa có điều đáng ghi thì cuối việc đọc thêm hàng "Ghi bài học": tính vào cột chạm hết.
-    lesson = next((m for t, m, _ in rows if t.startswith("Ghi bài học")), [])
-    for task, must, extra in rows:
-        if must == check_agent.WORK:
+    # Việc làm có điều đáng ghi thì cuối việc đọc thêm hàng "Ghi bài học": tính vào cột chạm hết.
+    lesson = next((m for t, m, *_ in rows if t.startswith("Ghi bài học")), [])
+    wf_only = getattr(check_agent, "WORKFLOW", ["workflow"])
+    for task, must, extra, m_secs, e_secs in rows:
+        if (must in (wf_only, ["reuse-gate"], check_agent.WORK)) and not m_secs:
             continue
         if not task.startswith("Hỏi, đọc"):
-            must, extra = check_agent.WORK + must, extra + lesson
-        def load(names):
-            fs = {f.resolve() for n in names for f in unit_files(n, project) if f.exists()} - seen_base
-            return sum(size(f) for f in fs)
-        m, e = nb + load(must), nb + load(must + extra)
+            no_create = (not must and bool(m_secs) and all(n == "workflow" for n, _ in m_secs)) or (
+                bool(must) and not m_secs and set(must) <= NON_CREATE_UNITS)
+            base_work = wf_only if no_create else check_agent.WORK
+            must, extra = base_work + must, extra + lesson
+
+        def load(names, secs):
+            unit_set = set(names)
+            fs = {f.resolve() for n in unit_set for f in unit_files(n, project) if f.exists()} - seen_base
+            sec_bytes = sum(_ref_section_bytes(n, s) for n, s in dict.fromkeys(secs) if n not in unit_set)
+            return sum(size(f) for f in fs) + sec_bytes
+
+        m, e = nb + load(must, m_secs), nb + load(must + extra, m_secs + e_secs)
         label = task if len(task) <= 50 else task[:49] + "…"
         print(f"{label:52} {kb(m):>9} ≈{tok(m, ratio):>11} {kb(e):>9} ≈{tok(e, ratio):>11}")
     return 0
@@ -160,10 +223,220 @@ def transcript_dir(project):
     return pathlib.Path.home() / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(project.resolve()))
 
 
-def transcript_files(override, project, last):
-    d = pathlib.Path(override) if override else transcript_dir(project)
-    files = sorted(d.glob("*.jsonl"), key=lambda p: p.stat().st_mtime, reverse=True)
+def session_id_of(path):
+    """Định danh ngắn cho phiên: Claude lấy tên file, Antigravity lấy thư mục conversationId trong brain/."""
+    if path.stem in ("transcript", "transcript_full"):
+        if path.parent.name == "logs" and path.parent.parent.name == ".system_generated":
+            return path.parent.parent.parent.name
+        return path.parent.name
+    return path.stem
+
+
+def detect_format(path):
+    """Nhận diện định dạng transcript: 'agy' (Antigravity step JSONL) hoặc 'claude' (Claude Code JSONL)."""
+    try:
+        with path.open(encoding="utf-8") as f:
+            seen = 0
+            for line in f:
+                if not line.strip():
+                    continue
+                seen += 1
+                try:
+                    d = json.loads(line)
+                except ValueError:
+                    if seen >= 15:
+                        break
+                    continue
+                if isinstance(d, dict):
+                    t = d.get("type")
+                    if "step_index" in d or t in ("USER_INPUT", "PLANNER_RESPONSE", "GENERIC",
+                                                  "SYSTEM_MESSAGE", "ERROR_MESSAGE", "CHECKPOINT"):
+                        return "agy"
+                    if t in ("user", "assistant", "system", "custom-title", "progress", "summary") or "message" in d:
+                        return "claude"
+                if seen >= 15:
+                    break
+    except OSError:
+        pass
+    return "agy" if getattr(path, "name", "") in ("transcript.jsonl", "transcript_full.jsonl") else "claude"
+
+
+def _safe_mtime(p):
+    try:
+        return p.stat().st_mtime
+    except OSError:
+        return 0.0
+
+
+def agy_sessions_index(project):
+    """Đọc Library/HorcruxVerify/agy-sessions.json → {conversationId: (transcriptPath, rootId)}."""
+    idx = project / "Library" / "HorcruxVerify" / "agy-sessions.json"
+    try:
+        raw = json.loads(idx.read_text(encoding="utf-8")) if idx.exists() else {}
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    out = {}
+    for sid, val in raw.items():
+        if isinstance(val, str) and val:
+            out[sid] = (val, "")
+        elif isinstance(val, dict) and val.get("transcript"):
+            out[sid] = (str(val["transcript"]), str(val.get("root") or ""))
+    return out
+
+
+def claude_transcript_files(project, last):
+    d = transcript_dir(project)
+    try:
+        files = list(d.glob("*.jsonl"))
+    except OSError:
+        return []
+    files.sort(key=_safe_mtime, reverse=True)
     return files[:last]
+
+
+def _prefer_compact_transcript(p):
+    """Nếu trỏ vào `transcript_full.jsonl` mà bên cạnh có `transcript.jsonl`, ưu tiên bản gọn (`parse_agy` tự bù khi cắt)."""
+    if p.name == "transcript_full.jsonl":
+        sib = p.with_name("transcript.jsonl")
+        try:
+            if sib.is_file():
+                return sib
+        except OSError:
+            pass
+    return p
+
+
+def agy_transcript_files(project, last, extra_paths=None):
+    by_sid, found = {}, []
+
+    def add(p, sid_hint=""):
+        p = _prefer_compact_transcript(p)
+        try:
+            if not p.is_file():
+                return
+            sid = sid_hint or session_id_of(p)
+        except OSError:
+            return
+        prev = by_sid.get(sid)
+        if prev is None:
+            by_sid[sid] = p
+            found.append(p)
+        elif prev.name == "transcript_full.jsonl" and p.name == "transcript.jsonl":
+            idx = found.index(prev)
+            found[idx] = p
+            by_sid[sid] = p
+
+    for sid, (tpath, root_id) in agy_sessions_index(project).items():
+        if root_id and root_id != sid:
+            continue  # subagent được tính riêng qua subagent_reads()
+        add(pathlib.Path(tpath), sid)
+
+    for ep in extra_paths or ():
+        add(pathlib.Path(ep))
+
+    cid = os.environ.get("ANTIGRAVITY_CONVERSATION_ID")
+    if cid:
+        home = pathlib.Path.home()
+        for app in ("antigravity", "antigravity-cli"):
+            logs = home / ".gemini" / app / "brain" / cid / ".system_generated" / "logs"
+            for name in ("transcript.jsonl", "transcript_full.jsonl"):
+                cand = logs / name
+                add(cand, cid)
+                if by_sid.get(cid) == cand:
+                    break
+
+    found.sort(key=_safe_mtime, reverse=True)
+    return found[:last]
+
+
+def transcript_files(override, project, last, harness="all"):
+    if override:
+        d = pathlib.Path(override)
+        files = []
+        for pat in ("*.jsonl", "*/.system_generated/logs/transcript*.jsonl"):
+            try:
+                files.extend(d.glob(pat))
+            except OSError:
+                continue
+        files = [f for f in files if not (f.name == "transcript_full.jsonl" and f.with_name("transcript.jsonl").is_file())]
+        seen, uniq = set(), []
+        for f in files:
+            try:
+                key = str(f.resolve()).lower() if os.name == "nt" else str(f.resolve())
+            except OSError:
+                key = str(f)
+            if key not in seen:
+                seen.add(key)
+                uniq.append(f)
+        if harness != "all":
+            uniq = [f for f in uniq if detect_format(f) == harness]
+        uniq.sort(key=_safe_mtime, reverse=True)
+        return uniq[:last]
+    files = []
+    if harness in ("claude", "all"):
+        files += claude_transcript_files(project, last)
+    if harness in ("agy", "all"):
+        files += agy_transcript_files(project, last)
+    seen, uniq = set(), []
+    for f in files:
+        try:
+            key = str(f.resolve()).lower() if os.name == "nt" else str(f.resolve())
+        except OSError:
+            key = str(f)
+        if key not in seen:
+            seen.add(key)
+            uniq.append(f)
+    uniq.sort(key=_safe_mtime, reverse=True)
+    return uniq[:last]
+
+
+def _decode_arg(val):
+    """Giải mã giá trị arg đã JSON-encode thành chuỗi trong transcript.jsonl của Antigravity."""
+    if not isinstance(val, str):
+        return val
+    s = val.strip()
+    if (len(s) >= 2 and s[0] == '"' and s[-1] == '"') or s[:1] in ("{", "[") or s in ("true", "false", "null") or re.fullmatch(r"-?\d+(?:\.\d+)?", s):
+        try:
+            return json.loads(s)
+        except ValueError:
+            return val
+    return val
+
+
+def _decode_args(raw):
+    return {k: _decode_arg(v) for k, v in raw.items()} if isinstance(raw, dict) else {}
+
+
+def _clean_agy_user(content):
+    text = AGY_META_RE.sub("", str(content or ""))
+    text = re.sub(r"</?USER_REQUEST>", "", text)
+    return " ".join(text.split())
+
+
+def _full_step_contents(path):
+    """Đọc lười sibling `transcript_full.jsonl` khi `transcript.jsonl` cắt `content`."""
+    if getattr(path, "name", "") == "transcript_full.jsonl":
+        return {}
+    full = path.with_name("transcript_full.jsonl")
+    out = {}
+    try:
+        if not full.is_file():
+            return {}
+        with full.open(encoding="utf-8") as f:
+            for line in f:
+                if not line.strip():
+                    continue
+                try:
+                    d = json.loads(line)
+                except ValueError:
+                    continue
+                if "step_index" in d and "content" in d:
+                    out[d["step_index"]] = d.get("content") or ""
+    except OSError:
+        return {}
+    return out
 
 
 def result_text(c):
@@ -251,20 +524,138 @@ def parse(path):
         if n >= 8000 and delta > 0:
             samples.append(n / delta)
     return {"title": title, "date": date, "peak": peak, "first": first, "last": last, "events": events, "samples": samples,
-            "ctx": [total_in(m["usage"]) for m in msgs if total_in(m["usage"])]}
+            "ctx": [total_in(m["usage"]) for m in msgs if total_in(m["usage"])], "harness": "claude"}
+
+
+def parse_agy(path):
+    """Transcript Antigravity → cùng cấu trúc với `parse(path)`, giải mã args JSON-encoded và bù content từ transcript_full."""
+    events, title, date, peak, first, last = [], "", "", 0, 0, 0
+    turns, pending_meta, results, order = [], {}, {}, []
+    queue = collections.deque()
+    full_map = None
+    next_id = 0
+    with path.open(encoding="utf-8") as f:
+        for line in f:
+            if not line.strip():
+                continue
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            t = d.get("type")
+            if t == "USER_INPUT":
+                date = date or str(d.get("created_at") or "")[:10]
+                if not title:
+                    title = _clean_agy_user(d.get("content", ""))[:60]
+                queue.clear()
+            elif t == "CHECKPOINT":
+                order.append(("compact", None))
+                queue.clear()
+            elif t == "PLANNER_RESPONSE":
+                date = date or str(d.get("created_at") or "")[:10]
+                queue.clear()
+                in_tok = int(d.get("input_tokens") or 0) + int(d.get("cache_read_tokens") or 0)
+                out_tok = int(d.get("output_tokens") or 0)
+                if in_tok:
+                    peak, last = max(peak, in_tok), in_tok
+                    first = first or last
+                turn_calls = []
+                for tc in d.get("tool_calls") or []:
+                    next_id += 1
+                    cid = f"agy-{next_id}"
+                    name = tc.get("name", "")
+                    cargs = _decode_args(tc.get("args"))
+                    queue.append((cid, name, cargs))
+                    turn_calls.append((cid, name, cargs))
+                    if name == "read_file":
+                        fp = str(cargs.get("Path") or cargs.get("file_path") or "")
+                        k = key_of(fp)
+                        whole = not any(cargs.get(fld) is not None and cargs.get(fld) != ""
+                                        for fld in ("StartLine", "EndLine", "ByteOffset"))
+                        pending_meta[cid] = ("read", k, whole, fp)
+                        order.append(("tool", cid))
+                    elif name == "run_command":
+                        cmd = str(cargs.get("CommandLine") or cargs.get("command") or "")
+                        if SHELL_READ.search(cmd):
+                            keys = [k for k in (key_of(f"/{AGENT.parent.name}/{p}" if p.startswith("Agent/") else "/" + p)
+                                                for p in SHELL_PATH.findall(cmd))
+                                    if k and (k.startswith("proj:") or (AGENT / k).exists())]
+                            if keys:
+                                pending_meta[cid] = ("shell", keys, True, "")
+                                order.append(("tool", cid))
+                    elif name in EDIT_TOOLS:
+                        order.append(("edit", None))
+                turns.append({"ctx": in_tok, "out": out_tok, "calls": turn_calls})
+            elif t == "GENERIC" and d.get("source") != "SYSTEM":
+                if queue:
+                    cid, _, _ = queue.popleft()
+                    content = d.get("content") or ""
+                    if "content" in (d.get("truncated_fields") or []):
+                        if full_map is None:
+                            full_map = _full_step_contents(path)
+                        content = full_map.get(d.get("step_index"), content)
+                    results[cid] = len(str(content).encode("utf-8"))
+    for kind, tid in order:
+        if kind != "tool":
+            events.append((kind,))
+            continue
+        what, k, whole, _ = pending_meta[tid]
+        n = results.get(tid, 0)
+        for key in (k if what == "shell" else [k]):
+            if key:
+                events.append(("read", key, n // (len(k) if what == "shell" else 1), whole))
+    samples = []
+    for a, b in zip(turns, turns[1:]):
+        if len(a["calls"]) != 1 or a["calls"][0][1] != "read_file" or not a["ctx"] or not b["ctx"]:
+            continue
+        cid, _, cargs = a["calls"][0]
+        fp = str(cargs.get("Path") or cargs.get("file_path") or "")
+        if not fp.endswith(".md"):
+            continue
+        n = results.get(cid, 0)
+        delta = b["ctx"] - a["ctx"] - a["out"]
+        if n >= 8000 and delta > 0:
+            samples.append(n / delta)
+    return {"title": title, "date": date, "peak": peak, "first": first, "last": last, "events": events, "samples": samples,
+            "ctx": [t["ctx"] for t in turns if t["ctx"]], "harness": "agy"}
+
+
+def parse_any(path):
+    return parse_agy(path) if detect_format(path) == "agy" else parse(path)
 
 
 def calibrate(files):
     samples = []
     for f in files:
-        samples += parse(f)["samples"]
+        try:
+            samples += parse_any(f)["samples"]
+        except OSError:
+            continue
     return (statistics.median(samples) if len(samples) >= 3 else DEFAULT_RATIO), len(samples)
 
 
-def subagent_reads(session):
+def subagent_reads(session, project=None):
     total = 0
-    for f in (session.with_suffix("") / "subagents").glob("*.jsonl"):
-        total += sum(e[2] for e in parse(f)["events"] if e[0] == "read")
+    if detect_format(session) == "agy":
+        if project is None:
+            return 0
+        sid = session_id_of(session)
+        for sub_id, (tpath, root_id) in agy_sessions_index(project).items():
+            if root_id == sid and sub_id != sid:
+                try:
+                    total += sum(e[2] for e in parse_agy(pathlib.Path(tpath))["events"] if e[0] == "read")
+                except OSError:
+                    continue
+        return total
+    try:
+        subs = list((session.with_suffix("") / "subagents").glob("*.jsonl"))
+    except OSError:
+        return 0
+    for f in subs:
+        try:
+            total += sum(e[2] for e in parse(f)["events"] if e[0] == "read")
+        except OSError:
+            continue
     return total
 
 
@@ -284,18 +675,24 @@ def audit(info, base_keys):
 
 def cmd_sessions(args):
     project = project_dir()
-    files = transcript_files(args.transcripts, project, args.last)
+    harness = getattr(args, "harness", "all")
+    files = transcript_files(args.transcripts, project, args.last, harness)
     if not files:
-        print("không có transcript ở", transcript_dir(project))
+        where = (project / "Library" / "HorcruxVerify" / "agy-sessions.json") if harness == "agy" else transcript_dir(project)
+        print("không có transcript ở", where)
         return 1
     ratio, n = calibrate(files)
     base_keys = {file_key(f, project) for f in base_files(project)}
     print(f"tỉ lệ {ratio:.2f} byte/token ({n} mẫu{'' if n >= 3 else ', dùng mặc định'}) · nền: {len(base_keys)} file")
     for f in files:
-        info = parse(f)
+        try:
+            info = parse_any(f)
+        except OSError:
+            continue
         a = audit(info, base_keys)
-        sub = subagent_reads(f)
-        title = (info["title"] or f.stem[:8])[:40]
+        sub = subagent_reads(f, project)
+        tag = f"[{info.get('harness', 'claude')}] " if harness == "all" else ""
+        title = (tag + (info["title"] or session_id_of(f)[:8]))[:40]
         share = (f" / context sàn {info['first'] / 1000:.0f}k · cuối {info['last'] / 1000:.0f}k · đỉnh {info['peak'] / 1000:.0f}k"
                  if info["peak"] else "")
         if a["missing"] is None:
@@ -313,13 +710,18 @@ def cmd_sessions(args):
 
 def cmd_files(args):
     project = project_dir()
-    files = transcript_files(args.transcripts, project, args.last)
+    harness = getattr(args, "harness", "all")
+    files = transcript_files(args.transcripts, project, args.last, harness)
     sessions, total = collections.Counter(), collections.Counter()
     for f in files:
-        for e in parse(f)["events"]:
+        try:
+            events = parse_any(f)["events"]
+        except OSError:
+            continue
+        for e in events:
             if e[0] == "read":
                 total[e[1]] += e[2]
-        sessions.update({e[1] for e in parse(f)["events"] if e[0] == "read"})
+        sessions.update({e[1] for e in events if e[0] == "read"})
     print(f"{len(files)} phiên gần nhất")
     print(f"{'file':42} {'cỡ hiện tại':>11} {'số phiên':>9} {'tổng đọc':>10}")
     existing = {file_key(p, project) for p in check_agent.all_files() if p.suffix == ".md"}
@@ -336,9 +738,18 @@ RELOAD = ((25_000, 5), (50_000, 10))  # (token nạp lại: luật, brief, code;
 
 def cmd_split(args):
     project = project_dir()
-    sessions = [c for c in (parse(f)["ctx"] for f in transcript_files(args.transcripts, project, args.last)) if len(c) > 1]
+    harness = getattr(args, "harness", "all")
+    sessions = []
+    for f in transcript_files(args.transcripts, project, args.last, harness):
+        try:
+            c = parse_any(f)["ctx"]
+        except OSError:
+            continue
+        if len(c) > 1:
+            sessions.append(c)
     if not sessions:
-        print("không có transcript ở", transcript_dir(project))
+        where = (project / "Library" / "HorcruxVerify" / "agy-sessions.json") if harness == "agy" else transcript_dir(project)
+        print("không có transcript ở", where)
         return 1
     real = sum(map(sum, sessions))
     floor = statistics.median(c[0] for c in sessions)
@@ -369,8 +780,11 @@ def cmd_hooks(args):
     if not log.exists():
         print("chưa có", log)
         return 0
+    harness = getattr(args, "harness", "all")
     since = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(time.time() - args.days * 86400))
     count, sessions, last = collections.Counter(), collections.defaultdict(set), {}
+    by_harness = collections.defaultdict(collections.Counter)
+    totals_h = collections.Counter()
     for line in log.read_text(encoding="utf-8").splitlines():
         try:
             e = json.loads(line)
@@ -378,13 +792,22 @@ def cmd_hooks(args):
             continue
         if e.get("t", "") < since:
             continue
-        count[e["rule"]] += 1
-        sessions[e["rule"]].add(e.get("session"))
-        last[e["rule"]] = e
-    print(f"{args.days} ngày qua")
-    print(f"{'luật':22} {'lần':>5} {'phiên':>6}  lần cuối")
+        h = "agy" if e.get("harness") in ("antigravity", "agy") else "claude"
+        if harness != "all" and h != harness:
+            continue
+        rule = e.get("rule", "?")
+        count[rule] += 1
+        by_harness[rule][h] += 1
+        totals_h[h] += 1
+        sessions[rule].add(e.get("session"))
+        last[rule] = e
+    h_note = f" (claude:{totals_h['claude']} · agy:{totals_h['agy']})" if totals_h["agy"] else ""
+    print(f"{args.days} ngày qua{h_note}")
+    print(f"{'luật':22} {'lần':>5} {'phiên':>6}  {'harness':11}  lần cuối")
     for rule, n in count.most_common():
-        print(f"{rule:22} {n:>5} {len(sessions[rule]):>6}  {last[rule]['t']} {last[rule].get('detail', '')[:60]}")
+        bh = by_harness[rule]
+        hcol = f"c:{bh['claude']} a:{bh['agy']}" if (bh["claude"] and bh["agy"]) else ("agy" if bh["agy"] else "claude")
+        print(f"{rule:22} {n:>5} {len(sessions[rule]):>6}  {hcol:11}  {last[rule]['t']} {last[rule].get('detail', '')[:60]}")
     return 0
 
 
@@ -442,7 +865,8 @@ def cmd_hook_time(args):
     return 0
 
 
-def cmd_selftest(_args):
+def selftest_hook_time():
+    """Ca của hook-time; trả danh sách ca đỏ cho `cmd_selftest`."""
     import tempfile
     fails = []
     with tempfile.TemporaryDirectory() as d:
@@ -468,8 +892,7 @@ def cmd_selftest(_args):
             print(("ok   " if ok else "FAIL ") + name)
             if not ok:
                 fails.append(name)
-    print(f"context_audit selftest: {'xanh' if not fails else f'đỏ {len(fails)}'}")
-    return 1 if fails else 0
+    return fails
 
 
 # ---------- digest: nguyên liệu cho bước quét cuối chat ----------
@@ -521,18 +944,168 @@ def signature(line):
     return line[:160]
 
 
+def _inside_project(target, project):
+    try:
+        tp = pathlib.Path(target).resolve()
+        pp = project.resolve()
+        tp.relative_to(pp)
+        return True
+    except (OSError, ValueError):
+        t_norm = str(pathlib.Path(target)).replace("\\", "/")
+        p_norm = str(project).replace("\\", "/")
+        if os.name == "nt":
+            t_norm, p_norm = t_norm.lower(), p_norm.lower()
+        return t_norm == p_norm or t_norm.startswith(p_norm.rstrip("/") + "/")
+
+
+def error_of_agy(text, exit_code=None, error_field=None):
+    """Dòng lỗi của một bước GENERIC Antigravity."""
+    body = AGY_TS_HEADER.sub("", str(text or "")).lstrip()
+    code = exit_code
+    if code is None:
+        m = AGY_EXIT_RE.search(body)
+        if m:
+            code = int(m.group(1))
+    if code is not None and code != 0:
+        om = AGY_CMD_OUT_RE.search(body)
+        chunk = om.group(1) if om else body
+        rest = [ln.strip() for ln in chunk.splitlines()
+                if ln.strip() and not ln.startswith(("Shell cwd was reset", "Command exited with code",
+                                                     "The tool's output was truncated", "Here is a preview"))]
+        flagged = [ln for ln in rest if ERROR_WORD.search(ln)]
+        return f"exit {code}: " + (flagged[-1] if flagged else rest[-1] if rest else "")
+    if error_field:
+        return str(error_field).splitlines()[0]
+    return error_of(body)
+
+
+def _print_digest(label, compacts, users, errors, scripts, shown, args):
+    if shown is not None:
+        for i, kind, name, body in shown:
+            print(f"=== #{i} {kind} {name}\n{body[:SHOW_CHARS]}\n")
+        return 0
+    print(f"phiên {label} · {compacts} lần compact")
+    print(f"\nlời developer ({len(users)}):")
+    for i, text in users:
+        print(f"  #{i} {text[:args.width]}")
+    print(f"\nlỗi công cụ ({sum(v[0] for v in errors.values())}, {len(errors)} dấu hiệu; lặp ≥ 2 trước):")
+    for (tool, _), (n, first, sample) in sorted(errors.items(), key=lambda kv: (-kv[1][0], kv[1][1])):
+        print(f"  ×{n} {tool} #{first}: {sample[:args.width]}")
+    seen = set()
+    print("\nscript tạm (viết ngoài dự án, heredoc, eval_file):")
+    for i, how, target, first in scripts:
+        if (how, target) in seen:
+            continue
+        seen.add((how, target))
+        print(f"  #{i} {how} {target}" + (f" — {first[:args.width // 2]}" if first else ""))
+    return 0
+
+
+def digest_agy(path, project, args):
+    users, errors, scripts, compacts, idx = [], {}, [], 0, 0
+    show = {int(x) for x in args.show.split(",")} if args.show else set()
+    shown = []
+    queue = collections.deque()
+    full_map = None
+    with path.open(encoding="utf-8") as f:
+        for line in f:
+            if not line.strip():
+                continue
+            try:
+                o = json.loads(line)
+            except ValueError:
+                continue
+            t = o.get("type")
+            if t == "CHECKPOINT":
+                compacts += 1
+                queue.clear()
+            elif t == "USER_INPUT":
+                queue.clear()
+                idx += 1
+                text = _clean_agy_user(o.get("content", ""))
+                if idx in show:
+                    shown.append((idx, "user", "", text))
+                if text and not text.startswith(NOT_SPEECH) and text not in (u for _, u in users):
+                    users.append((idx, text))
+            elif t == "PLANNER_RESPONSE":
+                queue.clear()
+                for tc in o.get("tool_calls") or []:
+                    idx += 1
+                    name = tc.get("name", "?")
+                    cargs = _decode_args(tc.get("args"))
+                    queue.append((idx, name, cargs))
+                    if idx in show:
+                        body = cargs.get("CommandLine") or cargs.get("Content") or json.dumps(cargs, ensure_ascii=False)
+                        shown.append((idx, "tool_use", name, str(body)))
+                    target = str(cargs.get("Path") or cargs.get("file_path") or cargs.get("file") or "")
+                    if name == "write_file" and target and not _inside_project(target, project):
+                        first = str(cargs.get("Content") or "").lstrip().splitlines()[:1]
+                        scripts.append((idx, "write_file", target, first[0] if first else ""))
+                    elif "eval_file" in name or (name == "call_mcp_tool" and "eval_file" in str(cargs.get("ToolName", ""))):
+                        scripts.append((idx, "eval_file", target or str(cargs.get("Arguments", "")), ""))
+                    elif name == "run_command":
+                        cmd = str(cargs.get("CommandLine") or "")
+                        m = HEREDOC.search(cmd) or PS_HERE.search(cmd)
+                        body = [ln for ln in (m.group("body").splitlines() if m else []) if ln.strip()]
+                        if len(body) >= HEREDOC_LINES:
+                            fname = m.groupdict().get("file") if m else None
+                            scripts.append((idx, "heredoc", fname or f"(chạy thẳng) {body[0].strip()[:60]}", body[0].strip()))
+            elif t == "GENERIC" and o.get("source") != "SYSTEM":
+                idx += 1
+                _, tool_name, _ = queue.popleft() if queue else (0, "?", {})
+                content = o.get("content") or ""
+                if "content" in (o.get("truncated_fields") or []):
+                    if full_map is None:
+                        full_map = _full_step_contents(path)
+                    content = full_map.get(o.get("step_index"), content)
+                if idx in show:
+                    shown.append((idx, "tool_result", tool_name, str(content)))
+                err = error_of_agy(content, exit_code=o.get("exit_code"), error_field=o.get("error"))
+                if tool_name == "ask_question" and err is None:
+                    stripped = AGY_TS_HEADER.sub("", str(content))
+                    answer = "[hỏi] " + " ".join(ANSWER_WRAP.sub("", stripped).split())
+                    if answer != "[hỏi] " and answer not in (u for _, u in users):
+                        users.append((idx, answer))
+                if err is not None:
+                    key = (tool_name, signature(err))
+                    hit = errors.setdefault(key, [0, idx, err])
+                    hit[0] += 1
+    return _print_digest(session_id_of(path), compacts, users, errors, scripts, shown if show else None, args)
+
+
+def _can_read_file(path):
+    try:
+        with path.open("rb"):
+            return True
+    except OSError:
+        return False
+
+
+def _pick_digest_transcript(files, session=None):
+    """Chọn transcript khớp `session` (hoặc bản đọc được mới nhất khi không truyền `session`, bỏ qua file bị sandbox chặn)."""
+    if session:
+        return next((f for f in files if f.stem.startswith(session) or session_id_of(f).startswith(session)), None)
+    return next((f for f in files if _can_read_file(f)), None)
+
+
 def cmd_digest(args):
     """Một phiên → lời developer, lỗi công cụ gộp theo dấu hiệu, script tạm đã viết hay chạy. Đọc để chưng cất
     (`workflow` › Bàn giao): lỗi lặp là ứng viên memory, script tạm là ứng viên công cụ, lời developer là thứ đã chốt hay sửa."""
     project = project_dir()
+    harness = getattr(args, "harness", "all")
     if args.session and os.path.isfile(args.session):
         path = pathlib.Path(args.session)
     else:
-        files = transcript_files(args.transcripts, project, 200)
-        path = next((f for f in files if not args.session or f.stem.startswith(args.session)), None)
+        files = transcript_files(args.transcripts, project, 200, harness)
+        path = _pick_digest_transcript(files, args.session)
         if path is None:
-            print("không thấy transcript")
+            print("không thấy transcript đọc được")
             return 1
+    if not _can_read_file(path):
+        print(f"không đọc được transcript: {path}")
+        return 1
+    if detect_format(path) == "agy":
+        return digest_agy(path, project, args)
     names, users, errors, scripts, compacts, idx = {}, [], {}, [], 0, 0
     show = {int(x) for x in args.show.split(",")} if args.show else set()
     shown = []
@@ -566,7 +1139,7 @@ def cmd_digest(args):
                 names[c.get("id")] = c.get("name", "?")
                 inp = c.get("input") or {}
                 target = inp.get("file_path") or inp.get("file") or ""
-                if c.get("name") == "Write" and target and not str(pathlib.Path(target)).startswith(str(project)):
+                if c.get("name") == "Write" and target and not _inside_project(target, project):
                     first = (inp.get("content") or "").lstrip().splitlines()[:1]
                     scripts.append((idx, "Write", target, first[0] if first else ""))
                 elif "eval_file" in c.get("name", ""):
@@ -588,24 +1161,251 @@ def cmd_digest(args):
                     key = (names.get(c.get("tool_use_id"), "?"), signature(err))
                     hit = errors.setdefault(key, [0, idx, err])
                     hit[0] += 1
-    if show:
-        for i, kind, name, body in shown:
-            print(f"=== #{i} {kind} {name}\n{body[:SHOW_CHARS]}\n")
-        return 0
-    print(f"phiên {path.stem} · {compacts} lần compact")
-    print(f"\nlời developer ({len(users)}):")
-    for i, text in users:
-        print(f"  #{i} {text[:args.width]}")
-    print(f"\nlỗi công cụ ({sum(v[0] for v in errors.values())}, {len(errors)} dấu hiệu; lặp ≥ 2 trước):")
-    for (tool, _), (n, first, sample) in sorted(errors.items(), key=lambda kv: (-kv[1][0], kv[1][1])):
-        print(f"  ×{n} {tool} #{first}: {sample[:args.width]}")
-    seen = set()
-    print("\nscript tạm (viết ngoài dự án, heredoc, eval_file):")
-    for i, how, target, first in scripts:
-        if (how, target) in seen:
-            continue
-        seen.add((how, target))
-        print(f"  #{i} {how} {target}" + (f" — {first[:args.width // 2]}" if first else ""))
+    return _print_digest(path.stem, compacts, users, errors, scripts, shown if show else None, args)
+
+
+def cmd_selftest(args):
+    """Tự kiểm bộ phân tích transcript Claude + Antigravity, AGENTS.md plan base, hook-log hỗn hợp và PermissionError."""
+    import contextlib
+    import io
+    import tempfile
+
+    fails = []
+
+    def check(cond, msg):
+        if not cond:
+            fails.append(msg)
+
+    with tempfile.TemporaryDirectory() as td:
+        root = pathlib.Path(td)
+        proj = root / "Proj"
+        (proj / "Assets" / "Horcrux" / "Agent").mkdir(parents=True)
+        (proj / "Library" / "HorcruxVerify").mkdir(parents=True)
+        (proj / "AGENTS.md").write_text("# Entry\n" + "x" * 2048, encoding="utf-8")
+        (proj / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8")
+
+        # 1. Fixture Claude transcript
+        c_dir = root / "claude"
+        c_dir.mkdir()
+        c_path = c_dir / "claude-sess-1.jsonl"
+        horcrux_p = str(AGENT / "horcrux.md")
+        wf_p = str(AGENT / "Rules" / "workflow" / "RULE.md")
+        c_lines = [
+            {"type": "custom-title", "customTitle": "Claude test session"},
+            {"type": "user", "message": {"role": "user", "content": "Sửa bug jump"}},
+            {"type": "assistant", "timestamp": "2026-12-20T10:00:00Z", "message": {
+                "id": "m1", "usage": {"input_tokens": 10000, "cache_creation_input_tokens": 0,
+                                      "cache_read_input_tokens": 0, "output_tokens": 200},
+                "content": [
+                    {"type": "tool_use", "id": "t1", "name": "Read", "input": {"file_path": horcrux_p}},
+                    {"type": "tool_use", "id": "t2", "name": "Read", "input": {"file_path": wf_p, "offset": 1, "limit": 20}},
+                ]}},
+            {"type": "user", "message": {"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": "t1", "content": "H" * 9000},
+                {"type": "tool_result", "tool_use_id": "t2", "content": "W" * 500},
+            ]}},
+            {"type": "assistant", "timestamp": "2026-12-20T10:01:00Z", "message": {
+                "id": "m2", "usage": {"input_tokens": 14000, "cache_creation_input_tokens": 0,
+                                      "cache_read_input_tokens": 0, "output_tokens": 100},
+                "content": [
+                    {"type": "tool_use", "id": "t3", "name": "Edit", "input": {"file_path": str(proj / "Assets/A.cs")}},
+                    {"type": "tool_use", "id": "t4", "name": "AskUserQuestion", "input": {"question": "A hay B?"}},
+                ]}},
+            {"type": "user", "message": {"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": "t3", "content": "OK"},
+                {"type": "tool_result", "tool_use_id": "t4", "content": "Your questions have been answered: Chọn A"},
+            ]}},
+            {"type": "system", "subtype": "compact_boundary"},
+        ]
+        c_path.write_text("\n".join(json.dumps(x) for x in c_lines) + "\n", encoding="utf-8")
+
+        # 2. Fixture Antigravity transcript (compact + sibling transcript_full.jsonl)
+        agy_conv = "agy-conv-1234"
+        agy_logs = root / "brain" / agy_conv / ".system_generated" / "logs"
+        agy_logs.mkdir(parents=True)
+        a_path = agy_logs / "transcript.jsonl"
+        a_full = agy_logs / "transcript_full.jsonl"
+        ext_script = str(root / "tmp_helper.py")
+        full_md = "A" * 10240
+        a_lines = [
+            {"step_index": 0, "source": "USER_EXPLICIT", "type": "USER_INPUT", "status": "DONE",
+             "created_at": "2026-12-20T13:02:03Z",
+             "content": "<USER_REQUEST>\nKiểm tra hệ thống jump\n</USER_REQUEST>\n"
+                        "<ADDITIONAL_METADATA>\nThe current local time is: 2026-12-20.\n</ADDITIONAL_METADATA>\n"
+                        "<USER_SETTINGS_CHANGE>\nModel changed.\n</USER_SETTINGS_CHANGE>"},
+            {"step_index": 1, "source": "MODEL", "type": "PLANNER_RESPONSE", "status": "DONE",
+             "created_at": "2026-12-20T13:02:04Z", "input_tokens": 15000, "cache_read_tokens": 0, "output_tokens": 200,
+             "tool_calls": [
+                 {"name": "read_file", "args": {"Path": json.dumps(horcrux_p)}},
+             ]},
+            {"step_index": 2, "source": "MODEL", "type": "GENERIC", "status": "DONE",
+             "created_at": "2026-12-20T13:02:05Z", "content": "A" * 100 + "\n<truncated 10140 bytes>\n",
+             "truncated_fields": ["content"]},
+            {"step_index": 3, "source": "MODEL", "type": "PLANNER_RESPONSE", "status": "DONE",
+             "created_at": "2026-12-20T13:02:10Z", "input_tokens": 5000, "cache_read_tokens": 15000, "output_tokens": 150,
+             "tool_calls": [
+                 {"name": "read_file", "args": {"Path": json.dumps(wf_p), "StartLine": "1", "EndLine": "20"}},
+                 {"name": "edit_file", "args": {"Path": json.dumps(str(proj / "Assets/B.cs")), "Target": "\"a\"", "Replacement": "\"b\""}},
+                 {"name": "write_file", "args": {"Path": json.dumps(ext_script), "Content": "\"# helper\\nprint(1)\\n\""}},
+                 {"name": "run_command", "args": {"CommandLine": "\"python broken.py\""}},
+                 {"name": "ask_question", "args": {"questions": "[]"}},
+             ]},
+            {"step_index": 4, "source": "MODEL", "type": "GENERIC", "status": "DONE", "content": "partial line"},
+            {"step_index": 5, "source": "MODEL", "type": "GENERIC", "status": "DONE", "content": "OK"},
+            {"step_index": 6, "source": "MODEL", "type": "GENERIC", "status": "DONE", "content": "Created file."},
+            {"step_index": 7, "source": "MODEL", "type": "GENERIC", "status": "DONE", "exit_code": 1,
+             "content": "Created At: 2026-12-20\nCompleted At: 2026-12-20\nCommand exited with code 1.\n\nCommand output:\nValueError: boom"},
+            {"step_index": 8, "source": "MODEL", "type": "GENERIC", "status": "DONE",
+             "content": "Created At: 2026-12-20\nCompleted At: 2026-12-20\nThe user answered: Chọn phương án 1a"},
+            {"step_index": 9, "source": "SYSTEM", "type": "CHECKPOINT", "status": "DONE",
+             "content": "# Resuming from a compaction\n"},
+            {"step_index": 10, "source": "USER_EXPLICIT", "type": "USER_INPUT", "status": "DONE",
+             "created_at": "2026-12-20T13:05:00Z",
+             "content": "Comments on artifact URI: file:///a.md\n\nSửa dòng 5.\n<USER_REQUEST>\n\n</USER_REQUEST>\n"
+                        "<ADDITIONAL_METADATA>\nNow\n</ADDITIONAL_METADATA>"},
+        ]
+        a_path.write_text("\n".join(json.dumps(x) for x in a_lines) + "\n", encoding="utf-8")
+        a_full_lines = [dict(x, content=full_md) if x.get("step_index") == 2 else x for x in a_lines]
+        a_full.write_text("\n".join(json.dumps(x) for x in a_full_lines) + "\n", encoding="utf-8")
+
+        # Đăng ký agy-sessions.json
+        (proj / "Library" / "HorcruxVerify" / "agy-sessions.json").write_text(
+            json.dumps({agy_conv: {"transcript": str(a_path), "root": "", "updated": "2026-12-20T13:02:03"}}),
+            encoding="utf-8",
+        )
+
+        # Kiểm API mới tồn tại
+        check(callable(globals().get("detect_format")), "thiếu detect_format()")
+        check(callable(globals().get("parse_agy")), "thiếu parse_agy()")
+        check(callable(globals().get("parse_any")), "thiếu parse_any()")
+
+        if callable(globals().get("detect_format")) and callable(globals().get("parse_any")):
+            check(detect_format(c_path) == "claude", f"detect_format claude sai: {detect_format(c_path)}")
+            check(detect_format(a_path) == "agy", f"detect_format agy sai: {detect_format(a_path)}")
+
+            ci = parse_any(c_path)
+            check(any(e[0] == "read" and e[1] == "horcrux.md" and e[3] is True for e in ci["events"]),
+                  f"claude full read thiếu: {ci['events']}")
+            check(any(e[0] == "read" and e[1] == "Rules/workflow/RULE.md" and e[3] is False for e in ci["events"]),
+                  f"claude partial read sai: {ci['events']}")
+            check(any(e[0] == "compact" for e in ci["events"]), "claude compact thiếu")
+
+            ai = parse_any(a_path)
+            check(ai.get("harness") == "agy", f"parse_agy thiếu harness=agy: {ai}")
+            check(ai["first"] == 15000 and ai["peak"] == 20000 and ai["last"] == 20000,
+                  f"parse_agy tokens sai: {ai['first']}/{ai['peak']}/{ai['last']}")
+            h_reads = [e for e in ai["events"] if e[0] == "read" and e[1] == "horcrux.md"]
+            check(len(h_reads) == 1 and h_reads[0][2] == len(full_md) and h_reads[0][3] is True,
+                  f"parse_agy full read từ transcript_full.jsonl sai: {h_reads}")
+            w_reads = [e for e in ai["events"] if e[0] == "read" and e[1] == "Rules/workflow/RULE.md"]
+            check(len(w_reads) == 1 and w_reads[0][3] is False, f"parse_agy partial read sai: {w_reads}")
+            check(any(e[0] == "edit" for e in ai["events"]), f"parse_agy edit thiếu: {ai['events']}")
+            check(any(e[0] == "compact" for e in ai["events"]), f"parse_agy CHECKPOINT compact thiếu: {ai['events']}")
+            check(len(ai["samples"]) == 1, f"parse_agy calibration sample sai: {ai['samples']}")
+
+            # Digest Antigravity
+            buf = io.StringIO()
+            old_env = os.environ.get("CLAUDE_PROJECT_DIR")
+            os.environ["CLAUDE_PROJECT_DIR"] = str(proj)
+            try:
+                with contextlib.redirect_stdout(buf):
+                    rc = cmd_digest(argparse.Namespace(session=str(a_path), transcripts=None, width=160, show=None, harness="all"))
+                out = buf.getvalue()
+                check(rc == 0, f"digest agy exit {rc}")
+                check("Kiểm tra hệ thống jump" in out, f"digest agy mất lời user: {out}")
+                check("Sửa dòng 5." in out, f"digest agy mất comment artifact trước <USER_REQUEST> rỗng: {out}")
+                check("<USER_REQUEST>" not in out and "<ADDITIONAL_METADATA>" not in out and "<USER_SETTINGS_CHANGE>" not in out,
+                      f"digest agy chưa bóc tag metadata: {out}")
+                check("[hỏi]" in out and "Chọn phương án 1a" in out, f"digest agy thiếu ask_question [hỏi]: {out}")
+                check("ValueError: boom" in out and "run_command" in out, f"digest agy thiếu lỗi run_command: {out}")
+                check("tmp_helper.py" in out, f"digest agy thiếu script ngoài dự án: {out}")
+                check("1 lần compact" in out, f"digest agy thiếu compact count: {out}")
+
+                # Discovery & --harness filter
+                try:
+                    agy_found = transcript_files(None, proj, 10, harness="agy")
+                    all_found = transcript_files(None, proj, 10, harness="all")
+                    cl_found = transcript_files(None, proj, 10, harness="claude")
+                    check(a_path in agy_found, f"agy-sessions.json không tìm thấy trong harness=agy: {agy_found}")
+                    check(a_path in all_found, f"agy-sessions.json không tìm thấy trong harness=all: {all_found}")
+                    check(a_path not in cl_found, f"agy-sessions.json bị lẫn vào harness=claude: {cl_found}")
+                    ov_found = transcript_files(str(agy_logs), proj, 10, harness="agy")
+                    check(ov_found == [a_path], f"override --transcripts trùng transcript_full.jsonl: {ov_found}")
+                    brain_found = transcript_files(str(root / "brain"), proj, 10, harness="agy")
+                    check(brain_found == [a_path], f"override --transcripts brain/ không tìm thấy transcript: {brain_found}")
+                    # agy-sessions.json trỏ transcript_full.jsonl + ANTIGRAVITY_CONVERSATION_ID -> không đếm đôi
+                    (proj / "Library" / "HorcruxVerify" / "agy-sessions.json").write_text(
+                        json.dumps({agy_conv: {"transcript": str(a_full), "root": "", "updated": "2026-12-20T13:02:03"}}),
+                        encoding="utf-8",
+                    )
+                    old_cid = os.environ.get("ANTIGRAVITY_CONVERSATION_ID")
+                    os.environ["ANTIGRAVITY_CONVERSATION_ID"] = agy_conv
+                    try:
+                        # giả lập cũng có bản trong agy-sessions lẫn cùng session_id
+                        dedup_found = agy_transcript_files(proj, 10, extra_paths=[a_path])
+                        check(dedup_found == [a_path], f"agy_transcript_files đếm đôi transcript_full + transcript: {dedup_found}")
+                    except TypeError as ex:
+                        check(False, f"agy_transcript_files chưa dedup theo session_id: {ex}")
+                    finally:
+                        if old_cid is None:
+                            os.environ.pop("ANTIGRAVITY_CONVERSATION_ID", None)
+                        else:
+                            os.environ["ANTIGRAVITY_CONVERSATION_ID"] = old_cid
+                except TypeError as ex:
+                    check(False, f"transcript_files chưa nhận harness=: {ex}")
+
+                # cmd_plan không đếm đôi CLAUDE.md bridge @AGENTS.md
+                pbuf = io.StringIO()
+                with contextlib.redirect_stdout(pbuf):
+                    prc = cmd_plan(argparse.Namespace(transcripts=str(c_dir), last=10, harness="all"))
+                pout = pbuf.getvalue()
+                check(prc == 0, f"cmd_plan exit {prc}")
+                check("AGENTS.md" in pout and "CLAUDE.md" not in pout,
+                      f"cmd_plan phải dùng AGENTS.md và không đếm đôi @AGENTS.md bridge: {pout.splitlines()[:3]}")
+                u_only, s_only = _parse_routing_col("`editor-first` › tra cứu › Gói asset từ ngoài", set(check_agent.RULES))
+                check(u_only == [] and len(s_only) == 1 and 200 < _ref_section_bytes(*s_only[0]) <= check_agent.CEIL["section"],
+                      f"con trỏ mục tra cứu phải chỉ tính cỡ mục đó: {(u_only, s_only)}")
+
+                # cmd_hooks với hook-log hỗn hợp có/không có trường harness
+                hlog = proj / "Library" / "HorcruxVerify" / "hook-log.jsonl"
+                now_t = time.strftime("%Y-%m-%dT%H:%M:%S")
+                hlog.write_text("\n".join([
+                    json.dumps({"t": now_t, "session": "s1", "event": "PreToolUse", "rule": "git-stage-all", "detail": "old"}),
+                    json.dumps({"t": now_t, "harness": "antigravity", "session": "a1", "event": "PreToolUse",
+                                "rule": "git-stage-all", "detail": "new"}),
+                ]) + "\n", encoding="utf-8")
+                hbuf = io.StringIO()
+                with contextlib.redirect_stdout(hbuf):
+                    hrc = cmd_hooks(argparse.Namespace(days=30, harness="all"))
+                hout = hbuf.getvalue()
+                check(hrc == 0 and "git-stage-all" in hout and "2" in hout, f"cmd_hooks hỗn hợp sai: {hout}")
+
+                # Resilience: calibrate() gặp file không đọc được (PermissionError) không crash
+                class _BadPath:
+                    def open(self, *a, **kw):
+                        raise PermissionError("sandbox blocked")
+                    @property
+                    def name(self):
+                        return "blocked.jsonl"
+                try:
+                    ratio, n = calibrate([_BadPath()])
+                    check(ratio == DEFAULT_RATIO and n == 0, f"calibrate PermissionError trả sai: {(ratio, n)}")
+                    picked = _pick_digest_transcript([_BadPath(), a_path])
+                    check(picked == a_path, f"_pick_digest_transcript không bỏ qua file bị sandbox chặn: {picked}")
+                except PermissionError as ex:
+                    check(False, f"calibrate/digest crash trên PermissionError: {ex}")
+            finally:
+                if old_env is None:
+                    os.environ.pop("CLAUDE_PROJECT_DIR", None)
+                else:
+                    os.environ["CLAUDE_PROJECT_DIR"] = old_env
+
+    fails += selftest_hook_time()
+    if fails:
+        for f in fails:
+            print("SAI:", f)
+        return 1
+    print("selftest: OK")
     return 0
 
 
@@ -617,19 +1417,23 @@ def main():
         p = sub.add_parser(name)
         p.add_argument("--last", type=int, default=10)
         p.add_argument("--transcripts")
-    sub.add_parser("hooks").add_argument("--days", type=int, default=30)
+        p.add_argument("--harness", choices=("claude", "agy", "all"), default="all")
+    ph = sub.add_parser("hooks")
+    ph.add_argument("--days", type=int, default=30)
+    ph.add_argument("--harness", choices=("claude", "agy", "all"), default="all")
     p = sub.add_parser("hook-time")
     p.add_argument("--runs", type=int, default=10)
     p.add_argument("--settings", help="mặc định .claude/settings.json của dự án")
-    sub.add_parser("selftest")
     p = sub.add_parser("digest")
     p.add_argument("--session", help="id phiên (đầu tên file) hay đường dẫn .jsonl; mặc định phiên ghi gần nhất")
     p.add_argument("--transcripts")
+    p.add_argument("--harness", choices=("claude", "agy", "all"), default="all")
     p.add_argument("--width", type=int, default=160)
     p.add_argument("--show", help="số # trong bản tóm, cách bằng dấu phẩy: in trọn mục đó (lời, lệnh, script, kết quả)")
+    sub.add_parser("selftest")
     args = ap.parse_args()
     return {"plan": cmd_plan, "sessions": cmd_sessions, "files": cmd_files, "split": cmd_split, "hooks": cmd_hooks,
-            "hook-time": cmd_hook_time, "selftest": cmd_selftest, "digest": cmd_digest}[args.cmd](args)
+            "hook-time": cmd_hook_time, "digest": cmd_digest, "selftest": cmd_selftest}[args.cmd](args)
 
 
 if __name__ == "__main__":

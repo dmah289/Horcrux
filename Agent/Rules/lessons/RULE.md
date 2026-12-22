@@ -21,7 +21,7 @@ Một điều mới đi từ trên xuống, dừng ở câu đầu tiên trả l
 | 0 | Có "vì sao" lặp lại được không? | *Không → không ghi* (hằng số, tên, trạng thái task, thứ git đã ghi) | |
 | 1 | Chỉ đúng cho bài toán hoặc hệ đang làm? | Plan (đang dựng) · tài liệu module (đã dựng) | ghi thẳng |
 | 2 | Chỉ đúng cho máy này — đường dẫn cài đặt, bản đã cài, cấu hình local? | memory máy | ghi thẳng |
-| 3 | Chỉ đúng cho dự án này? **Khái quát trước**: phần cơ chế đi tiếp xuống câu 5–7, chỉ phần từ vựng dừng ở đây | *ràng buộc* → `CLAUDE.md` của dự án · *sự thật, bài học, quyết định* → `docs/agent-memory/` | đề xuất · ghi thẳng |
+| 3 | Chỉ đúng cho dự án này? **Khái quát trước**: phần cơ chế đi tiếp xuống câu 5–7, chỉ phần từ vựng dừng ở đây | *ràng buộc* → `AGENTS.md` của dự án (file cửa vào) · *sự thật, bài học, quyết định* → `docs/agent-memory/` | đề xuất · ghi thẳng |
 | 4 | Nói về chính developer? | mục developer-only | **agent không ghi**, nêu trong báo cáo |
 | 5 | Là tư tưởng và công cụ cho một loại việc sẽ lặp lại? | `Skills/<việc>/` (Sổ tay vào `reference.md` của skill, cách dùng tool vào tài liệu tool) | đề xuất |
 | 6 | Là **lựa chọn** của ta — có phương án hợp lệ khác mà ta không chọn? Đúng cho ít nhất hai loại game? | `Rules/<miền>/RULE.md` | đề xuất |
@@ -53,7 +53,7 @@ thuẫn thì theo `docs` › Kỷ luật viết.
 - **Vấp lại dù đã ghi** thì tăng số vấp — chỉ khi đó. Lên 2 thì **buộc đề xuất nâng cấp**, bậc cao nhất làm được, nâng xong
   xoá khối: ① *sửa gốc* — đổi API, tool của Horcrux để không vấp được nữa (đề xuất) · ② *máy canh* — hook, phép kiểm trong
   tool (đề xuất) · ③ *thành luật* (đề xuất) · ④ *thành tra cứu* — sự thật ổn định về engine, thư viện → `reference.md`
-  (ghi thẳng, báo để veto).
+  (ghi thẳng, báo để veto). Trước khi nâng, coi cái hại và nguyên nhân trong mô tả cũ là giả thuyết: dựng ca tái hiện để đo, máy canh đo chính cái hại thật (không đo dấu hiệu bề mặt), đề xuất ①② ghi kèm kết quả chạy thử trên ca gốc.
 - **Xoá** khi điều kiện "đúng với" đã hết hoặc hệ liên quan đã viết lại. **Dọn** khi file vượt trần hoặc developer yêu cầu:
   gộp khối trùng · kiểm lại khối *suy luận*, *chuyển sang* · khối trên sáu tháng mà vấp 1 thì xác minh hoặc xoá · xếp
   `inbox.md` về miền · báo bảng *giữ / gộp / nâng / xoá*. Xoá, dời khối bằng `Agent/Tools~/check_agent.py memory drop|move`.
@@ -67,8 +67,7 @@ Dọn, dời xong mà còn chạm trần thì cân nhắc **nâng trần** kèm 
 thêm, vì chất lượng tệ đi.
 `horcrux.md` là phần duy nhất đọc đầu phiên: thêm vào thì cắt chỗ khác. Kiểm bằng
 `Agent/Tools~/check_agent.py all`. **Sửa luật thì đo** (`Agent/Tools~/`): context nạp trước–sau (`context_audit.py plan`) ·
-ca hành vi chạm luật đó (`agent_evals.py run --rule <tên>`, hỏi developer trước vì tốn hạn mức gói, kèm số ca và token
-ước tính); dọn hay đề xuất nâng lấy số từ `context_audit.py hooks`, `files`. Ca cũ xanh chỉ chứng minh hành vi cũ không
+ca hành vi bị chạm (`agent_evals.py plan --affected` để lấy danh sách ca chưa xanh và token ước tính, hỏi developer trước khi `run --affected` hay `run --rule <tên>`); dọn hay đề xuất nâng lấy số từ `context_audit.py hooks`, `files`. Skill, quy trình hay cơ chế mới cho agent thì chạy thử một lần trên việc thật đã có ở phiên trắng, so với bản cũ, trước khi coi là xong. Ca cũ xanh chỉ chứng minh hành vi cũ không
 hỏng: báo tách *không hỏng hành vi cũ* · *hành vi mới đã kiểm* · *chưa kiểm*. Hành vi mới đáng giữ thì thêm ca vào
 `evals.json` — có ca khó, kèm câu `ok`, `bad` để `selftest` chứng minh phép chấm đỏ được. Sửa phép chấm (`check_agent.py`,
-`agent_evals.py`) thì `selftest` của nó phải đỏ khi bỏ bước vừa thêm.
+`agent_evals.py`, `agent_hooks.py`) thì `selftest` của nó phải đỏ khi bỏ bước vừa thêm.

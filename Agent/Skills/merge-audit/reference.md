@@ -26,3 +26,26 @@
 **Sổ tay** — submodule lùi: trả con trỏ bằng commit mới, báo người đẩy. Golden đổi vì schema: đưa field vừa bỏ trở lại đầu
 ra, hash phải khớp mốc cũ; khớp mới ghi mốc mới, kèm comment cách tái lập. Prefab ghép xong: fileID không trùng, cây
 Transform (`m_Children` ↔ `m_Father`) khớp — `prefab_yaml.py check`.
+
+## Merge qua một lần đổi dữ liệu
+
+> **Nền tảng** — Unity đọc YAML theo tên field: khoá không còn field nào nhận thì bỏ qua không báo, field mới thiếu khoá
+> thì nhận giá trị khởi tạo. `[FormerlySerializedAs]` chỉ đổi tên, không đổi kiểu hay đơn vị.
+
+Dấu hiệu: conflict dồn vào file dữ liệu (level, config) đúng dòng một field, hoặc `assets` báo `<Script>.<field> — cha k bỏ`
+hay tham chiếu gãy tới asset cha k đã xoá. Nguy hiểm nhất là file **không** conflict: file mới và file git tự ghép của nhánh
+viết trên dữ liệu cũ merge sạch mà mang giá trị mặc định.
+
+**Sổ tay** — một lượt đã chạy được (34 file nội dung, 28 conflict):
+
+1. Tìm commit migrate ở nhánh đích (`git log` trên file conflict) và đọc luật đổi của nó: commit message, công cụ migrate, hay
+   so một file trước–sau.
+2. Dựng bảng ánh xạ từ object git, không từ trí nhớ: asset nguồn đã xoá thì đọc `.meta` và nội dung ở `<commit xoá>^`
+   (GUID → tên → giá trị mới), giá trị mới lấy từ code đích (enum, hằng).
+3. Giải conflict: lấy bản nhánh nội dung, đổi field cũ sang mới bằng script tạm theo bảng; quét **toàn cây merge** tìm khoá
+   cũ, không chỉ file conflict.
+4. Hai phép đối chiếu: file nhánh nội dung không đổi giá trị cũ so với base thì giá trị mới phải trùng bản migrate của
+   nhánh đích; file nhánh nội dung có đổi thì giữ theo họ (sửa thiết kế) và liệt kê vào báo cáo.
+5. `assets` sau merge: mục field đã bỏ và tham chiếu gãy về 0; `lines` chỉ còn đúng các dòng field đã đổi.
+
+Bảng ánh xạ của một lần migrate cụ thể là từ vựng dự án: ghi ở memory dự án khi còn nhánh chưa nhận bản migrate.

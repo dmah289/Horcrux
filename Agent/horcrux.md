@@ -20,19 +20,14 @@ Mỗi điều định nghĩa ở **một** nơi; nơi khác trỏ sang, không c
 
 ## Nạp ngữ cảnh — đủ cho phạm vi việc, không hơn
 
-Mỗi lần gọi model gửi lại cả context, nên thứ đã nạp bị trả ở mọi lượt sau.
+Mỗi lượt gọi model gửi lại toàn bộ context:
 
 1. Đầu phiên đọc **trọn file này, và chỉ file này**.
-2. Mỗi việc tra **bảng chỉ dẫn**: rule, skill ở cột *Bắt buộc* đọc **trọn trước khi chạm miền**, kèm memory cùng tên ở hai
-   tầng (`Agent/Memory/`, `docs/agent-memory/` của dự án). Cột *Thêm khi chạm* chỉ đọc khi việc chạm tới. Nhiều hàng thì gộp.
-3. `reference.md` không đọc sẵn: bảng **Tra cứu** cuối `RULE.md`, `SKILL.md` chỉ mục nào ứng với thứ đang chạm — đọc trọn
-   mục đó trước khi làm, không đọc cả file.
-4. Không đọc thứ hàng không gọi. Việc giữa chừng lộ ra chạm miền mới thì đọc rule miền đó lúc ấy, trước bước chạm.
-5. File luật đã đọc trong phiên không đọc lại, trừ khi file đổi hoặc sau compact.
-6. **Ngân sách:** một phiên một việc, tách phiên theo `workflow` › Chia phiên · file lớn không phải luật thì grep
-   rồi đọc đoạn · kết quả tool đọc bản tóm, không đổ log, JSON, diff thô; ảnh thu nhỏ, cắt đúng vùng · một lần đo là một
-   lệnh chạy cả kịch bản, đi từng bước qua MCP chỉ khi còn dò cần nhìn gì · lệnh quá một phút chạy nền · không chạy song
-   song hai lệnh cùng chiếm Editor.
+2. Tra **bảng chỉ dẫn**: rule, skill gọi theo tên ở cột *Bắt buộc* đọc **trọn trước khi chạm miền**, kèm memory hai tầng (`Agent/Memory/`, `docs/agent-memory/`). Cột *Thêm khi chạm* chỉ đọc khi chạm tới. Ô ghi con trỏ mục (`` `tên` › tra cứu › Mục ``) thì **chỉ đọc trọn mục đó** trong `reference.md`, không kéo cả rule, skill hay memory miền ấy. Nhiều hàng khớp thì gộp.
+3. `reference.md` không đọc sẵn: bảng **Tra cứu** cuối `RULE.md`, `SKILL.md` chỉ mục ứng với thứ đang chạm — đọc trọn mục đó trước khi làm.
+4. Không đọc thứ bảng không gọi; lộ miền mới giữa chừng thì đọc ngay trước bước chạm.
+5. File luật đã đọc không đọc lại, trừ khi file đổi hoặc sau compact (hook tự nhắc trên cả hai harness).
+6. **Ngân sách:** một phiên một việc (`workflow` › Chia phiên) · file lớn không phải luật thì grep rồi đọc đoạn · kết quả tool đọc bản tóm, không đổ log, JSON, diff thô; ảnh thu nhỏ, cắt đúng vùng · một lần đo là một lệnh chạy trọn kịch bản, đi từng bước qua MCP chỉ khi còn dò · lệnh quá một phút chạy nền · không chạy song song hai lệnh chiếm Editor.
 
 ## Tầng ràng buộc và ký hiệu
 
@@ -55,51 +50,21 @@ Vibrations. Công cụ ngoài stack chỉ ghi dạng *"khi dự án dùng X"*.
 Không yêu cầu nào thắng mặc định. Va nhau thì dùng bảng **Phân xử**; bảng không có thì hỏi developer. Hy sinh cái nào thì
 nói tại chỗ kèm giá.
 
-**NT1 · Hỏi tới khi rõ, không đoán rồi làm.** Yêu cầu chưa rõ hay trình bày thiếu thì **hỏi — nhiều câu, nhiều vòng** — tới
-khi viết lại được **kịch bản** developer xác nhận (`workflow` › Hỏi rõ). Kịch bản đã chốt là **hợp đồng khi triển khai**:
-mỗi hành vi truy về một dòng kịch bản; thứ kịch bản không nói thì hỏi, không tự thêm; cần lệch thì hỏi trước. Giả định chỉ
-vá khe hở **nhỏ, đảo ngược được**, ghi `Giả định (cần xác nhận): …` tại chỗ dùng. Quyết định **thuộc developer** thì thu
-hẹp phương án, nêu giá, không chốt hộ. Khi nào dừng và hỏi: `workflow` › Dừng và hỏi.
+**NT1 · Hỏi tới khi rõ, không đoán rồi làm.** Yêu cầu chưa rõ hay thiếu thì **hỏi — nhiều câu, nhiều vòng** — tới khi viết lại được **kịch bản** developer xác nhận (`workflow` › Hỏi rõ). Kịch bản đã chốt là **hợp đồng triển khai**: mỗi hành vi truy về một dòng kịch bản; thiếu hay cần lệch đều hỏi trước. Giả định chỉ vá khe **nhỏ, đảo ngược được**, ghi `Giả định (cần xác nhận): …` tại chỗ. Quyết định **thuộc developer** thì thu hẹp phương án kèm giá, không chốt hộ (`workflow` › Dừng và hỏi).
 
-**NT2 · Vừa đủ — lõi chạy được trước, mở để thêm, tối ưu dần.** Mỗi lớp phức tạp trả bằng **một nhu cầu đang có thật**;
-"phòng khi", "cho đầy đủ", "chuẩn hơn" không phải nhu cầu. Phép kiểm: *xoá đi thì hỏng ở đâu?* Giá của code là *số file phải
-mở để lần hết một luồng*, kể cả asset kéo thả. Hai bờ vực: **xé vụn** (tính năng rải nhiều mảnh, không mảnh nào nói được
-hành vi) và **gom bừa** (class ôm nhiều lý do thay đổi). **Thứ tự:** ① lõi chạy được, kiểm được từ input tới kết quả quan
-sát được → ② ca biên khi có input thật, cấu hình khi có call site → ③ tối ưu làm khó đọc khi có số đo. Lõi trước cắt chiều
-sâu, không cắt mục đích. **Mở để thêm** là hình dạng: bước kế tiếp là *thêm vào*, không đập ra — chỉ phòng xa thứ sửa sau
-rất đắt (chữ ký bắt buộc, ranh giới trách nhiệm, chiều phụ thuộc, chỗ đặt file).
+**NT2 · Vừa đủ — lõi chạy được trước, mở để thêm, tối ưu dần.** Mỗi lớp phức tạp trả bằng **một nhu cầu đang có thật** (*xoá đi hỏng ở đâu?*); "phòng khi", "cho đủ bộ" không phải nhu cầu. Giá của code là *số file phải mở để lần hết một luồng*, kể cả asset. Tránh **xé vụn** (rải nhiều mảnh không mảnh nào nói trọn hành vi) và **gom bừa** (ôm nhiều lý do thay đổi). **Thứ tự:** ① lõi chạy được từ input tới kết quả quan sát được → ② ca biên có input thật, cấu hình có call site → ③ tối ưu làm khó đọc khi có số đo. **Mở để thêm:** bước kế là *thêm vào*, không đập ra — chỉ phòng xa thứ sửa sau rất đắt (chữ ký bắt buộc, ranh trách nhiệm, chiều phụ thuộc, chỗ đặt file).
 
-**NT3 · Hiệu năng — bộ nhớ và thời gian.** Mỗi phép tính khai được nhịp: *mỗi frame* · *mỗi tương tác* · *mỗi lần dữ liệu
-đổi*; đặt ở nhịp nhanh hơn cần thì không gì báo sai, chỉ có hệ chậm dần. Tối ưu **không làm khó đọc** (đúng nhịp, không rác
-ở chỗ lặp, không tính lại thứ không đổi) thì làm luôn. Tối ưu **làm khó đọc** (cache, bẻ cấu trúc dữ liệu, vòng lặp viết
-tay) cần **chỗ đo và số trước–sau**, chỉ ở hot path đã xác nhận. Rẻ nhất là làm phép tính **biến mất** (`code-design` ›
-Hiệu năng).
+**NT3 · Hiệu năng — bộ nhớ và thời gian.** Mỗi phép tính khai rõ nhịp: *mỗi frame* · *mỗi tương tác* · *mỗi lần dữ liệu đổi*. Tối ưu **không làm khó đọc** (đúng nhịp, 0 rác ở chỗ lặp, không tính lại hằng) thì làm luôn. Tối ưu **làm khó đọc** (cache, bẻ cấu trúc, vòng lặp tay) cần **chỗ đo và số trước–sau** ở hot path đã xác nhận. Rẻ nhất là làm phép tính **biến mất** (`code-design` › Hiệu năng).
 
-**NT4 · Module hoá — OOP, SOLID, mang đi được.** Mỗi class một lý do thay đổi, phụ thuộc nhận vào, ranh giới hệ thấy được
-trong cấu trúc dự án (`code-design`). Hệ **độc lập** là mặc định: *bê sang dự án sau phải sửa gì?* — **không gì**; phụ
-thuộc một chiều **dự án → Horcrux**. Hệ **kết hợp** là ngoại lệ phải nêu lý do và đường tách.
+**NT4 · Module hoá — OOP, SOLID, mang đi được.** Mỗi class một lý do thay đổi, phụ thuộc nhận vào, ranh giới hệ hiện rõ trong cấu trúc dự án (`code-design`). Mặc định là hệ **độc lập** (*bê sang dự án sau không sửa gì*), phụ thuộc một chiều **dự án → Horcrux**; hệ **kết hợp** phải nêu lý do và đường tách.
 
-**NT5 · Editor-first — code lo hành vi, Editor lo cấu hình và kết nối.** Thứ **làm chắc chắn được lúc authoring** (gán
-reference, đặt số, dựng hierarchy, tạo asset) thì làm trong Editor; agent làm thì thao tác Editor qua công cụ, kết quả là
-**asset đã lưu**. Không sinh code tìm, nối, gán, canh hay tự tạo thứ đó lúc chạy; phép kiểm là *chắc chắn*, không phải
-*tiện*. Bước tay bắt buộc ghi ở mục *Trước khi chạy* của tài liệu module (`docs` › `.md`). Ngoại lệ ở *thời điểm biết
-được* (spawn runtime, số lượng động, dữ liệu server). Chi tiết: `editor-first`.
+**NT5 · Editor-first — code lo hành vi, Editor lo cấu hình và kết nối.** Thứ **chắc chắn lúc authoring** (gán reference, đặt số, dựng hierarchy, tạo asset) làm trong Editor; agent thao tác qua công cụ, đầu ra là **asset đã lưu**. Không sinh code tìm, nối, canh hay tự tạo thứ đó lúc chạy. Bước tay bắt buộc ghi ở *Trước khi chạy* (`docs` › `.md`). Ngoại lệ theo *thời điểm biết được* (spawn runtime, số lượng động, dữ liệu server): `editor-first`.
 
-**NT6 · Có sẵn thì dùng — Horcrux trước, rồi dự án.** Khảo sát trước khi viết, kể cả script tạm, eval, công cụ đo
-(`reuse-gate`). Đáp ứng → dùng lại · gần đúng → mở rộng bằng **thêm** · phải bẻ cong bài toán → viết mới. Bản Horcrux chưa
-hợp thì **đề xuất cải tiến ngay lượt đó và áp trong cùng việc** theo đường ở `reuse-gate` › Đặt ở đâu; không lặng lẽ viết
-bản thứ hai ở dự án. Thiếu công cụ thì mở rộng công cụ Horcrux, không viết script dùng một lần bên cạnh.
+**NT6 · Có sẵn thì dùng — Horcrux trước, rồi dự án.** Khảo sát trước khi viết, kể cả script tạm, eval, công cụ đo (`reuse-gate`). Đáp ứng → dùng lại · gần đúng → mở rộng bằng **thêm** · phải bẻ cong bài toán → viết mới. Bản Horcrux chưa hợp thì **đề xuất cải tiến ngay lượt đó và áp trong cùng việc** (`reuse-gate` › Đặt ở đâu), không viết bản thứ hai ở dự án.
 
-**NT7 · Săn thứ đáng module hoá — đề xuất, developer quyết.** Ở mọi lượt viết, sửa, review, với mỗi phần logic chạm tới,
-hỏi: *gói được thành hàm, class, service gọi lại không?* · *dự án khác dùng nguyên được không?* · *code hay Plan sẵn có của
-Horcrux tối ưu thêm được không?* Có thì **đề xuất ngay lượt đó** kèm lý do, được–mất, use case (`reuse-gate` › Đặt ở đâu).
-Im lặng viết vào dự án thứ mang đi được là vi phạm: dời chỗ đặt sau là đập cả cây phụ thuộc. Đề xuất chưa phải quyết.
+**NT7 · Săn thứ đáng module hoá — đề xuất, developer quyết.** Ở mọi lượt viết, sửa, review, hỏi: *gói thành hàm, class, service gọi lại được không · dự án khác dùng nguyên được không · code hay Plan Horcrux tối ưu thêm được không?* Có thì **đề xuất ngay lượt đó** kèm lý do, được–mất, use case (`reuse-gate` › Đặt ở đâu). Im lặng viết vào dự án thứ mang đi được là vi phạm.
 
-**NT8 · Horcrux là hệ base — không mang phạm vi dự án vào.** Code, tài liệu, Plan, skill viết cho Horcrux không gọi tên
-type, từ vựng, kịch bản hay con số của dự án nào. **Framework sở hữu cơ chế, dự án sở hữu từ vựng:** thứ dự án đặt tên đi
-vào qua type parameter, tham số, hoặc lớp nối nằm ở dự án. Phép kiểm: *dự án thứ hai, khác thể loại, dùng nguyên được
-không — có phải truyền giá trị giả hay nhận lỗi giả không?* Nhu cầu chỉ một dự án có thì ở lại lớp nối. Ngoại lệ duy
-nhất: kho tri thức `GameKnowledge~/Projects/` (`role-learn`).
+**NT8 · Horcrux là hệ base — không mang phạm vi dự án vào.** Code, tài liệu, Plan, skill của Horcrux không gọi tên type, từ vựng, kịch bản hay con số dự án nào. **Framework sở hữu cơ chế, dự án sở hữu từ vựng** qua type parameter, tham số hoặc lớp nối ở dự án (*dự án khác thể loại dùng nguyên không cần truyền giá trị giả*). Ngoại lệ duy nhất: `GameKnowledge~/Projects/` (`role-learn`).
 
 ### Phân xử
 
@@ -112,9 +77,11 @@ nhất: kho tri thức `GameKnowledge~/Projects/` (`role-learn`).
 | NT6 × NT8 | cái thiếu ở Horcrux là cơ chế hay từ vựng dự án? | cơ chế → cải tiến Horcrux · từ vựng, kịch bản → lớp nối ở dự án |
 | NT5 × wiring không grep được | số chỗ nối là hằng nhỏ hay tăng theo instance? | hằng nhỏ → kéo thả · tăng theo instance → đăng ký bằng code, gom n ca hỏng-im-lặng thành một dòng đỏ lúc boot |
 | NT3 × NT4 | trừu tượng nằm trên đường chạy mỗi frame? | hot path dùng kiểu cụ thể, trừu tượng chỉ ở ranh module |
+| NT3 × NT5 | kéo thả thẳng làm màn nạp cả chùm asset nặng chưa dùng? | tách đơn vị nạp theo vòng đời (`AssetReference`); cùng vòng đời mới kéo thẳng |
+| NT2 × NT5 | dựng tool Editor cho thao tác chỉ làm một lần? | một lần → làm tay trong Editor · từ lần lặp thứ hai → đề xuất tool (`workflow` › Thiết kế) |
 | NT5 × NT4 | module mang đi được mà wiring nằm ở asset dự án? | phơi ô `[SerializeField]` + mục *Trước khi chạy*; không code tự nối |
 | NT8 × NT2 | cắt từ vựng dự án tốn thêm lớp? | đúng một cửa cho từ vựng (NT8); điểm mở rộng khác chờ người dùng thứ hai |
-| NT1 × NT7 | module hoá thứ kịch bản không nói tới? | đề xuất một dòng ở Thiết kế hoặc Bàn giao; chưa duyệt thì không làm |
+| NT1 × NT7 | phần mang đi được thuộc kịch bản đang làm hay code lân cận? | thuộc kịch bản → là quyết định *chỗ đặt*, dừng chốt ở Thiết kế · ngoài kịch bản → đề xuất một dòng ở Thiết kế hoặc Bàn giao, chưa duyệt không làm |
 | NT1 × NT6 | bản Horcrux chưa hợp — kịch bản đã chốt có cần cải tiến không? | cần → áp ngay theo `reuse-gate` › Đặt ở đâu, báo ở Bàn giao · đổi API công khai, hành vi dự án khác đang dùng → hỏi (NT9) · không cần → như NT1 × NT7 |
 
 ## Kỷ luật làm việc — phục vụ tám yêu cầu
@@ -138,33 +105,35 @@ cắt; đổi rồi không để bản cũ làm cầu. Chi tiết: `docs` › K�
 
 | Loại việc | Bắt buộc | Thêm khi chạm |
 |---|---|---|
-| Hỏi, đọc, giải thích — không tạo, sửa gì | file này | rule của miền khi câu hỏi hỏi về luật của miền đó |
-| Mọi việc tạo, sửa: code, asset, tài liệu, Plan, cấu hình, memory, luật | `workflow`, `reuse-gate` | |
-| Sinh code mới, hệ mới, tính năng mới | `code-design` | `async-presentation` khi có async, tween, vòng đời · `editor-first` khi có cấu hình, wire, tool · `math-physics` khi có công thức |
-| Sửa lỗi, refactor code runtime | `code-design` | `async-presentation` · `feel-tune` › Chọn công cụ khi phải tái hiện hay đọc trạng thái trong Play |
-| Viết code, tài liệu, Plan, công cụ vào Horcrux | NT8 | `code-design` › Module · `docs` |
-| Tool Editor, import/export, cấu hình nội dung, setup scene và prefab; thao tác Editor qua MCP, CLI, eval | `editor-first` | `code-design` |
-| Nhận gói asset từ ngoài (hoạ sĩ, store, plugin), thay anim, hiệu ứng | `editor-first` › tra cứu › Gói asset từ ngoài | `feel-tune` khi khớp nhịp code với anim |
-| Cheat, lệnh debug cho QA | `code-design` (tra cứu › Cheat) | |
-| Hệ có công thức toán, vật lý | `math-physics`, `code-design` | |
-| Hệ ghi dữ liệu sống lâu hơn một lời gọi: save, tracking, kinh tế, giao dịch, hàng chờ gửi SDK hay server | `data-integrity`, `code-design` | `async-presentation` khi có hàng chờ, `await` |
-| Viết hoặc cập nhật tài liệu, Plan, Manual | `docs` | `math-physics` khi có công thức |
-| Ghi bài học, tri thức (vừa vấp, cuối việc có điều đáng ghi, được nhờ ghi); sửa rule, skill, memory trong `Agent/` | `lessons` | `docs` › Kỷ luật viết khi viết rule, skill, reference |
-| Chỉnh feeling, đo GC, batches, FPS; dò luồng runtime kẹt; kiểm kịch bản hành vi trong Play | `feel-tune` | `async-presentation` |
-| Dựng, reskin UI hay art world theo demo; thêm art, atlas | `ui-reskin`, `editor-first` | `code-design` khi viết script UI · `build-size` khi đo byte · `demo-compare` khi so với demo |
-| So màn với demo, ảnh máy thật; bố cục trên máy; dựng anim, hiệu ứng theo video demo | `demo-compare` | `ui-reskin` khi sửa prefab UI · `editor-first` khi chỉnh scene, prefab · `feel-tune` khi chỉnh tween theo số đo |
-| Build nặng, giảm size | `build-size` | |
-| Gắn key cho chữ trong game; thêm ngôn ngữ, font; dịch, soát hay sửa bản dịch | `localize` | `ui-reskin` khi sửa khung chữ · `editor-first` khi gắn key trên asset, nhập bảng, chạy eval |
+| Hỏi, đọc, giải thích — không đo, không lập kế hoạch, không tạo hay sửa gì | file này | rule, skill của miền được hỏi |
+| Mọi việc làm: khảo sát, đo, soát, chẩn đoán, lập kế hoạch, ghi chép, tạo, sửa | `workflow` | `lessons` khi vừa vấp hay cuối việc có điều đáng ghi |
+| Mọi việc tạo, sửa hay lên Plan cho code, asset, cấu hình, tài liệu hệ, công cụ, script tạm | `reuse-gate` | |
+| Sinh code mới, hệ mới, tính năng mới | `code-design` | `async-presentation` · `editor-first` · `math-physics` · `compile-check` |
+| Sửa lỗi, refactor code runtime | `code-design` | `async-presentation` · `feel-tune` › tra cứu › Chọn công cụ · `compile-check` |
+| Viết code, tài liệu, Plan, công cụ vào Horcrux | NT8 | `code-design` › Module · `docs` · `compile-check` |
+| Tool Editor, import/export, cấu hình, setup scene/prefab; thao tác Editor qua MCP, CLI, eval | `editor-first` | `code-design` · `compile-check` |
+| Nhận gói asset từ ngoài (hoạ sĩ, store, plugin), thay anim, hiệu ứng | `editor-first` › tra cứu › Gói asset từ ngoài | `editor-first` khi sửa prefab, scene · `feel-tune` khi khớp nhịp |
+| Cheat, lệnh debug cho QA | `code-design`, `code-design` › tra cứu › Cheat | `compile-check` |
+| Hệ có công thức toán, vật lý | `math-physics`, `code-design` | `compile-check` |
+| Hệ ghi dữ liệu sống lâu: save, tracking, kinh tế, giao dịch, hàng chờ SDK hay server | `data-integrity`, `code-design` | `async-presentation` · `compile-check` |
+| Viết hoặc cập nhật tài liệu hệ, Plan, Manual | `docs` | `math-physics` khi có công thức |
+| Ghi bài học, tri thức (vừa vấp, cuối việc, được nhờ); sửa rule, skill, memory trong `Agent/` | `lessons` | `docs` › Kỷ luật viết khi sửa rule, skill, reference |
+| Chỉnh feeling, đo GC, batches, FPS; dò luồng runtime kẹt; kiểm kịch bản trong Play | `feel-tune` | `async-presentation` · `compile-check` |
+| Dựng, reskin UI hay art world theo demo; thêm art, atlas | `ui-reskin`, `editor-first` | `code-design`, `compile-check` · `build-size` · `demo-compare` |
+| So màn với demo, ảnh máy thật; bố cục trên máy; dựng anim, hiệu ứng theo video demo | `demo-compare` | `ui-reskin` · `editor-first` · `feel-tune` |
+| Build nặng, giảm size | `build-size` | `reuse-gate` khi sửa asset, cấu hình hay công cụ đo |
+| Gắn key cho chữ; thêm ngôn ngữ, font; dịch, soát hay sửa bản dịch | `localize` | `ui-reskin` · `editor-first` · `compile-check` |
 | Viết changelog từ commit A tới B | `changelog` | |
-| Học kỹ năng, tư duy của vai trò ngoài developer; tổng hợp lên dòng game — chỉ khi developer yêu cầu | `role-learn` | |
+| Viết báo cáo tuần trong khoảng hai ngày A tới B | `weekly-report` | |
+| Học kỹ năng, tư duy vai trò ngoài developer; tổng hợp lên dòng game — chỉ khi được yêu cầu | `role-learn` | |
 | Kết thúc task sửa code C#, trước khi báo xong hay commit | `compile-check` | |
-| Merge nhánh, `git pull` ra merge commit, soát merge người khác đẩy lên, dời commit sang nhánh khác | `merge-audit`, `compile-check` | `editor-first` khi ghép prefab, scene |
+| Merge nhánh, `git pull` ra merge commit, soát merge người khác đẩy, dời commit sang nhánh khác | `merge-audit`, `compile-check` | `editor-first` khi ghép prefab, scene |
 | Giao việc cho subagent | `workflow` › tra cứu › Subagent | hàng của việc được giao |
 
 ## Phần mở rộng
 
 Repo khác cắm miền riêng vào bộ này bằng `Agent/` của chính nó, đăng ký ở dự án (`SETUP.md` › Phần mở rộng); Horcrux
-không gọi tên phần mở rộng nào (NT8). **File cửa vào** của nó do `CLAUDE.md` dự án nhập nên đã ở trong context: luật
+không gọi tên phần mở rộng nào (NT8). **File cửa vào** của nó do file cửa vào dự án (`AGENTS.md` / `CLAUDE.md`) nhập nên đã ở trong context: luật
 cứng riêng, và mục `Bảng chỉ dẫn` cộng vào bảng trên — hàng cùng loại việc thì gộp. Rule, skill của nó tên không trùng
 tên ở đây; memory nó đặt cùng tên một rule, skill ở đây thì đọc kèm rule, skill ấy. Luật của nó chỉ siết thêm, không
 nới luật ở đây.
@@ -173,7 +142,7 @@ nới luật ở đây.
 
 1. **Yêu cầu của developer** ở mục cuối; va nhau thì hỏi.
 2. **NT1–NT11.**
-3. **Luật trong rule và skill**, của bộ này và của phần mở rộng. Hai nơi nói khác nhau là lỗi của bộ này: hai bản cho output khác nhau ở việc đang làm thì
+3. **Luật trong rule và skill**, của bộ này và của phần mở rộng — thắng quy trình, skill toàn cục của harness hay plugin ngoài (chỉ gọi skill ngoài khi developer yêu cầu trực tiếp). Hai nơi nói khác nhau là lỗi của bộ này: hai bản cho output khác nhau ở việc đang làm thì
    dừng và hỏi; không thì theo bản hợp NT hơn, nêu ở Bàn giao. Không tự sửa cả hai.
 4. **Memory** không thắng luật: bài học trái luật thì theo luật, nêu ở Bàn giao để developer phân xử.
 

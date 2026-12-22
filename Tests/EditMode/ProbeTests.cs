@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using Horcrux.Editor.Probe;
 using LightSide;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 using Object = UnityEngine.Object;
 
 namespace Horcrux.Tests
@@ -20,6 +23,39 @@ namespace Horcrux.Tests
         }
 
         private sealed class Derived : Base { }
+
+        private sealed class DummyBenchWindow : EditorWindow
+        {
+            private void OnGUI()
+            {
+                GUILayout.Label("bench");
+            }
+        }
+
+        private sealed class DummyColorWindow : EditorWindow
+        {
+            private void CreateGUI()
+            {
+                rootVisualElement.style.flexGrow = 1f;
+                rootVisualElement.style.backgroundColor = (Color)new Color32(56, 56, 56, 255); // #383838
+            }
+        }
+
+        private sealed class DummyTransitionWindow : EditorWindow
+        {
+            public VisualElement Box;
+
+            private void CreateGUI()
+            {
+                rootVisualElement.style.flexGrow = 1f;
+                Box = new VisualElement();
+                Box.style.flexGrow = 1f;
+                Box.style.backgroundColor = (Color)new Color32(46, 46, 46, 255); // #2E2E2E
+                Box.style.transitionProperty = new List<StylePropertyName> { new("background-color") };
+                Box.style.transitionDuration = new List<TimeValue> { new(0.5f, TimeUnit.Second) };
+                rootVisualElement.Add(Box);
+            }
+        }
 
         [TearDown]
         public void TearDown()
@@ -132,6 +168,112 @@ namespace Horcrux.Tests
 
             Assert.AreEqual("text_dump_root/a=first, text_dump_root/b=second",
                 string.Join(", ", found.ConvertAll(shown => shown.Path + "=" + shown.Text)));
+        }
+
+        [Test]
+        public void WindowBench_InvalidArguments_Throw()
+        {
+            Assert.Throws<ArgumentNullException>(() => WindowBench.Measure(null));
+            var win = ScriptableObject.CreateInstance<DummyBenchWindow>();
+            try
+            {
+                Assert.Throws<ArgumentOutOfRangeException>(() => WindowBench.Measure(win, repaints: 0));
+                Assert.Throws<ArgumentOutOfRangeException>(() => WindowBench.Measure(win, repaints: 5, warmup: -1));
+                Assert.Throws<InvalidOperationException>(() => WindowBench.Measure(win, repaints: 5, warmup: 0));
+            }
+            finally
+            {
+                Object.DestroyImmediate(win);
+            }
+        }
+
+        [Test]
+        public void WindowBench_VisibleWindow_MeasuresWithValidControl()
+        {
+            var win = ScriptableObject.CreateInstance<DummyBenchWindow>();
+            try
+            {
+                win.ShowUtility();
+                WindowBenchResult result = WindowBench.Measure(win, repaints: 5, warmup: 1);
+
+                Assert.AreEqual(5, result.Repaints);
+                Assert.GreaterOrEqual(result.ControlBytes, 64);
+                Assert.GreaterOrEqual(result.ControlAllocs, 1);
+                Assert.GreaterOrEqual(result.BytesPerRepaint, 0d);
+                Assert.GreaterOrEqual(result.MsPerRepaint, 0d);
+                StringAssert.Contains("ctrl64B=", result.ToString());
+            }
+            finally
+            {
+                win.Close();
+            }
+        }
+
+        [Test]
+        public void WindowShot_PreservesExactSrgbColor()
+        {
+            var win = ScriptableObject.CreateInstance<DummyColorWindow>();
+            string pngPath = Path.Combine(Path.GetTempPath(), $"horcrux_wshot_{Guid.NewGuid():N}.png");
+            try
+            {
+                win.ShowUtility();
+                win.position = new Rect(100, 100, 160, 160);
+                win.Focus();
+
+                WindowShot.Save(win, pngPath);
+                byte[] bytes = File.ReadAllBytes(pngPath);
+                var loaded = Track(new Texture2D(2, 2, TextureFormat.RGB24, false));
+                Assert.IsTrue(loaded.LoadImage(bytes));
+
+                Color32 pixel = loaded.GetPixel(loaded.width / 2, loaded.height / 2);
+                Assert.That(pixel.r, Is.InRange(54, 58), $"Expected #383838 (56), got #{pixel.r:X2}{pixel.g:X2}{pixel.b:X2}");
+                Assert.That(pixel.g, Is.InRange(54, 58), $"Expected #383838 (56), got #{pixel.r:X2}{pixel.g:X2}{pixel.b:X2}");
+                Assert.That(pixel.b, Is.InRange(54, 58), $"Expected #383838 (56), got #{pixel.r:X2}{pixel.g:X2}{pixel.b:X2}");
+            }
+            finally
+            {
+                win.Close();
+                if (File.Exists(pngPath)) File.Delete(pngPath);
+            }
+        }
+
+        [Test]
+        public void WindowShot_SettlesTransitions_AndRestoresInlineStyle()
+        {
+            var win = ScriptableObject.CreateInstance<DummyTransitionWindow>();
+            string pngSettled = Path.Combine(Path.GetTempPath(), $"horcrux_wshot_settle_{Guid.NewGuid():N}.png");
+            string pngRaw = Path.Combine(Path.GetTempPath(), $"horcrux_wshot_raw_{Guid.NewGuid():N}.png");
+            try
+            {
+                win.ShowUtility();
+                win.position = new Rect(100, 100, 160, 160);
+                win.Focus();
+
+                // Initial paint at #2E2E2E (46) so CSS transition has a starting color.
+                WindowShot.Save(win, pngRaw, settleTransitions: false);
+
+                // Flip to #EAEAEA (234) and capture immediately with settleTransitions=false: stays near old color at t=0.
+                win.Box.style.backgroundColor = (Color)new Color32(234, 234, 234, 255);
+                WindowShot.Save(win, pngRaw, settleTransitions: false);
+                var texRaw = Track(new Texture2D(2, 2, TextureFormat.RGB24, false));
+                Assert.IsTrue(texRaw.LoadImage(File.ReadAllBytes(pngRaw)));
+                Color32 rawPixel = texRaw.GetPixel(texRaw.width / 2, texRaw.height / 2);
+                Assert.Less(rawPixel.r, 120, $"Counter-check failed: expected mid/start transition color without settle, got #{rawPixel.r:X2}{rawPixel.g:X2}{rawPixel.b:X2}");
+
+                // Capture with default settleTransitions=true: snaps directly to #EAEAEA (234) and restores 0.5s duration.
+                WindowShot.Save(win, pngSettled);
+                var texSettled = Track(new Texture2D(2, 2, TextureFormat.RGB24, false));
+                Assert.IsTrue(texSettled.LoadImage(File.ReadAllBytes(pngSettled)));
+                Color32 settledPixel = texSettled.GetPixel(texSettled.width / 2, texSettled.height / 2);
+                Assert.That(settledPixel.r, Is.InRange(230, 238), $"Expected settled #EAEAEA (234), got #{settledPixel.r:X2}{settledPixel.g:X2}{settledPixel.b:X2}");
+                Assert.AreEqual(0.5f, win.Box.style.transitionDuration.value[0].value, 0.001f);
+            }
+            finally
+            {
+                win.Close();
+                if (File.Exists(pngSettled)) File.Delete(pngSettled);
+                if (File.Exists(pngRaw)) File.Delete(pngRaw);
+            }
         }
 
         private static UniText AddText(GameObject parent, string name, string value)

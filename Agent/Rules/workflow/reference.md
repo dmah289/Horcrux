@@ -20,6 +20,7 @@
   sách, soát, rồi `commit --whole @<danh sách>` (`docs/Editor/PartialCommit.md`): nhận file mới, file xoá, cả hai tên của
   file dời. Tự dựng bằng `git commit -- <paths>` thì file chưa track phải `git add` trước, file đã xoá không `git add`
   được — một path hỏng làm hỏng cả lệnh — và danh sách dò rename mất tên cũ của file dời. Không chạy commit nền.
+- **Trước `git rm`**, soát `git status --short` các đường dẫn sẽ xoá: file đang `M` mang sửa chưa commit, `git rm -f` làm mất hẳn phần ngoài lịch sử — commit riêng hoặc đưa developer duyệt trước khi xoá.
 - **Gộp commit khi việc xong:** chỉ gộp commit của chính việc đó, chưa push, liền nhau, không xen commit của người hay phiên
   khác; đã push thì gộp phải force push, hỏi riêng. Commit submodule chưa push mà commit dự án đã push, nhánh hay worktree
   khác trỏ tới cũng phải giữ: gộp qua nó thì checkout commit dự án đó hỏng submodule. Dự án và submodule gộp cùng lượt,
@@ -73,31 +74,9 @@ số là đại lượng gốc**, không phải đại lượng đã bị núm k
 
 ## Nghiệm thu
 
-- **Soát diff** — **NT3:** mỗi phép tính mới khai được nhịp; ở nhịp mỗi frame (`Update`, `LateUpdate`, `OnGUI`, vòng
-  lặp hot path) không cấp phát (`new` class, LINQ, closure, nối chuỗi, boxing) · **NT4, NT8:** phụ thuộc chỉ một chiều dự
-  án → Horcrux, phần thêm vào Horcrux không gọi type, từ vựng dự án (`Agent/Tools~/check_agent.py all` quét tên dự án) ·
-  **NT5:** grep `GetComponent|Find|AddComponent|Resources\.Load|Bind|Attach` (dấu hiệu của `editor-first` ›
-  Editor-first), mỗi dòng trúng nêu *thời điểm biết được* hoặc chuyển sang Editor.
-- **Ca khó** — dò từng nhóm, giữ nhóm hệ có chạm: *biên dữ liệu* (rỗng, một phần tử, chạm giới hạn, trùng, ngoài dải,
-  thứ tự đảo) · *thời điểm, vòng đời* (frame đầu, object huỷ hay tắt giữa chừng, ngắt giữa tween hay `await`, đổi scene,
-  app vào nền hay bị giết) · *chồng và lặp* (hai sự kiện cùng frame, bấm liên tiếp, gọi lại sau khi xong, tái nhập) ·
-  *dữ liệu sống lâu* (cài mới, save cũ, phiên sau, remote chưa về — `data-integrity` › Kịch bản bắt buộc) · *ngẫu nhiên*
-  (nhiều seed, seed biên) · *dài hạn* (rò rỉ sau hàng nghìn vòng) · *nền tảng* (nhánh define khác — `compile-check`).
-  Ca từng làm hỏng hệ này (memory, lỗi QA báo) xếp đầu.
-- **Đối chứng:** mỗi bước của thuật toán có ít nhất một case đỏ khi bỏ bước đó, chạy đối chứng một lần; case đỏ
-  oan dạy người đọc bỏ qua màu đỏ. Lỗi chập chờn thì đối chứng với bản chưa sửa trên cùng máy, nhiều lượt, báo tỉ lệ hỏng.
-  **Đợt sửa:** mỗi bản sửa có ca đỏ trên code chưa sửa, chứng minh từng hàm một (`docs/Editor/MutateCheck.md` › `revert`);
-  trả cả đợt về một lượt thì một cái đỏ che các bản sửa không ca nào bắt (đã đo: năm hàm trả cùng lúc đỏ vì sai chữ ký,
-  từng hàm thì hai bản sửa không ca nào bắt). **Ca từ chối một input** đổi đúng một trường của fixture, giữ nguyên phần
-  còn lại: dựng lại input từ một phần fixture thì khi fixture lớn thêm, ca đỏ vì phần thiếu và vẫn đỏ khi bỏ bước nó canh
-  (đã đo: ca "bằng chứng khác file" dựng lại danh sách từ phần tử đầu, fixture thêm phần tử thứ hai, đột biến bỏ phép so
-  file sống sót). **Đầu vào chọn ở chỗ bản sai ra khác**, không theo ví dụ quen: làm tròn, biên, thứ tự, chọn nhánh
-  thường chỉ lệch ở vài đầu vào — dò bằng một vòng nhỏ so hai cách tính (đã đo: 300/1,2 chia số thực vẫn làm tròn ra
-  250 nên ca xanh với cả bản sai; 23,4/1,8 thì lộ). **Đột biến sống sót** là phép kiểm thiếu, không phải đột biến thừa:
-  trước khi dựng ca hỏi *bỏ bước này, input sai nào lọt?*
-  Không input nào thì bước đó thừa — bước khác đã bắt đúng tập ấy: bỏ code của bước cùng ca của nó; ca dựng để né bước
-  kia là ca giả (đã đo: kiểm một trường của con trỏ nhiều phần sống sót, mọi giá trị sai của trường ấy đã đỏ ở bước tra
-  đường dẫn ngay sau).
+- **Soát diff** — **NT2:** không interface/abstract một implementation cùng assembly, không tham số thiếu caller truyền khác mặc định, không lớp bọc một người gọi (`code-design` › Hình dạng) · **NT3:** mỗi phép tính mới khai được nhịp; ở nhịp mỗi frame (`Update`, `LateUpdate`, `OnGUI`, vòng lặp hot path) không cấp phát (`new` class, LINQ, closure, nối chuỗi, boxing) · **NT4, NT8:** phụ thuộc một chiều dự án → Horcrux, Horcrux không gọi type hay từ vựng dự án (`Agent/Tools~/check_agent.py all`) · **NT5:** grep `GetComponent|Find|AddComponent|Resources\.Load|Bind|Attach` (`editor-first`), mỗi dòng trúng nêu *thời điểm biết được* hoặc chuyển sang Editor.
+- **Ca khó** — dò từng nhóm, giữ nhóm hệ có chạm: *biên dữ liệu* (rỗng, một phần tử, chạm giới hạn, trùng, ngoài dải, thứ tự đảo) · *thời điểm, vòng đời* (frame đầu, object huỷ hay tắt giữa chừng, ngắt giữa tween hay `await`, đổi scene, app vào nền hay bị giết) · *chồng và lặp* (hai sự kiện cùng frame, bấm liên tiếp, gọi lại sau khi xong, tái nhập) · *dữ liệu sống lâu* (cài mới, save cũ, phiên sau, remote chưa về — `data-integrity` › Kịch bản bắt buộc) · *ngẫu nhiên* (nhiều seed, seed biên) · *dài hạn* (rò rỉ sau hàng nghìn vòng) · *nền tảng* (nhánh define khác — `compile-check`). Ca từng làm hỏng hệ này xếp đầu.
+- **Đối chứng:** mỗi bước của thuật toán có ít nhất một case đỏ khi bỏ bước đó, chạy đối chứng một lần; case đỏ oan dạy người đọc bỏ qua màu đỏ. Lỗi chập chờn thì đối chứng với bản chưa sửa trên cùng máy, nhiều lượt, báo tỉ lệ hỏng. **Đợt sửa:** mỗi bản sửa có ca đỏ trên code chưa sửa, chứng minh từng hàm một (`docs/Editor/MutateCheck.md` › `revert`); trả cả đợt cùng lúc thì một lỗi chữ ký che các hàm không ca nào bắt. **Ca từ chối một input** đổi đúng một trường của fixture, giữ nguyên phần còn lại để fixture lớn thêm không làm đột biến sống sót. **Đầu vào chọn ở chỗ bản sai ra khác**, không theo số tròn dễ trùng kết quả (vd `23.4 / 1.8` thay vì `300 / 1.2`). **Đột biến sống sót** là phép kiểm thiếu: trước khi dựng ca hỏi *bỏ bước này, input sai nào lọt?* Không input nào lọt là bước thừa — bỏ cả bước lẫn ca của nó.
 - **Tất định:** phép kiểm không dựa vào giờ thật, frame thật, random không seed, state sót từ lượt trước, thứ tự chạy.
 - **Số đo:** mắt developer trái số đo thì nghi chỗ đo trước.
 
@@ -158,8 +137,8 @@ chạm, tiêu chí nghiệm thu; thiếu thì báo về, không tự đi đọc 
   đỏ ca đối chứng ở module giao hàng) · bộ ca đối chứng cũ (`old` của ca không còn khớp code mới) · phép đo trần của repo:
   ca đỏ-trước làm số dòng tăng, đo sau mỗi module và hỏi nâng trần ngay một lượt (đã đo: đo một lần ở cuối, sáu trần
   đỏ cùng lúc chặn commit tới khi developer trả lời).
-- **Subagent nền dùng chung browser pane:** lệnh không có `tabId` đi vào tab đang ở trước. Agent chính mở tab riêng
-  (`tabs_create`) và truyền `tabId` trong mọi lệnh. Brief nghiên cứu web chỉ cho tìm kiếm và tải trang.
+- **Subagent nền dùng chung browser pane:** lệnh không có `tabId` đi vào tab đang ở trước. Agent chính mở tab riêng và
+  truyền `tabId` trong mọi lệnh. Brief nghiên cứu web chỉ cho tìm kiếm và tải trang.
 - **Báo cáo subagent cần giữ làm bằng chứng** (khảo sát, nghiên cứu mà quyết định sau dựa vào): trích nguyên văn từ
   transcript vào file trong repo bằng `Agent/Tools~/context_audit.py digest --show <#>`, đầu file ghi là output model
   chưa kiểm; không gõ lại qua model — tốn output, và bản gõ lại đã là bản tóm, mất câu trích.
@@ -225,9 +204,14 @@ chạy trơn, chỉ một lỗi công cụ, lượt quét vẫn ra một bài h�
 > cũng cp1252: tiến trình con Python đọc lời gửi qua stdin (CLI giả trong selftest, script nhận prompt) thì chữ Việt vỡ
 > mà không báo lỗi, ca so chữ đỏ hay xanh sai; thêm `sys.stdin.reconfigure(encoding="utf-8")` (đo 2026-12).
 
-> **Nền tảng** — các lời gọi công cụ trong cùng một lượt không chờ nhau thành công: Write bị từ chối (file chưa đọc, đã đổi từ
-> lần đọc) thì Bash cạnh nó vẫn chạy, trên file cũ hoặc file không có (2026-12: một spec sửa file bản cũ được áp vào code;
+> **Nền tảng** — các lời gọi công cụ trong cùng một lượt không chờ nhau thành công: ghi file (`Write`/`write_file`) bị từ chối (file chưa đọc, đã đổi từ
+> lần đọc) thì lệnh shell (`Bash`/`run_command`) cạnh nó vẫn chạy, trên file cũ hoặc file không có (2026-12: một spec sửa file bản cũ được áp vào code;
 > bốn lệnh khác hỏng vì file chưa ghi). Lệnh dùng file vừa ghi thì gửi ở lượt sau, hoặc ghi ra tên file mới.
+
+> **Nền tảng** — terminal sandbox của harness trên Windows (Antigravity): chỉ tách chạy ngoài sandbox đúng **một** lệnh
+> thật sự cần — lệnh chạm Unity CLI/Pipeline (port local), `adb`, script `.sh` qua Git Bash (`run_bash.py`, vì MSYS2
+> crash `0xC0000022` trong sandbox), hoặc lệnh ghi vào `.git/` (`git add`/`commit`/`checkout` bị chặn `.lock`). Mọi
+> bước pure Python, `git status`/`diff`/`log`, `dotnet`, `plan_check.py` giữ trong sandbox; không đánh cả chuỗi lệnh.
 
 > **Nền tảng** — `<(…)` của Git Bash đưa cho chương trình một đường `/proc/<pid>/fd/…` mà Python của Windows không mở được
 > (`FileNotFoundError`): ghi kết quả ra file rồi đưa đường file đó.
@@ -242,13 +226,7 @@ chạy trơn, chỉ một lỗi công cụ, lượt quét vẫn ra một bài h�
 
 ## Shell trên Windows
 
-> **Nền tảng** — heredoc dài (script vài chục dòng, file Markdown dài qua `<<'EOF'`) có lúc dừng với `unexpected EOF while
-> looking for matching` quote và không ghi gì; chưa rõ nguyên nhân, chạy từng đoạn riêng thì được. Script, văn bản quá vài
-> chục dòng ghi bằng Write rồi chạy file, hoặc sửa bằng Edit. Thay chữ ở nhiều chỗ, nhiều file thì ghi spec bằng Write
-> rồi chạy `text_edit.py` (`docs/Editor/TextEdit.md`), không viết script thay chuỗi tay: script tay ghi bằng
-> `Path.write_text` trên Windows đổi mọi LF của file thành CRLF (2026-12, bốn file một lượt, chỉ lộ qua cảnh báo
-> `CRLF will be replaced` của `git diff`). Vẫn bị bỏ qua: một lượt chạy Plan 2026-12 có 11 heredoc tự viết hàm thay
-> chuỗi (agent chính 5, 4 trong 15 subagent); từ đó hook trước lệnh shell chặn lần đầu, cả trong subagent.
+> **Nền tảng** — heredoc dài (vài chục dòng qua `<<'EOF'`) có lúc dừng với `unexpected EOF while looking for matching` quote và không ghi gì. Script, văn bản dài ghi bằng công cụ ghi file rồi chạy, hoặc sửa bằng công cụ sửa file. Thay chữ ở nhiều chỗ, nhiều file thì ghi spec JSON rồi chạy `text_edit.py` (`docs/Editor/TextEdit.md`), không viết script Python thay chuỗi tay: `Path.write_text` trên Windows đổi mọi LF thành CRLF; hook trước lệnh shell chặn lần đầu.
 
 > **Nền tảng** — bash đọc file script dần trong lúc chạy (đo 2026-12): file bị ghi đè giữa lượt (phiên khác sửa, `git`)
 > thì phần còn lại chạy lệch — lỗi cú pháp ở dòng không sai, lệnh đã chạy chạy lại. Kết quả in trước dòng lỗi vẫn dùng
@@ -260,7 +238,12 @@ chạy trơn, chỉ một lỗi công cụ, lượt quét vẫn ra một bài h�
 
 > **Nền tảng** — mã thoát của một pipeline là của lệnh cuối: `<check> | tail -1 && git commit` vẫn commit khi check đỏ (đã đo
 > 2026-11). Check chạy riêng, đọc dòng kết quả, rồi commit ở lệnh khác. Tiến trình con `&` trong một lệnh chạy nền chết cùng
-> lệnh đó, để lại log rỗng: mỗi việc dài một lệnh `run_in_background` riêng.
+> lệnh đó, để lại log rỗng: mỗi việc dài một lệnh chạy nền riêng (`run_in_background` / `WaitMsBeforeAsync`).
+
+> **Nền tảng** — Windows PowerShell 5.1 (shell mặc định của Antigravity Windows): không hỗ trợ `&&`/`||` (dùng `;` và kiểm
+> `$LASTEXITCODE`), `bash` thường không có trên PATH và Git Bash (MSYS2) crash `0xC0000022` trong Windows sandbox → chạy
+> script `.sh` qua `Editor/CompileCheck/Tools~/run_bash.py` ngoài sandbox; `Out-File -Encoding utf8` ghi BOM, cần ghi
+> UTF-8 không BOM thì dùng Python hoặc `[IO.File]::WriteAllText`.
 
 > **Nền tảng** — Git Bash (MSYS2) đổi đối số mở đầu bằng `/` thành đường dẫn Windows trước khi chuyển cho file `.exe`:
 > lệnh gạch chéo của một CLI (`<cli> -p /quota`) tới nơi thành `D:/Program Files/Git/quota`. Với CLI agent, lời gọi đó
@@ -270,3 +253,11 @@ chạy trơn, chỉ một lỗi công cụ, lượt quét vẫn ra một bài h�
 > **Nền tảng** — trong vòng `while read … done <<< "$list"` (hay `< file`, `cmd | while read`), lệnh ngoài trong thân vòng
 > thừa hưởng stdin của vòng; lệnh nào đọc stdin (CLI, `ssh`, `ffmpeg`) nuốt các dòng còn lại, vòng chỉ chạy lượt đầu mà
 > không báo gì. Lệnh ngoài trong vòng đọc dòng nhận `< /dev/null`; đo bằng số lượt thật chạy, không bằng mã thoát.
+
+## Selftest và script công cụ
+
+- **Bịt đường gọi dịch vụ ngoài trong selftest và đối chứng:** selftest chạy CLI có gọi model hay dịch vụ ngoài thì bịt `PATH` của tiến trình con (chỉ giữ thư mục Python, thêm `git` khi cần) và tự đỏ nếu vẫn thấy provider — tránh lượt đối chứng xoá nhầm cổng chặn rồi gọi dịch vụ thật tốn hạn mức. Bịt theo từng lệnh, không `export` làm mất lệnh shell sau.
+- **Cây tạm dùng chung cho selftest trên Windows:** chép cả trăm file mỗi ca bị quét chống virus ở lần mở đầu; dùng chung một bản chép trọn cây (trừ cache, model — không duy trì danh sách thư mục viết tay dễ lệch khi thêm import), mỗi ca chỉ sửa rồi khôi phục đúng file chạm (đối chứng bỏ bước khôi phục phải đỏ).
+- **Ghi nguyên tử trên Windows:** `os.replace(tạm, đích)` ném `PermissionError` khi tiến trình khác (như Editor) đang mở đọc `đích` không kèm `FILE_SHARE_DELETE` — bọc vòng thử lại ngắn (vài chục lần × 50 ms), hết lượt thì xoá file tạm và ném lỗi.
+- **Khoá liên tiến trình:** dùng khoá của hệ điều hành trên file cố định (`msvcrt.locking` khoá 1 byte ở offset xa như `1 << 30` trên Windows để không chặn đọc file; `fcntl.flock` trên POSIX), không dùng file PID (`os.kill(pid, 0)` trên Windows gửi `CTRL_C_EVENT` thay vì thăm dò). Trong test Python, giữ tham chiếu biến tới context manager (`with` hoặc gán biến sống suốt tiến trình) để GC không đóng generator nhả khoá sớm.
+- **Xoá hàm cấp module trong Python:** grep `<module>.<hàm>` và `from <module> import` trên cả cây rồi chạy trọn bộ selftest của repo, không chỉ bộ con của file vừa sửa.

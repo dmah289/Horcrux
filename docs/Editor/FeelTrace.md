@@ -103,7 +103,7 @@ F1 …
 
 | Lệnh | Làm gì |
 |---|---|
-| `bash feeltrace.sh <kịch bản .cs> <thư mục runs> <tên run>` | quay một trace vào `<runs>/<tên>.txt` qua `playrun.sh`, in chữ ký. Biến môi trường và mã thoát theo `playrun.sh` (`docs/Editor/Probe.md`); timeout 4 phút |
+| `bash feeltrace.sh <kịch bản .cs> <thư mục runs> <tên run>` | quay một trace vào `<runs>/<tên>.txt` qua `playrun.sh`, in chữ ký (trên PowerShell gọi qua `run_bash.py`, ngoài sandbox). Biến môi trường và mã thoát theo `playrun.sh` (`docs/Editor/Probe.md`); timeout 4 phút |
 | `python -X utf8 -I feeltrace.py sig <glob>…` | in `đường dẫn => chữ ký`, chỉ đọc phần đầu file |
 | `python -X utf8 -I feeltrace.py pairs <glob>…` | nhóm file theo chữ ký, in nhóm có từ hai file; mã thoát 0 khi có nhóm. Chia box ở boot ngẫu nhiên nên quay nhiều lần rồi chọn cặp (đã đo: có dự án 7 lần quay mới được một cặp) |
 | `python -X utf8 -I feeltrace.py diff <a> <b> [--tol 2e-4] [--limit 40]` | in hai chữ ký, tối đa `limit` chỗ chênh, rồi `mismatches: N`; mã thoát 0 khi N = 0 |

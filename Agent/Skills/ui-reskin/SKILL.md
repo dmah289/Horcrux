@@ -32,28 +32,13 @@ lớp, mỗi lớp đúng số; **nghiệm thu theo lớp**, không bằng khung
 **Chia atlas theo thứ hiện cùng lúc, không theo thư mục art;** thứ không nên pack thì để lẻ; reference serialize là
 dependency dù không dùng. Thiếu atlas không lộ qua ảnh chụp — soát mỗi khi thêm art, nghiệm thu bằng số trước–sau.
 
-## Chọn công cụ
-
-| Câu hỏi | Công cụ |
-|---|---|
-| cây, override, wiring của prefab trước và sau khi sửa | `PrefabDump`, `PrefabAudit` |
-| sửa, thay khối, tạo variant prefab | `PrefabEdit` |
-| bố cục ngoài Play; một look ở vài giá trị; vật world | `UICapture` |
-| vùng chữ được phép nằm, lớp của chữ art, số lệch với demo | `DemoCompare` |
-| chữ có tràn khung không, cả thư mục | `PrefabAudit.TextFit` |
-| chuyển chữ TMP sang UniText giữ kiểu viền bóng | `TmpToUniText` |
-| atlas thiếu, trùng, trang thưa; art cũ object tắt còn giữ | `AtlasAudit`, `SpriteAtlasBuilder`, `HiddenArt` |
-| màn cần service, nhiều cỡ màn | `playrun.sh` với `SIZES` (`Probe`) |
-
-Lệnh, API: `docs/Editor/UIReskin.md`, `TmpToUniText.md`, `SpriteAtlasBuilder.md`, `Probe.md`; hạt và Spine trên canvas khi
-dự án dùng hai thư viện đó: `docs/ToolUsage/UIParticle.md`, `Spine.md`.
-
 ## Tra cứu — `ui-reskin/reference.md`
 
 | Chạm | Mục |
 |---|---|
+| chọn công cụ Horcrux dựng, soát, chụp prefab, đo chữ art, kiểm atlas | Chọn công cụ |
 | tắt cây skin cũ, variant, override, layout, chữ co, thanh co giãn, 9-slice | Dựng prefab |
-| dump cây trước khi sửa, Edit mode hay Play, hình đúng ở Prefab Mode mà sai ở Play | Soát prefab |
+| nhìn cây trước khi sửa, chụp ngoài Play hay trong Play, hình lệch giữa Prefab Mode và Play | Soát prefab |
 | tách lớp chữ art, đo màu và bề dày | Chữ art |
 | chia atlas, pack hay để lẻ, Addressables, gỡ art cũ | Atlas |
 | dựng, lưu, apply prefab; sprite, border, atlas, bundle; SerializedProperty; diff có dòng lạ | Hành vi UGUI, prefab, sprite cần biết |

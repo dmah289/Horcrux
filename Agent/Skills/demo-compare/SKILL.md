@@ -19,9 +19,7 @@ Dựng prefab UI theo demo: `ui-reskin`. Số đo là điểm xuất phát; cả
   để tìm chỗ cần đo.
 - **Video cho thứ ảnh tĩnh không có** — thứ tự lớp, thời lượng, ease, độ vượt: đọc ra số trước khi dựng. Bản quay chưa phải
   nhịp gốc; preview của hoạ sĩ chưa phải thứ game diễn.
-- **Đúng ở Game view chưa phải đúng trên máy:** Game view đúng cỡ demo trả lời *khớp thiết kế không*, Simulator theo máy trả
-  lời *người chơi thấy gì*. Build là bước nghiệm thu cuối, không phải chỗ đầu tiên thấy lệch.
-- **Ảnh máy thật lệch thì tái hiện trước khi sửa**, tách lệch do tỉ lệ màn khỏi lệch do vùng an toàn.
+- **Hai mặt kiểm bố cục:** Game view cỡ demo kiểm khớp thiết kế; Simulator kiểm tỉ lệ màn và vùng an toàn trên máy; ảnh máy thật lệch thì tái hiện trước khi sửa (tra cứu › Game view và Simulator). Build chỉ là bước nghiệm thu cuối.
 - **So ở trạng thái cao nhất:** phần tử hiện theo gameplay ép hiện với nội dung dài nhất rồi mới đo.
 - **Khoảng trống thiết kế và inset không cộng dồn;** khối neo theo mép cộng khoảng cách.
 - **World và HUD co cùng một luật** ở mọi tỉ lệ màn.

@@ -8,7 +8,7 @@ description: Dùng khi merge hai nhánh của project Unity — nhất là khi m
 | Câu hỏi | Công cụ |
 |---|---|
 | có commit dời thư mục không, merge mấy bậc, file mới nào phải dời tay | `merge_audit.py plan` |
-| dòng nào rơi, file nào bị ghép nhầm sau merge | `merge_audit.py lines`, `assets` |
+| dòng nào rơi, file nào bị ghép nhầm, file nào còn ghi field đã bỏ sau merge | `merge_audit.py lines`, `assets` |
 | merge người khác đã đẩy lên có sạch không | `merge_audit.py replay` |
 | ghép khối object của prefab, scene conflict | `prefab_yaml.py graft`, `check` |
 | dời commit chưa push sang nhánh khác, bản chép có mang đúng thay đổi không | `merge_audit.py move` |
@@ -20,8 +20,7 @@ Lệnh, cờ, cách đọc: `docs/Editor/MergeAudit.md`, `docs/Editor/PrefabYaml
 - **"Không conflict" không phải bằng chứng merge sạch.** Git dò rename theo độ giống; `.meta` cùng importer giống nhau ~90%,
   prefab dựng lại rớt ngưỡng — thay đổi đổ sang file khác không một dòng báo. Bằng chứng là `lines` và `assets` sau merge.
   `git pull` ra merge commit cũng là merge; con trỏ submodule lùi im lặng khi phía kia đẩy con trỏ cũ.
-- **Một nhánh có commit dời thư mục thì merge theo bậc** (tới cha commit dời → commit dời → đỉnh), mọi bậc rename nguyên
-  vẹn; file mới phía kia ở thư mục cũ phải dời tay.
+- **Nhánh có commit dời thư mục thì merge theo bậc** (tới cha commit dời → commit dời → đỉnh) để giữ trọn rename và dời tay file mới sinh ở đường dẫn cũ (tra cứu › Merge theo bậc).
 - **Merge trong worktree riêng, ngoài checkout Unity đang mở:** Editor import `.meta` và asset còn dấu conflict, sinh GUID
   mới cho file nó đọc không được. Nhánh đã tách hai phía thì `pull` là merge: dựng worktree trước lệnh merge đầu tiên; file
   developer đang sửa hay đã stage để nguyên.
@@ -38,10 +37,12 @@ Lệnh, cờ, cách đọc: `docs/Editor/MergeAudit.md`, `docs/Editor/PrefabYaml
   minh mang đúng thay đổi; commit đã lên remote thì chỉ chép, vì lùi là viết lại lịch sử người khác đã kéo. Conflict
   text hay con trỏ submodule rẽ nhánh khi chép là conflict merge, giải theo các luật ở đây.
 - **Merge đã lên remote thì sửa bằng commit mới**, không amend, không force push.
-- **Sau merge chạy `compile-check`;** lỗi do API một bên xoá mà bên kia còn gọi thì sửa theo ý định bên xoá, ghi vào báo cáo.
+- **Sau merge chạy `compile-check`.** Thứ một bên bỏ mà bên kia còn dùng — API (`compile-check` báo), field dữ liệu
+  (`assets` báo) — sửa theo ý định bên bỏ, ghi vào báo cáo; thay đổi chủ ý của bên kia trên cùng dữ liệu giữ nguyên.
 
 ## Tra cứu — `merge-audit/reference.md`
 
 | Chạm | Mục |
 |---|---|
 | dựng worktree, merge từng bậc, gói merge commit, submodule lùi, golden test | Merge theo bậc |
+| một nhánh đã migrate dữ liệu (đổi tên, đổi kiểu field, xoá asset nguồn), nhánh kia còn viết theo dữ liệu cũ | Merge qua một lần đổi dữ liệu |

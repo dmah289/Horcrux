@@ -12,7 +12,7 @@ kiểm tĩnh trước: `PrefabDump` không cần vào Play.
 | Mục | Chốt |
 |---|---|
 | Người dùng | agent, khi chỉnh feeling, dò lỗi trình diễn, đo hiệu năng, dò một luồng runtime treo bằng trạng thái nội bộ; quy trình chọn công cụ ở `Agent/Skills/feel-tune/SKILL.md` |
-| Ranh giới | Horcrux giữ runner, ghi kết quả, sao lưu PlayerPrefs quanh lượt chạy, tóm console của phiên đang mở, reflection, chờ scene, bấm nút, đặt và nhấc ngón qua raycast, dump prefab, ghép ảnh, cỡ Game view, máy trên Device Simulator, chạy lần lượt nhiều cỡ hay nhiều máy, file máy thật (`Editor/Probe/Devices/`), đo khung object trên màn, vào Play từ scene đầu, chụp cửa sổ Editor. Dự án giữ **đường tắt vào trạng thái cần đo** (bấm menu, chờ level, chọn entity), một class Editor của dự án |
+| Ranh giới | Horcrux giữ runner, ghi kết quả, sao lưu PlayerPrefs quanh lượt chạy, tóm console của phiên đang mở, reflection, chờ scene, bấm nút, đặt và nhấc ngón qua raycast, dump prefab, ghép ảnh, cỡ Game view, máy trên Device Simulator, chạy lần lượt nhiều cỡ hay nhiều máy, file máy thật (`Editor/Probe/Devices/`), đo khung object trên màn, vào Play từ scene đầu, chụp cửa sổ Editor, đo GC và thời gian repaint cửa sổ Editor. Dự án giữ **đường tắt vào trạng thái cần đo** (bấm menu, chờ level, chọn entity), một class Editor của dự án |
 | Chỗ đặt | C# ở `Editor/Probe/` (assembly `com.horcrux.editor`). Shell ở `Editor/Probe/Tools~/`: Unity không import, không vào build |
 | Quan hệ với FeelTrace | `feeltrace.sh` chạy qua `playrun.sh`; `FeelTraceRecorder` dùng chung cờ `.done` |
 
@@ -40,6 +40,9 @@ kiểm tĩnh trước: `PrefabDump` không cần vào Play.
 | `ScreenBox` gốc trên trái, trục y đi xuống | trùng hệ toạ độ ảnh chụp và ảnh demo: số đo so thẳng với `DemoCompare` (`docs/Editor/UIReskin.md`). Tự đổi bằng `WorldToScreenPoint` hay quên lật trục y |
 | `ScreenBox` của object có RectTransform là rect của chính nó, không gộp con | chữ world có RectTransform mà không có Renderer; khung là ô chữ, không phải nét chữ. Cần cả cụm thì đo object cha không có RectTransform |
 | `WindowShot` lấy cỡ từ view chứa cửa sổ, không từ `EditorWindow.position` | `position` không gồm thanh tab, mà vùng chụp tính từ góc dưới: lấy theo nó thì ảnh mất đúng chiều cao thanh tab ở mép trên |
+| `WindowShot` cấp `RenderTexture` bằng `RenderTextureReadWrite.Linear` | `GrabPixels` đã chứa byte sRGB của màn hình; dùng `Default` trong project Linear ColorSpace bị chuyển gamma hai lần (`#383838` thành `#818181`) |
+| `WindowShot.Save` mặc định tắt tạm CSS `transition-duration` qua `ve.hierarchy` rồi trả lại trong `finally` | chụp UI Toolkit ngay sau khi đổi theme/class bắt màu cũ ở t=0; `ve.Children()` bỏ sót dòng ảo hoá trong `ListView` và shadow child `TextField`; trả lại inline style để không làm mất animation hover của cửa sổ đang mở |
+| `WindowBench` đo bằng `ProfilerRecorder` và ép chạy đối chứng 64 B | trên Mono Unity 6 `GC.GetAllocatedBytesForCurrentThread()` trả 0 và `GetMonoUsedSizeLong` bỏ sót burst nhỏ trong free block của Boehm GC; đối chứng đỏ ngay nếu đồng hồ hỏng |
 | `SIZES` đặt cỡ trước khi vào Play, mỗi cỡ một lần Play | game đọc cỡ màn lúc khởi động; đổi giữa Play thì phần tính theo màn lúc boot vẫn theo cỡ cũ |
 | Đo cả Game view lẫn Device Simulator | Game view có `Screen.safeArea` bằng cả màn: mọi thứ neo theo vùng an toàn (tai thỏ, thanh home) đứng đúng ở Game view mà lệch trên máy. Simulator giả cỡ màn, vùng an toàn, cutout của máy |
 | `SimulatorDevice` đổi view Play chính bằng `PlayModeView.SwapMainWindow` qua reflection | không có API công khai chọn máy; swap trong cùng ô dock, Simulator nhớ máy đã chọn qua domain reload. Tên type, method nội bộ kiểm trên Unity 6 |
@@ -101,13 +104,16 @@ playrun.sh: thấy .done → nhớ cursor console → playmode stop → PrefsSna
 | `FrameSheet.ShootAsync(string pngPath, int shrink, CancellationToken ct)` | static; một ảnh cả màn, thu nhỏ, ghi ra `pngPath`; thư mục chưa có thì tạo |
 | `FrameSheet.Save(string pngPath, int columns)` · `Count` · `Dispose()` | ghép lưới: ảnh 0 trên trái, đi theo hàng, khe 4 px xám; `Dispose` huỷ texture đã chụp |
 | `FrameSheet.Shrink(...)` · `Compose(...)` | static, dùng khi ghép từ texture có sẵn; texture trả về do người gọi huỷ |
-| `WindowShot.Save(EditorWindow window, string pngPath)` | chụp một cửa sổ Editor (cả thanh tab) ra PNG, trả `rộng×cao`; không cần Play, đúng cả khi Unity bị che hay không focus. Cửa sổ nằm sau tab khác thì ném `InvalidOperationException`: gọi `Show()` hay `Focus()` trước |
+| `WindowShot.Save(EditorWindow window, string pngPath, bool settleTransitions = true)` | chụp một cửa sổ Editor (cả thanh tab) ra PNG, trả `rộng×cao`; không cần Play, đúng cả khi Unity bị che hay không focus. Mặc định tắt tạm `transition-duration` trên toàn `hierarchy` của UI Toolkit để không bắt màu cũ ở t=0 rồi trả lại inline style gốc. Cửa sổ nằm sau tab khác thì ném `InvalidOperationException`: gọi `Show()` hay `Focus()` trước |
+| `WindowBench.Measure(EditorWindow window, int repaints = 50, int warmup = 5)` | đo GC (`BytesPerRepaint`, `AllocsPerRepaint`) và `MsPerRepaint` của một `EditorWindow` qua `GUIView.RepaintImmediately` (delegate không cấp phát) + `ProfilerRecorder`, kèm mẫu đối chứng 64 B (`ControlBytes`, `ControlAllocs`). Cửa sổ bị tab khác che hoặc đối chứng trả 0 thì ném `InvalidOperationException` |
 | `FrameRecorder.RecordAsync(string directory, int frameCount, Action begin, CancellationToken ct)` | khoá `Time.captureFramerate` = `FrameRecorder.Framerate` (30), gọi `begin`, chụp `frameCount` frame liền cỡ đủ Game view ra `<directory>/f_0000.png…` (frame 0 là frame `begin` chạy), trả `captureFramerate` về giá trị cũ ở mọi đường ra. Xoá `f_####.png` cũ trong thư mục trước khi ghi. Trả đường dẫn mẫu `…/f_%04d.png` cho `video_demo.py` (`docs/Editor/VideoDemo.md`). `directory` tuyệt đối, ngoài thư mục tạm của `playrun.sh` |
 
 ### Shell — `Editor/Probe/Tools~/playrun.sh`
 
 ```bash
 bash "Assets/Horcrux/Editor/Probe/Tools~/playrun.sh" <script .cs> <file ra> [marker] [token] [timeout giây]
+# Windows PowerShell (ngoài sandbox vì MSYS2 + Unity CLI):
+python -X utf8 -I "Assets/Horcrux/Editor/CompileCheck/Tools~/run_bash.py" "Assets/Horcrux/Editor/Probe/Tools~/playrun.sh" <script .cs> <file ra>
 ```
 
 | Tham số | Mặc định | Nghĩa |
@@ -291,7 +297,7 @@ giữ trên nút) ra cùng object nhận, cùng hit và cùng trạng thái lúc
 `PixelAsync` và nhãn bước trong `LOG` kiểm bằng chạy thật: một probe năm ca trên sprite đổi màu qua property block ra cùng số với bản viết tay bằng `CaptureScreenshotAsTexture`, `logMessageReceived` trước đó; lỗi cố ý ở ca cuối mang đúng nhãn ca cuối.
 `SignalMeter` có test EditMode trên sóng tính tay (kênh tối đi, kênh trễ, kênh đứng yên); chạy thật trên hai hiệu ứng nhịp (sprite, UI) ra cùng đỉnh, số nhịp, lệch pha với hai vòng lấy mẫu viết tay trước đó, độ dài hơn đúng một frame (vòng viết tay dò lúc bắt đầu ở `Update`, trước khi tween ghi ở `LateUpdate`).
 `WindowShot` kiểm bằng chạy thật trên Unity 6000.0, Direct3D 11: ảnh một cửa sổ IMGUI trùng từng pixel với bản chụp viết tay trước đó (lệch 0
-trên 760×420; so với bản lật ngược thì lệch 75 nghìn pixel), Inspector có khối Odin ra đủ field, cửa sổ nằm sau tab khác bị từ chối.
+trên 760×420; so với bản lật ngược thì lệch 75 nghìn pixel), Inspector có khối Odin ra đủ field, cửa sổ nằm sau tab khác bị từ chối; `ProbeTests.WindowShot_PreservesExactSrgbColor` kiểm giữ đúng byte sRGB `#383838` trong project Linear ColorSpace; `WindowShot_SettlesTransitions_AndRestoresInlineStyle` kiểm chụp đúng màu đích sau khi đổi màu có transition 0.5 s (đối chứng `settleTransitions: false` bắt màu cũ) và trả lại `transitionDuration`.
 `TextDump`, `ShootAsync`, `VARS` kiểm bằng chạy thật: một kịch bản mở 35 màn ra cùng 585 dòng chữ với bản viết tay trước đó, chỉ lệch
 đồng hồ; màn tĩnh trùng ảnh 0,00% nên dấu `U+2060` không làm lệch bố cục; một chữ viết cứng cài thêm bị in ra. `VARS` thiếu hay sai tên:
 mã thoát 1, Editor không vào Play.

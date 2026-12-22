@@ -40,11 +40,6 @@
 **Thấy:** bộ chọn nước nhìn trước 3 bước xanh trên level thử vài món; trên level cỡ thật (khoảng 140 nước mỗi lượt) một lượt chơi mất 275 s. **Vì:** chi phí là nhánh mũ độ sâu, mà ca thử có nhánh nhỏ nên không lộ.
 **Làm:** đo một lượt trên đầu vào cỡ thật ngay khi thuật toán chạy được, trước khi viết test quanh nó. Rút gọn (chỉ xét bước có lợi, giữ kết quả bước không bị chạm từ trạng thái cha) thì so với bản tìm trọn trên ca nhỏ cùng seed — tỉ lệ thắng, lựa chọn — và giữ một phép kiểm so hai bản trên nhiều trạng thái ngẫu nhiên; một biến thể rút gọn khác trượt phép so này và bị bỏ.
 
-### Test dựng gốc tạm bằng cách chép một phần repo đỏ vì import, sau khi code thật thêm phụ thuộc sang thư mục mới
-`2026-12` · vấp 1 · đã đo · đúng với test chép script, cấu hình sang gốc tạm theo một danh sách thư mục viết tay
-**Thấy:** thêm module ở một thư mục mới và cho module lõi import nó; mọi selftest khác xanh, riêng test dựng gốc tạm theo danh sách thư mục thì đỏ `ModuleNotFoundError`, ở xa chỗ vừa sửa. **Vì:** danh sách chép là bản thứ hai của đồ thị phụ thuộc; không gì giữ nó khớp với import thật.
-**Làm:** gốc tạm chép trọn cây, chỉ loại thứ nặng hay sinh ra (model, cache); phải chọn lọc thì mỗi lần thêm import sang thư mục mới, grep mọi chỗ dựng gốc tạm (`copytree`, danh sách thư mục) và chạy hết selftest trước khi báo xong.
-
 ### Cờ "đang chạy" dựng từ cặp sự kiện bắt đầu–kết thúc kẹt bật hoặc không bật
 `2026-12` · vấp 1 · đọc tài liệu · đúng với trạng thái mà nhiều nơi tự phát sự kiện (tutorial, popup, trình diễn)
 **Thấy:** Plan cho hệ gợi ý dừng đếm bằng cờ bật ở sự kiện bắt đầu, tắt ở sự kiện kết thúc của tutorial; review lần theo mọi nơi phát: một luồng thoát sớm chỉ phát bắt đầu (cờ kẹt bật, gợi ý không bao giờ hiện), các luồng cùng loại khác không phát gì (cờ không bật). **Vì:** mỗi nơi phát tự lo cặp của nó; đường thoát sớm, ngoại lệ, huỷ không đi qua lệnh phát kết thúc, và không ai sở hữu trạng thái.
@@ -54,3 +49,8 @@
 `2026-12` · vấp 1 · đã đo · đúng với Mono của Unity 6000.0
 **Thấy:** `char.GetUnicodeCategory` trả `DashPunctuation` cho U+00AD, nên phép lọc `Format` bỏ sót; U+200B thì đúng. **Vì:** `char` dùng bảng Latin-1 riêng, lệch Unicode.
 **Làm:** gọi `CharUnicodeInfo.GetUnicodeCategory` (trả `Format`), và cho U+00AD một ca test.
+
+### Đo cấp phát GC trong Editor trả 0 byte kể cả khi cấp phát thật
+`2026-12` · vấp 1 · đã đo · đúng với Mono của Unity 6000.0
+**Thấy:** `GC.GetAllocatedBytesForCurrentThread()` trả `0 B` cho `new byte[64]`; `Profiler.GetMonoUsedSizeLong()` và `GC.GetTotalMemory(false)` cũng trả `0 B` cho 100×64 B sau `GC.Collect()`. **Vì:** Mono của Unity không đếm trên `GetAllocatedBytesForCurrentThread`, còn Boehm GC cấp phát trong vùng trống sẵn của block đã mở.
+**Làm:** đo bằng `ProfilerRecorder.StartNew(ProfilerCategory.Memory, "GC Allocated In Frame")` (kèm `"GC Allocation In Frame Count"`), luôn kèm mẫu đối chứng `new byte[64]` (ra `96 B / 1 alloc`) để xác nhận đồng hồ bắt đúng (`code-design` › Hiệu năng).

@@ -1,9 +1,5 @@
 using System.Collections.Generic;
-using Horcrux.Editor.Utilities;
-using Horcrux.Editor.Serializables;
 using UnityEditor;
-using UnityEngine;
-using UnityEngine.Serialization;
 using Object = UnityEngine.Object;
 
 namespace Horcrux.Editor.QuickAccess
@@ -26,14 +22,12 @@ namespace Horcrux.Editor.QuickAccess
 
         // ──────────────── Group lifecycle ────────────────
 
-        public void AddGroup(string title, bool enableLoadingFiles, bool enableLoadingSubfolders)
+        public void AddGroup(string title)
         {
             groups ??= new List<QuickAccessGroup>();
             groups.Add(new QuickAccessGroup
             {
                 title = title,
-                enableLoadingFilesFromRootFolders = enableLoadingFiles,
-                enableLoadingSubfoldersFromRootFolders = enableLoadingSubfolders,
                 editExpanded = true
             });
             Persist();
@@ -54,31 +48,10 @@ namespace Horcrux.Editor.QuickAccess
             Persist();
         }
 
-        // ──────────────── Root folders ────────────────
-
-        public void AddRootFoldersToGroup(int groupIndex, IList<Object> folders)
+        public void RenameGroup(int index, string newTitle)
         {
-            if (folders == null || folders.Count == 0) return;
-            if (!TryGetGroup(groupIndex, out QuickAccessGroup group)) return;
-
-            bool anyAdded = false;
-            for (int i = 0; i < folders.Count; i++)
-                anyAdded |= TryAppendRoot(group, folders[i]);
-
-            if (!anyAdded) return;
-            group.RebuildLoaded();
-            Persist();
-        }
-
-        public void RemoveRootFolderFromGroup(int groupIndex, int folderIndex)
-        {
-            if (!TryGetGroup(groupIndex, out QuickAccessGroup group)) return;
-            if (group.roots == null) return;
-            if (folderIndex < 0 || folderIndex >= group.roots.Count) return;
-
-            group.roots.RemoveAt(folderIndex);
-            group.RebuildLoaded();
-            Persist();
+            if (!TryGetGroup(index, out QuickAccessGroup group)) return;
+            if (group.SetTitle(newTitle)) Persist();
         }
 
         // ──────────────── Pinned (per-group shortcuts) ────────────────
@@ -90,42 +63,36 @@ namespace Horcrux.Editor.QuickAccess
 
             bool anyAdded = false;
             for (int i = 0; i < items.Count; i++)
-                anyAdded |= TryAppendPinned(group, items[i]);
+            {
+                Object item = items[i];
+                if (item == null) continue;
+
+                string path = AssetDatabase.GetAssetPath(item);
+                if (string.IsNullOrEmpty(path)) continue;
+
+                anyAdded |= group.TryAddPinned(item, AssetDatabase.IsValidFolder(path));
+            }
 
             if (anyAdded) Persist();
         }
 
-        // GUID is unique across assets and folders, so scanning both buckets is unambiguous.
-        public void RemovePinnedFromGroup(int groupIndex, Object target)
+        public void RemovePinnedAssetAt(int groupIndex, int assetIndex)
         {
             if (!TryGetGroup(groupIndex, out QuickAccessGroup group)) return;
-
-            string targetGuid = AssetDatabaseUtility.GetGuid(target);
-            bool removed = RemoveAllByGuid(group.pinnedAssets,  targetGuid)
-                         | RemoveAllByGuid(group.pinnedFolders, targetGuid);
-
-            if (removed) Persist();
+            if (group.RemovePinnedAssetAt(assetIndex)) Persist();
         }
 
-        // ──────────────── Loaded cache (rebuilt by Refresh) ────────────────
+        public void RemovePinnedFolderAt(int groupIndex, int folderIndex)
+        {
+            if (!TryGetGroup(groupIndex, out QuickAccessGroup group)) return;
+            if (group.RemovePinnedFolderAt(folderIndex)) Persist();
+        }
 
-        // Removes the asset from its group's loaded cache. Refresh will repopulate from root folders;
-        // use this to hide noise temporarily, not as a permanent delete.
-        public void RemoveLoadedAsset(Object target)  => RemoveFromAllGroupCaches(target, isFolder: false);
-        public void RemoveLoadedFolder(Object target) => RemoveFromAllGroupCaches(target, isFolder: true);
-
-        private void RemoveFromAllGroupCaches(Object target, bool isFolder)
+        public void MarkAllNamesDirty()
         {
             if (groups == null) return;
-
-            string targetGuid = AssetDatabaseUtility.GetGuid(target);
-            bool removed = false;
             for (int i = 0; i < groups.Count; i++)
-            {
-                List<Object> list = isFolder ? groups[i].loadedSubfolders : groups[i].loadedAssets;
-                removed |= RemoveAllByGuid(list, targetGuid);
-            }
-            if (removed) Persist();
+                groups[i]?.MarkNamesDirty();
         }
 
         // ──────────────── Helpers ────────────────
@@ -142,62 +109,6 @@ namespace Horcrux.Editor.QuickAccess
             if (IsValidGroupIndex(index)) { group = groups[index]; return true; }
             group = null;
             return false;
-        }
-
-        private static bool TryAppendRoot(QuickAccessGroup group, Object folder)
-        {
-            if (folder == null) return false;
-
-            string path = AssetDatabase.GetAssetPath(folder);
-            if (string.IsNullOrEmpty(path) || !AssetDatabase.IsValidFolder(path)) return false;
-
-            group.roots ??= new List<FolderReference>();
-
-            for (int i = 0; i < group.roots.Count; i++)
-                if (group.roots[i] != null && group.roots[i].Path == path) return false;
-
-            group.roots.Add(new FolderReference(path));
-            return true;
-        }
-
-        private static bool TryAppendPinned(QuickAccessGroup group, Object item)
-        {
-            if (item == null) return false;
-
-            string path = AssetDatabase.GetAssetPath(item);
-            if (string.IsNullOrEmpty(path)) return false;
-
-            List<Object> bucket;
-            if (AssetDatabase.IsValidFolder(path))
-            {
-                group.pinnedFolders ??= new List<Object>();
-                bucket = group.pinnedFolders;
-            }
-            else
-            {
-                group.pinnedAssets ??= new List<Object>();
-                bucket = group.pinnedAssets;
-            }
-
-            if (bucket.Contains(item)) return false;
-            bucket.Add(item);
-            return true;
-        }
-
-        private static bool RemoveAllByGuid(List<Object> list, string targetGuid)
-        {
-            if (list == null) return false;
-
-            bool removed = false;
-            for (int i = list.Count - 1; i >= 0; i--)
-            {
-                if (AssetDatabaseUtility.GetGuid(list[i]).Equals(targetGuid))
-                {
-                    list.RemoveAt(i);
-                    removed = true;
-                }
-            }
-            return removed;
         }
     }
 }

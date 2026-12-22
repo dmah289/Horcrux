@@ -15,6 +15,7 @@
 - **Hệ port từ dự án khác** thì diff với **bản nguồn hiện tại** (kể cả giá trị mặc định trong scene), hỏi nhánh nào là lõi
   trước khi tối giản. Thứ developer nhớ là của dự án nguồn có thể nằm trong package nó cài: tìm cả package, rồi soát dự án
   đích đã cài sẵn chưa.
+- **Tìm mã nguồn package UPM:** định vị thư mục trước theo glob (`Packages/*<tên>*`, `Library/PackageCache/*<tên>*`, hoặc đường `file:` trong `Packages/manifest.json`), kiểm kết quả không rỗng rồi mới grep — không `grep -r` cả `Library/PackageCache`.
 
 ## Dữ liệu có kiểu
 

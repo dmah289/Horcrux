@@ -1,0 +1,486 @@
+/* Horcrux Editor Reusable Component Styles */
+
+.hx-root {
+    flex-grow: 1;
+    background-color: var(--hx-bg-canvas);
+    color: var(--hx-text-primary);
+    font-size: 12px;
+}
+
+/* ──────────────── Layout Chrome ──────────────── */
+
+.hx-topbar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px 6px 12px;
+    flex-shrink: 0;
+}
+
+.hx-scroll {
+    flex-grow: 1;
+}
+
+.hx-scroll > .unity-scroll-view__content-and-vertical-scroll-container > .unity-scroll-view__content-viewport > .unity-scroll-view__content-container {
+    padding: 2px 12px 12px 12px;
+}
+
+/* Subtle slim vertical scrollbar */
+.hx-scroll .unity-scroller--vertical {
+    width: 10px;
+    background-color: transparent;
+    border-width: 0;
+}
+
+.hx-scroll .unity-scroller--vertical .unity-scroller__low-button,
+.hx-scroll .unity-scroller--vertical .unity-scroller__high-button {
+    display: none;
+}
+
+.hx-scroll .unity-scroller--vertical .unity-base-slider__tracker {
+    background-color: transparent;
+    border-width: 0;
+}
+
+.hx-scroll .unity-scroller--vertical .unity-base-slider__dragger {
+    width: 6px;
+    left: 2px;
+    border-radius: 3px;
+    background-color: var(--hx-border-strong);
+    border-width: 0;
+}
+
+.hx-scroll .unity-scroller--vertical .unity-base-slider__dragger:hover {
+    background-color: var(--hx-text-muted);
+}
+
+/* ──────────────── Card Container ──────────────── */
+
+.hx-card {
+    background-color: var(--hx-bg-card);
+    border-radius: var(--hx-radius-card);
+    border-width: 1px;
+    border-color: var(--hx-border-subtle);
+    padding: 8px 10px;
+    margin-bottom: 10px;
+    transition-property: background-color, border-color;
+    transition-duration: 0.12s;
+    transition-timing-function: ease-out;
+}
+
+.hx-card--drop-hover {
+    border-color: var(--hx-accent-border);
+    background-color: var(--hx-accent-soft);
+}
+
+/* ──────────────── Pill Buttons ──────────────── */
+
+.hx-pill-btn {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    height: 26px;
+    padding: 0 11px;
+    margin: 0;
+    border-radius: var(--hx-radius-pill);
+    background-color: var(--hx-bg-surface);
+    border-width: 1px;
+    border-color: var(--hx-border-subtle);
+    color: var(--hx-text-primary);
+    font-size: 11.5px;
+    -unity-font-style: bold;
+    transition-property: background-color, border-color, color, opacity;
+    transition-duration: 0.12s;
+    transition-timing-function: ease-out;
+}
+
+.hx-pill-btn:hover {
+    background-color: var(--hx-bg-hover);
+    border-color: var(--hx-border-strong);
+}
+
+.hx-pill-btn:active {
+    background-color: var(--hx-bg-active);
+}
+
+.hx-pill-btn:disabled {
+    opacity: 0.42;
+}
+
+.hx-pill-btn--primary {
+    background-color: var(--hx-accent);
+    border-color: transparent;
+    color: var(--hx-accent-text);
+}
+
+.hx-pill-btn--primary:hover {
+    background-color: var(--hx-accent-hover);
+    border-color: transparent;
+}
+
+.hx-pill-btn--primary:active {
+    background-color: var(--hx-accent-active);
+    border-color: transparent;
+}
+
+.hx-pill-btn--danger:hover {
+    background-color: var(--hx-danger-soft);
+    border-color: var(--hx-danger-border);
+    color: var(--hx-danger);
+}
+
+.hx-pill-btn--danger:active {
+    background-color: var(--hx-danger-soft);
+    border-color: var(--hx-danger);
+    color: var(--hx-danger);
+}
+
+.hx-pill-btn--danger:hover .hx-pill-btn__label,
+.hx-pill-btn--danger:active .hx-pill-btn__label {
+    color: var(--hx-danger);
+}
+
+.hx-pill-btn--danger:hover .hx-pill-btn__icon,
+.hx-pill-btn--danger:active .hx-pill-btn__icon {
+    -unity-background-image-tint-color: var(--hx-danger);
+}
+
+.hx-pill-btn__icon {
+    width: 15px;
+    height: 15px;
+    margin-right: 5px;
+    flex-shrink: 0;
+    -unity-background-scale-mode: scale-to-fit;
+    -unity-background-image-tint-color: var(--hx-text-secondary);
+}
+
+.hx-pill-btn--primary .hx-pill-btn__icon {
+    -unity-background-image-tint-color: var(--hx-accent-text);
+}
+
+.hx-pill-btn__label {
+    padding: 0;
+    margin: 0;
+    color: var(--hx-text-primary);
+    -unity-text-align: middle-center;
+}
+
+.hx-pill-btn--primary .hx-pill-btn__label {
+    color: var(--hx-accent-text);
+}
+
+.hx-pill-btn__caret {
+    padding: 0;
+    margin: 0 0 0 6px;
+    font-size: 13px;
+    color: var(--hx-text-secondary);
+    flex-shrink: 0;
+}
+
+/* ──────────────── Icon Buttons ──────────────── */
+
+.hx-icon-btn {
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    margin: 0 0 0 2px;
+    border-radius: 13px;
+    background-color: transparent;
+    border-width: 0;
+    align-items: center;
+    justify-content: center;
+    color: var(--hx-text-secondary);
+    font-size: 15px;
+    -unity-text-align: middle-center;
+    flex-shrink: 0;
+    transition-property: background-color, color, opacity;
+    transition-duration: 0.12s;
+    transition-timing-function: ease-out;
+}
+
+.hx-icon-btn:hover {
+    background-color: var(--hx-bg-hover);
+    color: var(--hx-text-primary);
+}
+
+.hx-icon-btn:active {
+    background-color: var(--hx-bg-active);
+}
+
+.hx-icon-btn:disabled {
+    opacity: 0.28;
+}
+
+.hx-icon-btn--active {
+    background-color: var(--hx-accent-soft);
+    color: var(--hx-accent);
+}
+
+.hx-icon-btn--danger:hover {
+    background-color: var(--hx-danger-soft);
+    color: var(--hx-danger);
+}
+
+.hx-icon-btn__img {
+    width: 16px;
+    height: 16px;
+    -unity-background-scale-mode: scale-to-fit;
+    -unity-background-image-tint-color: var(--hx-text-secondary);
+    transition-property: -unity-background-image-tint-color;
+    transition-duration: 0.12s;
+    transition-timing-function: ease-out;
+}
+
+.hx-icon-btn:hover .hx-icon-btn__img {
+    -unity-background-image-tint-color: var(--hx-text-primary);
+}
+
+.hx-icon-btn--active .hx-icon-btn__img {
+    -unity-background-image-tint-color: var(--hx-accent);
+}
+
+.hx-icon-btn--danger:hover .hx-icon-btn__img {
+    -unity-background-image-tint-color: var(--hx-danger);
+}
+
+/* ──────────────── Badge ──────────────── */
+
+.hx-badge {
+    height: 18px;
+    min-width: 20px;
+    padding: 0 6px;
+    margin: 0;
+    border-radius: 9px;
+    background-color: var(--hx-bg-surface);
+    color: var(--hx-text-secondary);
+    font-size: 10px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    flex-shrink: 0;
+}
+
+.hx-badge--accent {
+    background-color: var(--hx-accent-soft);
+    color: var(--hx-accent);
+}
+
+.hx-badge--info {
+    background-color: var(--hx-info-soft);
+    color: var(--hx-info);
+}
+
+.hx-badge--success {
+    background-color: var(--hx-success-soft);
+    color: var(--hx-success);
+}
+
+.hx-badge--warning {
+    background-color: var(--hx-warning-soft);
+    color: var(--hx-warning);
+}
+
+.hx-badge--violet {
+    background-color: var(--hx-violet-soft);
+    color: var(--hx-violet);
+}
+
+/* ──────────────── Rows & Icon Tiles ──────────────── */
+
+.hx-row {
+    flex-direction: row;
+    align-items: center;
+    height: 30px;
+    padding: 0 4px 0 5px;
+    margin-top: 2px;
+    border-radius: var(--hx-radius-md);
+    background-color: transparent;
+    transition-property: background-color;
+    transition-duration: 0.12s;
+    transition-timing-function: ease-out;
+}
+
+.hx-row:hover {
+    background-color: var(--hx-bg-hover);
+}
+
+.hx-icon-tile {
+    width: 22px;
+    height: 22px;
+    border-radius: var(--hx-radius-sm);
+    background-color: var(--hx-bg-surface);
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-right: 8px;
+}
+
+.hx-icon-tile__img {
+    width: 16px;
+    height: 16px;
+}
+
+/* ──────────────── Input Field ──────────────── */
+
+.hx-field {
+    margin: 0;
+    flex-grow: 1;
+}
+
+.hx-field > .unity-base-field__label {
+    display: none;
+}
+
+.hx-field > .unity-base-text-field__input {
+    height: 26px;
+    padding: 3px 9px;
+    border-radius: var(--hx-radius-md);
+    background-color: var(--hx-bg-inset);
+    border-width: 1px;
+    border-color: var(--hx-border-strong);
+    color: var(--hx-text-primary);
+    font-size: 12px;
+    transition-property: border-color, background-color;
+    transition-duration: 0.12s;
+    transition-timing-function: ease-out;
+}
+
+.hx-field:focus > .unity-base-text-field__input,
+.hx-field > .unity-base-text-field__input:focus {
+    border-color: var(--hx-accent);
+}
+
+/* ──────────────── Empty Hint ──────────────── */
+
+.hx-empty-hint {
+    background-color: var(--hx-bg-inset);
+    border-radius: var(--hx-radius-md);
+    border-width: 1px;
+    border-color: var(--hx-border-subtle);
+    padding: 10px 8px;
+    margin-top: 6px;
+    color: var(--hx-text-muted);
+    font-size: 11px;
+    -unity-font-style: italic;
+    -unity-text-align: middle-center;
+    white-space: normal;
+}
+
+/* ──────────────── Search Pill ──────────────── */
+
+.hx-search {
+    flex-direction: row;
+    align-items: center;
+    height: 28px;
+    padding: 0 4px 0 10px;
+    border-radius: 14px;
+    background-color: var(--hx-bg-inset);
+    border-width: 1px;
+    border-color: var(--hx-border-strong);
+    transition-property: border-color, background-color;
+    transition-duration: 0.12s;
+    transition-timing-function: ease-out;
+}
+
+.hx-search--focused {
+    border-color: var(--hx-accent);
+}
+
+.hx-search__icon {
+    width: 14px;
+    height: 14px;
+    margin-right: 6px;
+    flex-shrink: 0;
+    -unity-background-scale-mode: scale-to-fit;
+    -unity-background-image-tint-color: var(--hx-text-muted);
+}
+
+.hx-search__field {
+    flex-grow: 1;
+    flex-shrink: 1;
+    margin: 0;
+    padding: 0;
+}
+
+.hx-search__field > .unity-base-field__label {
+    display: none;
+}
+
+.hx-search__field > .unity-base-text-field__input {
+    height: 24px;
+    padding: 2px 4px;
+    margin: 0;
+    border-width: 0;
+    background-color: transparent;
+    color: var(--hx-text-primary);
+    font-size: 12px;
+}
+
+.hx-search__field > .unity-base-text-field__input > .unity-text-element--inner-input-field-component--placeholder {
+    color: var(--hx-text-muted);
+}
+
+.hx-search__clear {
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    margin: 0 0 0 2px;
+    border-radius: 10px;
+    background-color: transparent;
+    border-width: 0;
+    color: var(--hx-text-muted);
+    font-size: 11px;
+    -unity-text-align: middle-center;
+    flex-shrink: 0;
+    transition-property: background-color, color;
+    transition-duration: 0.12s;
+    transition-timing-function: ease-out;
+}
+
+.hx-search__clear:hover {
+    background-color: var(--hx-bg-hover);
+    color: var(--hx-text-primary);
+}
+
+/* ──────────────── Notice Banner ──────────────── */
+
+.hx-notice {
+    border-radius: var(--hx-radius-md);
+    border-width: 1px;
+    border-color: var(--hx-border-strong);
+    background-color: var(--hx-bg-surface);
+    color: var(--hx-text-primary);
+    padding: 7px 10px;
+    margin: 6px 0 0 0;
+    font-size: 11.5px;
+    white-space: normal;
+}
+
+.hx-notice--warning {
+    background-color: var(--hx-warning-soft);
+    border-color: var(--hx-warning-border);
+    color: var(--hx-warning);
+}
+
+/* ──────────────── Status Bar ──────────────── */
+
+.hx-statusbar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    height: 24px;
+    padding: 0 12px;
+    flex-shrink: 0;
+    background-color: var(--hx-bg-card);
+    border-top-width: 1px;
+    border-top-color: var(--hx-border-subtle);
+}
+
+.hx-statusbar__label {
+    padding: 0;
+    margin: 0;
+    font-size: 11px;
+    color: var(--hx-text-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}

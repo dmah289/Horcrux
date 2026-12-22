@@ -1,6 +1,6 @@
 # LocalizationImport — nhập bản dịch từ CSV, kiểm, sinh hằng số key, cắt font, kiểm mù bản dịch
 
-Code: `Editor/Localization/` · sửa ô: `Editor/Localization/Tools~/sheet_cells.py` · đọc CSV: `Runtime/Utilities/Common/DelimitedText.cs` (`ReadCsv`).
+Code: `Editor/Localization/` · sửa ô: `Editor/Localization/Tools~/sheet_cells.py` · đọc–ghi CSV: `Runtime/Utilities/Common/DelimitedText.cs` (`ReadCsv`, `FormatCsvRow`).
 
 Bảng chữ của game là một file CSV nằm trong repo. Sửa bảng → **Kiểm bảng gốc** → đọc lỗi, cảnh báo và từng ô sẽ đổi → **Nhập**. Một lỗi chặn thì không file nào bị ghi.
 

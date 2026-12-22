@@ -1,100 +1,68 @@
-# Quick Access Window - Hướng dẫn sử dụng
+# Quick Access Window
 
 Code: `Editor/QuickAccess/`.
 
 ## Mở cửa sổ
 
-Menu: **manhnd_sdk > Window > Quick Access**
+Menu: **Horcrux > Quick Access**
+
+Dựng bằng UI Toolkit trên `Editor/UI/` (`docs/Editor/EditorUI.md`), tối ưu cho panel dock dọc hẹp (tối thiểu `240×220px`), tự thích nghi Dark/Light theo skin Unity Editor, accent **Warm Amber**.
 
 ---
 
 ## Bố cục
 
-### Thanh công cụ (toolbar)
+### Thanh trên cùng (cố định)
 
 | Nút | Chức năng |
 |---|---|
-| **Add Group** | Tạo một group mới |
-| **Scene: \<tên\>** | Dropdown chọn scene dùng cho nút Play Game |
+| **+ Group** | Tạo một group mới (mở sẵn ô sửa tên và focus ngay) |
+| **Scene: \<tên\> ▾** | Dropdown pill chọn loading scene từ **Build Settings** cho nút Play Game |
 
-### Nút Play Game
-1. Lưu scene hiện tại
-2. Mở scene đã chọn trong dropdown
+### Nút Play Game (Hero pill)
+
+1. Lưu scene đang mở
+2. Mở loading scene đã chọn trong dropdown
 3. Vào chế độ Play
 
-Nút bị vô hiệu hóa khi chưa chọn loading scene.
+Nút dùng màu accent **Warm Amber**, tự vô hiệu hóa khi chưa chọn loading scene.
 
-### Build Scenes
+### Groups (Card bo tròn trong ScrollView)
 
-Hiển thị tất cả scene trong **Build Settings**.
-- Bấm tên scene để mở
-- Bấm **Ping** để highlight trong Project window
+Mỗi group là một card bo `12px` chứa các shortcut asset và folder đã ghim.
 
-### Groups
-
-Các nhóm tự tạo để sắp xếp asset và folder.
-
----
-
-## Groups
-
-### Các nút trên header
-
-| Nút | Chức năng |
+| Điều khiển trên header | Chức năng |
 |---|---|
-| **Tên group (foldout)** | Đóng / mở danh sách item |
-| **Edit** | Bật / tắt editor inline |
-| **Refresh** | Quét lại root folder của group này và rebuild danh sách loaded |
-| **Up / Down** | Sắp xếp thứ tự group |
-| **X (đỏ)** | Xóa group (có hộp thoại xác nhận) |
+| **Vùng tiêu đề (chevron + tên + badge đếm)** | Đóng / mở danh sách item (lưu theo phiên trong `SessionState`) |
+| **Edit (bút chì)** | Bật / tắt ô `TextField` (`isDelayed = true`) đổi tên group — chỉ lưu khi Enter hoặc rời focus, giữ nguyên trạng thái đóng/mở |
+| **↑ / ↓** | Đổi thứ tự group |
+| **Trash** | Xóa group (chỉ đổi đỏ khi hover; có hộp thoại xác nhận) |
 
-### Editor inline (chế độ Edit)
+### Danh sách item (Pinned)
 
-| Trường | Mô tả |
+Hiển thị lần lượt các asset rồi các folder đã ghim vào group; mỗi dòng có ô icon bo `6px` (`AssetPreview.GetMiniThumbnail`), tên cắt dấu `...` khi hẹp và nút hành động gọn bên phải. Folder ghim chỉ là tham chiếu, không quét nội dung bên trong.
+
+| Loại dòng | Hành động |
 |---|---|
-| **Title** | Tên hiển thị của group |
-| **Enable Loading Files From Root Folders** | Bật: tự động load các file bên trong root folder, hiển thị ở mục "From root folders" |
-| **Enable Loading Subfolders From Root Folders** | Bật: tự động load các subfolder bên trong root folder, hiển thị ở mục "From root folders" |
-| **Enable Loading Recursively** | Bật: load file đệ quy toàn bộ cây thư mục con. Tắt (mặc định): chỉ load file ngay bên dưới root folder |
-| **Root Folders** | Danh sách root folder đã đăng ký. Bấm vào đường dẫn để ping, bấm X để xóa |
-
-### Danh sách item
-
-Item chia thành 2 phần:
-
-- **Pinned** - Shortcut ghim trực tiếp. Folder ở đây chỉ là tham chiếu, không scan nội dung bên trong.
-- **From root folders** - Cache tự động từ root folder. Được rebuild khi bấm Refresh trên header group.
-
-Mỗi dòng item có:
-- **Ping** - Highlight trong Project window
-- **Tên** - Bấm để mở (asset) hoặc ping (folder)
-- **Remove** - Xóa khỏi group (item loaded sẽ xuất hiện lại khi Refresh)
+| **Asset** | Bấm dòng để mở asset + focus Inspector · icon **Ping** highlight trong Project · icon **✕** gỡ khỏi group |
+| **Folder** | Bấm dòng để ping trong Project · icon **✕** gỡ khỏi group |
+| **\<missing\>** | Hiện khi asset/folder đã bị xóa ngoài Project — dòng và nút Ping bị vô hiệu hóa, icon **✕** vẫn hoạt động để dọn entry |
 
 ---
 
 ## Kéo thả (Drag and Drop)
 
-Kéo asset hoặc folder từ Project window vào bất kỳ group nào.
-
-| Thao tác | Kết quả | Màu hover |
-|---|---|---|
-| **Thả bình thường** | **Ghim (Pin)** item vào group | Vàng amber |
-| **Giữ Shift + Thả** (chỉ folder) | Thêm folder làm **Root** (tự động load nội dung) | Xanh dương |
-
-- File luôn được ghim (không thể làm root).
-- Thả ra ngoài group sẽ bị từ chối.
+Kéo asset hoặc folder từ Project window vào bất kỳ card group nào để ghim (card sáng viền và nền tint theo màu accent).
+- Thả ra ngoài card bị từ chối.
+- Item đã có trong group bị bỏ qua (không trùng lặp).
 
 ---
 
-## Tham khảo nhanh
+## Chiến lược cập nhật và hiệu năng
 
-```
-Ghim asset/folder       -->  Kéo vào group
-Thêm root folder        -->  Giữ Shift + Kéo folder vào group
-Refresh một group       -->  Bấm Refresh trên header group
-Chơi game               -->  Chọn loading scene, bấm Play Game
-Sắp xếp group           -->  Dùng nút Up/Down trên header
-```
+- **Retained mode (UI Toolkit):** không có `OnGUI`; ở trạng thái tĩnh không chạy code C# mỗi frame, hiệu ứng hover/active xử lý bằng CSS transition của USS.
+- **Event-driven:** chỉ cập nhật header khi `EditorBuildSettings.sceneListChanged`, chỉ dựng lại danh sách card khi user thao tác hoặc `EditorApplication.projectChanged`.
+- **Cache:** danh sách Build Settings đọc tên bằng `Path.GetFileNameWithoutExtension` + `AssetPathToGUID` (không `LoadAssetAtPath`); `QuickAccessGroup` cache tên item vào `List<string>` tái sử dụng và đọc `SessionState` một lần mỗi phiên.
 
 ---
 
@@ -102,8 +70,9 @@ Sắp xếp group           -->  Dùng nút Up/Down trên header
 
 | File | Vai trò |
 |---|---|
-| `QuickAccessWindow.cs` | EditorWindow - vẽ giao diện, kéo thả, toolbar |
-| `QuickAccessConfig.cs` | ScriptableSingleton - lưu trạng thái, xử lý mọi thay đổi dữ liệu |
-| `QuickAccessGroup.cs` | Lớp dữ liệu serializable - chứa các trường của một group và rebuild cache |
+| `QuickAccessWindow.cs` | `EditorWindow` (UI Toolkit `CreateGUI`) — thanh trên, hero Play, card group, kéo thả, lắng nghe `sceneListChanged` và `projectChanged` |
+| `QuickAccess.uss` | Style bố cục riêng của Quick Access trên nền `Editor/UI/` |
+| `QuickAccessConfig.cs` | `ScriptableSingleton` — lưu `ProjectSettings/manhnd_sdk_QuickAccessConfig.asset` mỗi thay đổi hợp lý |
+| `QuickAccessGroup.cs` | Lớp dữ liệu serializable — sở hữu `pinnedAssets`, `pinnedFolders`, mutation và cache hiển thị |
 
 Config lưu tại: `ProjectSettings/manhnd_sdk_QuickAccessConfig.asset`

@@ -1,6 +1,8 @@
 # Player Prefs Editor
 
-Tool xem, sửa, xoá `PlayerPrefs` trực tiếp từ Windows Registry.
+Code: `Editor/PlayerPrefsEditor/`.
+
+Tool xem, sửa, xoá `PlayerPrefs` trực tiếp từ Windows Registry, dựng trên hệ UI Toolkit dùng chung (`Editor/UI/`, preset `HorcruxAccent.Sky`, Dark/Light theo skin Editor).
 
 Mở: **Horcrux → Player Prefs Editor**
 
@@ -9,121 +11,79 @@ Mở: **Horcrux → Player Prefs Editor**
 ## Kiến trúc
 
 ```
-PlayerPrefsEditor/
-├── IPlayerPrefsProvider.cs      — Interface: đọc danh sách + dirty flag
-├── WindowsPlayerPrefsProvider.cs — Implementation: đọc từ Windows Registry
-├── PlayerPrefsEditor.cs         — EditorWindow: hiển thị + chỉnh sửa
-├── PlayerPrefsPair.cs           — Struct: Key/Value + metadata (TypeColor, AliasType)
-├── JsonEditWindow.cs            — Popup: xem/sửa JSON dạng indented
-└── PLayerPrefsEditor.md         — Tài liệu này
+Editor/PlayerPrefsEditor/
+├── IPlayerPrefsProvider.cs       — Contract đọc/ghi/xoá PlayerPrefs + dirty flag (cho phép mock trong test)
+├── WindowsPlayerPrefsProvider.cs — Đọc/ghi Windows Registry, xử lý int, float (DWORD & QWORD), string (UTF-8)
+├── PlayerPrefsPair.cs            — Struct Key/Value + PlayerPrefsValueType + FormatValue (InvariantCulture)
+├── PlayerPrefsModel.cs           — Cache entry, lọc search, dirty tracking, parse & persist thuần C#
+├── PlayerPrefsEditor.cs          — EditorWindow UI Toolkit (ListView ảo hoá DynamicHeight + chế độ gọn)
+├── JsonEditWindow.cs             — Popup UI Toolkit xem/sửa JSON indented + validate 0-alloc
+└── PlayerPrefsEditor.uss         — Style riêng của cửa sổ và popup trên token HorcruxTokens.uss
 ```
 
-### Trách nhiệm từng file
-
-| File | Trách nhiệm |
-|------|-------------|
-| `IPlayerPrefsProvider` | Định nghĩa contract: `PlayerPrefsPairs` (getter) + `MarkDirty()` |
-| `WindowsPlayerPrefsProvider` | Đọc Registry, phân biệt int/float/string. Cache kết quả, chỉ đọc lại khi `isDirty == true` |
-| `PlayerPrefsEditor` | EditorWindow chính: toolbar, search, bảng dữ liệu, status bar. Event-driven refresh (OnFocus, play mode change, nút Refresh) |
-| `PlayerPrefsPair` | Struct chứa `Key` + `Value` (object). Tính `TypeColor` và `AliasType` từ runtime type |
-| `JsonEditWindow` | Popup utility: indent/minify JSON, validate realtime, trả compact JSON về row chính qua callback |
-
-### Data flow
+### Luồng dữ liệu
 
 ```
-                        MarkDirty()
-  OnEnable / OnFocus / PlayModeChange / Save / Delete ──→ WindowsPlayerPrefsProvider
-                                                                    │
-                                                            isDirty = true
-                                                                    │
-                                          OnGUI (Layout event) ─────┘
-                                                │
-                                      PlayerPrefsPairs getter
-                                      (đọc Registry nếu dirty)
-                                                │
-                                        CachePerRowData()
-                              (valueStr[], isJson[], keyToIndex)
-                                                │
-                                    DrawPlayerPrefs() — Repaint
-                                    (dùng cached data, không I/O)
+OnEnable / OnFocus / PlayModeChange / Refresh / Save / Delete
+        │
+        ▼
+PlayerPrefsModel.Reload(markDirty: true)
+        │  đọc Registry 1 lần khi isDirty
+        ▼
+WindowsPlayerPrefsProvider  ──►  _entries (PlayerPrefsEntry: ValueType, ValueText, IsJson)
+                                 _keyToIndex (O(1) lookup)
+                                 PurgeStaleDirtyEntries()
+                                 RebuildFilter() ──► _filteredIndices (List<int> tái dùng)
+        │
+        ▼
+ListView (DynamicHeight, makeItem/bindItem/unbindItem)
+  ├── Gõ Value / Revert ──► cập nhật trực tiếp RowView đang bind + toolbar + status bar (0 rebuild cây)
+  ├── Gõ Search         ──► RebuildFilter() + ListView.RefreshItems() (tái dùng row trong viewport)
+  └── Trạng thái tĩnh   ──► retained mode, 0 code C# chạy
 ```
 
-### Caching
+### Bố cục & thích ứng chiều rộng
 
-| Cấp | Áp dụng | Chi tiết |
-|-----|---------|----------|
-| **Dirty-flag** | Registry I/O | Chỉ đọc khi `isDirty`, không polling mỗi frame |
-| **Event-phase** | Per-row data | `cachedValueStrs[]`, `cachedIsJson[]`, `cachedAliasTypes[]`, `cachedTypeColors[]`, `keyToIndex` — tính ở Layout, Repaint dùng lại |
-| **Dirty-flag** | Layout options | `keyWidthOpt`, `cachedValueWidth` — chỉ rebuild khi width thay đổi |
-| **Dirty-flag** | String row height | `cachedStringMaxHeightValue`, `cachedStringMaxHeightOpt` — chỉ rebuild khi lineHeight thay đổi |
-| **O(1) lookup** | `FindPairIndex()` | `keyToIndex` dictionary thay vì linear scan O(n) |
-| **Instance lazy** | GUIStyle | `typeStyle`, `wordWrapStyle` — init 1 lần với null-check |
-| **Static eager** | Color, GUILayoutOption[], GUIContent | `RowEvenColor`, `jsonBtnWidth`, `clearSearchContent` etc. — `static readonly` |
-| **Dynamic GUIContent** | Status bar | `statusContent.text` chỉ cập nhật khi giá trị thay đổi |
+- **Rộng (`>= 600px`):** bảng 4 cột (`Key | Type | Value | Actions`), nút JSON nằm cạnh ô Value để 3 nút `Save / Revert / Delete` thẳng hàng.
+- **Hẹp (`< 600px`, class `.ppe-compact`):** ẩn tiêu đề cột, gập nhãn nút `Refresh` thành icon, mỗi dòng xếp 2 hàng (`[Key | Type]` trên, `[Value | JSON | Actions]` dưới), `minSize = 360×300`.
 
 ---
 
 ## Chỉnh sửa
 
-Nhập trực tiếp vào ô Value. Khi có thay đổi:
+Nhập trực tiếp vào ô Value. Khi giá trị khác bản gốc:
 
-- Ô Value chuyển **cam** → nút 💾 Save / ↩ Revert được kích hoạt
-- 💾 **Save** — ghi vào Registry, giữ đúng kiểu dữ liệu gốc. Nếu giá trị không hợp lệ → không lưu, Console hiện warning
-- ↩ **Revert** — huỷ thay đổi, trả về giá trị gốc
-
-### Giá trị string dài
-
-String hiển thị với word-wrap. Nếu nội dung vượt quá **7 dòng hiển thị** (tính theo wrap thực tế, không phải số `\n`), ô Value tự chuyển sang dạng cuộn — chiều cao cố định 7 dòng, cuộn dọc để xem/sửa phần còn lại.
+- Dòng bật viền trái cảnh báo (`.ppe-row--dirty`), nút `Save` sáng accent, `Revert` và `Save All / Revert All` được bật.
+- **Save** — parse theo kiểu gốc (`CultureInfo.InvariantCulture`) rồi ghi qua `IPlayerPrefsProvider`. Parse sai thì giữ dirty, không ghi, in `Debug.LogWarning`.
+- **Revert** — trả ô Value về giá trị gốc tại chỗ, không rebuild danh sách.
+- **String dài** — `TextField` bật `multiline`, word-wrap, giới hạn chiều cao `126px` (~7 dòng) và tự bật thanh cuộn dọc bên trong ô.
 
 ---
 
 ## JSON Editor
 
-Nếu value là **JSON hợp lệ** (bắt đầu bằng `{` hoặc `[`, cặp ngoặc đóng đúng), nút 📋 xuất hiện cạnh ô Value.
+Dòng `string` có giá trị JSON hợp lệ (`JsonEditWindow.IsJsonLike` — kiểm 0 cấp phát ngoặc `{} / []` khớp cặp, chuỗi/escape đóng đủ, không có ký tự thừa sau ngoặc đóng) hiện nút **Edit JSON** cạnh ô Value.
 
-Nhấn 📋 mở popup:
+Nhấn mở popup `JsonEditWindow` (chỉ 1 popup cùng lúc):
 
-- JSON hiển thị dạng indented (4 spaces)
-- Validate realtime — JSON hỏng → cảnh báo vàng + nút Save bị disabled
-- 💾 **Save** — compact JSON → trả về row chính (row chuyển cam, chưa ghi Registry)
-- **Cancel** — đóng popup, không thay đổi gì
-- Chỉ mở được 1 popup tại 1 thời điểm
-
-Luồng: 📋 → sửa indented → Save popup → row cam → 💾 Save row → ghi Registry.
+- Hiển thị JSON dạng indented (4 spaces, font monospace), badge `Valid JSON` / `Invalid JSON` cập nhật tức thì khi gõ (không gọi `MinifyJson` mỗi phím).
+- JSON hỏng → hiện banner cảnh báo + disable nút `Save`.
+- **Save** — nén compact (`MinifyJson`) và điền lại vào dòng chính ở trạng thái dirty (chưa ghi Registry).
+- **Cancel** — đóng popup, không đổi gì.
 
 ---
 
-## Xoá
+## Xoá & Tìm kiếm
 
-- 🗑 **Delete** trên từng dòng — xoá ngay, không hỏi xác nhận
-- 🗑 **Delete All** — có hộp xác nhận. Khi đang search, cảnh báo rõ sẽ xoá **tất cả** entry chứ không chỉ kết quả đang lọc
-
----
-
-## Tìm kiếm
-
-Gõ vào ô Search → lọc tức thì theo Key, Value, Type (không phân biệt hoa thường). Nhấn **X** để xoá bộ lọc.
-
-> Save All / Delete All tác động lên **tất cả** entry, kể cả entry đang bị ẩn bởi bộ lọc.
+- **Delete** trên từng dòng — xoá ngay không hỏi xác nhận.
+- **Delete All** — có hộp thoại xác nhận; khi đang lọc search, cảnh báo rõ sẽ xoá **toàn bộ** entry.
+- **Search** — thanh tìm kiếm pill lọc tức thì theo `Key`, `Value`, `Type` (không phân biệt hoa thường); nút `✕` chỉ hiện khi có nội dung.
+- **Status bar** — đáy cửa sổ hiển thị `N entries` (hoặc `M / N entries`) và badge `K modified` khi có thay đổi chưa lưu; chỉ tạo chuỗi mới khi số thay đổi.
 
 ---
 
-## Quick Buttons
+## Kiểm thử & Lưu ý
 
-| Nút | Khi nào disabled |
-|-----|------------------|
-| 💾 Save All / ↩ Revert All | Không có entry nào bị modified |
-| 🗑 Delete All | Danh sách rỗng |
-| ↻ Refresh | Luôn enabled — đọc lại Registry thủ công |
-
-Save All lưu từng entry theo kiểu gốc. Entry nào parse fail thì giữ cam + warning, các entry hợp lệ vẫn lưu bình thường.
-
----
-
-## Lưu ý
-
-- **Cập nhật tự động khi**: focus window, vào/thoát Play Mode, hoặc sau mỗi Save/Delete. Nút ↻ Refresh để cập nhật thủ công
-- **Float precision**: `0.3f` có thể hiện `0.300000012` — hành vi bình thường của floating point
-- **Không tạo key mới** từ tool — dùng `PlayerPrefs.SetXxx()` trong code
-- **Không có Undo** cho thao tác đã Save/Delete
-- **Chỉ hỗ trợ Windows** (đọc từ Registry). Platform khác hiện thông báo không hỗ trợ
+- Test EditMode (`Tests/EditMode/PlayerPrefsEditorTests.cs`) dùng mock `IPlayerPrefsProvider` trong bộ nhớ, không đọc/ghi Registry thật của máy.
+- `WindowsPlayerPrefsProvider` xử lý cả float lưu dạng `REG_DWORD` (`int`) lẫn `REG_QWORD` (`long`) trong Registry Unity 6 và cắt byte `\0` trước `Encoding.UTF8.GetString` để tránh cấp phát chuỗi phụ.
+- **Không tạo key mới**, **không Undo** sau khi Save/Delete, **chỉ hỗ trợ Windows** (nền tảng khác hiện banner cảnh báo).

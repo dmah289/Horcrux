@@ -101,6 +101,76 @@ def claude_memory(root):
     return pathlib.Path.home() / ".claude" / "projects" / slug / "memory"
 
 
+def antigravity_local(home=None):
+    """Cấu hình máy cục bộ của Antigravity dưới ~/.gemini: chỉ đọc tên rule, tên server MCP (tuyệt đối không đọc bí mật), tên plugin."""
+    base = (pathlib.Path(home) if home is not None else pathlib.Path.home()) / ".gemini"
+    rules, mcp_servers, plugins, errors = [], [], [], []
+    try:
+        if not base.is_dir():
+            return {"base": base, "rules": rules, "mcp_servers": mcp_servers, "plugins": plugins, "errors": errors}
+    except OSError as e:
+        errors.append(f"{base}: {type(e).__name__}")
+        return {"base": base, "rules": rules, "mcp_servers": mcp_servers, "plugins": plugins, "errors": errors}
+
+    for fname in ("AGENTS.md", "GEMINI.md"):
+        cand = base / fname
+        try:
+            if cand.is_file():
+                rules.append(cand)
+        except OSError as e:
+            errors.append(f"{fname}: {type(e).__name__}")
+
+    rules_dir = base / "config" / "rules"
+    try:
+        if rules_dir.is_dir():
+            rules.extend(sorted(p for p in rules_dir.glob("*.md") if p.is_file()))
+    except OSError as e:
+        errors.append(f"config/rules: {type(e).__name__}")
+
+    mcp_cfg = base / "config" / "mcp_config.json"
+    try:
+        if mcp_cfg.is_file():
+            raw = json.loads(mcp_cfg.read_text(encoding="utf-8"))
+            if isinstance(raw, dict) and isinstance(raw.get("mcpServers"), dict):
+                mcp_servers = sorted(str(k) for k in raw["mcpServers"].keys())
+    except (OSError, ValueError) as e:
+        errors.append(f"config/mcp_config.json: {type(e).__name__}")
+
+    plug_dir = base / "config" / "plugins"
+    try:
+        if plug_dir.is_dir():
+            plugins = sorted(p.name for p in plug_dir.iterdir() if p.is_dir())
+    except OSError as e:
+        errors.append(f"config/plugins: {type(e).__name__}")
+
+    return {"base": base, "rules": rules, "mcp_servers": mcp_servers, "plugins": plugins, "errors": errors}
+
+
+def format_antigravity_local(info):
+    """Định dạng danh sách cấu hình máy Antigravity — không bao giờ in giá trị env/token/command trong mcp_config.json."""
+    base = info.get("base", pathlib.Path.home() / ".gemini")
+    rules = info.get("rules") or []
+    mcp = info.get("mcp_servers") or []
+    plugins = info.get("plugins") or []
+    errors = info.get("errors") or []
+    lines = [f"cấu hình máy Antigravity {base}: {len(rules)} rule · {len(mcp)} MCP · {len(plugins)} plugin"]
+    for r in rules:
+        try:
+            rel = r.relative_to(base).as_posix()
+        except ValueError:
+            rel = r.name
+        lines.append(f"  rule: {rel}")
+    if mcp:
+        lines.append("  MCP (chỉ tên server): " + ", ".join(mcp))
+    if plugins:
+        lines.append("  plugin: " + ", ".join(plugins))
+    for err in errors:
+        lines.append(f"  (không đọc được: {err})")
+    if rules or mcp or plugins:
+        lines.append("  máy mới không nhận các mục này: luật dự án dời vào repo, cài lại MCP/plugin theo Agent/SETUP.md")
+    return "\n".join(lines)
+
+
 def cmd_scan(a):
     root = a.root
     rows = []
@@ -116,14 +186,22 @@ def cmd_scan(a):
         print(f"  {size / 2 ** 20:8.1f} MB  {kind:10}  {path}")
     print(f"  tổng {sum(r[0] for r in rows) / 2 ** 20:.0f} MB")
     mem = claude_memory(root)
-    files = sorted(mem.glob("*.md")) if mem.is_dir() else []
-    print(f"memory máy {mem}: {len(files)} file")
+    try:
+        files = sorted(mem.glob("*.md")) if mem.is_dir() else []
+        mem_err = None
+    except OSError as e:
+        files, mem_err = [], type(e).__name__
+    print(f"memory máy {mem}: {len(files)} file" + (f" (không đọc được: {mem_err})" if mem_err else ""))
     for f in files:
-        desc = next((l[12:].strip() for l in f.read_text(encoding="utf-8", errors="replace").splitlines()
-                     if l.startswith("description:")), "")
+        try:
+            desc = next((l[12:].strip() for l in f.read_text(encoding="utf-8", errors="replace").splitlines()
+                         if l.startswith("description:")), "")
+        except OSError:
+            desc = ""
         print(f"  {f.name}" + (f" — {desc}" if desc else ""))
     if files:
         print("  máy mới không nhận các file này: chỉ để lại sự thật của máy (đường dẫn, bản đã cài); luật, bài học dời vào repo")
+    print(format_antigravity_local(antigravity_local()))
     return 0
 
 
@@ -280,6 +358,34 @@ def cmd_selftest(_):
                 expect("config tên sai → lỗi", True)
             expect("claude_memory: ký tự lạ thành '-'",
                    claude_memory(pathlib.Path("D:/a_b/c d")).parent.name == "D--a-b-c-d")
+            # Antigravity machine-local scan (Review Focus #5: không lộ bí mật trong mcp_config.json)
+            fake_home = t / "home"
+            (fake_home / ".gemini" / "config" / "rules").mkdir(parents=True)
+            (fake_home / ".gemini" / "config" / "plugins" / "my-plugin").mkdir(parents=True)
+            (fake_home / ".gemini" / "AGENTS.md").write_text("# Global rules\n", encoding="utf-8")
+            (fake_home / ".gemini" / "config" / "rules" / "custom.md").write_text("# Custom\n", encoding="utf-8")
+            (fake_home / ".gemini" / "config" / "mcp_config.json").write_text(json.dumps({
+                "mcpServers": {
+                    "unity-editor": {"command": "unity", "env": {"API_KEY": "SECRET_TOKEN_XYZ"}},
+                }
+            }), encoding="utf-8")
+            ag_fn = globals().get("antigravity_local")
+            fmt_fn = globals().get("format_antigravity_local")
+            expect("antigravity_local tồn tại", callable(ag_fn) and callable(fmt_fn))
+            if callable(ag_fn) and callable(fmt_fn):
+                ag = ag_fn(fake_home)
+                rule_names = sorted(p.name for p in ag.get("rules", []))
+                expect("antigravity_local đọc đủ rules, mcp_servers, plugins",
+                       rule_names == ["AGENTS.md", "custom.md"]
+                       and ag.get("mcp_servers") == ["unity-editor"]
+                       and ag.get("plugins") == ["my-plugin"])
+                rendered = fmt_fn(ag)
+                expect("format_antigravity_local in tên server/plugin/rule và không lộ secret",
+                       "unity-editor" in rendered and "my-plugin" in rendered and "AGENTS.md" in rendered
+                       and "SECRET_TOKEN_XYZ" not in rendered and "API_KEY" not in rendered)
+                empty_ag = ag_fn(t / "no-gemini-home")
+                expect("thiếu ~/.gemini trả rỗng không lỗi",
+                       empty_ag.get("rules") == [] and empty_ag.get("mcp_servers") == [] and empty_ag.get("plugins") == [])
         finally:
             sys.stdout = real
             quiet.close()

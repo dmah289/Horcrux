@@ -1,0 +1,163 @@
+/* Horcrux Editor Design Tokens
+ * Dark/Light surface hierarchy + Warm Amber default accent + per-window accent overrides.
+ */
+
+.hx-root {
+    --hx-radius-card: 12px;
+    --hx-radius-md: 8px;
+    --hx-radius-sm: 6px;
+    /* UI Toolkit clamps border-radius per axis; match half-height (13px for 26px pills) instead of 999px to avoid ellipses. */
+    --hx-radius-pill: 13px;
+}
+
+/* ──────────────── Dark Theme (Unity Pro Skin — #383838 native canvas) ──────────────── */
+
+.hx-dark {
+    --hx-bg-canvas: #383838;
+    --hx-bg-card: #424242;
+    --hx-bg-surface: #4C4C4C;
+    --hx-bg-hover: #555555;
+    --hx-bg-active: #606060;
+    --hx-bg-inset: #2E2E2E;
+
+    --hx-border-subtle: rgba(255, 255, 255, 0.08);
+    --hx-border-strong: rgba(255, 255, 255, 0.16);
+
+    --hx-text-primary: #E6E6E6;
+    --hx-text-secondary: #A6A6A6;
+    --hx-text-muted: #7C7C7C;
+
+    --hx-danger: #EB6460;
+    --hx-danger-soft: rgba(235, 100, 96, 0.18);
+    --hx-danger-border: rgba(235, 100, 96, 0.55);
+    --hx-success: #3CC67E;
+    --hx-success-soft: rgba(60, 198, 126, 0.16);
+    --hx-warning: #F0B44C;
+    --hx-warning-soft: rgba(240, 180, 76, 0.16);
+    --hx-warning-border: rgba(240, 180, 76, 0.55);
+    --hx-info: #5BA8FF;
+    --hx-info-soft: rgba(91, 168, 255, 0.16);
+    --hx-violet: #B496FF;
+    --hx-violet-soft: rgba(180, 150, 255, 0.16);
+
+    /* Default Accent: Warm Amber */
+    --hx-accent: #E8B130;
+    --hx-accent-hover: #F2C049;
+    --hx-accent-active: #D19B1E;
+    --hx-accent-text: #1E1E1E;
+    --hx-accent-soft: rgba(232, 177, 48, 0.16);
+    --hx-accent-border: rgba(232, 177, 48, 0.65);
+}
+
+/* ──────────────── Light Theme (Unity Personal Skin — #C8C8C8 native canvas) ──────────────── */
+
+.hx-light {
+    --hx-bg-canvas: #C8C8C8;
+    --hx-bg-card: #DEDEDE;
+    --hx-bg-surface: #D2D2D2;
+    --hx-bg-hover: #C4C4C4;
+    --hx-bg-active: #B7B7B7;
+    --hx-bg-inset: #EAEAEA;
+
+    --hx-border-subtle: rgba(0, 0, 0, 0.09);
+    --hx-border-strong: rgba(0, 0, 0, 0.18);
+
+    --hx-text-primary: #1F1F1F;
+    --hx-text-secondary: #565656;
+    --hx-text-muted: #767676;
+
+    --hx-danger: #D63D3A;
+    --hx-danger-soft: rgba(214, 61, 58, 0.14);
+    --hx-danger-border: rgba(214, 61, 58, 0.50);
+    --hx-success: #1F9D55;
+    --hx-success-soft: rgba(31, 157, 85, 0.14);
+    --hx-warning: #B77409;
+    --hx-warning-soft: rgba(217, 138, 15, 0.16);
+    --hx-warning-border: rgba(183, 116, 9, 0.50);
+    --hx-info: #1E6FD9;
+    --hx-info-soft: rgba(30, 111, 217, 0.14);
+    --hx-violet: #6D48E5;
+    --hx-violet-soft: rgba(109, 72, 229, 0.14);
+
+    /* Default Accent: Warm Amber */
+    --hx-accent: #E09B14;
+    --hx-accent-hover: #CC890B;
+    --hx-accent-active: #B57705;
+    --hx-accent-text: #1C1C1C;
+    --hx-accent-soft: rgba(224, 155, 20, 0.16);
+    --hx-accent-border: rgba(224, 155, 20, 0.65);
+}
+
+/* ──────────────── Per-Window Accent Presets ──────────────── */
+
+.hx-dark.hx-accent-coral {
+    --hx-accent: #F26438;
+    --hx-accent-hover: #FF7B52;
+    --hx-accent-active: #D94F24;
+    --hx-accent-text: #FFFFFF;
+    --hx-accent-soft: rgba(242, 100, 56, 0.15);
+    --hx-accent-border: rgba(242, 100, 56, 0.62);
+}
+
+.hx-light.hx-accent-coral {
+    --hx-accent: #E85527;
+    --hx-accent-hover: #D2461B;
+    --hx-accent-active: #BA3B14;
+    --hx-accent-text: #FFFFFF;
+    --hx-accent-soft: rgba(232, 85, 39, 0.13);
+    --hx-accent-border: rgba(232, 85, 39, 0.62);
+}
+
+.hx-dark.hx-accent-emerald {
+    --hx-accent: #34C77B;
+    --hx-accent-hover: #4CD88F;
+    --hx-accent-active: #25AC66;
+    --hx-accent-text: #141917;
+    --hx-accent-soft: rgba(52, 199, 123, 0.15);
+    --hx-accent-border: rgba(52, 199, 123, 0.60);
+}
+
+.hx-light.hx-accent-emerald {
+    --hx-accent: #1FA963;
+    --hx-accent-hover: #199455;
+    --hx-accent-active: #147E47;
+    --hx-accent-text: #FFFFFF;
+    --hx-accent-soft: rgba(31, 169, 99, 0.13);
+    --hx-accent-border: rgba(31, 169, 99, 0.60);
+}
+
+.hx-dark.hx-accent-sky {
+    --hx-accent: #4C9AFF;
+    --hx-accent-hover: #6CB0FF;
+    --hx-accent-active: #3382EA;
+    --hx-accent-text: #121720;
+    --hx-accent-soft: rgba(76, 154, 255, 0.15);
+    --hx-accent-border: rgba(76, 154, 255, 0.62);
+}
+
+.hx-light.hx-accent-sky {
+    --hx-accent: #2577E8;
+    --hx-accent-hover: #1B66CE;
+    --hx-accent-active: #1556B2;
+    --hx-accent-text: #FFFFFF;
+    --hx-accent-soft: rgba(37, 119, 232, 0.13);
+    --hx-accent-border: rgba(37, 119, 232, 0.62);
+}
+
+.hx-dark.hx-accent-violet {
+    --hx-accent: #9B7BFF;
+    --hx-accent-hover: #B196FF;
+    --hx-accent-active: #8360F0;
+    --hx-accent-text: #16141F;
+    --hx-accent-soft: rgba(155, 123, 255, 0.16);
+    --hx-accent-border: rgba(155, 123, 255, 0.62);
+}
+
+.hx-light.hx-accent-violet {
+    --hx-accent: #7A56F0;
+    --hx-accent-hover: #6743DF;
+    --hx-accent-active: #5734CA;
+    --hx-accent-text: #FFFFFF;
+    --hx-accent-soft: rgba(122, 86, 240, 0.13);
+    --hx-accent-border: rgba(122, 86, 240, 0.62);
+}

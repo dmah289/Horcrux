@@ -32,9 +32,10 @@ import uuid
 AGENT = pathlib.Path(__file__).resolve().parent.parent
 HORCRUX = AGENT.parent
 RULES = ["workflow", "reuse-gate", "code-design", "async-presentation", "editor-first", "math-physics", "data-integrity", "docs", "lessons"]
-SKILLS = ["feel-tune", "build-size", "compile-check", "ui-reskin", "demo-compare", "merge-audit", "changelog", "localize", "role-learn"]
-# Đầu phiên chỉ đọc horcrux.md; WORK là hàng bảng chỉ dẫn của mọi việc tạo, sửa (đọc theo việc, không đọc sẵn).
+SKILLS = ["feel-tune", "build-size", "compile-check", "ui-reskin", "demo-compare", "merge-audit", "changelog", "weekly-report", "localize", "role-learn"]
+# Đầu phiên chỉ đọc horcrux.md; WORKFLOW cho mọi việc làm, WORK cộng thêm reuse-gate cho việc tạo, sửa, lên Plan.
 ALWAYS = []
+WORKFLOW = ["workflow"]
 WORK = ["workflow", "reuse-gate"]
 CEIL = {"horcrux": 19 * 1024, "rule": 14 * 1024, "skill": 8 * 1024, "memory": 9 * 1024, "knowledge": 16 * 1024,
         "section": 4 * 1024}
@@ -66,14 +67,27 @@ def project_root(start):
 
 PROJECT = project_root(HORCRUX)
 # Sổ đăng ký phần mở rộng của dự án, do `agent_hooks.py install --extension` ghi: {"extensions": ["<Agent/ từ gốc dự án>"]}.
-REGISTRY = ".claude/horcrux.json"
+REGISTRY = ".horcrux.json"
+LEGACY_REGISTRY = ".claude/horcrux.json"
+
+
+def registry_path(project=None):
+    """Đường dẫn sổ đăng ký đang có của dự án: ưu tiên `.horcrux.json`, rơi về `.claude/horcrux.json` cũ."""
+    project = project or PROJECT
+    if not project:
+        return None
+    for rel in (REGISTRY, LEGACY_REGISTRY):
+        p = project / rel
+        if p.exists():
+            return p
+    return None
 
 
 def extensions(project=None):
     """[(thư mục Agent/ của phần mở rộng, manifest `extension.json`; None khi thiếu hay hỏng)] theo sổ đăng ký."""
     project = project or PROJECT
-    registry = project / REGISTRY if project else None
-    if not registry or not registry.exists():
+    registry = registry_path(project)
+    if not registry:
         return []
     out = []
     for rel in json.loads(read(registry)).get("extensions", []):
@@ -574,7 +588,8 @@ def mentions(title, skip):
     So theo vế trước dấu phẩy đầu tiên: con trỏ hay trích phần đầu tiêu đề. Dòng `### ` là khối, không phải con trỏ."""
     key = title.split(",")[0].strip()
     key = key if len(key) >= 12 else title
-    roots = [HORCRUX] + ([PROJECT / "docs", PROJECT / "Assets", PROJECT / "CLAUDE.md"] if PROJECT else [])
+    roots = [HORCRUX] + ([PROJECT / "docs", PROJECT / "Assets", PROJECT / "AGENTS.md", PROJECT / "CLAUDE.md"]
+                         if PROJECT else [])
     seen, out = set(), []
     for root in roots:
         files = [root] if root.is_file() else root.rglob("*.md") if root.exists() else []
@@ -668,6 +683,80 @@ def selftest_coupling():
     return fail
 
 
+def selftest_registry():
+    """Sổ đăng ký `.horcrux.json`, fallback `.claude/horcrux.json`, và `mentions()` quét cả `AGENTS.md` lẫn `CLAUDE.md`."""
+    import tempfile
+    fail = []
+    with tempfile.TemporaryDirectory() as tmp:
+        root = pathlib.Path(tmp)
+        ext = root / "Assets" / "Ext" / "Agent"
+        ext.mkdir(parents=True)
+        (ext / "extension.json").write_text(json.dumps({"name": "ext", "entry": "entry.md"}), encoding="utf-8")
+        legacy = root / ".claude" / "horcrux.json"
+        legacy.parent.mkdir(parents=True)
+        legacy.write_text(json.dumps({"extensions": ["Assets/Ext/Agent"]}), encoding="utf-8")
+        if registry_path(root) != legacy or len(extensions(root)) != 1:
+            fail.append(("fallback .claude/horcrux.json", str(registry_path(root))))
+        modern = root / ".horcrux.json"
+        modern.write_text(json.dumps({"extensions": ["Assets/Ext/Agent"]}), encoding="utf-8")
+        if registry_path(root) != modern or REGISTRY != ".horcrux.json":
+            fail.append(("ưu tiên .horcrux.json", str(registry_path(root))))
+        (root / "AGENTS.md").write_text("Xem khối ZqUniqueTitleHere ở memory.\n", encoding="utf-8")
+        (root / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8")
+        old_proj = globals()["PROJECT"]
+        globals()["PROJECT"] = root
+        try:
+            hits = [f.name for f, _, _ in mentions("ZqUniqueTitleHere", root / "skip.md")]
+        finally:
+            globals()["PROJECT"] = old_proj
+        if "AGENTS.md" not in hits:
+            fail.append(("mentions không quét AGENTS.md", str(hits)))
+    return fail
+
+
+def selftest_memory_and_leaks():
+    """Đối chứng memory drop/move (chặn khi còn nhắc ở file khác hay vượt trần, giữ CRLF/LF khi sạch) và dò tên dự án, đường dẫn máy."""
+    import contextlib
+    import io
+    import tempfile
+    fail = []
+    with tempfile.TemporaryDirectory() as tmp:
+        root = pathlib.Path(tmp)
+        src = root / "src.md"
+        dst = root / "dst.md"
+        other = root / "other.md"
+        blk1 = "### Dấu hiệu thử một ở đây\r\n`2026-12` · vấp 1 · đã đo\r\n**Thấy:** a. **Vì:** b. **Làm:** c.\r\n"
+        blk2 = "### Dấu hiệu thử hai ở đây\r\n`2026-12` · vấp 1 · đã đo\r\n**Thấy:** d. **Vì:** e. **Làm:** f.\r\n"
+        src.write_bytes(("# src\r\n\r\n" + blk1 + "\r\n" + blk2).encode("utf-8"))
+        dst.write_bytes(b"# dst\n")
+        other.write_text("Xem Dấu hiệu thử một ở đây trong tài liệu.\n", encoding="utf-8")
+        old_proj, old_hx = globals()["PROJECT"], globals()["HORCRUX"]
+        globals()["PROJECT"], globals()["HORCRUX"] = root, root
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc_ref = memory(["drop", str(src), "Dấu hiệu thử một"])
+            if rc_ref == 0 or "Dấu hiệu thử một" not in src.read_text(encoding="utf-8"):
+                fail.append(("memory drop không chặn khi còn được nhắc", rc_ref))
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc_ok = memory(["drop", str(src), "Dấu hiệu thử hai"])
+            if rc_ok != 0 or "Dấu hiệu thử hai" in src.read_text(encoding="utf-8") or b"\r\n" not in src.read_bytes():
+                fail.append(("memory drop sạch hỏng hoặc mất CRLF", rc_ok))
+            dst.write_bytes(("# dst\n\n### Đầy\n`2026-12` · vấp 1 · đã đo\n**Thấy:** " + "x" * 9100 + " **Vì:** b. **Làm:** c.\n").encode("utf-8"))
+            other.unlink()
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc_ceil = memory(["move", str(src), str(dst), "Dấu hiệu thử một"])
+            if rc_ceil == 0:
+                fail.append(("memory move không chặn khi vượt trần đích", rc_ceil))
+        finally:
+            globals()["PROJECT"], globals()["HORCRUX"] = old_proj, old_hx
+    pat = vocab_pattern("my-puzzle")
+    if not all(pat.search(s) for s in ("my-puzzle", "MyPuzzle", "My Puzzle")) or pat.search("SubmyPuzzle"):
+        fail.append(("vocab_pattern khớp sai biến thể tên dự án", "my-puzzle"))
+    if not ABS_PATH.search("Ở C:\\Users\\dev\\proj\\a.cs") or ABS_PATH.search("Assets/Users/a.cs"):
+        fail.append(("ABS_PATH khớp sai đường dẫn máy", "ABS_PATH"))
+    return fail
+
+
 def selftest():
     """Phép chấm con trỏ và nhãn memory đỏ được trên ca sai, không đỏ oan trên ca đúng. Ca dựng trên tiêu đề giả, không
     phụ thuộc nội dung luật hiện tại."""
@@ -688,9 +777,11 @@ def selftest():
     fail += [("nhãn xanh oan", l) for l in labels_bad if LABEL.match(l)]
     coupling = selftest_coupling()
     fail += coupling
+    fail += selftest_registry()
+    fail += selftest_memory_and_leaks()
     for kind, s in fail:
         print(kind, repr(s))
-    n = len(ok) + len(bad) + 4 + len(labels_ok) + len(labels_bad) + 8
+    n = len(ok) + len(bad) + 4 + len(labels_ok) + len(labels_bad) + 8 + 3 + 5
     print(f"selftest: {n} ca · sai {len(fail)}")
     return 1 if fail else 0
 

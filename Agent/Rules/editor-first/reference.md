@@ -26,7 +26,9 @@
   bắt buộc cho asset nội dung thì ghi dữ liệu vào mọi asset cùng bước, trước lượt verify (test quét asset thật đỏ tới lúc
   đó); fixture test dựng asset điền đủ mặc định ở một helper để test cũ không đỏ theo.
 - **Sửa asset bằng text (shader, YAML) thì import lại file đó trước khi đọc qua API:** Editor chưa thấy file đổi thì trả bản
-  cũ, không báo gì.
+  cũ, không báo gì. Với scene đang mở khi sửa trên đĩa (nhất là trong lúc Play): thoát Play phục hồi snapshot bộ nhớ cũ chứ
+  không tự nạp đĩa — gọi `EditorSceneManager.OpenScene(path, OpenSceneMode.Single)` để nạp lại. Component `HideInInspector`
+  (như `*Initializer` của InitArgs) cũng ẩn ở chế độ Debug Inspector — kiểm bằng `PrefabDump.Dump` hoặc Normal Inspector.
 - **Diff scene, prefab đọc bằng `--diff-algorithm=histogram`:** diff mặc định ghép nhầm các khối YAML na ná nhau, báo xoá
   cả dòng không đổi.
 - **File mới do package tự sinh khi Editor chạm** (setting trong `Resources`) là cấu hình của build, không phải rác: thiếu
@@ -88,9 +90,9 @@ khác đang sửa) rồi chờ; câu hỏi YAML trả lời được thì đọc
 **Sổ tay** — type `internal` của dự án: `System.Type.GetType("Ns.Type, TênAssembly")` rồi `AddComponent(type)`; field
 `[SerializeField]` gán qua `SerializedObject.FindProperty(...)` · nối ô trong scene (ngoài Play): `Horcrux.Editor.Utilities.SceneEdit`
 — `Edit(path, scene => …)` mở additive nếu chưa mở, lưu, đóng, ném khi scene đang mở có thay đổi chưa lưu; `Find(scene,
-"Root/Con")` nhận đường dẫn `prefab_yaml.py path` in; soát bằng `Read` (scene chưa mở thì đọc bản trên đĩa) ở lượt eval sau,
+"Root/Con")` nhận đường dẫn `prefab_yaml.py path` in; soát bằng `SceneEdit.Read` (scene chưa mở thì đọc bản trên đĩa) ở lượt eval sau,
 rồi `git diff` chỉ còn khối vừa thêm · sửa prefab qua helper Horcrux (`docs/Editor/UIReskin.md` › `PrefabEdit`); tự mở thì `UnloadPrefabContents` huỷ cây vừa sửa — giá trị cần trả dựng thành chuỗi trước khi dỡ; lỗi ở
-dòng `return` sau khi đã lưu thì soát file trên đĩa trước khi chạy lại · script dài viết file `.cs`, chạy `eval_file` để
+dòng `return` sau khi đã lưu thì soát file trên đĩa trước khi chạy lại · sau lượt Play qua công cụ có ghi vào `ScriptableObject` nạp bằng `Resources.Load`, gọi `Resources.UnloadAsset` rồi `AssetDatabase.ImportAsset(path, ForceUpdate)` trước khi chạy test EditMode để test không đọc bản bẩn trong bộ nhớ · script dài viết file `.cs`, chạy `eval_file` để
 sửa một chỗ rồi chạy lại; gọi từ Git Bash thì `MSYS_NO_PATHCONV=1` và đường dẫn Windows từ `cygpath -w` (MSYS đổi đối số
 trông như đường dẫn POSIX).
 
@@ -110,21 +112,17 @@ override, ô tham chiếu và soát bằng mở prefab lồng nó.
 
 ## Import/export và UX của tool
 
-- **Không sửa giá trị import:** ngoài tầm hợp lệ thì từ chối cả file hoặc bỏ entry kèm cảnh báo; clamp là xuất bản lệch
-  không ai biết. Bỏ entry hỏng, không bịa entry mới.
-- **Chỉ sở hữu phần mình hiểu:** export clone dữ liệu gốc rồi ghi đè đúng khoá tool sở hữu. **Dữ liệu gốc đi theo đối
-  tượng**, không tra lại theo toạ độ hay vị trí mảng. Import và Export nằm trong một file.
+- **Bảo toàn phần ngoài tầm tool** (`editor-first` › Import/export): export clone dữ liệu gốc rồi ghi đè đúng khoá tool sở hữu; **dữ liệu gốc đi theo đối tượng**, không tra lại theo toạ độ hay vị trí mảng; Import và Export nằm chung một file.
 - **Vai trò của vùng:** ghi dữ liệu / đổi cách xem / dùng mọi lúc.
-- **Không giấu thứ có thật:** điều kiện vẽ là *"có dữ liệu"*, tra thiếu tài nguyên thì vẽ dạng lỗi kèm id; field chỉ-đọc vẫn
-  hiện, khác kiểu field sửa được. Kiểm hợp lệ không chạy nền mỗi thay đổi.
+- **Không giấu thứ có thật:** điều kiện vẽ là *"có dữ liệu"*, tra thiếu tài nguyên thì vẽ dạng lỗi kèm id; field chỉ-đọc vẫn hiện, khác kiểu field sửa được. Kiểm hợp lệ không chạy nền mỗi thay đổi.
 
 > **Nền tảng** — ghi nhiều asset rồi `AssetDatabase.SaveAssetIfDirty`: Ctrl+Z trả bản trong bộ nhớ, file trên đĩa giữ bản
 > đã lưu tới lần lưu kế. Excel ở locale dùng dấu phẩy thập phân (vi-VN, de-DE…) lưu CSV phân cách bằng `;`.
 
 **Sổ tay** — ghi nhiều asset: một Undo group; so bản serialize trước–sau, chỉ `RecordObject` và lưu asset đổi; Manual nói
-phải lưu lại sau Ctrl+Z. Đọc CSV người dùng gửi: tách dòng, ô bằng `DelimitedText` (`Runtime/Utilities/Common`):
+phải lưu lại sau Ctrl+Z. Đọc–ghi CSV: dùng `DelimitedText` (`Runtime/Utilities/Common`):
 `ReadLines` cho bảng dán hay CSV đơn giản (nhận tab và phẩy), `ReadCsv` khi ô có ngoặc kép, phẩy hay xuống dòng (CSV tải từ
-bảng tính); lỗi tách cột thì nêu dấu phân cách đang thấy.
+bảng tính), `FormatCsvRow` để xuất dòng CSV khớp `ReadCsv`; lỗi tách cột thì nêu dấu phân cách đang thấy.
 
 ## IMGUI
 
@@ -147,3 +145,50 @@ bảng tính); lỗi tách cột thì nêu dấu phân cách đang thấy.
 **Sổ tay** — cache IMGUI: `static readonly` cho bất biến (`Color`, `GUILayoutOption[]`, `GUIContent` chỉ text) · static
 lazy trong `EnsureStyles()` cho thứ cần `GUI.skin` · dirty flag cho layout khi resize · tính nặng (filter, sort, format) ở
 `EventType.Layout`, `Repaint` dùng lại.
+
+> **Nền tảng** — mỗi `OnGUI`, `UnityEngine.Object.name` qua native bridge và cấp phát `string` mới; `SessionState.GetBool`/
+> `SetBool` qua native bridge mỗi lần gọi. Danh sách vẽ bằng `GUILayout.BeginHorizontal` + nhiều `GUILayout.Button` sinh
+> `GUILayoutGroup` và `GUILayoutEntry` mỗi dòng (đo Unity 6000.0 trên 38 dòng: ~31 KB, ~536 alloc/repaint). Cờ
+> `[NonSerialized]` cho cache trong lớp `[Serializable]` dùng chiều dương mặc định `false` (`_namesCached`, `_foldoutLoaded`),
+> tránh `_dirty = true` vì deserialization có thể giữ mặc định.
+
+**Sổ tay** — danh sách cao cố định: 1 `GUILayoutUtility.GetRect(0f, totalHeight, ExpandWidth)`, thoát sớm khi `EventType.Layout`;
+các event khác cắt `Rect` vẽ bằng `GUI.Button`/`EditorGUI.*` kèm culling theo `_scroll.y` + chiều cao view (`GetLastRect().height`
+sau `EndScrollView` ở `Repaint`), dùng lại 1 `GUIContent`. Cache tên vào `List<string>` tái dùng buffer, đọc `SessionState` 1 lần
+và ghi khi đổi, làm mới qua `projectChanged`/`sceneListChanged` (`OnEnable`/`OnDisable`), dùng `DelayedTextField` khi sửa tên.
+Đo trước–sau `EditorWindow` bằng `WindowBench.Measure` (`docs/Editor/Probe.md`).
+
+## UI Toolkit
+
+> **Nền tảng** — UI Toolkit chạy retained mode (0 `OnGUI`, 0 C# khi tĩnh; `:hover`/`:active` qua CSS transition). Đo Unity
+> 6000.0: Quick Access 38 item `2,005 B/rep`; PlayerPrefs `ListView` 58 dòng `2,033 B/rep`, `3.32 ms` (`0 B/dòng` so với
+> `345,377 B/rep`, `28.58 ms` IMGUI).
+
+> **Nền tảng** — `border-radius` kẹp độc lập từng trục (`width/2`, `height/2`): `999px` trên khối chữ nhật ra bầu dục nhọn;
+> đặt đúng nửa cạnh ngắn (`17px` cho cao `34px`, `13px` cho `26px`, `9px` cho `18px`, `3px` cho thanh trượt rộng `6px`).
+
+> **Nền tảng** — biến USS (`--hx-*`) không gán từ `IStyle` C#; đổi theme/accent bằng class USS hoặc `.uss` ghi đè.
+> `WindowShot.Save` mặc định tắt tạm `transition-duration` qua `ve.hierarchy` (gồm dòng ảo hoá `ListView` và shadow child
+> `TextField`) rồi trả inline style — không tự viết vòng `Children()`.
+
+> **Nền tảng** — Unity 6 đặt `-unity-font-definition` đè `style.unityFont`: font tùy biến (vd `Consolas`) gán qua
+> `style.unityFontDefinition = FontDefinition.FromFont(font)`. `TextField.value = ...` chỉ phát `ChangeEvent` khi gắn `Panel`:
+> test EditMode gắn control vào `EditorWindow` tạm (`Show()`/`Close()`).
+
+> **Nền tảng** — icon Unity `16×16` có lề trong suốt, glyph Unicode (`▸`, `▾`, `✎`) chiếm nửa `em-box`: đặt cỡ icon lớn hơn
+> chữ kề bên (`16–18px` cho chữ `12.5–13px`) để cân khối.
+
+**Sổ tay** — dùng `Editor/UI/` (`docs/Editor/EditorUI.md`): `HorcruxTheme.Apply(root, accent)` nạp và cache token +
+component, nhận `EditorGUIUtility.isProSkin`; nạp `.uss` cửa sổ bằng `HorcruxTheme.LoadRelativeStyleSheet(...)` theo
+`[CallerFilePath]`. Nền canvas khớp Unity (`#383838` Dark / `#C8C8C8` Light), phân tầng `canvas → card → surface → hover`,
+`inset` cho ô nhập và gợi ý rỗng. Nhãn dài đặt `overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 1`;
+nút phụ dạng icon tròn, nút nguy hiểm chỉ đỏ khi `:hover`.
+
+**Sổ tay** — kéo thả vào card: đăng ký `DragUpdated/Perform/Leave/ExitedEvent` trên `ScrollView`, dò đích bằng
+`card.worldBound.Contains(evt.mousePosition)` tránh nhấp nháy; sửa tên dùng `TextField { isDelayed = true }`.
+
+**Sổ tay** — bảng ảo hoá (`ListView`, `DynamicHeight`, `selectionType = None`): tạo `RowView` gắn `userData` và đăng ký
+callback **một lần** ở `makeItem`; `bindItem` dùng `SetValueWithoutNotify` + cờ `_isBinding`; giữ map dòng đang bind để
+sửa/revert tại chỗ (0 `RefreshItems`, giữ focus). Bù padding phải header thêm `10px` thanh cuộn dọc. Bố cục rộng/hẹp chia
+2 track flex (`.meta`/`.edit`), bật `.compact` ở `GeometryChangedEvent` rồi `RefreshItems` khi đổi ngưỡng. Tách Model thuần
+C# + `I*Provider` (cả ghi/xoá) để test EditMode chạy mock không đụng Registry/đĩa.

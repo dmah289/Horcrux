@@ -31,9 +31,7 @@ bỏ tính nào thì ghi tại chỗ kèm giá, và developer duyệt.
 - **Chụp, không tham chiếu.** Bản ghi là giá trị bất biến dựng lúc xảy ra, không giữ tham chiếu tới state sống để đọc
   lúc gửi. Callback từ thread khác về main thread trước khi chạm state; cửa ghi bị gọi giữa lúc dispatch thì xếp sau
   lượt đang chạy, không tái nhập.
-- **Độ bền theo giá mất.** Mobile không có mốc rời phiên tin được: thứ mất được một chu kỳ autosave thì để autosave; thứ
-  người chơi đã thấy hay đã trả, sự kiện chỉ xảy ra một lần thì xuống đĩa **ngay ở mốc cam kết**. Ghi ngay đắt, nên chỉ
-  dành cho loại hiếm.
+- **Độ bền theo giá mất:** thứ mất được một chu kỳ autosave thì để autosave; thứ người chơi đã thấy hay đã trả, sự kiện chỉ xảy ra một lần thì xuống đĩa **ngay ở mốc cam kết**, không đợi rời phiên (`async-presentation` › tra cứu › Stack async). Ghi ngay đắt, chỉ dành cho loại hiếm.
 - **Giao cho hệ ngoài thì chọn tường minh** *tối đa một lần* hay *ít nhất một lần*. Hệ nhận không xác nhận thì không có
   "đúng một lần": tài liệu hệ ghi lựa chọn và cửa sổ trùng hay mất còn lại.
 - **Hàng chờ có trần và luật tràn gọi tên được** (bỏ mới, bỏ cũ, giữ loại bền); tràn thì log kèm số đếm.

@@ -18,13 +18,16 @@ Dùng:
              --match), rồi ghi đè --plan và kiểm như thường. Văn của Plan sửa ở khuôn; Plan là kết quả.
 
 Build chạy trên bản chép csproj đặt cạnh bản gốc (đường dẫn tương đối vẫn đúng), output vào Temp/PlanCheck/, không build
-lại project tham chiếu — dll của chúng phải có sẵn: chạy verify.sh một lần trước. Builder lấy từ `verify.sh --print-builder`.
+lại project tham chiếu — dll của chúng phải có sẵn: chạy verify.sh một lần trước. Builder lấy từ `find_builder.py`.
 """
 import argparse
+import importlib.util
 import pathlib
 import re
 import subprocess
 import sys
+
+sys.dont_write_bytecode = True
 
 HERE = pathlib.Path(__file__).resolve().parent
 CODE_FENCE = re.compile(r"^```(?:csharp|cs)\s*$")
@@ -156,13 +159,14 @@ def check_blocks(plan_path, candidates):
 
 
 def builder():
-    result = subprocess.run(["bash", str(HERE / "verify.sh"), "--print-builder"], capture_output=True, text=True,
-                            encoding="utf-8")
-    out = result.stdout.strip()
-    if result.returncode != 0 or not out:
-        print(out or result.stderr.strip() or "build: verify.sh --print-builder không trả builder")
+    spec = importlib.util.spec_from_file_location("find_builder", HERE / "find_builder.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    found, err = mod.find_builder()
+    if err or not found:
+        print(err or "build: find_builder.py không trả builder")
         return None
-    return out
+    return found
 
 
 def patched_csproj(csproj_text, project, samples, replacements):
