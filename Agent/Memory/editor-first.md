@@ -59,8 +59,3 @@
 `2026-12` · vấp 1 · đã đo · đúng với dự án nạp scene qua Addressables hay bundle
 **Thấy:** test soát ô config trong scene xanh; gỡ cố ý dữ liệu mà ba scene dùng thì chỉ một scene bị báo. **Vì:** danh sách lấy từ `EditorBuildSettings.scenes`, ở đó chỉ có scene boot; scene nạp qua Addressables không nằm trong đó. Đòi "quét được ít nhất một ô" vẫn qua nhờ scene boot.
 **Làm:** lấy scene bằng `FindAssets("t:Scene", <thư mục của game>)`; lượt đối chứng gỡ dữ liệu của mọi scene phải quét, rồi soát báo cáo có đủ tên từng scene.
-
-### Component `IInitializable` nổ NRE ở field tiêm dù scene còn component chính
-`2026-12` · vấp 1 · đã đo · đúng với Unity, InitArgs (`*Initializer.cs.meta`)
-**Thấy:** `Init()` không chạy, `git diff` scene mất component `*Initializer` (`HideFlags: 2`). **Vì:** bỏ `*Initializer.cs.meta` vào `.gitignore` (né diff `executionOrder`) làm Unity sinh GUID mới, đứt ref và gỡ component lúc lưu.
-**Làm:** không ignore `.cs.meta`; khôi phục GUID cũ từ git và nạp lại scene.

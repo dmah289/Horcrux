@@ -63,6 +63,11 @@
 > dịch xanh rồi đỏ. Component giả cho test đặt trong assembly runtime có `defineConstraints: UNITY_INCLUDE_TESTS`, mỗi
 > class một file đặt theo tên class để prefab lưu được tham chiếu script.
 
+> **Nền tảng** — bỏ `*Initializer.cs.meta` của InitArgs vào `.gitignore` (né diff `executionOrder`) thì Unity sinh GUID mới, đứt
+> ref và gỡ component lúc lưu scene. Dấu hiệu: `IInitializable` nổ `NullReferenceException` ở field tiêm, `Init()` không chạy dù
+> component chính còn; `git diff` scene mất component `*Initializer` (`HideFlags: 2`). Không ignore `.cs.meta`; khôi phục GUID
+> cũ từ git rồi nạp lại scene (đo 2026-12).
+
 ## Eval và Play qua công cụ
 
 > **Nền tảng** — `script_eval`, `eval_file` của MCP biên dịch bằng Roslyn ở assembly riêng (đo 2026-12, Unity 6000.0 +
@@ -124,6 +129,11 @@ phải lưu lại sau Ctrl+Z. Đọc–ghi CSV: dùng `DelimitedText` (`Runtime/
 `ReadLines` cho bảng dán hay CSV đơn giản (nhận tab và phẩy), `ReadCsv` khi ô có ngoặc kép, phẩy hay xuống dòng (CSV tải từ
 bảng tính), `FormatCsvRow` để xuất dòng CSV khớp `ReadCsv`; lỗi tách cột thì nêu dấu phân cách đang thấy.
 
+**Sổ tay** — tool ghi ngược dữ liệu từ asset về file người viết tay (hook lưu prefab, scene) chỉ ghi khi giá trị đổi, và ghi đúng
+định dạng file đang có (thụt, dòng cuối). Ghi lại trọn file bằng định dạng của script thì lưu asset mà không đổi gì, `git status`
+vẫn báo file đổi (đo 2026-12). Phép kiểm: gọi với dữ liệu không đổi trên file khác định dạng của script thì byte giữ nguyên;
+bỏ phép so thì đỏ.
+
 ## IMGUI
 
 > **Nền tảng** — IMGUI: một tương tác gây nhiều lần `OnGUI` cho **cùng một state**. `GUIStyle`, `GUIContent` có icon chỉ tồn
@@ -141,6 +151,10 @@ bảng tính), `FormatCsvRow` để xuất dòng CSV khớp `ReadCsv`; lỗi tá
 
 **Sổ tay** — `GUIUtility.ExitGUI()` ngay sau handler đổi state hay mở modal; thay đổi từ ô gõ thì bật cờ, dựng lại ở đầu
 `OnGUI` khi `Event.current.type == EventType.Layout`.
+
+**Sổ tay** — nhãn tự xuống dòng (`wordWrappedMiniLabel`) trong `HorizontalScope` vẫn giãn hết cửa sổ rộng dù đặt
+`GUILayout.MaxWidth`, đẩy nút sang mép phải; `boldLabel` cùng option thì dừng đúng (đo 2026-12): thêm
+`GUILayout.FlexibleSpace()` cuối hàng.
 
 **Sổ tay** — cache IMGUI: `static readonly` cho bất biến (`Color`, `GUILayoutOption[]`, `GUIContent` chỉ text) · static
 lazy trong `EnsureStyles()` cho thứ cần `GUI.skin` · dirty flag cho layout khi resize · tính nặng (filter, sort, format) ở
