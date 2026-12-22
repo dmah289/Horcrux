@@ -6,12 +6,12 @@
 `install` đưa dự án về khớp Horcrux cho cả hai harness: file mồi `.claude/skills/<việc>/SKILL.md` và
 `.agents/skills/<việc>/SKILL.md`, hook trong `.claude/settings.json` và `.agents/hooks.json` (giữ hook khác),
 sổ phần mở rộng `.horcrux.json` (tự chuyển từ `.claude/horcrux.json`), và file rule riêng
-`.agents/rules/horcrux-ext-<slug>.md` cho mỗi phần mở rộng. `--check` in phần lệch (mã thoát 1 khi `lệch > 0`) và
+`.agents/rules/horcrux-ext-<slug>.md` (và `-repo.md` nếu phần mở rộng có `AGENTS.md` riêng) cho mỗi phần mở rộng. `--check` in phần lệch (mã thoát 1 khi `lệch > 0`) và
 cảnh báo thủ công (`AGENTS.md`, `CLAUDE.md`, xung đột graphify — không đổi mã thoát).
 
 Không tham số thì là hook: đọc JSON trên stdin, tự nhận harness (Claude snake_case hay Antigravity camelCase protojson),
 chuẩn hoá rồi rẽ theo sự kiện (`SessionStart`, `PreToolUse`, `PostToolUse`, `PostInvocation`, `Stop`). Trên Antigravity,
-cảnh báo không chặn sau tool (`eol-churn`, `editor-setting`) ghi vào hàng đợi `pending-notices/` để `PostInvocation`
+cảnh báo không chặn sau tool (`eol-churn`, `editor-setting`, `graphify-nudge`) ghi vào hàng đợi `pending-notices/` để `PostInvocation`
 tiêm `systemMessage` mà giữ nguyên output gốc của tool. Hook hỏng (ngoại lệ) thì fail-open để không chặn việc.
 """
 import hashlib
@@ -71,6 +71,8 @@ def normalize_event(raw):
             tool_kind = "edit"
         elif raw_tool == "write_file":
             tool_kind = "write"
+        elif raw_tool in ("grep_search", "find_by_name"):
+            tool_kind = "search"
         elif raw_tool == "call_mcp_tool" and "unity" in f"{args.get('ServerName', '')} {args.get('ToolName', '')}".lower():
             tool_kind = "unity_mcp"
         elif is_unity_mcp(raw_tool):
@@ -751,6 +753,62 @@ def post_mcp(data):
         + "\nTrả lại trước khi báo xong; vào Play để kiểm thì runner của Probe tự trả.")
 
 
+GRAPHIFY_HEREDOC = re.compile(r"<<-?[ \t]*(['\"]?)(\w+)\1.*?^[ \t]*\2[ \t]*$", re.S | re.M)
+GRAPHIFY_PS_HERE = re.compile(r"@(['\"])\r?\n.*?\r?\n\1@", re.S)
+GRAPHIFY_QUOTED = re.compile(r'"(?:\\.|[^"\\])*"|\'[^\']*\'')
+GRAPHIFY_SEP = re.compile(r"&&|\|\||[;|\n]")
+GRAPHIFY_SEARCH_CMDS = {"rg", "grep", "egrep", "fgrep", "ag", "ack", "fd", "findstr", "select-string", "sls"}
+GRAPHIFY_LIST_CMDS = {"get-childitem", "gci", "ls", "dir"}
+
+
+def _shell_searches_code(cmd):
+    """True khi lệnh shell gọi công cụ tìm kiếm/quét đệ quy mã nguồn (không tính chữ trong nháy, heredoc, hay lệnh gọi graphify)."""
+    if not cmd:
+        return False
+    stripped = GRAPHIFY_QUOTED.sub(" ", GRAPHIFY_PS_HERE.sub(" ", GRAPHIFY_HEREDOC.sub(" ", cmd)))
+    segs = [s.split() for s in GRAPHIFY_SEP.split(stripped) if s.strip()]
+    for toks in segs:
+        if toks and re.sub(r"\.exe$", "", pathlib.Path(toks[0]).name.lower()) == "graphify":
+            return False
+    for toks in segs:
+        i = 0
+        while i < len(toks) and ("=" in toks[i] and not toks[i].startswith("-") or toks[i].lower() in ("env", "sudo", "timeout")):
+            i += 1
+        if i >= len(toks):
+            continue
+        head = re.sub(r"\.exe$", "", pathlib.Path(toks[i]).name.lower())
+        rest = [t.lower() for t in toks[i + 1:]]
+        if head in GRAPHIFY_SEARCH_CMDS:
+            return True
+        if head in GRAPHIFY_LIST_CMDS and any(t in ("-recurse", "-r") or t.startswith("-rec") for t in rest):
+            return True
+    return False
+
+
+def post_graphify_nudge(data):
+    """Trên Antigravity, nhắc dùng `graphify query/path/explain` khi dự án có `graphify-out/graph.json` và `## graphify`
+    trong `AGENTS.md`, tương đương `graphify hook-guard` trên Claude Code (không chặn, xếp hàng đợi `PostInvocation`)."""
+    ev = _ensure_ev(data)
+    if ev["harness"] != "antigravity":
+        return False
+    project = project_dir(ev)
+    if not (project / "graphify-out" / "graph.json").is_file():
+        return False
+    agents_md = project / "AGENTS.md"
+    if not agents_md.is_file() or not re.search(r"(?m)^## graphify\b", agents_md.read_text(encoding="utf-8", errors="replace")):
+        return False
+    if ev["tool_kind"] == "search":
+        detail = ev["raw_tool"]
+    elif ev["tool_kind"] == "shell" and _shell_searches_code(ev["shell_command"]):
+        detail = ev["shell_command"]
+    else:
+        return False
+    return emit_post_notice(
+        ev, "graphify-nudge", detail,
+        "Dự án có `graphify-out/graph.json`: với câu hỏi về codebase, ưu tiên chạy "
+        "`graphify query \"<câu hỏi>\"` / `graphify path` / `graphify explain` trước khi grep hoặc quét file thô (`AGENTS.md` › graphify).")
+
+
 # ---------- dừng lượt ----------
 
 def compiled(data, path):
@@ -839,6 +897,7 @@ HOOKS = [  # (sự kiện, matcher, timeout giây); mọi sự kiện gọi cùn
     ("Stop", None, 10),
 ]
 AGY_TOOL_MATCHER = "run_command|edit_file|write_file|call_mcp_tool|mcp_.*[Uu]nity.*"
+AGY_POST_MATCHER = AGY_TOOL_MATCHER + "|grep_search|find_by_name"
 STUB_TAIL = "; file này chỉ để agent tìm thấy"
 LEGACY_STUB_TAIL = "; file này chỉ để Claude Code tìm thấy"
 STUB_MARK = "Bản gốc nằm trong Horcrux" + STUB_TAIL
@@ -964,16 +1023,18 @@ def merge_agy_hooks(existing, project, exts):
     out["horcrux"] = {
         "SessionStart": [{"type": "command", "command": own_cmd, "timeout": 10}],
         "PreToolUse": [{"matcher": AGY_TOOL_MATCHER, "hooks": [{"type": "command", "command": own_cmd, "timeout": 30}]}],
-        "PostToolUse": [{"matcher": AGY_TOOL_MATCHER, "hooks": [{"type": "command", "command": own_cmd, "timeout": 10}]}],
+        "PostToolUse": [{"matcher": AGY_POST_MATCHER, "hooks": [{"type": "command", "command": own_cmd, "timeout": 10}]}],
         "PostInvocation": [{"type": "command", "command": own_cmd, "timeout": 10}],
         "Stop": [{"type": "command", "command": own_cmd, "timeout": 10}],
     }
     for root, manifest in exts:
         spec = {}
         for h in manifest.get("hooks", []):
-            if h.get("antigravity") is False or (not h.get("antigravity") and not h.get("antigravity_matcher")):
+            if h.get("antigravity") is False or (
+                not h.get("antigravity") and not h.get("antigravity_matcher") and not h.get("antigravity_event")
+            ):
                 continue
-            ev = h["event"]
+            ev = h.get("antigravity_event") or h["event"]
             handler = {"type": "command", "command": agy_hook_command(f"{rel(root, project)}/{h['script']}"),
                        "timeout": h.get("timeout", 10)}
             if ev in ("PreToolUse", "PostToolUse"):
@@ -1069,6 +1130,12 @@ def plan(project, add=None):
         want_rules[f"horcrux-ext-{slug}.md"] = (
             f"---\ntrigger: always_on\n---\n{EXT_RULE_MARK}\n@[{manifest['name']}](../../{entry_rel})\n"
         )
+        sub_agents = root.parent / "AGENTS.md"
+        if sub_agents.is_file() and sub_agents.resolve() != (project / "AGENTS.md").resolve():
+            sub_rel = rel(sub_agents, project)
+            want_rules[f"horcrux-ext-{slug}-repo.md"] = (
+                f"---\ntrigger: always_on\n---\n{EXT_RULE_MARK}\n@[{manifest['name']}-repo](../../{sub_rel})\n"
+            )
     for fname, text in sorted(want_rules.items()):
         rf = rules_dir / fname
         if not rf.exists():
@@ -1220,6 +1287,7 @@ def selftest():
         bad += selftest_git_dir(top)
         bad += selftest_antigravity_pre_shell(project) + selftest_antigravity_dev_only(top, project)
         bad += selftest_antigravity_post_queue(project) + selftest_antigravity_compact(project) + selftest_antigravity_stop(project)
+        bad += selftest_antigravity_graphify_nudge(tmp)
         bad += selftest_dual_install_and_advisories(tmp)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -1456,7 +1524,12 @@ def selftest_dual_install_and_advisories(tmp):
         if agy:
             hook["antigravity"] = True
             hook["antigravity_matcher"] = "run_command"
-        (ea / "extension.json").write_text(json.dumps({"name": name, "entry": "entry.md", "hooks": [hook]}), "utf-8")
+        hooks = [hook]
+        if agy:
+            (ea.parent / "AGENTS.md").write_text(f"# {name} repo rules\n", "utf-8")
+            hooks.append({"event": "UserPromptSubmit", "antigravity": True, "antigravity_event": "PreInvocation",
+                          "timeout": 10, "script": "Tools~/h.py"})
+        (ea / "extension.json").write_text(json.dumps({"name": name, "entry": "entry.md", "hooks": hooks}), "utf-8")
     # Legacy .claude/horcrux.json + obsolete Claude stub + existing user hook trong .agents/hooks.json + graphify conflict
     (proj / ".claude" / "skills" / "old-skill").mkdir(parents=True)
     (proj / ".claude" / "skills" / "old-skill" / "SKILL.md").write_text(
@@ -1485,9 +1558,13 @@ def selftest_dual_install_and_advisories(tmp):
             bad.append("thiếu stub .agents/skills/compile-check/SKILL.md")
         if not (proj / ".agents" / "rules" / "horcrux-ext-ext1.md").exists() or not (proj / ".agents" / "rules" / "horcrux-ext-ext2.md").exists():
             bad.append("thiếu file rule riêng theo từng extension")
+        if not (proj / ".agents" / "rules" / "horcrux-ext-ext1-repo.md").exists() or (proj / ".agents" / "rules" / "horcrux-ext-ext2-repo.md").exists():
+            bad.append("rule submodule AGENTS.md (-repo.md) sai")
         agy_hooks = json.loads((proj / ".agents" / "hooks.json").read_text(encoding="utf-8"))
         if "user-hook" not in agy_hooks or "horcrux" not in agy_hooks or "horcrux-ext-ext1" not in agy_hooks or "horcrux-ext-ext2" in agy_hooks:
             bad.append(f".agents/hooks.json sai key: {sorted(agy_hooks)}")
+        if "PreInvocation" not in agy_hooks.get("horcrux-ext-ext1", {}):
+            bad.append(f"antigravity_event không sinh PreInvocation cho ext1: {agy_hooks.get('horcrux-ext-ext1')}")
         # install --check phải trả 0 dù còn advisory (thiếu @AGENTS.md ở CLAUDE.md + graphify conflict)
         chk = io.StringIO()
         with contextlib.redirect_stdout(chk):
@@ -1522,16 +1599,18 @@ def selftest_dual_install_and_advisories(tmp):
         with contextlib.redirect_stdout(io.StringIO()):
             install(False)
         agy_after = json.loads((proj / ".agents" / "hooks.json").read_text(encoding="utf-8"))
-        if (proj / ".agents" / "rules" / "horcrux-ext-ext1.md").exists() or "horcrux-ext-ext1" in agy_after:
-            bad.append("không dọn horcrux-ext-ext1.md và horcrux-ext-ext1 trong .agents/hooks.json khi gỡ ext1")
-        # antigravity: false phải thắng dù có antigravity_matcher
+        if (proj / ".agents" / "rules" / "horcrux-ext-ext1.md").exists() or (proj / ".agents" / "rules" / "horcrux-ext-ext1-repo.md").exists() or "horcrux-ext-ext1" in agy_after:
+            bad.append("không dọn horcrux-ext-ext1*.md và horcrux-ext-ext1 trong .agents/hooks.json khi gỡ ext1")
+        # antigravity: false phải thắng dù có antigravity_matcher hay antigravity_event
         optout_ext = proj / "Assets" / "ext3" / "Agent"
         optout_ext.mkdir(parents=True)
         (optout_ext / "ext.py").write_text("print('{}')\n", "utf-8")
-        optout_m = {"name": "ext3", "hooks": [{"event": "PreToolUse", "script": "ext.py",
-                                               "antigravity": False, "antigravity_matcher": "run_command"}]}
+        optout_m = {"name": "ext3", "hooks": [
+            {"event": "PreToolUse", "script": "ext.py", "antigravity": False, "antigravity_matcher": "run_command"},
+            {"event": "UserPromptSubmit", "script": "ext.py", "antigravity": False, "antigravity_event": "PreInvocation"},
+        ]}
         if "horcrux-ext-ext3" in merge_agy_hooks({}, proj, [(optout_ext, optout_m)]):
-            bad.append("antigravity: false vẫn lọt vào .agents/hooks.json khi có antigravity_matcher")
+            bad.append("antigravity: false vẫn lọt vào .agents/hooks.json khi có antigravity_matcher/event")
         # agy_hook_command phải bọc nháy đường dẫn có dấu cách
         quoted_cmd = agy_hook_command("Assets/My Dir/hook.py")
         if '"../Assets/My Dir/hook.py"' not in quoted_cmd:
@@ -1551,6 +1630,44 @@ def selftest_dual_install_and_advisories(tmp):
             os.environ.pop("CLAUDE_PROJECT_DIR", None)
         else:
             os.environ["CLAUDE_PROJECT_DIR"] = old_env
+        shutil.rmtree(proj, ignore_errors=True)
+    return bad
+
+
+def selftest_antigravity_graphify_nudge(tmp):
+    import shutil
+    bad = []
+    proj = tmp / "agy-graphify"
+    (proj / "ProjectSettings").mkdir(parents=True)
+    (proj / "Assets").mkdir()
+    (proj / "AGENTS.md").write_text("# Rules\n\n## graphify\nUse graphify.\n", "utf-8")
+    (proj / "graphify-out").mkdir()
+    (proj / "graphify-out" / "graph.json").write_text("{}", "utf-8")
+    try:
+        def run_case(cid, tool, args):
+            base = {"conversationId": cid, "cwd": str(proj), "workspacePaths": [str(proj)]}
+            _run_hook({**base, "hookEventName": "PostToolUse", "toolCall": {"id": "t1", "name": tool, "args": args}})
+            return _run_hook({**base, "hookEventName": "PostInvocation"})
+
+        for cid, tool, args, want in (
+            ("g1", "run_command", {"CommandLine": "Select-String -Path Assets/*.cs -Pattern Foo"}, True),
+            ("g2", "run_command", {"CommandLine": "rg Foo Assets"}, True),
+            ("g3", "run_command", {"CommandLine": "Get-ChildItem Assets -Recurse"}, True),
+            ("g4", "grep_search", {"Query": "Foo"}, True),
+            ("g5", "find_by_name", {"Pattern": "*.cs"}, True),
+            ("g6", "run_command", {"CommandLine": 'graphify query "Foo"'}, False),
+            ("g7", "run_command", {"CommandLine": 'git commit -m "avoid grep" -- a.cs'}, False),
+            ("g8", "run_command", {"CommandLine": "git status --short"}, False),
+        ):
+            out = run_case(cid, tool, args)
+            got = "graphify query" in out
+            if got != want:
+                bad.append(f"agy graphify-nudge {cid} ({tool}) {'sót' if want else 'nhắc nhầm'}: {out[:140]}")
+        (proj / "graphify-out" / "graph.json").unlink()
+        out_missing = run_case("g9", "run_command", {"CommandLine": "rg Foo Assets"})
+        if "graphify query" in out_missing:
+            bad.append(f"agy graphify-nudge vẫn nhắc khi không có graph.json: {out_missing[:140]}")
+    finally:
         shutil.rmtree(proj, ignore_errors=True)
     return bad
 
@@ -1677,7 +1794,9 @@ def handle_event(raw):
         post_edit(ev)
         emitted = bool(post_eol(ev))
     elif event == "PostToolUse" and kind == "shell":
-        emitted = bool(post_eol(ev))
+        emitted = bool(post_eol(ev)) or bool(post_graphify_nudge(ev))
+    elif event == "PostToolUse" and kind == "search":
+        emitted = bool(post_graphify_nudge(ev))
     elif event == "PreToolUse" and kind == "unity_mcp":
         emitted = bool(pre_mcp(ev))
     elif event == "PostToolUse" and kind == "unity_mcp":

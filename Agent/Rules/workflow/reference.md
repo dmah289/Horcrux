@@ -210,8 +210,11 @@ chạy trơn, chỉ một lỗi công cụ, lượt quét vẫn ra một bài h�
 
 > **Nền tảng** — terminal sandbox của harness trên Windows (Antigravity): chỉ tách chạy ngoài sandbox đúng **một** lệnh
 > thật sự cần — lệnh chạm Unity CLI/Pipeline (port local), `adb`, script `.sh` qua Git Bash (`run_bash.py`, vì MSYS2
-> crash `0xC0000022` trong sandbox), hoặc lệnh ghi vào `.git/` (`git add`/`commit`/`checkout` bị chặn `.lock`). Mọi
-> bước pure Python, `git status`/`diff`/`log`, `dotnet`, `plan_check.py` giữ trong sandbox; không đánh cả chuỗi lệnh.
+> crash `0xC0000022` trong sandbox), lệnh ghi vào `.git/` (`git add`/`commit`/`checkout` bị chặn `.lock`), hoặc script
+> Python tạo Windows junction (`_winapi.CreateJunction` → `WinError 5`) hay đọc `~/.gemini/`, `~/.claude/` ngoài thư mục
+> brain của phiên hiện tại (`PermissionError`). Giữ dạng một lệnh đơn theo tiền tố gọn (không `Push-Location`, `;`, `$VAR`,
+> `$(...)`) để người dùng bấm **Always Allow** một lần. Mọi bước pure Python khác, `git status`/`diff`/`log`, `dotnet`,
+> `plan_check.py` giữ trong sandbox; không đánh cả chuỗi lệnh.
 
 > **Nền tảng** — `<(…)` của Git Bash đưa cho chương trình một đường `/proc/<pid>/fd/…` mà Python của Windows không mở được
 > (`FileNotFoundError`): ghi kết quả ra file rồi đưa đường file đó.

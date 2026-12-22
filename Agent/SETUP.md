@@ -63,7 +63,7 @@ phần lệch (mã thoát 1 khi `lệch > 0`) và cảnh báo thủ công (`cả
 | trước lệnh shell | `git add -A`/`-u`/`.` · `git commit -a` · commit thiếu `-- <paths>` · commit vào Horcrux khi lệnh kiểm đỏ · nối lệnh kiểm qua `\| tail`/`head`/`grep` · Python tự `.replace(` + ghi file (chặn lần đầu) · riêng Claude Bash Windows: `\\` trong heredoc/nháy đơn | `PreToolUse` (`Bash\|PowerShell`) | `PreToolUse` (`run_command`) | `workflow` › tra cứu › Git, Shell trên Windows · `lessons` |
 | trước sửa file | sửa mục developer-only của `horcrux.md` (cả multi-edit và `Append`) | `PreToolUse` (`Edit\|Write`) | `PreToolUse` (`edit_file\|write_file`) | `horcrux.md` › Yêu cầu của developer |
 | quanh MCP Unity | chụp `ProjectSettings/` trước/sau lệnh, báo file vừa bị ghi để trả lại | `Pre/PostToolUse` (`mcp__*unity*`) | `Pre/PostToolUse` (`call_mcp_tool` / `mcp_*unity*`) → `PostInvocation` | `editor-first` |
-| sau sửa file / shell | ghi `.cs` đã sửa; báo khi git ghi nhận ≥ 10 dòng đổi chỉ vì CR cuối dòng | `PostToolUse` | `PostToolUse` ghi hàng đợi → `PostInvocation` tiêm `systemMessage` (giữ nguyên output tool) | `compile-check` · giữ kiểu xuống dòng |
+| sau sửa file / shell | ghi `.cs` đã sửa; báo khi git ghi nhận ≥ 10 dòng đổi chỉ vì CR cuối dòng; trên Antigravity nhắc ưu tiên `graphify query` khi grep/quét codebase có `graphify-out/graph.json` | `PostToolUse` | `PostToolUse` ghi hàng đợi → `PostInvocation` tiêm `systemMessage` (giữ nguyên output tool) | `compile-check` · giữ kiểu xuống dòng · `AGENTS.md` › graphify |
 | khi dừng | chặn báo xong khi còn `.cs` sửa sau `verify.sh` cuối (trừ khi `verify.sh` đang chạy phủ file đó); Antigravity chỉ chặn khi `terminationReason == NO_TOOL_CALL` | `Stop` (`block`) | `Stop` (`continue`) | `compile-check` › Luật |
 
 Không thấy: `.cs` sửa bằng lệnh shell, vì hook chỉ ghi file sửa qua công cụ sửa/ghi file.
@@ -126,8 +126,8 @@ Repo khác cắm miền riêng bằng thư mục `Agent/` cùng bố cục `Rule
 
 | Khoá | Horcrux làm gì với nó |
 |---|---|
-| `entry` | file giữ luật cứng riêng và mục `## Bảng chỉ dẫn` ba cột như `horcrux.md`; `CLAUDE.md` nhập bằng `@<đường dẫn>`, còn Antigravity được `install` tự sinh `.agents/rules/horcrux-ext-<slug>.md` riêng từng phần mở rộng (tránh bị cắt ở trần 24 KB/file) |
-| `hooks` | luôn đăng ký vào `.claude/settings.json`; chỉ đăng ký thêm vào `.agents/hooks.json` (khối `horcrux-ext-<slug>`) khi mục hook khai `"antigravity": true` hoặc `"antigravity_matcher"` (chứng minh script đọc/xuất đúng protojson Antigravity: khuôn vào ở `normalize_event`, khuôn chặn ở `deny` của `Agent/Tools~/agent_hooks.py`; cho qua thì in `{}`; hook chạy với cwd `.agents/`, không có `CLAUDE_PROJECT_DIR`; tool MCP tới dưới tên `call_mcp_tool`) |
+| `entry` | file giữ luật cứng riêng và mục `## Bảng chỉ dẫn` ba cột như `horcrux.md`; `CLAUDE.md` nhập bằng `@<đường dẫn>`, còn Antigravity được `install` tự sinh `.agents/rules/horcrux-ext-<slug>.md` riêng từng phần mở rộng (tránh bị cắt ở trần 24 KB/file) và `.agents/rules/horcrux-ext-<slug>-repo.md` khi thư mục chứa `Agent/` có `AGENTS.md` riêng |
+| `hooks` | luôn đăng ký vào `.claude/settings.json`; đăng ký thêm vào `.agents/hooks.json` (khối `horcrux-ext-<slug>`) khi mục hook khai `"antigravity": true`, `"antigravity_matcher"` hoặc `"antigravity_event"` (đổi tên sự kiện phía Antigravity, ví dụ `UserPromptSubmit` → `PreInvocation`; `"antigravity": false` luôn tắt). Script phải đọc/xuất đúng protojson Antigravity (cho qua in `{}`; hook chạy với cwd `.agents/`, không có `CLAUDE_PROJECT_DIR`; tool MCP tới dưới tên `call_mcp_tool`). Lưu ý hợp đồng Antigravity: `PreInvocation` chạy trước mọi lượt gọi model trong turn nên hook đầu lượt phải lọc `invocationNum == 0` và không phải subagent; `PreToolUse` không có `additionalContext` nên nhắc không chặn đi qua `PostToolUse` → `PostInvocation`; transcript `PLANNER_RESPONSE` ghi `input_tokens + cache_read_tokens` và giá trị trong `tool_calls[].args` là chuỗi JSON-encoded |
 | `check` | `check_agent.py all` chạy lệnh này và tính mã thoát khác 0 là lỗi; hook trước commit dùng nó cho commit vào `Agent/` của repo đó |
 | `project_memory` | file mồi skill của phần mở rộng trỏ `<thư mục>/<tên skill>.md` |
 
@@ -149,7 +149,7 @@ Cài một lần trên máy và trong dự án (Editor phải mở dự án; ki�
 - **Antigravity:** khai báo Unity MCP (stdio, lệnh `unity mcp serve` hoặc đường dẫn `unity.exe`) trong
   `~/.gemini/config/mcp_config.json` (xem mục MCP Servers trong UI Antigravity), và bật plugin `unity` nếu cần. Khi chạy
   lệnh `unity` CLI hay script `.sh` qua `run_bash.py` trên Windows, tách chạy riêng lệnh đó ngoài sandbox (`workflow` › tra
-  cứu › Công cụ).
+  cứu › Công cụ), giữ dạng tiền tố gọn (không nối chuỗi hay biến shell) để bấm **Always Allow** một lần cho từng tiền tố.
 
 ## 7. Chuyển sang máy khác
 
