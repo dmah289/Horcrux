@@ -49,6 +49,9 @@ Lệnh đưa cả `.claude/` và `.agents/` của dự án về khớp Horcrux, 
   Antigravity luôn chạy hook với CWD tại `.agents/`.
 - `env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = 300000` trong `.claude/settings.json` khi dự án chưa đặt (chỉ áp cho Claude Code).
 
+Antigravity nạp `AGENTS.md`, `.agents/` từ thư mục mở phiên ngược lên tới **gốc git gần nhất**: repo con (submodule) mở làm
+gốc phiên không thấy luật của dự án chủ, phải có `AGENTS.md` và lượt `install` của riêng nó. Đo lại: `agent_evals.py load`.
+
 Horcrux đổi skill hay hook thì phiên mới báo lệch (hook lúc mở phiên); chạy lại lệnh rồi commit phần đổi. `--check` chỉ in
 phần lệch (mã thoát 1 khi `lệch > 0`) và cảnh báo thủ công (`cảnh báo:` cho thiếu `AGENTS.md`, thiếu `@AGENTS.md` ở
 `CLAUDE.md`, hoặc file xung đột graphify — không làm mã thoát thành 1).
@@ -124,7 +127,7 @@ Repo khác cắm miền riêng bằng thư mục `Agent/` cùng bố cục `Rule
 | Khoá | Horcrux làm gì với nó |
 |---|---|
 | `entry` | file giữ luật cứng riêng và mục `## Bảng chỉ dẫn` ba cột như `horcrux.md`; `CLAUDE.md` nhập bằng `@<đường dẫn>`, còn Antigravity được `install` tự sinh `.agents/rules/horcrux-ext-<slug>.md` riêng từng phần mở rộng (tránh bị cắt ở trần 24 KB/file) |
-| `hooks` | luôn đăng ký vào `.claude/settings.json`; chỉ đăng ký thêm vào `.agents/hooks.json` (khối `horcrux-ext-<slug>`) khi mục hook khai `"antigravity": true` hoặc `"antigravity_matcher"` (chứng minh script đọc/xuất đúng protojson Antigravity) |
+| `hooks` | luôn đăng ký vào `.claude/settings.json`; chỉ đăng ký thêm vào `.agents/hooks.json` (khối `horcrux-ext-<slug>`) khi mục hook khai `"antigravity": true` hoặc `"antigravity_matcher"` (chứng minh script đọc/xuất đúng protojson Antigravity: khuôn vào ở `normalize_event`, khuôn chặn ở `deny` của `Agent/Tools~/agent_hooks.py`; cho qua thì in `{}`; hook chạy với cwd `.agents/`, không có `CLAUDE_PROJECT_DIR`; tool MCP tới dưới tên `call_mcp_tool`) |
 | `check` | `check_agent.py all` chạy lệnh này và tính mã thoát khác 0 là lỗi; hook trước commit dùng nó cho commit vào `Agent/` của repo đó |
 | `project_memory` | file mồi skill của phần mở rộng trỏ `<thư mục>/<tên skill>.md` |
 

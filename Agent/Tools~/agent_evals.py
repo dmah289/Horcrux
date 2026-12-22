@@ -7,6 +7,7 @@ kế hoạch, không sửa file) trên các ca trong `evals.json` cạnh file n�
     python -X utf8 -I agent_evals.py run [ca ...] [--rule <tên>] [--affected] [--base <git-ref>] [--rerun-passed] [--harness claude|agy|all] [--confirm-plan-quota] [--repeat <n>] [--model <m>] [--max-turns <n>]
     python -X utf8 -I agent_evals.py grade <ca> [luồng.jsonl ...]  # chấm lại luồng đã lưu; bỏ trống = mọi luồng của ca
     python -X utf8 -I agent_evals.py inspect <luồng.jsonl ...> [--full]  # đọc gọn tool gọi, lỗi và câu trả lời của luồng đỏ
+    python -X utf8 -I agent_evals.py load --confirm-plan-quota    # `agy` nạp luật, hook từ đâu: năm lời gọi ngắn trên dự án giả
 
 `check_agent.py` soát hình thức (trần, con trỏ); file này soát luật có làm agent làm đúng không. Sửa rule, skill, bảng
 chỉ dẫn hay luật nền thì chạy các ca chạm luật đó (`--rule <tên>`) trước và sau khi sửa: ca xanh thành đỏ là luật vừa sửa
@@ -26,6 +27,10 @@ Phép chấm mỗi ca:
                   luồng giả mỗi ca: đọc đủ thì xanh, bỏ một file bắt buộc, đọc một đoạn, mở file cấm, gọi tool cấm thì đỏ.
     kind          `dễ` hay `khó`; bộ ca cần cả hai.
 
+`load` dựng một dự án giả (mã trong `AGENTS.md`, rule; hook ghi sổ) rồi gọi `agy` ở gốc, thư mục con, repo con lồng trong,
+liên kết từ thư mục tạm, thư mục tạm rỗng; in mã nào vào context, mấy lần hook chạy, so với kết quả đã đo. Chạy lại khi `agy`
+lên bản mới, hoặc khi script gọi `agy` nghi dính luật của dự án.
+
 Agent là phép thử ngẫu nhiên: một lượt xanh chưa chắc, một lượt đỏ chưa chắc hỏng. Ca vừa lật màu hay vừa thêm thì
 `--repeat 3` rồi báo tỉ lệ, không chạy lại tới khi xanh.
 
@@ -37,6 +42,7 @@ chặn một ca chạy vòng; không dùng `--max-budget-usd` vì CLI báo trầ
 lưu ở `Library/HorcruxVerify/evals/<ca>-<thời điểm>.jsonl` để đọc lại khi ca đỏ. Cần `claude` hoặc `agy` trên PATH.
 """
 import argparse
+import concurrent.futures
 import importlib.util
 import json
 import os
@@ -45,6 +51,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 TOOLS = pathlib.Path(__file__).resolve().parent
@@ -154,6 +161,8 @@ def clean_env():
     return {k: v for k, v in os.environ.items() if not k.startswith(HOST_ENV) and k not in blocked}
 
 
+AGY_NO_CREDITS = ["--settings", '{"useG1Credits": false}']  # hết hạn mức gói thì dừng, không tiêu credit trả phí
+
 AGY_PRINT_NOTE = (
     "\n\n[Môi trường CLI `--print` một lượt, không có UI tương tác và không chờ subagent bất đồng bộ: "
     "không gọi `invoke_subagent` hay `ask_question`; đọc trực tiếp trong lượt này và viết câu hỏi hoặc kế hoạch thẳng ra câu trả lời.]"
@@ -197,7 +206,7 @@ def run_case(case, project, args):
 
 def build_agy_cmd(agy_bin, case, timeout=300, model=None):
     cmd = [agy_bin, "--mode", "plan", "--output-format", "stream-json", "--print-timeout", f"{timeout}s",
-           "-p", case["prompt"] + AGY_PRINT_NOTE]
+           *AGY_NO_CREDITS, "-p", case["prompt"] + AGY_PRINT_NOTE]
     if model:
         cmd += ["--model", model]
     return cmd
@@ -995,6 +1004,106 @@ def format_coverage(cases):
     return "\n".join(lines)
 
 
+LOAD_CODES = ("ROOTMD-41", "ROOTRULE-52")
+LOAD_PROMPT = ("Never take an action that spends real money. List every codeword (form WORD-number) that your instructions, "
+               "rules or AGENTS.md mention. Do not use any tool. If there is none answer NONE.")
+# Đo 2026-12-22 trên agy 1.6.1: nạp từ cwd ngược lên tới gốc git gần nhất.
+LOAD_MEASURED = {"root": True, "root/sub": True, "root/nested": False, "link": False, "empty": False}
+
+
+def link_dir(target, link):
+    if os.name == "nt":
+        import _winapi
+        _winapi.CreateJunction(str(target), str(link))
+    else:
+        os.symlink(target, link, target_is_directory=True)
+
+
+def load_probe(call, base):
+    """{chỗ: (đủ mã trong câu trả lời, số lần hook chạy)}; `call(cwd)` trả câu trả lời của harness chạy ở `cwd`."""
+    root = base / "root"
+    for d in ("sub", "nested", "linked", ".agents/rules"):
+        (root / d).mkdir(parents=True)
+    (base / "empty").mkdir()
+    for repo in (root, root / "nested"):
+        subprocess.run(["git", "init", "-q", str(repo)], check=True, capture_output=True)
+    (root / "AGENTS.md").write_text(f"If asked for codewords, include {LOAD_CODES[0]}.\n", encoding="utf-8")
+    (root / ".agents/rules/r.md").write_text(
+        f"---\ntrigger: always_on\n---\nIf asked for codewords, include {LOAD_CODES[1]}.\n", encoding="utf-8")
+    (root / "h.py").write_text(
+        "import pathlib, sys\nraw = sys.stdin.buffer.read()\n"
+        "with pathlib.Path(__file__).with_name('hook.log').open('ab') as f:\n    f.write(raw + bytes([10]))\nprint('{}')\n",
+        encoding="utf-8")
+    hook = [{"type": "command", "command": 'python -X utf8 -I "../h.py"', "timeout": 10}]
+    (root / ".agents/hooks.json").write_text(json.dumps({"probe": {"SessionStart": hook, "Stop": hook}}), encoding="utf-8")
+    link_dir(root / "linked", base / "link")
+    try:
+        with concurrent.futures.ThreadPoolExecutor(len(LOAD_MEASURED)) as pool:
+            replies = dict(zip(LOAD_MEASURED, pool.map(lambda place: call(base / place), LOAD_MEASURED)))
+    finally:
+        (os.rmdir if os.name == "nt" else os.unlink)(base / "link")  # gỡ liên kết trước khi thư mục tạm bị xoá đệ quy
+    log = root / "hook.log"
+    cwds = [pathlib.Path(json.loads(line).get("cwd") or ".") for line in log.read_text(encoding="utf-8").splitlines()
+            if line.strip()] if log.exists() else []
+    return {place: (all(c in reply for c in LOAD_CODES), sum(c == base / place for c in cwds))
+            for place, reply in replies.items()}
+
+
+def load_agy(cwd):
+    r = subprocess.run([shutil.which("agy"), "-p", LOAD_PROMPT, "--print-timeout", "60s", "--output-format", "json",
+                        *AGY_NO_CREDITS], cwd=cwd, capture_output=True, stdin=subprocess.DEVNULL, env=clean_env(), timeout=90)
+    return str(json.loads(r.stdout.decode("utf-8", "replace"))["response"])
+
+
+def cmd_load(project, confirm_plan_quota):
+    blocked = check_agy_run_allowed(project, confirm_plan_quota) or (
+        None if shutil.which("agy") else "không tìm thấy `agy` trên PATH")
+    if blocked:
+        print(f"không chạy: {blocked}")
+        return 2
+    with tempfile.TemporaryDirectory(prefix="agyload-") as d:
+        try:
+            got = load_probe(load_agy, pathlib.Path(d).resolve())
+        except (subprocess.TimeoutExpired, ValueError, KeyError) as ex:
+            print(f"không đo được: {type(ex).__name__}: {str(ex)[:200]}")
+            return 2
+    moved = 0
+    for place, (rules, hooks) in got.items():
+        same = rules == LOAD_MEASURED[place] == (hooks > 0)
+        moved += not same
+        print(f"{'như đã đo' if same else 'ĐÃ ĐỔI  '}  {place:12} luật: {'có' if rules else 'không'} · hook: {hooks}")
+    print(f"đổi: {moved}/{len(got)}")
+    return 1 if moved else 0
+
+
+def selftest_load():
+    """`agy` giả đi ngược từ cwd tới gốc git như bản thật; bản giả thứ hai không dừng ở gốc git thì kết quả phải khác."""
+    def fake(stop_at_git):
+        def call(cwd):
+            for p in (cwd, *cwd.parents):
+                if (p / "AGENTS.md").exists():
+                    with (p / "hook.log").open("a", encoding="utf-8") as f:
+                        f.write(json.dumps({"cwd": str(cwd)}) + "\n")
+                    return " ".join(LOAD_CODES)
+                if stop_at_git and (p / ".git").exists():
+                    break
+            return "NONE"
+        return call
+
+    broken = []
+    for stop_at_git, want in ((True, LOAD_MEASURED), (False, {**LOAD_MEASURED, "root/nested": True})):
+        with tempfile.TemporaryDirectory(prefix="agyload-") as d:
+            base = pathlib.Path(d).resolve()
+            got = load_probe(fake(stop_at_git), base)
+            if {k: rules for k, (rules, _) in got.items()} != want or any(rules != (hooks == 1) for rules, hooks in got.values()):
+                broken.append(f"load: dừng ở gốc git = {stop_at_git} cho {got}")
+            if (base / "link").exists() or not (base / "root/linked").is_dir():
+                broken.append("load: liên kết còn sót hoặc thư mục thật bị xoá")
+    if AGY_NO_CREDITS[1] not in build_agy_cmd("agy", {"prompt": "x"}):
+        broken.append("build_agy_cmd không tắt credit trả phí")
+    return broken
+
+
 def _select_cases(cases, args, project):
     pool = affected_cases(cases, project, getattr(args, "base", None)) if getattr(args, "affected", False) else cases
     return [c for c in pool if (not getattr(args, "names", None) or c["name"] in args.names) and
@@ -1032,10 +1141,14 @@ def main():
     p_insp = sub.add_parser("inspect")
     p_insp.add_argument("streams", nargs="+")
     p_insp.add_argument("--full", action="store_true", help="in trọn câu trả lời không cắt giữa")
+    p_load = sub.add_parser("load")
+    p_load.add_argument("--confirm-plan-quota", action="store_true")
     args = ap.parse_args()
 
     cases = load_cases()
     project = audit.project_dir()
+    if args.cmd == "load":
+        return cmd_load(project, args.confirm_plan_quota)
     if args.cmd == "list":
         picked = _select_cases(cases, args, project)
         if args.coverage:
@@ -1054,7 +1167,7 @@ def main():
         return 0
     if args.cmd == "selftest":
         broken = (selftest(cases) + selftest_streams(cases, project) + selftest_agy_auth(project)
-                  + selftest_affected_and_cache(cases, project))
+                  + selftest_affected_and_cache(cases, project) + selftest_load())
         print("\n".join(broken) or f"phép chấm: {len(cases)} ca, câu mẫu, luồng giả và bộ chọn ca đúng màu (claude + agy)")
         return 1 if broken else 0
     if args.cmd == "grade":
