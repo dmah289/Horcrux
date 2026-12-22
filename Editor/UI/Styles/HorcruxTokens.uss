@@ -29,8 +29,16 @@
 
     --hx-danger: #EB6460;
     --hx-danger-soft: rgba(235, 100, 96, 0.18);
+    --hx-danger-border: rgba(235, 100, 96, 0.55);
     --hx-success: #3CC67E;
     --hx-success-soft: rgba(60, 198, 126, 0.16);
+    --hx-warning: #F0B44C;
+    --hx-warning-soft: rgba(240, 180, 76, 0.16);
+    --hx-warning-border: rgba(240, 180, 76, 0.55);
+    --hx-info: #5BA8FF;
+    --hx-info-soft: rgba(91, 168, 255, 0.16);
+    --hx-violet: #B496FF;
+    --hx-violet-soft: rgba(180, 150, 255, 0.16);
 
     /* Default Accent: Warm Amber */
     --hx-accent: #E8B130;
@@ -60,8 +68,16 @@
 
     --hx-danger: #D63D3A;
     --hx-danger-soft: rgba(214, 61, 58, 0.14);
+    --hx-danger-border: rgba(214, 61, 58, 0.50);
     --hx-success: #1F9D55;
     --hx-success-soft: rgba(31, 157, 85, 0.14);
+    --hx-warning: #B77409;
+    --hx-warning-soft: rgba(217, 138, 15, 0.16);
+    --hx-warning-border: rgba(183, 116, 9, 0.50);
+    --hx-info: #1E6FD9;
+    --hx-info-soft: rgba(30, 111, 217, 0.14);
+    --hx-violet: #6D48E5;
+    --hx-violet-soft: rgba(109, 72, 229, 0.14);
 
     /* Default Accent: Warm Amber */
     --hx-accent: #E09B14;

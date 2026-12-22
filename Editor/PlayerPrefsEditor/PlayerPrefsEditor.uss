@@ -1,0 +1,363 @@
+/* PlayerPrefs Editor & JSON Popup — built on Horcrux Editor UI Kit (Sky Accent) */
+
+/* ──────────────── Toolbar & Search ──────────────── */
+
+.ppe-toolbar {
+    padding: 10px 12px 6px 12px;
+}
+
+.ppe-toolbar-actions {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    flex-grow: 1;
+    flex-shrink: 1;
+}
+
+.ppe-toolbar-btn {
+    margin-right: 6px;
+    margin-bottom: 2px;
+}
+
+.ppe-toolbar-refresh {
+    margin-left: 6px;
+    flex-shrink: 0;
+}
+
+.ppe-search-wrap {
+    padding: 2px 12px 8px 12px;
+    flex-shrink: 0;
+}
+
+.ppe-unsupported-wrap {
+    padding: 12px;
+}
+
+/* ──────────────── Table Card & Column Headers ──────────────── */
+
+.ppe-table-card {
+    flex-grow: 1;
+    flex-shrink: 1;
+    margin: 0 12px 8px 12px;
+    padding: 0;
+    overflow: hidden;
+    flex-direction: column;
+}
+
+.ppe-header {
+    flex-direction: row;
+    align-items: center;
+    height: 28px;
+    padding: 0 20px 0 13px;
+    background-color: var(--hx-bg-surface);
+    border-bottom-width: 1px;
+    border-bottom-color: var(--hx-border-subtle);
+    flex-shrink: 0;
+}
+
+.ppe-header__label {
+    padding: 0;
+    margin: 0;
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: var(--hx-text-secondary);
+}
+
+.ppe-header__type {
+    -unity-text-align: middle-center;
+}
+
+.ppe-header__actions {
+    -unity-text-align: middle-right;
+    padding-right: 4px;
+}
+
+/* Shared column tracks: .ppe-meta [Key | Type] + .ppe-edit [Value+JSON | Actions] */
+
+.ppe-meta {
+    flex-direction: row;
+    align-items: center;
+    width: 34%;
+    min-width: 196px;
+    max-width: 360px;
+    flex-shrink: 0;
+    padding-right: 8px;
+}
+
+.ppe-col-key {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 80px;
+    overflow: hidden;
+    padding-right: 8px;
+}
+
+.ppe-col-type {
+    width: 58px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+}
+
+.ppe-edit {
+    flex-direction: row;
+    align-items: center;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.ppe-col-value {
+    flex-direction: row;
+    align-items: center;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    padding-right: 6px;
+}
+
+.ppe-col-actions {
+    width: 84px;
+    flex-shrink: 0;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+}
+
+/* ──────────────── Virtualized ListView ──────────────── */
+
+.ppe-list {
+    flex-grow: 1;
+    flex-shrink: 1;
+}
+
+.ppe-list > .unity-scroll-view__content-and-vertical-scroll-container > .unity-scroll-view__content-viewport > .unity-scroll-view__content-container {
+    padding: 0;
+}
+
+.ppe-list .unity-list-view__item {
+    background-color: transparent;
+    padding: 0;
+    margin: 0;
+}
+
+.ppe-list .unity-list-view__item:hover,
+.ppe-list .unity-list-view__item:selected,
+.ppe-list .unity-collection-view__item--selected,
+.ppe-list .unity-collection-view__item--selected:hover {
+    background-color: transparent;
+}
+
+.ppe-empty-wrap {
+    padding: 14px 12px;
+}
+
+/* ──────────────── Data Rows ──────────────── */
+
+.ppe-row {
+    flex-direction: row;
+    align-items: center;
+    padding: 5px 10px;
+    border-bottom-width: 1px;
+    border-bottom-color: var(--hx-border-subtle);
+    border-left-width: 3px;
+    border-left-color: transparent;
+    background-color: transparent;
+    transition-property: background-color, border-left-color;
+    transition-duration: 0.1s;
+    transition-timing-function: ease-out;
+}
+
+.ppe-row--alt {
+    background-color: rgba(0, 0, 0, 0.045);
+}
+
+.hx-light .ppe-row--alt {
+    background-color: rgba(0, 0, 0, 0.03);
+}
+
+.ppe-row:hover {
+    background-color: var(--hx-bg-hover);
+}
+
+.ppe-row--dirty {
+    background-color: var(--hx-warning-soft);
+    border-left-color: var(--hx-warning);
+}
+
+.ppe-row--dirty:hover {
+    background-color: var(--hx-warning-soft);
+}
+
+.ppe-key-label {
+    padding: 0;
+    margin: 0;
+    font-size: 12px;
+    color: var(--hx-text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ppe-type-badge {
+    min-width: 44px;
+}
+
+.ppe-value-field {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.ppe-value-field > .unity-base-text-field__input {
+    min-height: 26px;
+    height: 26px;
+    padding: 4px 8px;
+    font-size: 12px;
+    -unity-text-align: middle-left;
+}
+
+.ppe-value-field--multiline > .unity-base-text-field__input {
+    height: auto;
+    min-height: 26px;
+    max-height: 126px;
+    padding: 4px 8px;
+    white-space: normal;
+    -unity-text-align: upper-left;
+}
+
+.ppe-row--dirty .ppe-value-field > .unity-base-text-field__input {
+    border-color: var(--hx-warning-border);
+}
+
+.ppe-row--dirty .ppe-value-field:focus > .unity-base-text-field__input,
+.ppe-row--dirty .ppe-value-field > .unity-base-text-field__input:focus {
+    border-color: var(--hx-warning);
+}
+
+.ppe-json-btn {
+    margin-left: 4px;
+    flex-shrink: 0;
+}
+
+.ppe-row-actions .hx-icon-btn {
+    opacity: 0.72;
+}
+
+.ppe-row:hover .ppe-row-actions .hx-icon-btn,
+.ppe-row--dirty .ppe-row-actions .hx-icon-btn {
+    opacity: 1;
+}
+
+.ppe-row-actions .hx-icon-btn:disabled {
+    opacity: 0.24;
+}
+
+/* ──────────────── Compact / Narrow Dock Mode (< 600px) ──────────────── */
+
+.ppe-compact .ppe-header {
+    display: none;
+}
+
+.ppe-compact .ppe-toolbar-refresh {
+    padding: 0 7px;
+}
+
+.ppe-compact .ppe-toolbar-refresh .hx-pill-btn__icon {
+    margin-right: 0;
+}
+
+.ppe-compact .ppe-toolbar-refresh .hx-pill-btn__label {
+    display: none;
+}
+
+.ppe-compact .ppe-row {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 7px 10px;
+}
+
+.ppe-compact .ppe-meta {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    padding-right: 0;
+    margin-bottom: 5px;
+}
+
+.ppe-compact .ppe-col-type {
+    width: auto;
+}
+
+.ppe-compact .ppe-edit {
+    width: 100%;
+}
+
+/* ──────────────── Status Bar Accent Badge ──────────────── */
+
+.ppe-status-modified {
+    margin-left: 8px;
+}
+
+/* ──────────────── JSON Edit Popup Window ──────────────── */
+
+.ppe-json-header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px 6px 12px;
+    flex-shrink: 0;
+}
+
+.ppe-json-key {
+    padding: 0;
+    margin: 0 8px 0 0;
+    font-size: 12.5px;
+    -unity-font-style: bold;
+    color: var(--hx-text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex-shrink: 1;
+}
+
+.ppe-json-body {
+    flex-grow: 1;
+    flex-shrink: 1;
+    margin: 2px 12px 6px 12px;
+    padding: 8px;
+    margin-bottom: 6px;
+}
+
+.ppe-json-field {
+    flex-grow: 1;
+    flex-shrink: 1;
+    height: 100%;
+}
+
+.ppe-json-field > .unity-base-text-field__input {
+    flex-grow: 1;
+    height: 100%;
+    padding: 8px 10px;
+    font-size: 12.5px;
+    white-space: pre;
+    -unity-text-align: upper-left;
+}
+
+.ppe-json-notice-wrap {
+    padding: 0 12px 4px 12px;
+    flex-shrink: 0;
+}
+
+.ppe-json-footer {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 6px 12px 10px 12px;
+    flex-shrink: 0;
+}
+
+.ppe-json-footer-btn {
+    margin-left: 8px;
+    min-width: 78px;
+}

@@ -2,15 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using Microsoft.Win32;
-using UnityEditor;
 using UnityEngine;
 
 namespace Horcrux.Editor.PlayerPrefsEditor
 {
     public class WindowsPlayerPrefsProvider : IPlayerPrefsProvider
     {
-        private static readonly Encoding encoding = new UTF8Encoding();
-
         private readonly List<PlayerPrefsPair> pairs = new(64);
         private string playerPrefsPath;
         private bool isDirty = true;
@@ -20,7 +17,7 @@ namespace Horcrux.Editor.PlayerPrefsEditor
             get
             {
                 playerPrefsPath ??=
-                        $@"Software\Unity\UnityEditor\{Application.companyName}\{Application.productName}";
+                    $@"Software\Unity\UnityEditor\{Application.companyName}\{Application.productName}";
                 return playerPrefsPath;
             }
         }
@@ -37,29 +34,18 @@ namespace Horcrux.Editor.PlayerPrefsEditor
                 using RegistryKey registryKey = Registry.CurrentUser.OpenSubKey(PlayerPrefsPath);
                 if (registryKey == null) return pairs;
 
-                string[] fileNames = registryKey.GetValueNames();
-                for (int i = 0; i < fileNames.Length; i++)
+                string[] valueNames = registryKey.GetValueNames();
+                for (int i = 0; i < valueNames.Length; i++)
                 {
-                    object fileContent = registryKey.GetValue(fileNames[i]);
-                    if (fileContent == null) continue;
+                    string rawName = valueNames[i];
+                    object rawValue = registryKey.GetValue(rawName);
+                    if (rawValue == null) continue;
 
-                    int idx = fileNames[i].LastIndexOf("_", StringComparison.Ordinal);
-                    string standardFileName = idx > 0 ? fileNames[i].Substring(0, idx) : fileNames[i];
+                    int idx = rawName.LastIndexOf('_');
+                    string key = idx > 0 ? rawName.Substring(0, idx) : rawName;
 
-                    // Floats come back as int from registry because the float is stored as
-                    // 64 bit but marked as 32 bit - which confuses GetValue() greatly.
-                    if (fileContent is int)
-                    {
-                        if (PlayerPrefs.GetInt(standardFileName, -1) == -1 &&
-                            PlayerPrefs.GetInt(standardFileName, 0) == 0)
-                            fileContent = PlayerPrefs.GetFloat(standardFileName, 0f);
-                    }
-                    else if (fileContent is byte[])
-                    {
-                        fileContent = encoding.GetString((byte[])fileContent).TrimEnd('\0');
-                    }
-
-                    pairs.Add(new PlayerPrefsPair { Key = standardFileName, Value = fileContent });
+                    object resolvedValue = ResolveValue(key, rawValue);
+                    pairs.Add(new PlayerPrefsPair { Key = key, Value = resolvedValue });
                 }
 
                 return pairs;
@@ -67,5 +53,45 @@ namespace Horcrux.Editor.PlayerPrefsEditor
         }
 
         public void MarkDirty() => isDirty = true;
+
+        public void SetInt(string key, int value) => PlayerPrefs.SetInt(key, value);
+
+        public void SetFloat(string key, float value) => PlayerPrefs.SetFloat(key, value);
+
+        public void SetString(string key, string value) => PlayerPrefs.SetString(key, value);
+
+        public void DeleteKey(string key) => PlayerPrefs.DeleteKey(key);
+
+        public void Save() => PlayerPrefs.Save();
+
+        internal static object ResolveValue(string key, object rawValue)
+        {
+            // Unity stores floats in Windows Registry either as QWORD (long) or 32-bit-tagged DWORD (int).
+            if (rawValue is long)
+                return PlayerPrefs.GetFloat(key, 0f);
+
+            if (rawValue is int)
+            {
+                if (PlayerPrefs.GetInt(key, -1) == -1 && PlayerPrefs.GetInt(key, 0) == 0)
+                    return PlayerPrefs.GetFloat(key, 0f);
+                return rawValue;
+            }
+
+            if (rawValue is byte[] bytes)
+                return DecodeNullTerminatedUtf8(bytes);
+
+            return rawValue;
+        }
+
+        public static string DecodeNullTerminatedUtf8(byte[] bytes)
+        {
+            if (bytes == null || bytes.Length == 0) return string.Empty;
+
+            int len = bytes.Length;
+            while (len > 0 && bytes[len - 1] == 0)
+                len--;
+
+            return len == 0 ? string.Empty : Encoding.UTF8.GetString(bytes, 0, len);
+        }
     }
 }

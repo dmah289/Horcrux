@@ -35,16 +35,19 @@ Gắn thêm `.uss` của cửa sổ sau `HorcruxTheme.Apply` và ghi đè 6 bi�
 | Bề mặt | `--hx-bg-canvas`, `--hx-bg-card`, `--hx-bg-surface`, `--hx-bg-hover`, `--hx-bg-active`, `--hx-bg-inset` |
 | Viền | `--hx-border-subtle`, `--hx-border-strong` |
 | Chữ | `--hx-text-primary`, `--hx-text-secondary`, `--hx-text-muted` |
-| Nhấn & ngữ nghĩa | `--hx-accent*`, `--hx-danger`, `--hx-danger-soft`, `--hx-success`, `--hx-success-soft` |
+| Nhấn & ngữ nghĩa | `--hx-accent*`, `--hx-danger`, `--hx-danger-soft`, `--hx-danger-border`, `--hx-success`, `--hx-success-soft`, `--hx-warning`, `--hx-warning-soft`, `--hx-warning-border`, `--hx-info`, `--hx-info-soft`, `--hx-violet`, `--hx-violet-soft` |
 | Bo góc | `--hx-radius-card` (`12px`), `--hx-radius-md` (`8px`), `--hx-radius-sm` (`6px`), `--hx-radius-pill` (`13px` — khớp nửa chiều cao nút `26px`, tránh méo ellipse trên UI Toolkit) |
 
 ## Factory sẵn có (`HorcruxControls`)
 
 | Hàm | Tạo gì |
 |---|---|
-| `CreatePillButton` | Nút pill phụ hoặc chính (`primary: true` dùng `--hx-accent`), hỗ trợ icon |
+| `CreatePillButton` | Nút pill phụ, chính (`primary: true` dùng `--hx-accent`), hoặc nguy hiểm (`danger: true` chỉ đổi đỏ khi hover), hỗ trợ icon |
 | `CreateDropdownPill` | Nút pill có mũi tên `▾`, trả `(Button, Label)` để cập nhật nhãn tại chỗ |
 | `CreateIconButton` | Nút icon tròn `26×26px` (icon `16×16`), `danger: true` chỉ đổi đỏ khi hover |
-| `CreateBadge` | Pill đếm số nhỏ gọn (`.hx-badge`) |
+| `CreateBadge` | Pill nhỏ gọn (`.hx-badge`), hỗ trợ modifier màu `.hx-badge--accent/info/success/warning/violet` |
 | `CreateEmptyHint` | Khung gợi ý trạng thái rỗng (`.hx-empty-hint`) |
 | `CreateDelayedTextField` | `TextField` bo tròn `isDelayed = true`, chỉ phát callback khi Enter hoặc blur |
+| `CreateSearchField` | Thanh tìm kiếm dạng pill (`.hx-search`) có icon kính lúp, placeholder và nút xoá tự ẩn/hiện, trả `(VisualElement, TextField)` |
+| `CreateNotice` | Khung thông báo/cảnh báo bo tròn (`.hx-notice`, `.hx-notice--warning`) thay `HelpBox` |
+| `CreateStatusBar` | Thanh trạng thái đáy cửa sổ (`.hx-statusbar`), trả `(VisualElement, Label)` |

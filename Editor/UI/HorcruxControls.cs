@@ -14,11 +14,13 @@ namespace Horcrux.Editor.UI
             Action onClick,
             bool primary = false,
             string iconName = null,
-            string tooltip = null)
+            string tooltip = null,
+            bool danger = false)
         {
             var btn = new Button(onClick) { tooltip = tooltip ?? string.Empty };
             btn.AddToClassList("hx-pill-btn");
             if (primary) btn.AddToClassList("hx-pill-btn--primary");
+            if (danger) btn.AddToClassList("hx-pill-btn--danger");
 
             Texture2D iconTex = HorcruxTheme.LoadIcon(iconName);
             if (iconTex != null)
@@ -106,6 +108,72 @@ namespace Horcrux.Editor.UI
             if (onCommit != null)
                 field.RegisterValueChangedCallback(evt => onCommit(evt.newValue));
             return field;
+        }
+
+        public static (VisualElement Container, TextField Field) CreateSearchField(
+            string placeholder,
+            Action<string> onValueChanged)
+        {
+            var container = new VisualElement();
+            container.AddToClassList("hx-search");
+
+            Texture2D searchIcon = HorcruxTheme.LoadIcon("d_Search Icon");
+            if (searchIcon != null)
+            {
+                var icon = new VisualElement { pickingMode = PickingMode.Ignore };
+                icon.AddToClassList("hx-search__icon");
+                icon.style.backgroundImage = new StyleBackground(searchIcon);
+                container.Add(icon);
+            }
+
+            var field = new TextField { value = string.Empty };
+            field.AddToClassList("hx-search__field");
+            if (!string.IsNullOrEmpty(placeholder))
+                field.textEdition.placeholder = placeholder;
+            container.Add(field);
+
+            var clearBtn = new Button(() =>
+            {
+                field.value = string.Empty;
+                field.Focus();
+            })
+            {
+                text = "✕",
+                tooltip = "Clear search"
+            };
+            clearBtn.AddToClassList("hx-search__clear");
+            clearBtn.style.display = DisplayStyle.None;
+            container.Add(clearBtn);
+
+            field.RegisterCallback<FocusInEvent>(_ => container.AddToClassList("hx-search--focused"));
+            field.RegisterCallback<FocusOutEvent>(_ => container.RemoveFromClassList("hx-search--focused"));
+            field.RegisterValueChangedCallback(evt =>
+            {
+                clearBtn.style.display = string.IsNullOrEmpty(evt.newValue) ? DisplayStyle.None : DisplayStyle.Flex;
+                onValueChanged?.Invoke(evt.newValue);
+            });
+
+            return (container, field);
+        }
+
+        public static Label CreateNotice(string text, bool warning = false)
+        {
+            var notice = new Label(text ?? string.Empty);
+            notice.AddToClassList("hx-notice");
+            if (warning) notice.AddToClassList("hx-notice--warning");
+            return notice;
+        }
+
+        public static (VisualElement Bar, Label Label) CreateStatusBar(string initialText = "")
+        {
+            var bar = new VisualElement();
+            bar.AddToClassList("hx-statusbar");
+
+            var label = new Label(initialText ?? string.Empty) { pickingMode = PickingMode.Ignore };
+            label.AddToClassList("hx-statusbar__label");
+            bar.Add(label);
+
+            return (bar, label);
         }
     }
 }
