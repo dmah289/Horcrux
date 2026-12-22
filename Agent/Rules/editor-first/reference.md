@@ -160,31 +160,35 @@ và ghi khi đổi, làm mới qua `projectChanged`/`sceneListChanged` (`OnEnabl
 
 ## UI Toolkit
 
-> **Nền tảng** — UI Toolkit chạy retained mode: không có `OnGUI`, không chạy code C# ở trạng thái tĩnh; hiệu ứng `:hover`/
-> `:active` qua CSS transition không tốn repaint C# (đo Unity 6000.0 trên 4 group / 38 item: `2,005 B/rep` cả Expanded lẫn
-> Collapsed, 0 B/item tăng thêm so với `10,747 B/rep` của IMGUI đã tối ưu).
+> **Nền tảng** — UI Toolkit chạy retained mode (0 `OnGUI`, 0 C# khi tĩnh; `:hover`/`:active` qua CSS transition). Đo Unity
+> 6000.0: Quick Access 38 item `2,005 B/rep`; PlayerPrefs `ListView` 58 dòng `2,033 B/rep`, `3.32 ms` (`0 B/dòng` so với
+> `345,377 B/rep`, `28.58 ms` IMGUI).
 
-> **Nền tảng** — renderer UI Toolkit kẹp `border-radius` độc lập theo từng trục (`width/2`, `height/2`): đặt `999px` trên
-> khối chữ nhật (nút, badge, thanh trượt) ra hình bầu dục đầu nhọn thay vì stadium pill đầu tròn. Đặt `border-radius` bằng
-> đúng nửa cạnh ngắn (`17px` cho nút cao `34px`, `13px` cho `26px`, `9px` cho `18px`, `3px` cho thanh trượt rộng `6px`).
+> **Nền tảng** — `border-radius` kẹp độc lập từng trục (`width/2`, `height/2`): `999px` trên khối chữ nhật ra bầu dục nhọn;
+> đặt đúng nửa cạnh ngắn (`17px` cho cao `34px`, `13px` cho `26px`, `9px` cho `18px`, `3px` cho thanh trượt rộng `6px`).
 
-> **Nền tảng** — biến USS (`--hx-*`) không gán trực tiếp từ `IStyle` C#; đổi theme/accent theo cửa sổ thực hiện bằng bật/tắt
-> class USS hoặc gắn thêm `.uss` ghi đè biến. Khi element có `transition-duration > 0`, đổi class rồi chụp ngay trong cùng
-> frame (`WindowShot`) sẽ bắt màu cũ ở t=0 của transition: tắt tạm `transitionDuration = 0` trước khi chụp preview nhiều theme.
+> **Nền tảng** — biến USS (`--hx-*`) không gán từ `IStyle` C#; đổi theme/accent bằng class USS hoặc `.uss` ghi đè.
+> `WindowShot.Save` mặc định tắt tạm `transition-duration` qua `ve.hierarchy` (gồm dòng ảo hoá `ListView` và shadow child
+> `TextField`) rồi trả inline style — không tự viết vòng `Children()`.
 
-> **Nền tảng** — texture icon mặc định của Unity (`16×16`) có sẵn lề trong suốt, còn glyph Unicode (`▸`, `▾`, `✎`) chiếm
-> khoảng nửa `em-box`: đặt cỡ hiển thị icon lớn hơn cỡ chữ kề bên (`16–18px` cho nút/tiêu đề `12.5–13px`) để cân khối.
+> **Nền tảng** — Unity 6 đặt `-unity-font-definition` đè `style.unityFont`: font tùy biến (vd `Consolas`) gán qua
+> `style.unityFontDefinition = FontDefinition.FromFont(font)`. `TextField.value = ...` chỉ phát `ChangeEvent` khi gắn `Panel`:
+> test EditMode gắn control vào `EditorWindow` tạm (`Show()`/`Close()`).
 
-**Sổ tay** — dùng bộ lõi `Editor/UI/` (`docs/Editor/EditorUI.md`): `HorcruxTheme.Apply(root, accent)` nạp và cache
-`HorcruxTokens.uss` + `HorcruxComponents.uss`, tự nhận `EditorGUIUtility.isProSkin`, đổi accent từng cửa sổ qua
-`HorcruxAccent` hoặc `.uss` riêng; nạp `.uss` của cửa sổ qua `HorcruxTheme.LoadRelativeStyleSheet(...)` theo
-`[CallerFilePath]`, không hardcode `Assets/Horcrux/...`.
+> **Nền tảng** — icon Unity `16×16` có lề trong suốt, glyph Unicode (`▸`, `▾`, `✎`) chiếm nửa `em-box`: đặt cỡ icon lớn hơn
+> chữ kề bên (`16–18px` cho chữ `12.5–13px`) để cân khối.
 
-**Sổ tay** — nền canvas khớp đúng màu cửa sổ mặc định của Unity (`#383838` Dark / `#C8C8C8` Light) để không chói mắt khi
-dock cạnh `Hierarchy`/`Project`/`Inspector`, phân tầng bề mặt trung tính (`canvas → card → surface → hover`, `inset` tối
-hơn cho ô nhập và gợi ý rỗng). Cửa sổ dock dọc hẹp đặt `overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-flex-shrink: 1;` cho nhãn dài; nút phụ dạng icon tròn, nút nguy hiểm chỉ chuyển đỏ khi `:hover`.
+**Sổ tay** — dùng `Editor/UI/` (`docs/Editor/EditorUI.md`): `HorcruxTheme.Apply(root, accent)` nạp và cache token +
+component, nhận `EditorGUIUtility.isProSkin`; nạp `.uss` cửa sổ bằng `HorcruxTheme.LoadRelativeStyleSheet(...)` theo
+`[CallerFilePath]`. Nền canvas khớp Unity (`#383838` Dark / `#C8C8C8` Light), phân tầng `canvas → card → surface → hover`,
+`inset` cho ô nhập và gợi ý rỗng. Nhãn dài đặt `overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 1`;
+nút phụ dạng icon tròn, nút nguy hiểm chỉ đỏ khi `:hover`.
 
-**Sổ tay** — kéo thả vào danh sách card: đăng ký `DragUpdatedEvent`, `DragPerformEvent`, `DragLeaveEvent`, `DragExitedEvent`
-trên `ScrollView` và dò đích bằng `card.worldBound.Contains(evt.mousePosition)` (cùng hệ toạ độ panel) để tránh nhấp nháy
-hover khi rê qua phần tử con. Dùng `TextField { isDelayed = true }` cho ô sửa tên để chỉ lưu khi Enter hoặc rời focus.
+**Sổ tay** — kéo thả vào card: đăng ký `DragUpdated/Perform/Leave/ExitedEvent` trên `ScrollView`, dò đích bằng
+`card.worldBound.Contains(evt.mousePosition)` tránh nhấp nháy; sửa tên dùng `TextField { isDelayed = true }`.
+
+**Sổ tay** — bảng ảo hoá (`ListView`, `DynamicHeight`, `selectionType = None`): tạo `RowView` gắn `userData` và đăng ký
+callback **một lần** ở `makeItem`; `bindItem` dùng `SetValueWithoutNotify` + cờ `_isBinding`; giữ map dòng đang bind để
+sửa/revert tại chỗ (0 `RefreshItems`, giữ focus). Bù padding phải header thêm `10px` thanh cuộn dọc. Bố cục rộng/hẹp chia
+2 track flex (`.meta`/`.edit`), bật `.compact` ở `GeometryChangedEvent` rồi `RefreshItems` khi đổi ngưỡng. Tách Model thuần
+C# + `I*Provider` (cả ghi/xoá) để test EditMode chạy mock không đụng Registry/đĩa.
