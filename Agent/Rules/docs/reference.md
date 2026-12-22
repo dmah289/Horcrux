@@ -44,6 +44,8 @@ liệu thì grep **tham chiếu chết** trong comment, file hướng dẫn agen
 - **Cấm trong draw loop:** `shadowBlur` · `createImageData` mỗi sự kiện · toán per-pixel mỗi `mousemove` · `innerHTML`
   trong vòng lặp · màu `var()` cho Canvas.
 
+> **Nền tảng — Mermaid `htmlLabels: true`:** trình duyệt giải `&lt;name&gt;` trong `<pre class="mermaid">` thành `<name>` và nuốt mất nó như thẻ HTML lạ mà không báo lỗi. Dùng `{name}` hoặc `&amp;lt;name&amp;gt;` cho placeholder; `repo_audit.py pages` canh lỗi này.
+
 **Sổ tay** — bốn dạng demo, chọn rẻ nhất: Canvas theo con trỏ · quá trình nhiều bước (DOM) · input → kết quả (slider) · đồ
 thị tĩnh. Trang: header → mục lục trỏ `id` → `<main>` → footer ghi hệ, namespace.
 

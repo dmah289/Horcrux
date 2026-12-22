@@ -430,6 +430,10 @@ def cmd_dupes(args):
 
 CODE = re.compile(r"<code\b[^>]*>(.*?)</code>", re.S)
 PRE = re.compile(r"<pre\b.*?</pre>", re.S)
+MERMAID = re.compile(r"""<pre\b[^>]*class=["'][^"']*\bmermaid\b[^"']*["'][^>]*>(.*?)</pre>""", re.S)
+HTML_LABELS_ON = re.compile(r"htmlLabels\s*:\s*true\b")
+MERMAID_TAG = re.compile(r"</?([a-zA-Z\u00C0-\u024F\u1E00-\u1EFF][\w-]*)\b[^>]*/?>")
+MERMAID_SAFE = frozenset({"br", "b", "i", "u", "s", "em", "strong", "code", "small", "sub", "sup", "span", "div", "p", "hr"})
 TAG = re.compile(r"<[^>]+>")
 ANY_ID = re.compile(r"""\bid=["']([^"']+)["']""")
 SECTION_ID = re.compile(r"""<section\b[^>]*\bid=["']([^"']+)["']""")
@@ -437,15 +441,30 @@ TOC_LINK = re.compile(r"""\bhref=["']#([^"']+)["']""")
 INVISIBLE = {0x00A0: "NBSP", 0x00AD: "SHY", 0x200B: "ZWSP", 0xFEFF: "BOM"}
 
 
-def page_errors(page, source):
-    """Lỗi của một trang so với bản `.md` nguồn. Khối `<pre>` bỏ qua: đó là đoạn mẫu, không phải tên để tra lại."""
-    plain = lambda s: " ".join(html.unescape(TAG.sub("", s)).split())
-    known = " ".join(source.split())
-    codes = dict.fromkeys(plain(c) for c in CODE.findall(PRE.sub("", page)))
-    errors = [f"<code> không có trong .md: {c}" for c in codes if c not in known]
+def mermaid_errors(page):
+    """Nhãn `&lt;name&gt;` trong `<pre class=\"mermaid\">` bị giải thành `<name>` và trình duyệt nuốt khi `htmlLabels: true`."""
+    if not HTML_LABELS_ON.search(page):
+        return []
+    bad = []
+    for block in MERMAID.findall(page):
+        for tag in MERMAID_TAG.findall(html.unescape(block)):
+            if tag.lower() not in MERMAID_SAFE:
+                bad.append(tag)
+    return [f"mermaid htmlLabels nuốt thẻ <{t}>: dùng {{{t}}} hoặc &amp;lt;{t}&amp;gt;" for t in dict.fromkeys(bad)]
+
+
+def page_errors(page, source=None):
+    """Lỗi của một trang; có `source` thì soát thêm `<code>` so với `.md` (bỏ khối `<pre>`)."""
+    errors = []
+    if source is not None:
+        plain = lambda s: " ".join(html.unescape(TAG.sub("", s)).split())
+        known = " ".join(source.split())
+        codes = dict.fromkeys(plain(c) for c in CODE.findall(PRE.sub("", page)))
+        errors += [f"<code> không có trong .md: {c}" for c in codes if c not in known]
     ids, links = set(ANY_ID.findall(page)), set(TOC_LINK.findall(page))
     errors += [f"href trỏ id không tồn tại: #{i}" for i in sorted(links - ids)]
     errors += [f"section không có trong mục lục: #{i}" for i in SECTION_ID.findall(page) if i not in links]
+    errors += mermaid_errors(page)
     return errors
 
 
@@ -474,6 +493,8 @@ def cmd_pages(args):
             with open(source_path, encoding="utf-8") as f:
                 source = f.read()
             errors += [(path, x) for x in page_errors(page, source)] + [(source_path, x) for x in invisible_errors(source)]
+        elif getattr(args, "standalone", False):
+            errors += [(path, x) for x in page_errors(page, None)]
         else:
             errors.append((path, "không có file .md cùng tên"))
         for where, x in errors:
@@ -489,13 +510,21 @@ def selftest_pages():
     page = ('<a href="#a">A</a><section id="a"><code class="k">List&lt;int&gt; Get()</code> <code>Value</code>'
             '<pre><code>var x = Other();</code></pre></section>')
     cases = [
-        ("khớp", page, []),
-        ("tên lạ trong code", page.replace("<code>Value", "<code>Valeu"), ["<code> không có trong .md: Valeu"]),
-        ("mục lục trỏ hụt", page.replace('href="#a"', 'href="#b"'),
+        ("khớp", page, source, []),
+        ("tên lạ trong code", page.replace("<code>Value", "<code>Valeu"), source, ["<code> không có trong .md: Valeu"]),
+        ("mục lục trỏ hụt", page.replace('href="#a"', 'href="#b"'), source,
          ["href trỏ id không tồn tại: #b", "section không có trong mục lục: #a"]),
-        ("section thiếu mục lục", page + '<section id="c"></section>', ["section không có trong mục lục: #c"]),
+        ("section thiếu mục lục", page + '<section id="c"></section>', source, ["section không có trong mục lục: #c"]),
+        ("standalone bỏ qua .md", page.replace("<code>Value", "<code>Other"), None, []),
+        ("mermaid htmlLabels nuốt thẻ",
+         page + '<pre class="mermaid">A["Games/&lt;game&gt;/&lt;br/&gt;x"]</pre><script>htmlLabels:true</script>', None,
+         ["mermaid htmlLabels nuốt thẻ <game>: dùng {game} hoặc &amp;lt;game&amp;gt;"]),
+        ("mermaid dùng {name} sạch",
+         page + '<pre class="mermaid">A["Games/{game}/&lt;br/&gt;x"]</pre><script>htmlLabels:true</script>', None, []),
+        ("mermaid không bật htmlLabels",
+         page + '<pre class="mermaid">A["Games/&lt;game&gt;/x"]</pre>', None, []),
     ]
-    bad = [f"pages · {name}: {page_errors(p, source)}" for name, p, want in cases if page_errors(p, source) != want]
+    bad = [f"pages · {name}: {page_errors(p, src)}" for name, p, src, want in cases if page_errors(p, src) != want]
     if len(invisible_errors("\ufeffa\nb\u200bc")) != 1 or "dòng 2" not in invisible_errors("\ufeffa\nb\u200bc")[0]:
         bad.append("pages · ký tự vô hình: BOM đầu file phải qua, ZWSP ở dòng 2 phải đỏ")
     return bad
@@ -646,6 +675,8 @@ def main():
     p.add_argument("--common", type=int, default=12)
     p.add_argument("--limit", type=int, default=400)
     p = sub.add_parser("pages")
+    p.add_argument("--standalone", action="store_true",
+                   help="cho phép trang .html không có .md cùng tên (soát href, mục lục, ký tự vô hình, Mermaid)")
     p.add_argument("path", nargs="+", help="trang .html, hay thư mục quét mọi .html trong đó")
     sub.add_parser("selftest")
     args = ap.parse_args()

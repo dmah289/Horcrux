@@ -246,7 +246,7 @@ chạy trơn, chỉ một lỗi công cụ, lượt quét vẫn ra một bài h�
 > **Nền tảng** — Windows PowerShell 5.1 (shell mặc định của Antigravity Windows): không hỗ trợ `&&`/`||` (dùng `;` và kiểm
 > `$LASTEXITCODE`), `bash` thường không có trên PATH và Git Bash (MSYS2) crash `0xC0000022` trong Windows sandbox → chạy
 > script `.sh` qua `Editor/CompileCheck/Tools~/run_bash.py` ngoài sandbox; `Out-File -Encoding utf8` ghi BOM, cần ghi
-> UTF-8 không BOM thì dùng Python hoặc `[IO.File]::WriteAllText`.
+> UTF-8 không BOM thì dùng Python hoặc `[IO.File]::WriteAllText`; `python -c "..."` có `{}`, `[...]` hay `\"` bị parser PowerShell tách trước khi tới Python → viết script ngắn ra file ở `scratch/` rồi chạy.
 
 > **Nền tảng** — Git Bash (MSYS2) đổi đối số mở đầu bằng `/` thành đường dẫn Windows trước khi chuyển cho file `.exe`:
 > lệnh gạch chéo của một CLI (`<cli> -p /quota`) tới nơi thành `D:/Program Files/Git/quota`. Với CLI agent, lời gọi đó

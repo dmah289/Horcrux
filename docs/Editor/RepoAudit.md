@@ -28,15 +28,11 @@ python -X utf8 -I Agent/Tools~/repo_audit.py inventory --words <words.json> --re
 python -X utf8 -I Agent/Tools~/repo_audit.py vocab --words <words.json> --repo <dir>
 python -X utf8 -I Agent/Tools~/repo_audit.py dupes --repo <dir> [--repo <dir> ...] [--glob '*.md'] [--skip <glob>]
                                              [--extra <file.jsonl>:<trường>[,<trường>]] [--threshold 0.5] [--limit 400]
-python -X utf8 -I Agent/Tools~/repo_audit.py pages <trang.html | thư mục> ...
+python -X utf8 -I Agent/Tools~/repo_audit.py pages [--standalone] <trang.html | thư mục> ...
 python -X utf8 -I Agent/Tools~/repo_audit.py selftest
 ```
 
-**`pages`:** mỗi trang `.html` so với file `.md` cùng tên cạnh nó, sau khi bỏ thẻ và giải entity. Bốn lỗi: chuỗi trong
-`<code>` không có trong `.md` (khối `<pre>` bỏ qua, đó là đoạn mẫu) · `href="#…"` trỏ `id` không tồn tại · `<section id>`
-không có trong mục lục · ký tự vô hình (NBSP, SHY, ZWSP, BOM giữa file) nằm thẳng trong hai file. Khớp theo chuỗi con, nên
-tên ngắn có thể trúng nhờ một tên dài hơn. Không soát: dòng "Trước khi chạy" đã sang đủ chưa, câu chữ có khớp nghĩa không —
-đọc tay. `.md` viết `Call(x)` còn trang viết `IType.Call(x)` cũng là lỗi: chép đúng chuỗi của `.md`.
+**`pages`:** mỗi trang `.html` so với file `.md` cùng tên cạnh nó (thêm `--standalone` cho trang tổng hợp nhiều `.md` không có `.md` cùng tên), sau khi bỏ thẻ và giải entity. Năm lỗi: chuỗi trong `<code>` không có trong `.md` (bỏ khối `<pre>`, bỏ qua ở `--standalone`) · `href="#…"` trỏ `id` không tồn tại · `<section id>` không có trong mục lục · ký tự vô hình (NBSP, SHY, ZWSP, BOM giữa file) · nhãn `&lt;name&gt;` trong `<pre class="mermaid">` khi bật `htmlLabels: true` (trình duyệt giải thành thẻ lạ và nuốt mất chữ). Khớp theo chuỗi con, nên tên ngắn có thể trúng nhờ một tên dài hơn. Không soát: dòng "Trước khi chạy" đã sang đủ chưa, câu chữ có khớp nghĩa không — đọc tay. `.md` viết `Call(x)` còn trang viết `IType.Call(x)` cũng là lỗi: chép đúng chuỗi của `.md`.
 
 **`dupes`:** đơn vị là đoạn văn, mục danh sách, hàng bảng (bỏ khối code, tiêu đề, đơn vị dưới `--min-shingles` 8 bộ ba).
 Điểm = số bộ ba từ liền nhau chung ÷ số bộ ba của đơn vị ngắn hơn, nên một câu chép vào đoạn dài vẫn ra 1.0. Bộ ba nằm ở
@@ -62,4 +58,4 @@ ngưỡng) không thành cặp; `--extra` với đường dẫn ổ đĩa Window
 bỏ từng bước (bỏ khối code, chặn chữ khuôn, ngưỡng, lọc cặp chạm hàng, tách đường dẫn ở dấu `:` cuối) đều đỏ, 5/5.
 
 `pages`: trang khớp thì sạch, kể cả khi `.md` ngắt dòng giữa một tên; tên lạ trong `<code>`, mục lục trỏ hụt, section thiếu
-mục lục, ký tự vô hình ra đúng lỗi của mình; BOM đầu file qua. Đối chứng `MutateCheck` đỏ 8/8.
+mục lục, ký tự vô hình, thẻ lạ trong Mermaid bật `htmlLabels: true` ra đúng lỗi của mình; `--standalone`, `{name}` trong Mermaid và BOM đầu file qua.
