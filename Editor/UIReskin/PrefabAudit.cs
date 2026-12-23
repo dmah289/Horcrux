@@ -521,6 +521,26 @@ namespace Horcrux.Editor.UIReskin
             }
         }
 
+        // Ngoài Play không có màn hình: canvas gốc, và khung kéo theo cha ở gốc prefab, có bề rộng 0.
+        internal static void FillScreen(GameObject root, Vector2 screen)
+        {
+            foreach (Canvas canvas in root.GetComponentsInChildren<Canvas>(true).Where(canvas => canvas.isRootCanvas && canvas.renderMode != RenderMode.WorldSpace))
+            {
+                canvas.renderMode = RenderMode.WorldSpace;
+                var rect = (RectTransform)canvas.transform;
+                rect.localScale = Vector3.one;
+                rect.sizeDelta = screen;
+                LayoutRebuilder.ForceRebuildLayoutImmediate(rect);
+            }
+
+            if (root.transform is RectTransform frame && !root.TryGetComponent<Canvas>(out _))
+            {
+                frame.sizeDelta += Vector2.Scale(frame.anchorMax - frame.anchorMin, screen);
+                frame.anchorMin = frame.anchorMax = new Vector2(0.5f, 0.5f);
+                LayoutRebuilder.ForceRebuildLayoutImmediate(frame);
+            }
+        }
+
         private static void AppendIf(StringBuilder sb, string line, string filter)
         {
             if (filter == null || line.Contains(filter))
@@ -530,7 +550,7 @@ namespace Horcrux.Editor.UIReskin
         private static Transform TransformOf(Object target) =>
             target is Component component ? component.transform : ((GameObject)target).transform;
 
-        private static string PathOf(GameObject root, Transform t) =>
+        internal static string PathOf(GameObject root, Transform t) =>
             t == root.transform ? root.name : AnimationUtility.CalculateTransformPath(t, root.transform);
     }
 

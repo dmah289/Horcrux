@@ -82,7 +82,7 @@ namespace Horcrux.Editor.Localization
 
         private void CheckHierarchy(GameObject root, string path)
         {
-            FillScreen(root);
+            PrefabAudit.FillScreen(root, _screen);
             foreach (MonoBehaviour component in root.GetComponentsInChildren<MonoBehaviour>(true))
             {
                 if (component == null || _fields.Of(component.GetType()).Length == 0)
@@ -139,26 +139,6 @@ namespace Horcrux.Editor.Localization
             if (label.TryGetComponent<ILayoutSelfController>(out _) || parent != null && parent.TryGetComponent<ILayoutGroup>(out _))
                 LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)(parent != null && parent is RectTransform ? parent : label.transform));
             return PrefabAudit.FitText(label, text);
-        }
-
-        // Ngoài Play không có màn hình: canvas gốc, và khung kéo theo cha ở gốc prefab, có bề rộng 0.
-        private void FillScreen(GameObject root)
-        {
-            foreach (Canvas canvas in root.GetComponentsInChildren<Canvas>(true).Where(canvas => canvas.isRootCanvas && canvas.renderMode != RenderMode.WorldSpace))
-            {
-                canvas.renderMode = RenderMode.WorldSpace;
-                var rect = (RectTransform)canvas.transform;
-                rect.localScale = Vector3.one;
-                rect.sizeDelta = _screen;
-                LayoutRebuilder.ForceRebuildLayoutImmediate(rect);
-            }
-
-            if (root.transform is RectTransform frame && !root.TryGetComponent<Canvas>(out _))
-            {
-                frame.sizeDelta += Vector2.Scale(frame.anchorMax - frame.anchorMin, _screen);
-                frame.anchorMin = frame.anchorMax = new Vector2(0.5f, 0.5f);
-                LayoutRebuilder.ForceRebuildLayoutImmediate(frame);
-            }
         }
     }
 }

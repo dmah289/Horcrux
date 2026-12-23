@@ -83,6 +83,39 @@ Cách dùng chúng trong một task reskin ở `Agent/Skills/ui-reskin/SKILL.md`
 | `Overflows` | khối chữ vẫn lớn hơn khung dù đã co, đúng cả với chữ trong world chỉ rộng một hai đơn vị. UniText dừng co khi gần vừa, nên có chuỗi còn cao hơn khung chừng 2% dù cỡ chưa chạm mức nhỏ nhất (đo 2 trên 438 chuỗi): vẫn là tràn, rút ngắn chữ hay nới khung |
 | `Missing` | ký tự không font nào trong font stack có; font hệ điều hành vẽ thay cũng tính là thiếu, vì máy người chơi có thể không có font đó |
 
+### `TextFrameDiff` — khung chữ đổi thì chuỗi nào chịu
+
+Bốn hàm trả chữ để đọc, không ghi prefab thật. Bản cũ lấy từ git, dựng thành prefab tạm ở `Assets/HorcruxTextFrameDiffTemp`, xoá khi đo xong.
+
+| Member | Hợp đồng |
+|---|---|
+| `Report(string gitRef, string folder, Vector2 screen = default)` | nhãn UniText có khung, cỡ chữ, autosize đổi giữa `gitRef` và bản đang có, trong mọi prefab đổi hay chứa prefab đổi. `screen` là cỡ canvas của màn hẹp nhất, cho khung kéo theo mép màn |
+| `Compare(string gitRef, string prefabPath, string nodePath, IEnumerable<string> texts, float readable = 0.8f, string oldNodePath = null)` | đo cùng bộ chuỗi trong khung cũ và khung mới. Đưa vào **mọi** chuỗi thật của nhãn, mọi ngôn ngữ. `oldNodePath` khi nhãn đã đổi tên, đổi chỗ |
+| `CompareFrames(oldPath, oldNodePath, prefabPath, nodePath, texts, readable = 0.8f)` | như trên giữa hai nhãn đang có: thử trên bản chép trước khi sửa prefab thật |
+| `RemovableBreaks(string prefabPath, IEnumerable<string> texts, params (string NodePath, float MinScale)[] frames)` | xuống dòng gõ tay mà bỏ đi vẫn đạt mức ở mọi khung. Khung khác nhau được đặt mức khác nhau |
+
+Nhãn của `Report`: `! node \| 1.04x0.8 size 0.32 auto từ 0.1 → 1.4x0.819 size 0.35 auto từ 0.1 \| rộng 3.25 → 4em, cao 2.501 → 2.341em`
+
+| Phần | Nghĩa |
+|---|---|
+| `!` | có chiều hẹp đi **so với cỡ chữ**, hay cỡ chữ nhỏ đi: chạy `Compare`. Không cờ là khung chỉ rộng ra: chạy `RemovableBreaks` |
+| `+`, `-` | nhãn thêm, mất. Nhãn đổi tên ra một cặp |
+| `1.04x0.8` | vùng chữ được nằm, đã trừ padding và nhân scale của cha. Scale lưu bằng 0 (chờ tween) tính là 1 |
+| `rộng … em, cao … em` | khung chia cỡ chữ lớn nhất. Rộng quyết định cỡ của từ dài nhất, cao quyết định cỡ của chữ nhiều dòng |
+
+Dòng của `Compare`, xấu nhất trước: `% a⏎b⏎c \| 73% → 68% \| size 0.234 → 0.239 \| 3 → 3 dòng`
+
+| Cờ | Nghĩa | Làm |
+|---|---|---|
+| `!` | chữ thật nhỏ đi, hay nay tràn | rút ngắn chữ hoặc sửa khung |
+| `%` | chỉ phần trăm giảm vì cỡ tối đa tăng, chữ thật không nhỏ hơn | xem lại ngưỡng tính theo phần trăm, không sửa chữ |
+
+Dòng của `RemovableBreaks`: `Globo⏎de fiesta → Globo de fiesta \| 100% Globo de⏎fiesta · 97% Globo⏎de⏎fiesta`, một phần sau `\|` cho mỗi khung, kèm các dòng khi chữ vẫn
+xuống dòng. Đây là ứng viên, người dịch chọn: chỗ ngắt tự động có thể xấu hơn, và `-` trước chỗ ngắt có thể là gạch thật nên ra hai dòng, một bỏ gạch, một giữ.
+
+Giới hạn: chỉ UniText trong prefab, không đọc scene, không so prefab nằm trong submodule · prefab đổi tên thì không ghép được với bản cũ · bản cũ đo bằng font đang có · khung do
+`ContentSizeFitter` co theo chữ thì phải đo trong Play. `Report` chạy vài giây tới nửa phút tuỳ số prefab: eval đặt `timeout` 120.
+
 Dòng override: `~ variant | boosters/booster_1:RectTransform.m_AnchoredPosition.x = 12`
 
 | Phần | Nghĩa |
@@ -224,7 +257,7 @@ chép PPU, border, override Android, gọi lại sau khi art đổi giữ GUID, 
 `Assets/HorcruxUIReskinTestTemp`, xoá sau mỗi test. `Tests/EditMode/TextFitAuditTests.cs`: `InnerRegion` ra đúng lòng gradient
 trong viền (so với seed thay vì pixel kề thì lòng bị cắt), seed trên viền ra dải viền, seed ngoài ảnh thì ném; `TextFit` chỉ đánh
 dấu chữ autosize phủ rect Image và chữ script giữ mà cỡ cố định, chữ autosize thụt vào và nhãn tĩnh không cờ; `FitTexts` co từ rộng hơn khung
-mà không ngắt giữa từ, tách ở U+00AD, báo tràn và ký tự thiếu font, không báo tràn oan ở chữ cỡ world, không lưu prefab; `FitProblems` so với câu gốc chứ không với cỡ author. Máy không có `arial.ttf` thì ca `FitTexts` bị bỏ qua. `Tests/EditMode/HiddenArtTests.cs`: `List` gom theo object tắt ngoài cùng;
+mà không ngắt giữa từ, tách ở U+00AD, báo tràn và ký tự thiếu font, không báo tràn oan ở chữ cỡ world, không lưu prefab; `FitProblems` so với câu gốc chứ không với cỡ author; `TextFrameDiff.CompareFrames` tách chuỗi chỉ giảm phần trăm khỏi chuỗi nhỏ đi thật, prefab lưu ở scale 0 đo như scale 1; `RemovableBreaks` bỏ qua chuỗi vẫn ngắt y như cũ và chuỗi font thiếu chữ. Máy không có `arial.ttf` thì ca `FitTexts` bị bỏ qua. `Tests/EditMode/HiddenArtTests.cs`: `List` gom theo object tắt ngoài cùng;
 `Clear` chạy thử không đổi, gỡ thật chỉ thành override của variant, từ chối gốc đang bật; art đã gỡ trên variant không còn trong
 `AtlasAudit.Usage`.
 
@@ -239,7 +272,9 @@ màu + % hoạ sĩ `#001545` 30% trong project Linear: `#001350` alpha 0.448, l�
 cùng kết quả bản fit viết tay trước đó; đặt số fit lên Image, chụp trong Play, lòng khung lệch demo ≤ 2. `SpriteSilhouette.Create`
 sinh lại bản trắng của khung đó: pixel trùng bản đã commit, file và `.meta` không đổi, tự vào atlas của khung. `Diff` theo khối giữa
 nút khoá trên demo (477, 2063) và trong ảnh Play (479, 2026): mean 5.54, p95 23, max ở mép ổ khoá lệch 1 px; `SideBySide` theo khối
-phóng 2 lần thay bốn script ghép ảnh viết tay.
+phóng 2 lần thay bốn script ghép ảnh viết tay. `TextFrameDiff.Report` với một commit nới một nhãn: ra đúng nhãn đó, đủ khung và cỡ chữ; với mốc
+40 prefab đổi, có prefab lồng: 38 prefab trong 6–11 s, thư mục tạm không còn. `RemovableBreaks` ra đủ 109 chỗ bỏ ngắt mà lượt đo tay trước đó đã chọn. Phần lấy
+bản cũ từ git không có test tự động.
 
 ## Mở rộng sau
 

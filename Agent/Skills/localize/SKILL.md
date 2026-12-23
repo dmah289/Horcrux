@@ -56,7 +56,7 @@ kiện phát hành. Bật phát hành một ngôn ngữ là việc của develop
 
 Công cụ: dựng hệ trong game mới `docs/Runtime/Localization/Localization.md` · nhập, sửa ô, kiểm mù `docs/Editor/LocalizationImport.md` · kiểm kê chữ
 build mang, soát ô key và font, đo mọi nhãn ở mọi ngôn ngữ, tìm chữ trên màn không đến từ bảng `docs/Editor/LocalizationAudit.md` · màn cạnh màn
-`docs/Editor/VideoDemo.md` (`images --pair`).
+`docs/Editor/VideoDemo.md` (`images --pair`). Khung hay cỡ chữ trên màn đổi khi đã có bản dịch: `ui-reskin` › tra cứu › Đổi khung chữ.
 
 ## Tra cứu — `localize/reference.md`
 
