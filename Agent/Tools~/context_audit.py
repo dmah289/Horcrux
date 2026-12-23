@@ -1053,6 +1053,8 @@ def _print_digest(label, compacts, users, errors, scripts, shown, args, subagent
         print(f"  #{i} {how} {target}" + (f" — {first[:args.width // 2]}" if first else ""))
     if subagents:
         print(f"\nsubagent ({len(subagents)}): " + " · ".join(subagents))
+    # bản tóm cắt mỗi mục còn một dòng; không nói cờ ở đây thì người đọc viết script lục transcript để xem mục đó
+    print("\nin trọn một mục: chạy lại kèm --show <#>[,<#>]")
     return 0
 
 
@@ -1398,6 +1400,7 @@ def cmd_selftest(args):
                 check("ValueError: boom" in out and "run_command" in out, f"digest agy thiếu lỗi run_command: {out}")
                 check("tmp_helper.py" in out, f"digest agy thiếu script ngoài dự án: {out}")
                 check("1 lần compact" in out, f"digest agy thiếu compact count: {out}")
+                check("--show <#>" in out, f"digest: bản tóm không chỉ cờ in trọn một mục: {out[-200:]}")
 
                 # Antigravity subagent transcript (không nằm trong danh sách phiên chính): tra trực tiếp brain/<id> + --with-subagents
                 sub_brain = root / "brain_sub"

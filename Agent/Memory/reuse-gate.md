@@ -6,10 +6,11 @@
 **Thấy:** Plan chép nguyên field `private` từ partial lớp con (bản tạm) sang partial lớp gốc abstract; compile sạch, `plan_check` xanh, nhưng sau khi dời entry không được nạp: `Value` null, hệ ném ở lần dùng đầu. Gặp ở hai Plan liền nhau. **Vì:** reflection trên type con không trả field `private` của lớp cha; ở bản tạm field nằm ngay type con nên chạy. **Làm:** dời member từ lớp con lên lớp gốc thì soát mọi chỗ đọc nó bằng reflection, serialize, `SerializedObject` theo tên; field lưu ở lớp gốc dùng đúng mức truy cập các partial gốc có sẵn đang dùng (`protected internal`), comment vì sao. Đang nâng ① sửa gốc: `Plans/Horcrux_PersistenceBaseScan_Plan.md`; gõ xong thì xoá khối.
 
 ### Khảo sát báo chưa có công cụ, sau mới thấy tài liệu tool đã có đúng hàm đó
-`2026-12` · vấp 2 · đã đo · đúng với lệnh khảo sát nối `| head -<n>` sau bộ lọc, và với công cụ được nêu tên mà không nêu cờ
+`2026-12` · vấp 3 · đã đo · đúng với lệnh khảo sát nối `| head -<n>` sau bộ lọc, và với công cụ được nêu tên mà không nêu cờ
 **Thấy:** grep bảng API của tài liệu tool tìm hàm chụp vật world, nối `head -12`, không thấy nên viết eval chụp tay (preview scene, camera, RenderTexture); hàm cần tìm nằm ở dòng thứ 14 của kết quả. **Vì:** `head` cắt sau khi lọc, kết quả rỗng và kết quả bị cắt trông như nhau.
 Lần 2: yêu cầu của bước việc có nêu lệnh liệt kê hàng đo, không nêu cờ lọc; agent viết tay script lọc theo field và cột mà lệnh ấy đã có đủ cờ. **Vì:** tên lệnh trần trông như chỉ in tất cả, nên không ai mở `-h`.
-**Làm:** lệnh khảo sát để kết luận "chưa có" thì không cắt dòng (hoặc in số dòng trước khi cắt); grep đúng tên member cần (`World(`, `Capture`), chạy `-h` của lệnh gần nhất trước khi viết tay. Nơi giao việc nêu lệnh kèm cờ hay dùng. Đề xuất nâng ③: `reuse-gate` › Có sẵn chưa, dòng "Script dùng một lần cũng là code" thêm "chạy `-h` của công cụ đang dùng trước".
+Lần 3: bản tóm của một công cụ cắt mỗi mục còn một dòng; agent viết hai script lục file nguồn để đọc trọn mục, trong khi công cụ có cờ in trọn mục theo số. **Vì:** output không nói cờ đó; đã sửa gốc ở công cụ ấy: bản tóm in cờ ở dòng cuối.
+**Làm:** lệnh khảo sát để kết luận "chưa có" thì không cắt dòng (hoặc in số dòng trước khi cắt); grep đúng tên member cần (`World(`, `Capture`), chạy `-h` của lệnh gần nhất trước khi viết tay. Nơi giao việc nêu lệnh kèm cờ hay dùng; công cụ in bản rút gọn thì in luôn cờ lấy bản đầy đủ ngay trong output. Đề xuất nâng ③: `reuse-gate` › Có sẵn chưa, dòng "Script dùng một lần cũng là code" thêm "chạy `-h` của công cụ đang dùng trước".
 
 ### Một việc dựng qua nhiều đợt, nhiều phiên sinh bản trùng và hai cách tính một khái niệm lệch nhau
 `2026-12` · vấp 1 · đã đo · đúng với việc chia nhiều đợt hay phiên, mỗi đợt khảo sát phần nó chạm
