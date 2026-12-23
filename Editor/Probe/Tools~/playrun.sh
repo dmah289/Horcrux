@@ -124,6 +124,14 @@ fi
 if [ "${PLAY_FROM_BUILD_SCENE:-0}" = "1" ]; then
   echo 'return Horcrux.Editor.Probe.PlayFrom.Arm();' > "$WORK/arm.cs"
   echo "start scene: $("$U" cmd --project-path "$P" --result-only script eval_file --file "$(cygpath -w "$WORK/arm.cs")" 2>&1 | head -c 200)"
+else
+  # Editor mở scene trống (Untitled) mà không đặt PLAY_FROM_BUILD_SCENE=1 thì vào Play treo tới timeout: dừng ngay.
+  echo 'var p = UnityEngine.SceneManagement.SceneManager.GetActiveScene().path; return string.IsNullOrEmpty(p) ? "UNTITLED" : p;' > "$WORK/scene.cs"
+  active_scene="$("$U" cmd --project-path "$P" --result-only script eval_file --file "$(cygpath -w "$WORK/scene.cs")" 2>&1)"
+  if echo "$active_scene" | grep -q '"UNTITLED"'; then
+    echo "playrun: Editor đang mở scene trống (Untitled); mở scene khởi động hoặc thêm PLAY_FROM_BUILD_SCENE=1"
+    rm -rf "$WORK"; exit 1
+  fi
 fi
 # Lượt chạy đi trên save thật của developer: chụp PlayerPrefs trước Play, trả sau khi thoát Play (game flush lúc thoát).
 SNAP=""
