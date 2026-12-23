@@ -4,7 +4,8 @@
     python -X utf8 -I context_audit.py sessions [--last N] [--harness claude|agy|all] [--transcripts <dir>]
     python -X utf8 -I context_audit.py files    [--last N] [--harness claude|agy|all] [--transcripts <dir>]
     python -X utf8 -I context_audit.py split    [--last N] [--harness claude|agy|all] [--transcripts <dir>]
-    python -X utf8 -I context_audit.py hooks    [--days N] [--harness claude|agy|all]
+    python -X utf8 -I context_audit.py hooks    [--days N] [--harness claude|agy|all] [--replay <luật>]
+    python -X utf8 -I context_audit.py background [--last N] [--transcripts <dir>] [--width 100]
     python -X utf8 -I context_audit.py hook-time [--runs 10] [--settings .claude/settings.json]
     python -X utf8 -I context_audit.py digest   [--session <id | file.jsonl>] [--harness claude|agy|all] [--width 160] [--show <#,#>] [--with-subagents]
     python -X utf8 -I context_audit.py selftest
@@ -22,7 +23,17 @@ split     tách phiên có đáng không, trên N phiên gần nhất: tổng to
           trung vị; rồi phát lại mỗi phiên như thể mở phiên trắng khi context vượt ngưỡng (về sàn + phần nạp lại, cộng
           vài lượt đọc lại) — số trong `workflow` › tra cứu › Phiên mới đo bằng lệnh này. Phát lại giữ nguyên phần
           context mỗi lượt thêm vào, bỏ cú tụt do compact: cận dưới của giá tách, vì phiên mới còn phải khảo sát lại.
-hooks     số lần hook chặn theo luật, từ `Library/HorcruxVerify/hook-log.jsonl` (`agent_hooks.py` ghi).
+hooks     số lần hook chặn theo luật, từ `Library/HorcruxVerify/hook-log.jsonl` (`agent_hooks.py` ghi). `--replay <luật>`
+          đưa `detail` của mỗi lần luật đó đã chặn qua bản luật hiện tại: còn chặn bao nhiêu, thôi chặn bao nhiêu, gộp
+          theo lệnh — chạy trước và sau khi sửa luật để thấy bản sửa thả đúng ca chặn nhầm mà không thả ca chặn đúng.
+          Chỉ luật có trong `agent_hooks.REPLAY` (hiện `check-pipe`): luật khác ghi `detail` đã cắt ở 200 ký tự hay
+          chỉ một phần lệnh, chạy lại ra số sai; luật không chạy lại được thì báo, mã thoát 2.
+background lệnh shell chạy nền của N phiên Claude Code gần nhất kết thúc ra sao. Cột `lệnh`: `completed`, `failed` có kết
+          quả · `killed` bị người dùng hay app dừng · `stopped` phiên đóng khi lệnh chưa xong · `agent dừng` agent tự
+          dừng (TaskStop) · `chưa báo`. `killed`, `stopped`, `chưa báo` là chưa có kết quả, liệt kê ở cuối để chạy lại.
+          Cột `báo lúc agent đã kết lượt`: lời báo mở một lượt mới thay vì đến giữa lượt — lệnh mà agent kết lượt để
+          chờ. Lệnh thường quá trần thời gian bị đẩy nền đếm riêng ở dòng đầu. Dòng `tác vụ nền khác`: subagent, và
+          `?` cho tác vụ có lời báo mà transcript không còn lời gọi sinh ra nó (theo dõi dài báo nhiều lần).
 hook-time mỗi hook trong settings của dự án chạy `--runs` lần trên payload giả như Claude Code chạy (lệnh shell, JSON ở
           stdin): trung vị, max ms; rồi giá một lần gọi Bash, Read, Edit, Grep, Glob = chậm nhất Pre + chậm nhất Post,
           vì hook khớp của một event chạy cùng lúc. Gộp hai hook cùng event không bớt giây nào; bỏ hay hẹp matcher thì bớt.
@@ -36,6 +47,10 @@ Token = byte ÷ tỉ lệ byte/token đo trên chính transcript: lượt chỉ 
 sau so với byte kết quả. Dưới 3 mẫu thì dùng 2.3 (tài liệu tiếng Việt của Horcrux, 2026-11). Ước lượng, lệch cỡ ±10%.
 Transcript: `~/.claude/projects/<đường dẫn dự án, ký tự ngoài chữ-số thành '-'>/<phiên>.jsonl`, subagent ở
 `<phiên>/subagents/`. Gốc dự án: `CLAUDE_PROJECT_DIR`, không có thì tính từ chỗ đặt Agent/.
+
+Đối chứng (`docs/Editor/MutateCheck.md`): `context_audit_cases.json` bỏ từng bước của `background`, `hooks --replay`,
+`hook-time`: 28/28 đỏ (2026-12-23). Gốc chép là gốc Horcrux vì selftest neo vào bố cục `<gốc>/Agent/`:
+    python -X utf8 -I Editor/MutateCheck/Tools~/mutate_check.py run --root . --cases Agent/Tools~/context_audit_cases.json --workers 4 --show "^FAIL|^SAI" -- {python} -X utf8 -I {root}/Agent/Tools~/context_audit.py selftest
 """
 import argparse
 import collections
@@ -786,6 +801,7 @@ def cmd_hooks(args):
     count, sessions, last = collections.Counter(), collections.defaultdict(set), {}
     by_harness = collections.defaultdict(collections.Counter)
     totals_h = collections.Counter()
+    rows = []
     for line in log.read_text(encoding="utf-8").splitlines():
         try:
             e = json.loads(line)
@@ -796,6 +812,10 @@ def cmd_hooks(args):
         h = "agy" if e.get("harness") in ("antigravity", "agy") else "claude"
         if harness != "all" and h != harness:
             continue
+        rows.append((e, h))
+    if getattr(args, "replay", None):
+        return replay_hooks([e for e, _h in rows], args.replay, args.days)
+    for e, h in rows:
         rule = e.get("rule", "?")
         count[rule] += 1
         by_harness[rule][h] += 1
@@ -812,6 +832,209 @@ def cmd_hooks(args):
     return 0
 
 
+def replay_hooks(entries, rule, days):
+    """Đưa `detail` của mỗi lần `rule` đã chặn qua bản luật hiện tại (`agent_hooks.REPLAY`): còn chặn hay thôi chặn.
+    Đo một lần sửa luật trên chính các lệnh từng bị chặn, trước–sau, thay cho script chạy lại viết tay."""
+    spec = importlib.util.spec_from_file_location("agent_hooks", TOOLS / "agent_hooks.py")
+    hooks = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(hooks)
+    if rule not in hooks.REPLAY:
+        print(f"--replay {rule}: không chạy lại được. Luật chạy lại được: {', '.join(sorted(hooks.REPLAY))} "
+              "(luật khác ghi detail đã cắt hay chỉ một phần lệnh, chạy lại ra số sai)")
+        return 2
+    kept, freed = collections.Counter(), collections.Counter()
+    for e in entries:
+        if e.get("rule") == rule:
+            (kept if hooks.REPLAY[rule](e.get("detail", "")) else freed)[e.get("detail", "")] += 1
+    print(f"{rule} · {days} ngày qua: {sum(kept.values()) + sum(freed.values())} lần chặn · "
+          f"bản luật hiện tại còn chặn {sum(kept.values())} · thôi chặn {sum(freed.values())}")
+    for label, group in (("còn chặn", kept), ("thôi chặn", freed)):
+        if group:
+            print(label + ":")
+            for detail, n in group.most_common():
+                print(f"  {n:>3}× {detail}")
+    return 0
+
+
+# ---------- background: lệnh nền kết thúc ra sao ----------
+
+TASK_NOTE = re.compile(r"<task-notification>(.*?)</task-notification>", re.S)
+SHELL_TOOLS = {"Bash", "PowerShell"}
+STOP_TOOLS = {"TaskStop"}
+BG_STATES = ("completed", "failed", "killed", "stopped", "agent dừng", "chưa báo")
+BG_NO_RESULT = ("killed", "stopped", "chưa báo")
+
+
+def background_tasks(files):
+    """{task-id: tác vụ nền} của các transcript Claude Code. Một tác vụ vào bảng khi kết quả lời gọi công cụ mang
+    `toolUseResult.backgroundTaskId` (tự đặt nền, hoặc lệnh thường quá giờ bị đẩy nền) hay khi có lời báo cho nó.
+    Lời báo `<task-notification>` nằm ở ba khuôn dòng: lượt `user` mở bằng lời báo (đến lúc agent đã kết lượt),
+    `attachment` kiểu `queued_command` (đến giữa lượt), `queue-operation` `enqueue`. Lời báo nằm giữa một lời khác hay
+    trong kết quả công cụ là chữ được trích lại, không tính. Trạng thái là của lời báo cuối."""
+    tasks = {}
+    for path in sorted(files, key=_safe_mtime):
+        uses, stops = {}, set()
+
+        def task(tid, use_id):
+            use = uses.get(use_id) or {}
+            t = tasks.setdefault(tid, {"session": session_id_of(path), "tool": "?", "command": "", "auto": False,
+                                       "status": "", "idle": False, "agent_stop": False})
+            if t["tool"] == "?" and use:
+                inp = use.get("input") or {}
+                t.update(tool=use.get("name", "?"), command=" ".join(str(inp.get("command", "")).split()),
+                         auto=not inp.get("run_in_background"))
+            return t
+
+        try:
+            f = path.open(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        with f:
+            for line in f:
+                try:
+                    d = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(d, dict):
+                    continue
+                kind, content = d.get("type"), (d.get("message") or {}).get("content")
+                note, idle = None, False
+                if kind == "assistant" and isinstance(content, list):
+                    for c in content:
+                        if isinstance(c, dict) and c.get("type") == "tool_use":
+                            uses[c.get("id")] = c
+                            if c.get("name") in STOP_TOOLS:
+                                stops.add((c.get("input") or {}).get("task_id"))
+                elif kind == "user" and isinstance(content, list):
+                    result = d.get("toolUseResult")
+                    tid = result.get("backgroundTaskId") if isinstance(result, dict) else None
+                    if tid:
+                        task(tid, next((c.get("tool_use_id") for c in content
+                                        if isinstance(c, dict) and c.get("type") == "tool_result"), None))
+                elif kind == "user":
+                    note, idle = content, True
+                elif kind == "attachment" and (d.get("attachment") or {}).get("type") == "queued_command":
+                    note = d["attachment"].get("prompt")
+                elif kind == "queue-operation" and d.get("operation") == "enqueue":
+                    note = d.get("content")
+                if isinstance(note, str) and note.lstrip().startswith("<task-notification>"):
+                    for body in TASK_NOTE.findall(note):
+                        field = lambda tag: (re.search(rf"<{tag}>(.*?)</{tag}>", body, re.S) or [None, ""])[1].strip()
+                        if field("task-id"):
+                            t = task(field("task-id"), field("tool-use-id"))
+                            t["status"] = field("status")
+                            t["idle"] = t["idle"] or idle
+        for tid in stops & set(tasks):
+            tasks[tid]["agent_stop"] = True
+    return tasks
+
+
+def background_state(t):
+    """Trạng thái kết thúc của một tác vụ nền: agent tự dừng thắng lời báo, trừ khi lệnh đã chạy xong trước đó."""
+    if t["agent_stop"] and t["status"] not in ("completed", "failed"):
+        return "agent dừng"
+    return t["status"] or "chưa báo"
+
+
+def cmd_background(args):
+    files = transcript_files(args.transcripts, project_dir(), args.last, "claude")
+    tasks = background_tasks(files)
+    shell = {tid: t for tid, t in tasks.items() if t["tool"] in SHELL_TOOLS}
+    count, idle = collections.Counter(), collections.Counter()
+    for t in shell.values():
+        count[background_state(t)] += 1
+        idle[background_state(t)] += t["idle"]
+    auto = sum(t["auto"] for t in shell.values())
+    print(f"{len(files)} phiên Claude Code · {len(shell)} lệnh nền: tự đặt nền {len(shell) - auto} · "
+          f"lệnh thường quá giờ bị đẩy nền {auto}")
+    print(f"{'kết thúc':12} {'lệnh':>5}  báo lúc agent đã kết lượt")
+    for state in [s for s in BG_STATES if count[s]] + sorted(set(count) - set(BG_STATES)):
+        print(f"{state:12} {count[state]:>5}  {idle[state]:>5}")
+    other = collections.Counter(t["tool"] for tid, t in tasks.items() if tid not in shell)
+    if other:
+        print("tác vụ nền khác: " + " · ".join(f"{tool} {n}" for tool, n in other.most_common())
+              + f" · báo lúc agent đã kết lượt {sum(t['idle'] for tid, t in tasks.items() if tid not in shell)}")
+    rows = [(tid, t) for tid, t in shell.items() if background_state(t) in BG_NO_RESULT]
+    if rows:
+        print("chưa có kết quả (" + ", ".join(BG_NO_RESULT) + "):")
+        for tid, t in rows:
+            print(f"  {t['session'][:8]} {tid:10} {background_state(t):9} {t['command'][:args.width]}")
+    return 0
+
+
+def selftest_background():
+    """Ca của background; trả danh sách ca đỏ cho `cmd_selftest`."""
+    import contextlib
+    import io
+    import tempfile
+    note = lambda tid, status, use: (f"<task-notification>\n<task-id>{tid}</task-id>\n<tool-use-id>{use}</tool-use-id>\n"
+                                     f"<status>{status}</status>\n<summary>x</summary>\n</task-notification>")
+    use = lambda uid, name, **inp: {"type": "assistant", "message": {"content": [
+        {"type": "tool_use", "id": uid, "name": name, "input": inp}]}}
+    result = lambda uid, text, **extra: {"type": "user", "message": {"content": [
+        {"type": "tool_result", "tool_use_id": uid, "content": text}]}, **extra}
+    launched = lambda uid, tid: result(uid, f"Command running in background with ID: {tid}.",
+                                       toolUseResult={"backgroundTaskId": tid})
+    queued = lambda text: {"type": "attachment", "attachment": {"type": "queued_command", "prompt": text}}
+    enqueue = lambda text: {"type": "queue-operation", "operation": "enqueue", "content": text}
+    turn = lambda text: {"type": "user", "message": {"role": "user", "content": text}}
+    lines = [
+        # bt1: báo giữa lượt · bt2: báo hai khuôn, đếm một · bt3: lệnh thường bị đẩy nền, killed rồi stopped
+        use("u1", "Bash", command="build a", run_in_background=True), launched("u1", "bt1"),
+        queued(note("bt1", "completed", "u1")),
+        use("u2", "Bash", command="build b", run_in_background=True), launched("u2", "bt2"),
+        enqueue(note("bt2", "failed", "u2")), turn(note("bt2", "failed", "u2")),
+        use("u3", "Bash", command="test c"), launched("u3", "bt3"),
+        enqueue(note("bt3", "killed", "u3")), turn(note("bt3", "stopped", "u3")),
+        # bt4: agent tự dừng · bt5: không lời báo nào; lời báo trích trong kết quả lệnh và giữa lời developer không tính
+        use("u4", "PowerShell", command="serve d", run_in_background=True), launched("u4", "bt4"),
+        use("s4", "TaskStop", task_id="bt4"),
+        use("u5", "Bash", command="wait e", run_in_background=True), launched("u5", "bt5"),
+        use("u6", "Bash", command="cat old.jsonl"), result("u6", note("bt5", "completed", "u5")),
+        turn("xem lời báo này: " + note("bt5", "completed", "u5")),
+        # bt7: chỉ có dòng enqueue · at8: tác vụ nền không phải lệnh shell · bt9: dừng sau khi đã xong
+        use("u7", "Bash", command="serve f", run_in_background=True), launched("u7", "bt7"),
+        enqueue(note("bt7", "killed", "u7")),
+        use("u8", "Agent", prompt="soát"), turn(note("at8", "completed", "u8")),
+        use("u9", "Bash", command="build g", run_in_background=True), launched("u9", "bt9"),
+        queued(note("bt9", "completed", "u9")), use("s9", "TaskStop", task_id="bt9"),
+    ]
+    fails = []
+    with tempfile.TemporaryDirectory() as d:
+        path = pathlib.Path(d) / "bg-sess-1.jsonl"
+        path.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in lines) + "\n", encoding="utf-8")
+        # transcript của harness khác nằm cùng thư mục không được tính là một phiên Claude Code
+        (pathlib.Path(d) / "other.jsonl").write_text(json.dumps({"step_index": 0, "type": "USER_INPUT"}) + "\n",
+                                                     encoding="utf-8")
+        tasks = background_tasks([path])
+        shell = {tid: t for tid, t in tasks.items() if t["tool"] in SHELL_TOOLS}
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            cmd_background(argparse.Namespace(transcripts=d, last=10, width=60))
+        out = buf.getvalue()
+    states = {tid: background_state(t) for tid, t in shell.items()}
+    table = [" ".join(line.split()) for line in out.splitlines()]
+    for ok, name in (
+            (states == {"bt1": "completed", "bt2": "failed", "bt3": "stopped", "bt4": "agent dừng", "bt5": "chưa báo",
+                        "bt7": "killed", "bt9": "completed"}, f"background: trạng thái cuối mỗi lệnh nền ({states})"),
+            (sorted(tid for tid, t in shell.items() if t["idle"]) == ["bt2", "bt3"],
+             "background: chỉ lời báo mở lượt tính là báo lúc agent đã kết lượt"),
+            (sorted(tid for tid, t in shell.items() if t["auto"]) == ["bt3"],
+             "background: lệnh thường quá giờ bị đẩy nền tách khỏi lệnh tự đặt nền"),
+            ({tid: t["tool"] for tid, t in tasks.items() if tid not in shell} == {"at8": "Agent"},
+             "background: tác vụ nền không phải lệnh shell đếm riêng"),
+            (all(row in table for row in ("1 phiên Claude Code · 7 lệnh nền: tự đặt nền 6 · lệnh thường quá giờ bị đẩy nền 1",
+                                          "completed 2 0", "failed 1 1", "killed 1 0", "stopped 1 1", "agent dừng 1 0",
+                                          "chưa báo 1 0", "tác vụ nền khác: Agent 1 · báo lúc agent đã kết lượt 1")),
+             f"background: bảng in đủ sáu trạng thái và dòng tác vụ khác ({table})"),
+            ([row.split()[1] for row in table if row.startswith("bg-sess-")] == ["bt3", "bt5", "bt7"],
+             "background: chỉ liệt kê lệnh chưa có kết quả")):
+        print(("ok   " if ok else "FAIL ") + name)
+        if not ok:
+            fails.append(name)
+    return fails
+
+
 # ---------- hook-time: giá thời gian mỗi hook của dự án ----------
 
 def hook_sample(root):
@@ -822,10 +1045,18 @@ def hook_sample(root):
             "Grep": {"pattern": "x"}, "Glob": {"pattern": "*.md"}}
 
 
-def hook_times(settings_path, runs, root):
-    """{(event, matcher, command): (trung vị ms, max ms)} của mỗi hook dự án, chạy như Claude Code chạy: lệnh shell,
-    payload JSON ở stdin, CLAUDE_PROJECT_DIR trong môi trường."""
+def run_hook_ms(command, payload, env, root):
+    """Wall ms của một lần chạy hook như Claude Code chạy: lệnh shell, payload JSON ở stdin."""
     import subprocess
+    start = time.perf_counter()
+    subprocess.run(command, shell=True, input=payload, capture_output=True, text=True, env=env, cwd=root)
+    return (time.perf_counter() - start) * 1000
+
+
+def hook_times(settings_path, runs, root, run=run_hook_ms):
+    """{(event, matcher, command): (trung vị ms, max ms)} của mỗi hook dự án, mỗi hook chạy `runs` lần với payload của
+    tool đầu tiên khớp matcher và CLAUDE_PROJECT_DIR trong môi trường. `run` đo một lần chạy; selftest đưa bản giả để
+    phép kiểm không dựa vào đồng hồ."""
     hooks = json.loads(pathlib.Path(settings_path).read_text(encoding="utf-8")).get("hooks", {})
     env = {**os.environ, "CLAUDE_PROJECT_DIR": str(root)}
     sample = hook_sample(root)
@@ -838,12 +1069,7 @@ def hook_times(settings_path, runs, root):
                                   "tool_name": tool, "tool_input": sample[tool],
                                   "tool_response": {"stdout": "", "stderr": ""}})
             for hook in group.get("hooks", []):
-                times = []
-                for _ in range(runs):
-                    start = time.perf_counter()
-                    subprocess.run(hook["command"], shell=True, input=payload, capture_output=True, text=True,
-                                   env=env, cwd=root)
-                    times.append((time.perf_counter() - start) * 1000)
+                times = [run(hook["command"], payload, env, root) for _ in range(runs)]
                 found[event, matcher, hook["command"]] = (statistics.median(times), max(times))
     return found
 
@@ -871,25 +1097,39 @@ def selftest_hook_time():
     import tempfile
     fails = []
     with tempfile.TemporaryDirectory() as d:
-        nap = lambda s: f'"{sys.executable}" -I -c "import time; time.sleep({s})"'
         settings = pathlib.Path(d) / "settings.json"
+        # 1. Phép tính, trên thời gian cho sẵn: mỗi lệnh ba lần đo, số chọn để trung vị, max và trung bình khác nhau
+        script = {"pre-a": [50, 70, 60], "pre-b": [150, 400, 140], "post": [100, 90, 300]}
         settings.write_text(json.dumps({"hooks": {
-            "PreToolUse": [{"matcher": "Bash", "hooks": [{"command": nap(0.05)}]},
-                           {"matcher": "Bash|Grep", "hooks": [{"command": nap(0.15)}]}],
-            "PostToolUse": [{"matcher": "Bash", "hooks": [{"command": nap(0.1)}]}]}}), encoding="utf-8")
-        found = hook_times(settings, 3, d)
-        bash, read = call_cost(found, "Bash"), call_cost(found, "Read")
-        # đáp án đo riêng: giấc ngủ 0,15 + 0,1 s cộng hai lần khởi động Python (~80 ms mỗi lần trên Windows); cộng cả
-        # hook Pre 0,05 s thì lệch thêm 50 ms + một lần khởi động, ra ngoài sai số
-        boots = []
-        for _ in range(3):
-            start = time.perf_counter()
-            __import__("subprocess").run(nap(0), shell=True, capture_output=True)
-            boots.append((time.perf_counter() - start) * 1000)
-        expect = 250 + 2 * statistics.median(boots)
-        for ok, name in ((abs(bash - expect) <= 40,
-                          f"hook-time: Bash = chậm nhất Pre + Post, {expect:.0f} ± 40 ms ({bash:.0f})"),
-                         (read == 0, f"hook-time: Read không khớp hook nào thì 0 ms ({read:.0f})")):
+            "PreToolUse": [{"matcher": "Bash", "hooks": [{"command": "pre-a"}]},
+                           {"matcher": "Grep|Bash", "hooks": [{"command": "pre-b"}]}],
+            "PostToolUse": [{"matcher": "Bash", "hooks": [{"command": "post"}]}]}}), encoding="utf-8")
+        calls = []
+
+        def scripted(command, payload, env, root):
+            calls.append((command, json.loads(payload)["tool_name"], env.get("CLAUDE_PROJECT_DIR")))
+            return script[command][sum(c[0] == command for c in calls) - 1]
+
+        found = hook_times(settings, 3, d, run=scripted)
+        cost = {tool: call_cost(found, tool) for tool in ("Bash", "Grep", "Read")}
+        # 2. Đo thật một hook: lệnh shell nhận payload ở stdin; hook ghi lại thứ nó nhận vào file tạm (đường dẫn viết
+        #    thẳng trong lệnh: bản hỏng không đặt CLAUDE_PROJECT_DIR cũng không ghi được ra dự án thật)
+        seen = pathlib.Path(d) / "seen.txt"
+        settings.write_text(json.dumps({"hooks": {"PostToolUse": [{"matcher": "Edit", "hooks": [{"command": (
+            f'"{sys.executable}" -I -c "import sys; open(\'{seen.as_posix()}\', \'a\').write(sys.stdin.read() + chr(10))"'
+        )}]}]}}), encoding="utf-8")
+        real = hook_times(settings, 2, d)
+        got = [(p.get("hook_event_name"), p.get("tool_name")) for p in map(json.loads, (
+            line for line in (seen.read_text(encoding="utf-8") if seen.exists() else "").splitlines() if line.strip()))]
+        for ok, name in (
+                ({k[2]: v for k, v in found.items()} == {"pre-a": (60, 70), "pre-b": (150, 400), "post": (100, 300)},
+                 f"hook-time: mỗi hook ra (trung vị, max) của các lần đo ({sorted(found.values())})"),
+                (cost == {"Bash": 250, "Grep": 150, "Read": 0},
+                 f"hook-time: một lần gọi = chậm nhất Pre + chậm nhất Post trong các hook khớp tool ({cost})"),
+                (calls == [(c, t, d) for c, t in (("pre-a", "Bash"), ("pre-b", "Bash"), ("post", "Bash")) for _ in range(3)],
+                 f"hook-time: mỗi hook chạy đủ số lần, payload của tool khớp matcher, kèm CLAUDE_PROJECT_DIR ({calls})"),
+                (got == [("PostToolUse", "Edit")] * 2 and all(m > 0 for m in next(iter(real.values()), (0, 0))),
+                 f"hook-time: hook thật nhận payload ở stdin, thời gian đo được ({got}, {list(real.values())})")):
             print(("ok   " if ok else "FAIL ") + name)
             if not ok:
                 fails.append(name)
@@ -1496,12 +1736,35 @@ def cmd_selftest(args):
                     json.dumps({"t": now_t, "session": "s1", "event": "PreToolUse", "rule": "git-stage-all", "detail": "old"}),
                     json.dumps({"t": now_t, "harness": "antigravity", "session": "a1", "event": "PreToolUse",
                                 "rule": "git-stage-all", "detail": "new"}),
-                ]) + "\n", encoding="utf-8")
+                ] + [json.dumps({"t": t, "harness": h, "session": "s2", "event": "PreToolUse", "rule": "check-pipe",
+                                 "detail": detail})
+                     for t, h, detail in ((now_t, "claude", "python check_agent.py all | tail -1"),
+                                          (now_t, "antigravity", "python check_agent.py all | tail -1"),
+                                          (now_t, "claude", "grep -c selftest check_agent.py | head -1"),
+                                          ("2000-01-01T00:00:00", "claude", "python check_agent.py all | tail -1"))]
+                ) + "\n", encoding="utf-8")
                 hbuf = io.StringIO()
                 with contextlib.redirect_stdout(hbuf):
                     hrc = cmd_hooks(argparse.Namespace(days=30, harness="all"))
                 hout = hbuf.getvalue()
                 check(hrc == 0 and "git-stage-all" in hout and "2" in hout, f"cmd_hooks hỗn hợp sai: {hout}")
+
+                # hooks --replay: mỗi lần chặn đã ghi đi lại qua bản luật hiện tại; dòng ngoài --days, harness khác
+                # và luật khác không tính; luật không chạy lại được thì báo, mã thoát 2
+                for harness, rule, want_rc, want in (
+                        ("all", "check-pipe", 0, ["check-pipe · 30 ngày qua: 3 lần chặn · bản luật hiện tại còn chặn 2 · "
+                                                  "thôi chặn 1", "còn chặn:", "2× python check_agent.py all | tail -1",
+                                                  "thôi chặn:", "1× grep -c selftest check_agent.py | head -1"]),
+                        ("agy", "check-pipe", 0, ["check-pipe · 30 ngày qua: 1 lần chặn · bản luật hiện tại còn chặn 1 · "
+                                                  "thôi chặn 0", "còn chặn:", "1× python check_agent.py all | tail -1"]),
+                        ("all", "git-stage-all", 2, ["--replay git-stage-all: không chạy lại được. Luật chạy lại được: "
+                                                     "check-pipe (luật khác ghi detail đã cắt hay chỉ một phần lệnh, "
+                                                     "chạy lại ra số sai)"])):
+                    rbuf = io.StringIO()
+                    with contextlib.redirect_stdout(rbuf):
+                        rrc = cmd_hooks(argparse.Namespace(days=30, harness=harness, replay=rule))
+                    got = [line.strip() for line in rbuf.getvalue().splitlines()]
+                    check((rrc, got) == (want_rc, want), f"hooks --replay {rule} ({harness}) sai: {(rrc, got)}")
 
                 # Resilience: calibrate() gặp file không đọc được (PermissionError) không crash
                 class _BadPath:
@@ -1538,6 +1801,7 @@ def cmd_selftest(args):
             got = f"ném {type(ex).__name__}"
         check(got == want, f"error_of {shape}: {got!r}, mong {want!r}")
 
+    fails += selftest_background()
     fails += selftest_hook_time()
     if fails:
         for f in fails:
@@ -1559,6 +1823,11 @@ def main():
     ph = sub.add_parser("hooks")
     ph.add_argument("--days", type=int, default=30)
     ph.add_argument("--harness", choices=("claude", "agy", "all"), default="all")
+    ph.add_argument("--replay", metavar="LUẬT", help="chạy lại detail của các lần luật này chặn qua bản luật hiện tại")
+    p = sub.add_parser("background")
+    p.add_argument("--last", type=int, default=10)
+    p.add_argument("--transcripts")
+    p.add_argument("--width", type=int, default=100)
     p = sub.add_parser("hook-time")
     p.add_argument("--runs", type=int, default=10)
     p.add_argument("--settings", help="mặc định .claude/settings.json của dự án")
@@ -1572,7 +1841,8 @@ def main():
     sub.add_parser("selftest")
     args = ap.parse_args()
     return {"plan": cmd_plan, "sessions": cmd_sessions, "files": cmd_files, "split": cmd_split, "hooks": cmd_hooks,
-            "hook-time": cmd_hook_time, "digest": cmd_digest, "selftest": cmd_selftest}[args.cmd](args)
+            "background": cmd_background, "hook-time": cmd_hook_time, "digest": cmd_digest,
+            "selftest": cmd_selftest}[args.cmd](args)
 
 
 if __name__ == "__main__":

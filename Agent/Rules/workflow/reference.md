@@ -229,9 +229,10 @@ chạy trơn, chỉ một lỗi công cụ, lượt quét vẫn ra một bài h�
 
 ## Lệnh chạy nền
 
-> **Nền tảng** — lệnh chạy nền sống theo tiến trình của phiên (app desktop Claude Code, đo 2026-12: 3 trên 12 lệnh
-> nền): lượt kết thúc mà phiên bị đóng thì lệnh nền và tiến trình chờ nó bị dừng, lượt sau mới báo `stopped`; bị dừng
-> là chưa có kết quả, chạy lại. Không kết lượt để chờ lệnh nền mà bước kế cần: chia việc thành phần dưới trần thời gian
+> **Nền tảng** — lệnh chạy nền sống theo tiến trình của phiên (app desktop Claude Code, đo 2026-12 bằng
+> `Agent/Tools~/context_audit.py background`: 6 trên 34 lệnh nền không có kết quả, 4 `killed`, 2 `stopped`): lượt kết
+> thúc mà phiên bị đóng thì lệnh nền và tiến trình chờ nó bị dừng, lượt sau mới báo `stopped`; bị dừng là chưa có kết
+> quả, chạy lại. Không kết lượt để chờ lệnh nền mà bước kế cần: chia việc thành phần dưới trần thời gian
 > một lệnh, chạy trong lượt, các phần song song bằng `&` rồi `wait` trong cùng một lệnh. Tiến trình con `&` của một
 > lệnh chạy nền chết cùng lệnh đó, để lại log rỗng: mỗi việc dài một lệnh chạy nền riêng (`run_in_background` /
 > `WaitMsBeforeAsync`).

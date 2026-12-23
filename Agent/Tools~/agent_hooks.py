@@ -13,6 +13,10 @@ Không tham số thì là hook: đọc JSON trên stdin, tự nhận harness (Cl
 chuẩn hoá rồi rẽ theo sự kiện (`SessionStart`, `PreToolUse`, `PostToolUse`, `PostInvocation`, `Stop`). Trên Antigravity,
 cảnh báo không chặn sau tool (`eol-churn`, `editor-setting`, `graphify-nudge`) ghi vào hàng đợi `pending-notices/` để `PostInvocation`
 tiêm `systemMessage` mà giữ nguyên output gốc của tool. Hook hỏng (ngoại lệ) thì fail-open để không chặn việc.
+
+Đối chứng (`docs/Editor/MutateCheck.md`): `agent_hooks_cases.json` bỏ từng bước của `check-pipe` (xem trợ giúp, đường dẫn
+trong nháy, `find -exec`): 8/8 đỏ (2026-12-23).
+    python -X utf8 -I Editor/MutateCheck/Tools~/mutate_check.py run --root . --cases Agent/Tools~/agent_hooks_cases.json --show "^SAI" -- {python} -X utf8 -I {root}/Agent/Tools~/agent_hooks.py selftest
 """
 import hashlib
 import importlib.util
@@ -469,10 +473,13 @@ def inline_python(command):
     return codes
 
 
-CHECK_TOOL_RE = re.compile(
-    r"\b(?:verify\.sh|check_agent\.py|agent_evals\.py|agent_hooks\.py|context_audit\.py|repo_audit\.py|"
-    r"plan_check\.py|mutate_check\.py|selftests?\.py)\b|\bselftest\b"
-)
+CHECK_TOOL_FILES = (r"(?:verify\.sh|check_agent\.py|agent_evals\.py|agent_hooks\.py|context_audit\.py|repo_audit\.py|"
+                    r"plan_check\.py|mutate_check\.py|selftests?\.py)")
+CHECK_TOOL_RE = re.compile(rf"\b{CHECK_TOOL_FILES}\b|\bselftest\b")
+# cả cặp nháy là một đường dẫn tới công cụ kiểm (đường có dấu cách, có biến): giữ lại khi xoá các chuỗi trong nháy
+QUOTED_TOOL_RE = re.compile(rf"^(?:[^|;&\n`]*[/\\])?{CHECK_TOOL_FILES}$")
+HELP_FLAG_RE = re.compile(r"(?:^|\s)(?:--help|-h)(?=\s|$)")
+RUNS_AFTER_RE = re.compile(r"\s-(?:exec|execdir|ok|okdir)\s+(.*)", re.S)
 PIPE_FILTER_RE = re.compile(r"^\s*(?:tail|head|grep|egrep|fgrep|Select-Object|Select-String)\b", re.I)
 # lệnh chỉ đọc, liệt kê: tên công cụ kiểm sau nó là file được đọc, không phải lệnh được chạy
 READ_COMMAND_RE = re.compile(r"^(?:grep|egrep|fgrep|rg|cat|head|tail|sed|awk|wc|ls|find|git|diff|findstr|"
@@ -485,20 +492,33 @@ def reads_only(left):
     words = left.replace("(", " ").split()
     while words and re.match(r"^\w+=", words[0]):
         words.pop(0)
-    return bool(words) and bool(READ_COMMAND_RE.match(re.split(r"[/\\]", words[0])[-1]))
+    if not words or not READ_COMMAND_RE.match(re.split(r"[/\\]", words[0])[-1]):
+        return False
+    runs = RUNS_AFTER_RE.search(left)  # `find … -exec <lệnh>` chạy lệnh đứng sau: đọc hay chạy là theo lệnh đó
+    return reads_only(runs.group(1)) if runs else True
 
 
 def check_pipe_hits(command):
     """Lệnh chạy công cụ kiểm nối thẳng qua pipe vào `tail`/`head`/`grep`: nuốt mã thoát đỏ và giữ output tới cuối
-    lượt. Lệnh đọc một file mang tên công cụ kiểm (`grep -n x check_agent.py | head`) không chạy nó, không tính."""
-    clean = QUOTED.sub('""', PS_HERE.sub(" H ", HEREDOC.sub(" H ", command)))
+    lượt. Lệnh đọc một file mang tên công cụ kiểm (`grep -n x check_agent.py | head`) không chạy nó, lệnh xem trợ giúp
+    (`--help`, `-h`) không chạy phép kiểm: không tính."""
+    keep_tool = lambda m: m.group(0) if QUOTED_TOOL_RE.match(m.group(0)[1:-1]) else '""'
+    # `\;` đóng `find -exec`, không ngắt câu lệnh
+    clean = QUOTED.sub(keep_tool, PS_HERE.sub(" H ", HEREDOC.sub(" H ", command))).replace("\\;", " ")
     hits = []
     for stmt in re.split(r"&&|\|\||[;\n]", clean):
         parts = re.split(r"\|(?![|])", stmt)
         for left, right in zip(parts, parts[1:]):
-            if CHECK_TOOL_RE.search(left) and not reads_only(left) and PIPE_FILTER_RE.search(right.lstrip("&")):
+            if (CHECK_TOOL_RE.search(left) and not reads_only(left) and not HELP_FLAG_RE.search(left)
+                    and PIPE_FILTER_RE.search(right.lstrip("&"))):
                 hits.append(f"{left.strip()} | {right.strip()}")
     return hits
+
+
+# Luật chạy lại được từ hook-log (`context_audit.py hooks --replay <luật>`): hàm nhận `detail` đã ghi, trả giá trị thật
+# khi bản luật hiện tại còn chặn. Chỉ luật ghi `detail` đủ để phán lại mới vào bảng: luật ghi cả lệnh bị cắt ở 200 ký
+# tự hay chỉ dòng đầu của heredoc thì chạy lại ra số sai (đo 2026-12: `hand-replace` 36 lần chặn chạy lại còn 0).
+REPLAY = {"check-pipe": check_pipe_hits}
 
 
 def hand_replace(command):
@@ -1498,6 +1518,22 @@ def selftest_check_pipe(project):
         ("timeout 300 python agent_hooks.py selftest | tail -2", True),
         ("PYTHONUTF8=1 python context_audit.py selftest | grep SAI", True),
         ("cat names.txt | xargs python check_agent.py | tail", True),
+        # đường dẫn công cụ kiểm nằm trong nháy, `find -exec` chạy nó: vẫn là chạy
+        ('python -X utf8 -I "D:/x y/Agent/Tools~/check_agent.py" all | tail -3', True),
+        ("bash '$H/Editor/CompileCheck/Tools~/verify.sh' --csproj A | tail -20", True),
+        ('find . -name "*.py" -exec python check_agent.py {} \\; | tail', True),
+        ("find Agent -name check_agent.py -exec python {} all + | tail -3", True),
+        # … còn chuỗi trong nháy chỉ nhắc tên công cụ, lệnh đọc nhận đường dẫn trong nháy, `find -exec` chạy lệnh đọc: không
+        ('echo "xong verify.sh" | tail -1', False),
+        ('echo "cd Tools~; bash ./verify.sh" | tail -1', False),
+        ('grep -n "def " "Agent/Tools~/check_agent.py" | head', False),
+        ('find . -name "*.py" -exec grep -l selftest {} + | head', False),
+        ("find . -name check_agent.py | head", False),
+        # xem trợ giúp của công cụ kiểm không chạy phép kiểm; cờ trợ giúp ở câu lệnh khác thì không miễn
+        ("python -X utf8 -I Agent/Tools~/context_audit.py digest --help 2>&1 | head -30", False),
+        ("python check_agent.py -h | head -20", False),
+        ("python check_agent.py all | tail -1 && python context_audit.py -h", True),
+        ("python -X utf8 -I Agent/Tools~/context_audit.py plan --harness claude | tail -3", True),
     ]
     for cmd, want in cases:
         if bool(check_pipe_hits(cmd)) != want:
