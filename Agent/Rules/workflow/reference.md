@@ -227,6 +227,15 @@ chạy trơn, chỉ một lỗi công cụ, lượt quét vẫn ra một bài h�
 > `rm -rf` đúng danh sách qua được khi developer chọn xoá hẳn. Bị chặn lần đầu thì dừng, không thử biến thể: đưa
 > developer lệnh tự chạy (lấy lại được) hoặc hỏi xoá hẳn.
 
+## Lệnh chạy nền
+
+> **Nền tảng** — lệnh chạy nền sống theo tiến trình của phiên (app desktop Claude Code, đo 2026-12: 3 trên 12 lệnh
+> nền): lượt kết thúc mà phiên bị đóng thì lệnh nền và tiến trình chờ nó bị dừng, lượt sau mới báo `stopped`; bị dừng
+> là chưa có kết quả, chạy lại. Không kết lượt để chờ lệnh nền mà bước kế cần: chia việc thành phần dưới trần thời gian
+> một lệnh, chạy trong lượt, các phần song song bằng `&` rồi `wait` trong cùng một lệnh. Tiến trình con `&` của một
+> lệnh chạy nền chết cùng lệnh đó, để lại log rỗng: mỗi việc dài một lệnh chạy nền riêng (`run_in_background` /
+> `WaitMsBeforeAsync`).
+
 ## Shell trên Windows
 
 > **Nền tảng** — heredoc dài (vài chục dòng qua `<<'EOF'`) có lúc dừng với `unexpected EOF while looking for matching` quote và không ghi gì. Script, văn bản dài ghi bằng công cụ ghi file rồi chạy, hoặc sửa bằng công cụ sửa file. Thay chữ ở nhiều chỗ, nhiều file thì ghi spec JSON rồi chạy `text_edit.py` (`docs/Editor/TextEdit.md`), không viết script Python thay chuỗi tay: `Path.write_text` trên Windows đổi mọi LF thành CRLF; hook trước lệnh shell chặn lần đầu.
@@ -240,8 +249,7 @@ chạy trơn, chỉ một lỗi công cụ, lượt quét vẫn ra một bài h�
 > `b'\r\n'`) hoặc cảnh báo `CRLF will be replaced` của `git diff`; số 0 từ lệnh shell không chứng minh file là LF.
 
 > **Nền tảng** — mã thoát của một pipeline là của lệnh cuối: `<check> | tail -1 && git commit` vẫn commit khi check đỏ (đã đo
-> 2026-11). Check chạy riêng, đọc dòng kết quả, rồi commit ở lệnh khác. Tiến trình con `&` trong một lệnh chạy nền chết cùng
-> lệnh đó, để lại log rỗng: mỗi việc dài một lệnh chạy nền riêng (`run_in_background` / `WaitMsBeforeAsync`).
+> 2026-11). Check chạy riêng, đọc dòng kết quả, rồi commit ở lệnh khác.
 
 > **Nền tảng** — Windows PowerShell 5.1 (shell mặc định của Antigravity Windows): không hỗ trợ `&&`/`||` (dùng `;` và kiểm
 > `$LASTEXITCODE`), `bash` thường không có trên PATH và Git Bash (MSYS2) crash `0xC0000022` trong Windows sandbox → chạy

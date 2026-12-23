@@ -49,8 +49,3 @@
 `2026-12` · vấp 1 · đã đo · đúng với Claude Code
 **Thấy:** `need.txt` của agent chính mất nội dung; transcript subagent có `: > need.txt`. **Vì:** subagent dùng chung scratchpad.
 **Làm:** brief giao mỗi subagent một thư mục con riêng.
-
-### Lệnh chạy nền bị dừng sau khi lượt kết thúc
-`2026-12` · vấp 1 · đã đo · đúng với app desktop Claude Code
-**Thấy:** selftest nền dừng 20 giây sau cuối lượt, không do developer; 40 ngày có 4 ca trên 169 lệnh, cùng một ngày. **Vì:** chưa rõ.
-**Làm:** lệnh mà bước kế cần (selftest trước commit) thì chờ trong chính lượt đó; bị dừng là chưa có kết quả, chạy lại.

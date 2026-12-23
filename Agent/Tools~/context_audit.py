@@ -916,7 +916,8 @@ NOISE = [(re.compile(r"[A-Za-z]:[\\/][^\s'\"]*|/[\w.~-]+(?:/[\w.~%-]+)+"), "<pat
 
 def error_of(text):
     """Dòng lỗi của một kết quả công cụ, hoặc None khi kết quả không phải lỗi. Ba dạng: `Exit code N` (N khác 0) của shell,
-    JSON `"success": false` của MCP, traceback Python in ra giữa output thành công."""
+    JSON `"success": false` của MCP (lời lỗi ở `diagnostics`, `errorDetails`, `error` hay `message`; không có lời nào
+    vẫn là lỗi), traceback Python in ra giữa output thành công."""
     s = text.lstrip()
     m = EXIT_CODE.match(s)
     if m:
@@ -932,7 +933,8 @@ def error_of(text):
             o = None
         if isinstance(o, dict) and o.get("success") is False:
             diag = [d.get("message", "") for d in o.get("diagnostics") or [] if d.get("severity") == "error"]
-            return (diag[0] if diag else str(o.get("errorDetails") or o.get("error") or "")).splitlines()[0]
+            said = diag[0] if diag else o.get("errorDetails") or o.get("error") or o.get("message") or ""
+            return (str(said).strip().splitlines() or ["success: false"])[0]
     if "Traceback (most recent call last)" in s:
         raised = [ln.strip() for ln in s.splitlines() if PY_RAISED.match(ln)]
         return raised[-1] if raised else None
@@ -1517,6 +1519,21 @@ def cmd_selftest(args):
                     os.environ.pop("CLAUDE_PROJECT_DIR", None)
                 else:
                     os.environ["CLAUDE_PROJECT_DIR"] = old_env
+
+    # error_of: kết quả JSON `"success": false` — lời lỗi ở khoá nào cũng đọc được, không lời nào vẫn là lỗi
+    for shape, want in (({"success": False, "message": "pipe cũ\nGọi lại danh sách"}, "pipe cũ"),
+                        ({"success": False, "error": "hết giờ", "message": "phụ"}, "hết giờ"),
+                        ({"success": False, "diagnostics": [{"severity": "error", "message": "CS0103: tên lạ"}]},
+                         "CS0103: tên lạ"),
+                        ({"success": False}, "success: false"),
+                        ({"success": False, "message": "", "diagnostics": [{"severity": "error", "message": ""}]},
+                         "success: false"),
+                        ({"success": True, "message": "xong"}, None)):
+        try:
+            got = error_of(json.dumps(shape, ensure_ascii=False))
+        except IndexError as ex:
+            got = f"ném {type(ex).__name__}"
+        check(got == want, f"error_of {shape}: {got!r}, mong {want!r}")
 
     fails += selftest_hook_time()
     if fails:

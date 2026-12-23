@@ -271,12 +271,8 @@ def check_agy_compact(ev):
     except OSError:
         pass
     if checkpoints > prev_cp:
-        project = project_dir(ev)
-        msg = ("Phiên vừa compact: nội dung luật đọc đầu phiên chỉ còn bản tóm tắt. Trước bước tiếp, đọc lại trọn "
-               + ", ".join(f"`{f}`" for f in reread_list(project))
-               + ", và rule, skill, memory hàng bảng chỉ dẫn của việc đang làm.")
         log_event(ev, "compact-reread", f"checkpoint {prev_cp}->{checkpoints}")
-        _queue_agy_notice(ev, msg)
+        _queue_agy_notice(ev, compact_notice(project_dir(ev), checkpoints))
 
 
 def post_invocation(ev):
@@ -478,16 +474,29 @@ CHECK_TOOL_RE = re.compile(
     r"plan_check\.py|mutate_check\.py|selftests?\.py)\b|\bselftest\b"
 )
 PIPE_FILTER_RE = re.compile(r"^\s*(?:tail|head|grep|egrep|fgrep|Select-Object|Select-String)\b", re.I)
+# lệnh chỉ đọc, liệt kê: tên công cụ kiểm sau nó là file được đọc, không phải lệnh được chạy
+READ_COMMAND_RE = re.compile(r"^(?:grep|egrep|fgrep|rg|cat|head|tail|sed|awk|wc|ls|find|git|diff|findstr|"
+                             r"Select-String|Get-Content)(?:\.exe)?$", re.I)
+
+
+def reads_only(left):
+    """Từ ở vị trí lệnh (sau các phép gán biến môi trường) là một lệnh đọc. Lệnh lạ, trình thông dịch, đường dẫn trong
+    nháy, biến đều không phải: chưa chắc thì coi là chạy công cụ kiểm."""
+    words = left.replace("(", " ").split()
+    while words and re.match(r"^\w+=", words[0]):
+        words.pop(0)
+    return bool(words) and bool(READ_COMMAND_RE.match(re.split(r"[/\\]", words[0])[-1]))
 
 
 def check_pipe_hits(command):
-    """Lệnh kiểm nối thẳng qua pipe vào `tail`/`head`/`grep`: nuốt mã thoát đỏ và giữ output tới cuối lượt."""
+    """Lệnh chạy công cụ kiểm nối thẳng qua pipe vào `tail`/`head`/`grep`: nuốt mã thoát đỏ và giữ output tới cuối
+    lượt. Lệnh đọc một file mang tên công cụ kiểm (`grep -n x check_agent.py | head`) không chạy nó, không tính."""
     clean = QUOTED.sub('""', PS_HERE.sub(" H ", HEREDOC.sub(" H ", command)))
     hits = []
     for stmt in re.split(r"&&|\|\||[;\n]", clean):
         parts = re.split(r"\|(?![|])", stmt)
         for left, right in zip(parts, parts[1:]):
-            if CHECK_TOOL_RE.search(left) and PIPE_FILTER_RE.search(right.lstrip("&")):
+            if CHECK_TOOL_RE.search(left) and not reads_only(left) and PIPE_FILTER_RE.search(right.lstrip("&")):
                 hits.append(f"{left.strip()} | {right.strip()}")
     return hits
 
@@ -1204,6 +1213,35 @@ def reread_list(project):
     return [f for f in files if (project / f).exists()]
 
 
+def compact_notice(project, count):
+    """Lời nhắc sau compact, chung cho hai harness. `count`: số lần compact của phiên tính cả lần này; từ lần thứ hai
+    thêm một câu, vì compact lặp lại là dấu hiệu phiên đã dài và mỗi lần lại trả giá đọc lại nền."""
+    msg = ("Phiên vừa compact: nội dung luật đọc đầu phiên chỉ còn bản tóm tắt. Trước bước tiếp, đọc lại trọn "
+           + ", ".join(f"`{f}`" for f in reread_list(project))
+           + ", và rule, skill, memory hàng bảng chỉ dẫn của việc đang làm.")
+    if count >= 2:
+        msg += (f" Phiên đã compact {count} lần: ở cổng ra kế tiếp, phần còn lại nhiều lượt thì đề xuất phiên mới kèm "
+                "brief (`workflow` › Chia phiên).")
+    return msg
+
+
+def bump_compact_count(ev):
+    """Claude Code: số lần compact của phiên, tính cả lần này; mỗi phiên một file đếm. Antigravity đếm `CHECKPOINT`
+    trong transcript (`check_agy_compact`)."""
+    safe = re.sub(r"[^\w.-]", "_", ev.get("session_id") or "unknown")
+    count_f = state_dir(ev) / "compact-count" / f"{safe}.txt"
+    try:
+        count = int(count_f.read_text(encoding="utf-8")) + 1
+    except (OSError, ValueError):
+        count = 1
+    try:
+        count_f.parent.mkdir(parents=True, exist_ok=True)
+        count_f.write_text(str(count), encoding="utf-8")
+    except OSError:
+        pass
+    return count
+
+
 def session_start(data):
     ev = _ensure_ev(data)
     if ev["is_subagent"]:
@@ -1211,11 +1249,9 @@ def session_start(data):
     project = project_dir(ev)
     if ev["harness"] == "claude" and ev["source"] == "compact":
         # Luật đọc bằng Read chỉ còn bản tóm tắt sau compact; CLAUDE.md thì được nạp lại nguyên văn.
-        log_event(ev, "compact-reread")
-        msg = ("Phiên vừa compact: nội dung luật đọc đầu phiên chỉ còn bản tóm tắt. Trước bước tiếp, đọc lại trọn "
-               + ", ".join(f"`{f}`" for f in reread_list(project))
-               + ", và rule, skill, memory hàng bảng chỉ dẫn của việc đang làm.")
-        return emit_session_start(ev, msg, show_user=False)
+        count = bump_compact_count(ev)
+        log_event(ev, "compact-reread", f"lần {count}")
+        return emit_session_start(ev, compact_notice(project, count), show_user=False)
     acts, advisories = plan(project)
     parts = []
     if acts:
@@ -1287,6 +1323,7 @@ def selftest():
         bad += selftest_git_dir(top)
         bad += selftest_antigravity_pre_shell(project) + selftest_antigravity_dev_only(top, project)
         bad += selftest_antigravity_post_queue(project) + selftest_antigravity_compact(project) + selftest_antigravity_stop(project)
+        bad += selftest_claude_compact(project)
         bad += selftest_antigravity_graphify_nudge(tmp)
         bad += selftest_dual_install_and_advisories(tmp)
     finally:
@@ -1448,6 +1485,19 @@ def selftest_check_pipe(project):
         ("python check_agent.py all || echo red", False),
         ("git log --oneline | head -5", False),
         ("echo 'verify.sh | tail' > note.txt", False),
+        # đọc một file mang tên công cụ kiểm không phải chạy nó
+        ('grep -n "def " Agent/Tools~/check_agent.py | head', False),
+        ("cd Agent/Tools~ && LC_ALL=C grep -c selftest context_audit.py | tail -1", False),
+        ("git log --oneline -- Agent/Tools~/agent_hooks.py | head -5", False),
+        ("sed -n 1,40p mutate_check.py | grep selftest", False),
+        ("n=$(grep -c selftest check_agent.py | head -1)", False),
+        ("/usr/bin/grep -n def verify.sh | head -3", False),
+        # chạy qua đường dẫn trong nháy, biến, lệnh bọc, hay sau một lệnh đọc trong cùng chuỗi pipe: vẫn là chạy
+        ('"C:/Python/python.exe" check_agent.py all | tail -3', True),
+        ("$PY mutate_check.py selftest | tail -1", True),
+        ("timeout 300 python agent_hooks.py selftest | tail -2", True),
+        ("PYTHONUTF8=1 python context_audit.py selftest | grep SAI", True),
+        ("cat names.txt | xargs python check_agent.py | tail", True),
     ]
     for cmd, want in cases:
         if bool(check_pipe_hits(cmd)) != want:
@@ -1483,6 +1533,39 @@ def selftest_antigravity_compact(project):
     o2 = _run_hook({**base, "hookEventName": "PostInvocation"})
     if "horcrux.md" not in o2:
         bad.append(f"agy compact không tiêm nhắc sau CHECKPOINT 2: {o2[:160]}")
+    if "Chia phiên" in o1 or "đã compact 2 lần" not in o2 or "Chia phiên" not in o2:
+        bad.append(f"agy compact: câu đề xuất phiên mới phải vắng ở lần 1, có ở lần 2: {o1[-120:]} / {o2[-160:]}")
+    return bad
+
+
+def selftest_claude_compact(project):
+    """Claude Code: lời nhắc sau compact đếm theo phiên; câu trỏ Chia phiên chỉ có từ lần thứ hai của chính phiên đó."""
+    bad = []
+
+    def compact(session):
+        out = _run_hook({"hook_event_name": "SessionStart", "source": "compact", "session_id": session,
+                         "cwd": str(project)})
+        return json.loads(out or "{}").get("hookSpecificOutput", {}).get("additionalContext", "")
+    # file đếm nằm dưới dự án của hook: trỏ vào dự án tạm, không thì ghi vào dự án thật và lượt selftest sau đếm tiếp
+    old_env = os.environ.get("CLAUDE_PROJECT_DIR")
+    os.environ["CLAUDE_PROJECT_DIR"] = str(project)
+    try:
+        first, second, third, other = compact("cmp-a"), compact("cmp-a"), compact("cmp-a"), compact("cmp-b")
+    finally:
+        if old_env is None:
+            os.environ.pop("CLAUDE_PROJECT_DIR", None)
+        else:
+            os.environ["CLAUDE_PROJECT_DIR"] = old_env
+    if not (project / "Library" / "HorcruxVerify" / "compact-count" / "cmp-a.txt").is_file():
+        bad.append("claude compact: file đếm không nằm dưới dự án của hook")
+    if "horcrux.md" not in first or "Chia phiên" in first:
+        bad.append(f"claude compact lần 1: phải nhắc đọc lại, chưa có câu phiên mới: {first[-160:]}")
+    if "horcrux.md" not in second or "đã compact 2 lần" not in second or "`workflow` › Chia phiên" not in second:
+        bad.append(f"claude compact lần 2: thiếu câu đề xuất phiên mới kèm số lần: {second[-200:]}")
+    if "đã compact 3 lần" not in third:
+        bad.append(f"claude compact lần 3: số lần không tăng: {third[-160:]}")
+    if "Chia phiên" in other:
+        bad.append(f"claude compact: phiên khác bị đếm chung: {other[-160:]}")
     return bad
 
 

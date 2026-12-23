@@ -121,5 +121,6 @@ vào Horcrux, lưu tool, script tái dùng được vào Horcrux. Đồng ý th�
 | chia việc sang phiên mới, phiên đã dài, viết brief | Phiên mới |
 | lượt Học cách triển khai: quét phiên, script tạm thành công cụ | Học cách triển khai |
 | chạy script Python, lệnh bị harness từ chối | Công cụ |
+| lệnh chạy nền, chờ kết quả lệnh dài, chạy song song trong một lệnh | Lệnh chạy nền |
 | heredoc, script bash, pipeline, Git Bash | Shell trên Windows |
 | viết selftest Python, khoá liên tiến trình, cây tạm, xoá hàm module | Selftest và script công cụ |
