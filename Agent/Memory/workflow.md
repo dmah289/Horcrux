@@ -44,3 +44,13 @@
 `2026-12` · vấp 1 · đã đo · đúng với brief giao subagent trình duyệt thu thập nhiều mục từ danh sách dài
 **Thấy:** giao mở 10–15 bài có ảnh trên diễn đàn chạy ~75 phút (>24 bước, 39 lỗi đọc file tạm) tới khi phải nhắn dừng sớm. **Vì:** mở từng trang tuần tự nặng hơn nhiều so với liệt kê metadata trước rồi chỉ kiểm các mục đã lọc.
 **Làm:** có API/JSON metadata công khai thì liệt kê bằng script trước, chỉ mở trình duyệt kiểm trang cần xem trực tiếp; buộc duyệt trình duyệt thì giới hạn lô nhỏ (5–8 mục) kèm điều kiện dừng.
+
+### File ở scratchpad bỗng rỗng khi có subagent chạy
+`2026-12` · vấp 1 · đã đo · đúng với Claude Code
+**Thấy:** `need.txt` của agent chính mất nội dung; transcript subagent có `: > need.txt`. **Vì:** subagent dùng chung scratchpad.
+**Làm:** brief giao mỗi subagent một thư mục con riêng.
+
+### Lệnh chạy nền bị dừng sau khi lượt kết thúc
+`2026-12` · vấp 1 · đã đo · đúng với app desktop Claude Code
+**Thấy:** selftest nền dừng 20 giây sau cuối lượt, không do developer; 40 ngày có 4 ca trên 169 lệnh, cùng một ngày. **Vì:** chưa rõ.
+**Làm:** lệnh mà bước kế cần (selftest trước commit) thì chờ trong chính lượt đó; bị dừng là chưa có kết quả, chạy lại.
