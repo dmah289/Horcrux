@@ -44,8 +44,3 @@
 `2026-12` · vấp 1 · đã đo · đúng với brief giao subagent trình duyệt thu thập nhiều mục từ danh sách dài
 **Thấy:** giao mở 10–15 bài có ảnh trên diễn đàn chạy ~75 phút (>24 bước, 39 lỗi đọc file tạm) tới khi phải nhắn dừng sớm. **Vì:** mở từng trang tuần tự nặng hơn nhiều so với liệt kê metadata trước rồi chỉ kiểm các mục đã lọc.
 **Làm:** có API/JSON metadata công khai thì liệt kê bằng script trước, chỉ mở trình duyệt kiểm trang cần xem trực tiếp; buộc duyệt trình duyệt thì giới hạn lô nhỏ (5–8 mục) kèm điều kiện dừng.
-
-### `context_audit.py digest` không thấy transcript subagent trên Antigravity
-`2026-12` · vấp 1 · đã đo · đúng với Antigravity khi chạy *Học cách triển khai* quét cả subagent
-**Thấy:** `context_audit.py digest --session <id>` xanh ở phiên chính nhưng báo không thấy transcript ở 3 subagent cùng phiên, dù `brain/<id>/.system_generated/logs/transcript.jsonl` có đủ lỗi công cụ. **Vì:** tool chưa tra trực tiếp `brain/<id>/` khi id không nằm trong danh sách phiên chính.
-**Làm:** đề xuất sửa gốc ① mở rộng `context_audit.py` đọc trực tiếp `brain/<id>/.system_generated/logs/transcript.jsonl`; tạm thời quét thẳng file này để không sót lỗi subagent.

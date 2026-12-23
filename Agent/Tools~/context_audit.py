@@ -6,7 +6,7 @@
     python -X utf8 -I context_audit.py split    [--last N] [--harness claude|agy|all] [--transcripts <dir>]
     python -X utf8 -I context_audit.py hooks    [--days N] [--harness claude|agy|all]
     python -X utf8 -I context_audit.py hook-time [--runs 10] [--settings .claude/settings.json]
-    python -X utf8 -I context_audit.py digest   [--session <id | file.jsonl>] [--harness claude|agy|all] [--width 160] [--show <#,#>]
+    python -X utf8 -I context_audit.py digest   [--session <id | file.jsonl>] [--harness claude|agy|all] [--width 160] [--show <#,#>] [--with-subagents]
     python -X utf8 -I context_audit.py selftest
 
 plan      mỗi hàng bảng chỉ dẫn: nền (mọi phiên đọc) + Bắt buộc, và khi chạm hết cột Thêm khi chạm. Hàng việc tạo, sửa
@@ -71,6 +71,7 @@ AGY_META_RE = re.compile(
 AGY_TS_HEADER = re.compile(r"^(?:Created At:[^\n]*\n)?(?:Completed At:[^\n]*\n)?")
 AGY_EXIT_RE = re.compile(r"(?:^|\n)Command exited with code (\d+)\b")
 AGY_CMD_OUT_RE = re.compile(r"Command output:\s*\n(.*)", re.S)
+AGY_SUBAGENT_RE = re.compile(r'"conversationId"\s*:\s*"([A-Za-z0-9_-]+)"')
 PS_HERE = re.compile(r"@(['\"])\r?\n(?P<body>.*?)\r?\n\1@", re.S)
 
 
@@ -979,7 +980,57 @@ def error_of_agy(text, exit_code=None, error_field=None):
     return error_of(body)
 
 
-def _print_digest(label, compacts, users, errors, scripts, shown, args):
+def _agy_brain_roots(override=None):
+    """Các thư mục brain/ chứa transcript Antigravity (hỗ trợ override trong selftest và --transcripts)."""
+    roots = []
+    if override:
+        p = pathlib.Path(override)
+        roots.append(p)
+        if p.name != "brain" and (p / "brain").is_dir():
+            roots.append(p / "brain")
+    home = pathlib.Path.home()
+    for app in ("antigravity", "antigravity-cli"):
+        roots.append(home / ".gemini" / app / "brain")
+    return roots
+
+
+def _find_agy_session(session, project, brain_roots=None):
+    """Tìm transcript Antigravity theo conversationId (kể cả subagent không có trong danh sách phiên chính)."""
+    if not session:
+        return None
+    for sid, (tpath, _root_id) in agy_sessions_index(project).items():
+        if sid.startswith(session):
+            cand = _prefer_compact_transcript(pathlib.Path(tpath))
+            if _can_read_file(cand):
+                return cand
+    roots = list(brain_roots) if brain_roots is not None else _agy_brain_roots()
+    for root in roots:
+        try:
+            if not root.is_dir():
+                continue
+        except OSError:
+            continue
+        direct = root / session / ".system_generated" / "logs"
+        for name in ("transcript.jsonl", "transcript_full.jsonl"):
+            cand = direct / name
+            if _can_read_file(cand):
+                return cand
+        try:
+            entries = sorted(root.iterdir(), key=lambda p: p.name)
+        except OSError:
+            continue
+        for entry in entries:
+            if not entry.name.startswith(session):
+                continue
+            logs = entry / ".system_generated" / "logs"
+            for name in ("transcript.jsonl", "transcript_full.jsonl"):
+                cand = logs / name
+                if _can_read_file(cand):
+                    return cand
+    return None
+
+
+def _print_digest(label, compacts, users, errors, scripts, shown, args, subagents=None):
     if shown is not None:
         for i, kind, name, body in shown:
             print(f"=== #{i} {kind} {name}\n{body[:SHOW_CHARS]}\n")
@@ -998,11 +1049,14 @@ def _print_digest(label, compacts, users, errors, scripts, shown, args):
             continue
         seen.add((how, target))
         print(f"  #{i} {how} {target}" + (f" — {first[:args.width // 2]}" if first else ""))
+    if subagents:
+        print(f"\nsubagent ({len(subagents)}): " + " · ".join(subagents))
     return 0
 
 
-def digest_agy(path, project, args):
+def digest_agy(path, project, args, _seen=None, _brain_roots=None):
     users, errors, scripts, compacts, idx = [], {}, [], 0, 0
+    subagents = []
     show = {int(x) for x in args.show.split(",")} if args.show else set()
     shown = []
     queue = collections.deque()
@@ -1060,6 +1114,10 @@ def digest_agy(path, project, args):
                     content = full_map.get(o.get("step_index"), content)
                 if idx in show:
                     shown.append((idx, "tool_result", tool_name, str(content)))
+                if tool_name == "invoke_subagent":
+                    for sid in AGY_SUBAGENT_RE.findall(str(content)):
+                        if sid not in subagents:
+                            subagents.append(sid)
                 err = error_of_agy(content, exit_code=o.get("exit_code"), error_field=o.get("error"))
                 if tool_name == "ask_question" and err is None:
                     stripped = AGY_TS_HEADER.sub("", str(content))
@@ -1070,7 +1128,23 @@ def digest_agy(path, project, args):
                     key = (tool_name, signature(err))
                     hit = errors.setdefault(key, [0, idx, err])
                     hit[0] += 1
-    return _print_digest(session_id_of(path), compacts, users, errors, scripts, shown if show else None, args)
+    sid = session_id_of(path)
+    rc = _print_digest(sid, compacts, users, errors, scripts, shown if show else None, args, subagents=subagents)
+    if getattr(args, "with_subagents", False) and not show and subagents:
+        visited = set(_seen or ())
+        visited.add(sid)
+        roots = _brain_roots if _brain_roots is not None else _agy_brain_roots(getattr(args, "transcripts", None))
+        for sub_id in subagents:
+            if sub_id in visited:
+                continue
+            visited.add(sub_id)
+            sub_path = _find_agy_session(sub_id, project, brain_roots=roots)
+            print(f"\n--- subagent {sub_id} ---")
+            if sub_path is None:
+                print(f"không thấy transcript subagent: {sub_id}")
+            else:
+                digest_agy(sub_path, project, args, _seen=visited, _brain_roots=roots)
+    return rc
 
 
 def _can_read_file(path):
@@ -1098,6 +1172,8 @@ def cmd_digest(args):
     else:
         files = transcript_files(args.transcripts, project, 200, harness)
         path = _pick_digest_transcript(files, args.session)
+        if path is None and args.session and harness in ("agy", "all"):
+            path = _find_agy_session(args.session, project, brain_roots=_agy_brain_roots(args.transcripts))
         if path is None:
             print("không thấy transcript đọc được")
             return 1
@@ -1321,6 +1397,48 @@ def cmd_selftest(args):
                 check("tmp_helper.py" in out, f"digest agy thiếu script ngoài dự án: {out}")
                 check("1 lần compact" in out, f"digest agy thiếu compact count: {out}")
 
+                # Antigravity subagent transcript (không nằm trong danh sách phiên chính): tra trực tiếp brain/<id> + --with-subagents
+                sub_brain = root / "brain_sub"
+                sub_conv = "sub-browser-9999"
+                sub_logs = sub_brain / sub_conv / ".system_generated" / "logs"
+                sub_logs.mkdir(parents=True)
+                sub_path = sub_logs / "transcript.jsonl"
+                sub_lines = [
+                    {"step_index": 0, "source": "USER_EXPLICIT", "type": "USER_INPUT", "status": "DONE", "content": "Inspect page"},
+                    {"step_index": 1, "source": "MODEL", "type": "PLANNER_RESPONSE", "status": "DONE",
+                     "tool_calls": [{"name": "webview_browser", "args": {"action": "\"script\""}}]},
+                    {"step_index": 2, "source": "MODEL", "type": "GENERIC", "status": "ERROR",
+                     "error": "webview_browser script request failed: result exceeds limits", "content": ""},
+                ]
+                sub_path.write_text("\n".join(json.dumps(x) for x in sub_lines) + "\n", encoding="utf-8")
+                sbuf = io.StringIO()
+                with contextlib.redirect_stdout(sbuf):
+                    src = cmd_digest(argparse.Namespace(session=sub_conv, transcripts=str(sub_brain),
+                                                        width=160, show=None, harness="agy", with_subagents=False))
+                sout = sbuf.getvalue()
+                check(src == 0 and sub_conv in sout and "result exceeds limits" in sout,
+                      f"digest subagent trực tiếp qua brain/<id> sai: rc={src} out={sout}")
+                # Phiên chính gọi invoke_subagent -> --with-subagents tự quét kèm subagent
+                parent_conv = "agy-parent-8888"
+                parent_logs = sub_brain / parent_conv / ".system_generated" / "logs"
+                parent_logs.mkdir(parents=True)
+                parent_path = parent_logs / "transcript.jsonl"
+                parent_lines = [
+                    {"step_index": 0, "source": "USER_EXPLICIT", "type": "USER_INPUT", "status": "DONE", "content": "Run sub"},
+                    {"step_index": 1, "source": "MODEL", "type": "PLANNER_RESPONSE", "status": "DONE",
+                     "tool_calls": [{"name": "invoke_subagent", "args": {"TypeName": "\"browser\""}}]},
+                    {"step_index": 2, "source": "MODEL", "type": "GENERIC", "status": "DONE",
+                     "content": f'Created subagent: {{"conversationId": "{sub_conv}"}}'},
+                ]
+                parent_path.write_text("\n".join(json.dumps(x) for x in parent_lines) + "\n", encoding="utf-8")
+                wbuf = io.StringIO()
+                with contextlib.redirect_stdout(wbuf):
+                    wrc = cmd_digest(argparse.Namespace(session=parent_conv, transcripts=str(sub_brain),
+                                                        width=160, show=None, harness="agy", with_subagents=True))
+                wout = wbuf.getvalue()
+                check(wrc == 0 and f"subagent (1): {sub_conv}" in wout and "result exceeds limits" in wout,
+                      f"digest --with-subagents không gom lỗi subagent: rc={wrc} out={wout}")
+
                 # Discovery & --harness filter
                 try:
                     agy_found = transcript_files(None, proj, 10, harness="agy")
@@ -1430,6 +1548,7 @@ def main():
     p.add_argument("--harness", choices=("claude", "agy", "all"), default="all")
     p.add_argument("--width", type=int, default=160)
     p.add_argument("--show", help="số # trong bản tóm, cách bằng dấu phẩy: in trọn mục đó (lời, lệnh, script, kết quả)")
+    p.add_argument("--with-subagents", action="store_true", help="Antigravity: tự quét kèm các subagent được gọi trong phiên")
     sub.add_parser("selftest")
     args = ap.parse_args()
     return {"plan": cmd_plan, "sessions": cmd_sessions, "files": cmd_files, "split": cmd_split, "hooks": cmd_hooks,
