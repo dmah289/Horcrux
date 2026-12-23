@@ -277,6 +277,7 @@ namespace Horcrux.Editor.Localization
         /// <summary>
         /// Translations unchanged since the fallback text they were made from changed. The source text is kept until the
         /// translation changes, otherwise the next import would take the new fallback text as the source and fall silent.
+        /// A fallback text that only breaks its lines elsewhere still says the same.
         /// </summary>
         private static Dictionary<(string, string), string> FindStale(LocalizationSheet sheet, ALocalizationImportProject project,
             Dictionary<string, Dictionary<string, string>> current, LocalizationIssues issues)
@@ -295,7 +296,7 @@ namespace Horcrux.Editor.Localization
                     string fallback = row.Written(project.FallbackCode);
                     if (!known.TryGetValue((language, row.Key), out string source) && !current[project.FallbackCode].TryGetValue(row.Key, out source))
                         continue;
-                    if (source == fallback)
+                    if (WithoutBreaks(source) == WithoutBreaks(fallback))
                         continue;
 
                     stale[(language, row.Key)] = source;
@@ -305,6 +306,10 @@ namespace Horcrux.Editor.Localization
 
             return stale;
         }
+
+        // Written form: a line break is the two characters \n. A hyphen right before it only splits the word.
+        private static string WithoutBreaks(string written) => string.Join(" ",
+            written.Replace(@"-\n", "").Replace(@"\n", " ").Split((char[])null, StringSplitOptions.RemoveEmptyEntries));
 
         private static Dictionary<string, string> FormatFiles(LocalizationSheet sheet, ALocalizationImportProject project,
             Dictionary<(string, string), string> stale)
