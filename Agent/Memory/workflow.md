@@ -49,3 +49,7 @@
 `2026-12` · vấp 1 · đã đo · đúng với Claude Code
 **Thấy:** `need.txt` của agent chính mất nội dung; transcript subagent có `: > need.txt`. **Vì:** subagent dùng chung scratchpad.
 **Làm:** brief giao mỗi subagent một thư mục con riêng.
+
+### Ca đột biến đỏ vì selftest ném lỗi
+`2026-12` · vấp 1 · đã đo
+**Thấy:** bỏ một bước canh, selftest chết ở `ran[0]` (`IndexError`), sáu phép kiểm sau không chạy; đổi thành `ran[:1] == […]` thì cùng ca đỏ 7 phép kiểm. **Vì:** bước bị bỏ làm rỗng danh sách mà biểu thức kiểm lấy theo chỉ số. **Làm:** phép kiểm so lát cắt hay `any(…)`; ca đột biến báo tên lỗi thay cho số phép kiểm đỏ thì sửa phép kiểm.
