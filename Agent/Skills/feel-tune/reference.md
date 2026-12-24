@@ -13,6 +13,7 @@
 | trạng thái nội bộ sau chuỗi thao tác; kiểm kịch bản nhiều ca; tái hiện luồng sau khi sửa | `PlayProbe` qua `playrun.sh` | có | `Probe.md` |
 | luồng dừng giữa chừng, Play còn giữ nguyên | `console_digest.py` + `PlayProbe.Field` | đang Play | `Probe.md` |
 | mất hình, lệch lớp, nháy ở một frame | `FrameSheet` | có | `Probe.md` |
+| vật này lúc đè lúc bị che bởi vật kia; cặp nào trên màn có thứ tự vẽ không cố định | `SortTies`, chốt bằng `FrameSheet.CompareAsync` | có | `Probe.md` |
 | vật đứng đâu trên màn, cách mép bao nhiêu, ở nhiều cỡ màn, nhiều máy | `ScreenBox` | có | `Probe.md` |
 | màn đang hiện những chữ gì, chữ nào không qua bảng dịch | `TextDump` | có | `Probe.md` |
 | một look ở vài giá trị thông số | `UICapture.Variants` | không | `UIReskin.md` |

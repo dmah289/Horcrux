@@ -92,6 +92,9 @@ playrun.sh: thấy .done → nhớ cursor console → playmode stop → PrefsSna
 | `PrefabDump.Refs(GameObject root, string pathFilter = null)` | một dòng mỗi ô reference của component logic (MonoBehaviour không phải UIBehaviour): `đường dẫn:Kiểu.ô -> đích (Kiểu)`; đích trong cây in đường dẫn, ngoài cây `asset tên`, ô trống `null`. Soát wiring sau khi sửa, thay khối, ghép prefab. Graphic, Selectable không in — ô của chúng là art, `Dump` đã có |
 | `ScreenBox.Of(GameObject target)` | khung trên Game view theo pixel, gốc trên trái: `Left` `Top` `Right` `Bottom` `Width` `Height`, `ToString()` ra `y top-bottom x left-right`. RectTransform: rect của chính nó, canvas Overlay đọc thẳng, canvas Camera và World qua `worldCamera` (thiếu thì `Camera.main`), không canvas qua `Camera.main`. Còn lại: gộp bounds mọi Renderer con đang bật, chiếu tám góc qua `Camera.main`. Không có cả hai thì ném `InvalidOperationException`. Gọi trong Play, sau khi layout chạy |
 | `ScreenBox.Of(Renderer renderer)` | khung của riêng renderer đó qua `Camera.main`, không gộp con: cho sprite nền có con nhô ra ngoài. Bounds gồm viền trong suốt của art: so với pixel demo thì lấy cột từ khung này rồi đo màu bằng `DemoCompare.Runs` trên cả demo lẫn ảnh chụp |
+| `ScreenBox.Crop(int pad = 0)` | khung này thành `RectInt` cho `FrameSheet` (gốc dưới trái), nới `pad` pixel mỗi phía, kẹp trong Game view |
+| `SortTies.Report(float minOverlap = 0.05f)` | mọi cặp renderer đang bật chồng lên nhau mà thứ tự vẽ **không cố định** (bỏ sprite trong suốt, hệ hạt đang không có hạt), gộp theo tên hai bên: `<layer> <order>: <A> ~ <B> ×<số cặp> · chồng tới <rộng>×<cao> · vd <đường dẫn>`. A, B là `SortingGroup` hay renderer ở chỗ hai nhánh tách nhau: đặt order khác nhau cho chúng là hết hoà |
+| `SortTies.Find(IEnumerable<Renderer> renderers, float minOverlap)` | như trên, trả `List<Tie>` (`A`, `B`, `Overlap`) cho phép kiểm riêng |
 | `StateLog.Start(StringBuilder sb, Func<string> state, CancellationToken ct)` | mỗi frame ở `PostLateUpdate` (sau Spine, Animator, tween) đọc `state()`, ghi `  t=<giây> <chuỗi>` vào `sb` khi chuỗi đổi; lần đọc đầu ở frame kế. Trả lời *chặng nào bắt đầu lúc nào* không cần ghi mỗi frame: chuỗi chỉ gồm thứ đổi theo chặng (tên clip, cờ, số đếm), không gồm vị trí. `state` ném thì ghi một dòng rồi dừng |
 | `StateLog.Restart()` · `Note(string)` · `Elapsed` · `Dispose()` | `Restart` đặt t=0 về bây giờ và ghi lại trạng thái ở lần đọc kế — gọi trong `begin` của `FrameRecorder.RecordAsync` thì t trùng số frame ảnh ÷ 30 · `Note` ghi `  t=… * <chữ>` lên cùng dòng thời gian (thao tác script vừa gõ, vật vừa chạm) · `Dispose` dừng, gọi lại không sao |
 | `TextDump.Active(params string[] skipPaths)` | mọi UniText đang bật trong các scene đã nạp, `List<ShownText>`: `Path` từ object gốc, `Text` là chữ người chơi thấy kèm thẻ định dạng, `Label` là chính UniText đó để đo tiếp. Xếp theo đường dẫn rồi theo chữ nên hai lượt so được bằng `diff`. Bỏ chữ có đường dẫn chứa một trong `skipPaths`. Không biết chữ bị che, canvas tắt, alpha 0 |
@@ -102,6 +105,7 @@ playrun.sh: thấy .done → nhớ cursor console → playmode stop → PrefsSna
 | `FrameSheet.CaptureAsync(CancellationToken ct)` | chờ cuối frame hiện tại rồi chụp Game view (gồm UI overlay). Gọi trong `Act` của FeelTrace là chụp đúng frame đó |
 | `FrameSheet.PixelAsync(Vector2 point, CancellationToken ct)` | static; chờ cuối frame rồi trả màu Game view tại `point` (pixel, gốc dưới trái như `PointerPosition`, `WorldToScreenPoint`). Cho câu hỏi *hiệu ứng có lên hình không*: chụp lúc nghỉ và lúc diễn tại cùng điểm rồi so; property block, material đọc lại đúng chưa chứng minh được renderer vẽ ra. Ngoài màn thì ném `ArgumentOutOfRangeException` |
 | `FrameSheet.ShootAsync(string pngPath, int shrink, CancellationToken ct)` | static; một ảnh cả màn, thu nhỏ, ghi ra `pngPath`; thư mục chưa có thì tạo |
+| `FrameSheet.CompareAsync(string pngPath, RectInt crop, Action change, CancellationToken ct)` | static; dừng `timeScale`, chụp, gọi `change`, chụp lại cùng khung, ghi một PNG hai cột: trái trước, phải sau; trả `timeScale` ở mọi đường ra. Cho đối chứng một thay đổi (order, vật liệu, bật tắt) mà không lệ thuộc hai lượt chạy. Vật chạy theo thời gian không scale vẫn đi giữa hai ảnh; `change` người gọi tự trả |
 | `FrameSheet.Save(string pngPath, int columns)` · `Count` · `Dispose()` | ghép lưới: ảnh 0 trên trái, đi theo hàng, khe 4 px xám; `Dispose` huỷ texture đã chụp |
 | `FrameSheet.Shrink(...)` · `Compose(...)` | static, dùng khi ghép từ texture có sẵn; texture trả về do người gọi huỷ |
 | `WindowShot.Save(EditorWindow window, string pngPath, bool settleTransitions = true)` · `SaveDarkLight(window, darkPng, lightPng, settleTransitions = true)` | chụp một cửa sổ Editor (cả thanh tab) ra PNG, trả `rộng×cao`; không cần Play, đúng cả khi Unity bị che hay không focus. Mặc định tắt tạm `transition-duration` trên toàn `hierarchy` của UI Toolkit để không bắt màu cũ ở t=0 rồi trả lại inline style gốc. `SaveDarkLight` chụp cả hai skin `.hx-dark`/`.hx-light` của `HorcruxTheme` và trả đúng skin ban đầu trong `finally`. Cửa sổ nằm sau tab khác thì ném `InvalidOperationException`: gọi `Show()` hay `Focus()` trước |
@@ -255,6 +259,9 @@ Run In Background và auto-tick runner tự bật, và trả lại khi thoát �
   exception; script thiếu `Step` trước vòng chờ tự viết thì chỉ thấy bước trước đó. Hay gặp nhất là đường tắt vào trạng thái của dự án
   bám vào UI (nút menu) mà luồng boot đã đổi, game tự vào thẳng màn chơi. *Đã sai một lần:* ba phiên Play hết giờ mới biết probe chờ
   nút menu không còn tồn tại.
+- **`SortTies` báo cặp mà nhìn không thấy lỗi**: phần chồng đo theo `Renderer.bounds`, gồm viền trong suốt; hai vật cùng màu ở chỗ chồng
+  cũng không ai thấy. Danh sách là ứng viên: chốt bằng `FrameSheet.CompareAsync` với order **đảo ngược** (cho bằng nhau có thể ngã đúng phía
+  không lỗi). Vật chỉ chồng khi trượt tới thì gọi `Report` ở lúc nó chồng. Camera phải nhìn dọc trục z; Canvas không quét.
 - **Eval hay rớt ngay sau khi vào Play** ("domain reloading" hay chưa có kết quả): runner thử lại tới 10 lần. Script có tác dụng phụ trước
   `PlayProbe.Run` (ghi file, đổi state) thì phải chịu được chạy hai lần.
 - **Lệnh Unity CLI đổi cài đặt Editor ghi vào file của project**: override Run In Background nằm trong
@@ -301,6 +308,9 @@ trên 760×420; so với bản lật ngược thì lệch 75 nghìn pixel), Insp
 `TextDump`, `ShootAsync`, `VARS` kiểm bằng chạy thật: một kịch bản mở 35 màn ra cùng 585 dòng chữ với bản viết tay trước đó, chỉ lệch
 đồng hồ; màn tĩnh trùng ảnh 0,00% nên dấu `U+2060` không làm lệch bố cục; một chữ viết cứng cài thêm bị in ra. `VARS` thiếu hay sai tên:
 mã thoát 1, Editor không vào Play.
+`SortTies` có test EditMode: hai group cùng order chồng nhau ra một cặp; khác order, khác z ở ngoài cùng, chồng dưới ngưỡng, sprite trong suốt thì
+không; trong một group khác z vẫn ra cặp. `SortTies`, `CompareAsync`, `Crop` chạy thật trên một bàn có vật trượt dưới hàng trên: cho mọi hàng
+cùng order thì báo cặp hàng ~ hàng, order đúng thì không; ảnh đảo order cho cùng kết quả với bản chụp viết tay trước đó.
 `PrefsSnapshot` kiểm ngoài Play: chụp, đổi một key, thêm key int và float, trả — key đổi về giá trị cũ, key thêm bị xoá, còn lệch 0.
 Trong runner: một lượt vào Play từ scene đầu, ghi một key thử rồi thoát — `prefs: trả 10 key, xoá 1 key mới, còn lệch 0` (game boot đổi
 10 key), key thử không còn; hai `LogError` đặt ở `Application.quitting` và `exitCancellationToken` hiện ở `EXIT`, không ở `LOG`.

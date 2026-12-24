@@ -53,4 +53,4 @@
 ### Ảnh trước và sau khi sửa lỗi lớp vẽ trông giống hệt nhau
 `2026-12` · vấp 1 · đã đo · đúng với lỗi hoà thứ tự (nhiều `SortingGroup`, renderer cùng layer, cùng order)
 **Thấy:** trả mọi order về bằng nhau để tái hiện lỗi cũ, ảnh vẫn đúng như bản đã sửa. **Vì:** hoà thứ tự ngã về phía nào tuỳ lượt chạy, lượt đó ngã đúng phía không lỗi; thêm nữa hai bounds chạm nhau có khi chỉ là viền trong suốt.
-**Làm:** đối chứng bằng **đảo ngược** order, không cho bằng nhau; dừng thời gian, chụp hai bản cùng khung ở màn có vùng chồng sâu nhất (lọc từ dữ liệu màn), và nói rõ ảnh đảo là ca xấu nhất dựng ra.
+**Làm:** liệt kê cặp hoà bằng `SortTies.Report`, đối chứng bằng `FrameSheet.CompareAsync` với order **đảo ngược**, không cho bằng nhau, ở màn có vùng chồng sâu nhất (lọc từ dữ liệu màn); nói rõ ảnh đảo là ca xấu nhất dựng ra.

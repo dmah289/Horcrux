@@ -71,6 +71,16 @@ namespace Horcrux.Editor.Probe
             return FromCorners(corners, 8, Camera.main);
         }
 
+        /// <summary>Vùng cắt cho <see cref="FrameSheet"/>: gốc dưới trái, nới pad pixel mỗi phía, kẹp trong Game view.</summary>
+        public RectInt Crop(int pad = 0)
+        {
+            int left = Mathf.Clamp(Mathf.FloorToInt(Left) - pad, 0, Screen.width);
+            int right = Mathf.Clamp(Mathf.CeilToInt(Right) + pad, 0, Screen.width);
+            int low = Mathf.Clamp(Mathf.FloorToInt(Screen.height - Bottom) - pad, 0, Screen.height);
+            int high = Mathf.Clamp(Mathf.CeilToInt(Screen.height - Top) + pad, 0, Screen.height);
+            return new RectInt(left, low, right - left, high - low);
+        }
+
         /// <summary><c>y top-bottom x left-right</c>, làm tròn pixel.</summary>
         public override string ToString() => $"y {Top:F0}-{Bottom:F0} x {Left:F0}-{Right:F0}";
 
