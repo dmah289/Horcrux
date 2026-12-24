@@ -21,6 +21,9 @@ namespace Horcrux.Editor.Probe
         private const BindingFlags DeclaredInstance =
             BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 
+        // Ngoài dải ngón thật và chuột để không đụng dữ liệu con trỏ của chúng.
+        private const int SwipeFingerId = 90;
+
         private static string _step;
         private static float _stepSince;
 
@@ -156,6 +159,49 @@ namespace Horcrux.Editor.Probe
             if (press.pointerPress != null)
                 ExecuteEvents.Execute(press.pointerPress, press, ExecuteEvents.pointerUpHandler);
             press.pointerPress = null;
+        }
+
+        /// <summary>
+        /// Chạm rồi trượt đều từ from tới to trong seconds giây thật rồi nhấc, mỗi frame một mẫu, qua đúng đường xử lý chạm của
+        /// StandaloneInputModule: ngưỡng kéo, kéo thì huỷ click, ScrollRect giành ngón khỏi nút là hành vi thật như trên máy. Khác
+        /// Release, nhấc tại chỗ là bấm thật. Trả về ngay khi EventSystem gửi xong up, click, endDrag.
+        /// </summary>
+        public static async UniTask SwipeAsync(Vector2 from, Vector2 to, float seconds, CancellationToken ct)
+        {
+            if (RequireEventSystem(nameof(SwipeAsync)).currentInputModule is not StandaloneInputModule module)
+                throw new InvalidOperationException(nameof(SwipeAsync) + ": input module is not StandaloneInputModule");
+
+            var start = Time.realtimeSinceStartup;
+            SendTouch(module, from, TouchPhase.Began);
+            var progress = 0f;
+            while (progress < 1f)
+            {
+                await UniTask.Yield(ct);
+                progress = seconds > 0f ? Mathf.Clamp01((Time.realtimeSinceStartup - start) / seconds) : 1f;
+                SendTouch(module, Vector2.Lerp(from, to, progress), TouchPhase.Moved);
+            }
+
+            await UniTask.Yield(ct);
+            SendTouch(module, to, TouchPhase.Ended);
+        }
+
+        /// <summary>Chạm nhanh rồi nhấc tại point như ngón tay: raycast thật, nút bị che thì không nhận.</summary>
+        public static UniTask TapAsync(Vector2 point, CancellationToken ct) => SwipeAsync(point, point, 0.05f, ct);
+
+        // Thân vòng lặp của StandaloneInputModule.ProcessTouchEvents với một Touch dựng tay: Input không nhận chạm giả trong Editor.
+        private static void SendTouch(StandaloneInputModule module, Vector2 point, TouchPhase phase)
+        {
+            var args = new object[] { new Touch { fingerId = SwipeFingerId, position = point, phase = phase }, false, false };
+            var pointer = (PointerEventData)Call(module, "GetTouchPointerEventData", args);
+            var released = (bool)args[2];
+            Call(module, "ProcessTouchPress", pointer, args[1], released);
+            if (released)
+            {
+                Call(module, "RemovePointerData", pointer);
+                return;
+            }
+            Call(module, "ProcessMove", pointer);
+            Call(module, "ProcessDrag", pointer);
         }
 
         private static EventSystem RequireEventSystem(string caller)
