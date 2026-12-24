@@ -8,6 +8,7 @@
     python -X utf8 -I context_audit.py background [--last N] [--transcripts <dir>] [--width 100]
     python -X utf8 -I context_audit.py hook-time [--runs 10] [--settings .claude/settings.json]
     python -X utf8 -I context_audit.py digest   [--session <id | file.jsonl>] [--harness claude|agy|all] [--width 160] [--show <#,#>] [--with-subagents]
+    python -X utf8 -I context_audit.py commit   <hash> [--repo <dir>] [--harness claude|agy|all] [--transcripts <dir>]
     python -X utf8 -I context_audit.py selftest
 
 plan      mỗi hàng bảng chỉ dẫn: nền (mọi phiên đọc) + Bắt buộc, và khi chạm hết cột Thêm khi chạm. Hàng việc tạo, sửa
@@ -43,6 +44,12 @@ digest    một phiên (mặc định phiên ghi gần nhất, kể cả phần 
           gộp theo dấu hiệu, lặp trước (ứng viên memory) · script viết ngoài dự án, heredoc trong lệnh shell từ 8 dòng, `eval_file` (ứng viên
           công cụ). Bản tóm cắt theo `--width`; `--show` in trọn những mục `#` cần đọc kỹ, thay vì viết script tạm lục
           transcript. Phiên mở từ phiên này (side session) có transcript riêng: gọi lại với `--session` của nó.
+commit    phiên nào trên máy này đã làm ra một commit của `--repo` (mặc định dự án này), để hỏi hay `digest` đúng phiên. Tính
+          mỗi file của commit mà công cụ ghi của phiên (kể cả subagent) đã ghi sau lần commit trước của chính file đó và
+          trước giờ commit; phiên chạy chính lệnh commit đó thì đứng đầu: giờ commit nằm giữa lúc gọi và lúc có kết quả
+          của một lệnh có chữ `commit` (git hay công cụ commit), kết quả in hash hoặc lệnh mang tiêu đề của commit; hay có dòng `[nhánh hash]`. File
+          do lệnh shell, Editor hay người ghi thì không thấy: dòng cuối đếm chúng. Không phiên nào khớp → mã 1: người
+          commit tay, phiên ở máy khác hay đã xoá.
 
 Token = byte ÷ tỉ lệ byte/token đo trên chính transcript: lượt chỉ đọc một file .md ≥ 8 KB, lấy phần context tăng ở lượt
 sau so với byte kết quả. Dưới 3 mẫu thì dùng 2.3 (tài liệu tiếng Việt của Horcrux, 2026-11). Ước lượng, lệch cỡ ±10%.
@@ -50,17 +57,19 @@ Transcript: `~/.claude/projects/<đường dẫn dự án, ký tự ngoài chữ
 `<phiên>/subagents/`. Gốc dự án: `CLAUDE_PROJECT_DIR`, không có thì tính từ chỗ đặt Agent/.
 
 Đối chứng (`docs/Editor/MutateCheck.md`): `context_audit_cases.json` bỏ từng bước của `background`, `hooks --replay`,
-`hook-time`, `digest`: 32/32 đỏ (2026-12-24). Gốc chép là gốc Horcrux vì selftest neo vào bố cục `<gốc>/Agent/`:
+`hook-time`, `digest`, `commit`: 47/47 đỏ (2026-12-24). Gốc chép là gốc Horcrux vì selftest neo vào bố cục `<gốc>/Agent/`:
     python -X utf8 -I Editor/MutateCheck/Tools~/mutate_check.py run --root . --cases Agent/Tools~/context_audit_cases.json --workers 4 --show "^FAIL|^SAI" -- {python} -X utf8 -I {root}/Agent/Tools~/context_audit.py selftest
 """
 import argparse
 import collections
+import datetime
 import importlib.util
 import json
 import os
 import pathlib
 import re
 import statistics
+import subprocess
 import sys
 import time
 
@@ -1507,6 +1516,177 @@ def cmd_digest(args):
     return _print_digest(path.stem, compacts, users, errors, scripts, shown if show else None, args, peers=peers)
 
 
+# ---------- commit: phiên nào đã làm ra nó ----------
+
+WRITERS = ("Write", "Edit", "MultiEdit", "NotebookEdit", "write_file", "edit_file")
+COMMIT_SLACK = 600  # giây giữa giờ commit và lúc transcript ghi kết quả lệnh commit
+
+
+def path_key(p):
+    p = str(p).replace("\\", "/")
+    return p.lower() if os.name == "nt" else p
+
+
+def commit_windows(repo, rev):
+    """(giờ commit, tiêu đề, {file: (đường dẫn trong repo, từ, tới)}); ghi trước lần commit trước của chính file là việc của commit cũ."""
+    def git(*args):
+        return subprocess.run(["git", "-C", str(repo), "-c", "core.quotepath=off", *args],
+                              capture_output=True, encoding="utf-8").stdout.strip()
+    at = int(git("show", "-s", "--format=%ct", f"{rev}^{{commit}}") or 0)
+    files = git("diff-tree", "--root", "-r", "--no-commit-id", "--name-only", rev).splitlines() if at else []
+    return at, git("show", "-s", "--format=%s", rev) if at else "", {path_key(repo / f): (f, int(git("log", "-1", "--format=%ct", f"{rev}^", "--", f) or 0), at) for f in files}
+
+
+def epoch(stamp):
+    return datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp()
+
+
+def session_work(path, repo, rev, at, title, windows):
+    """({file của commit mà phiên đã ghi: giờ ghi cuối}, phiên có chạy lệnh commit đó không)."""
+    wrote, committed, running = {}, False, {}   # running: lệnh commit gọi trước giờ commit, chờ kết quả
+    made = re.compile(r"\[[^\[\]]{1,80} " + rev[:7] + r"[0-9a-f]*\]")
+    for part in [path, *path.with_suffix("").glob("subagents/*.jsonl")]:
+        with part.open(encoding="utf-8") as lines:
+            for line in lines:
+                said = made.search(line)
+                ends = [i for i in running if i in line]
+                if not said and not ends and "commit" not in line and not any(f'"{name}"' in line for name in WRITERS):
+                    continue
+                try:
+                    o = json.loads(line)
+                    when = epoch(o.get("timestamp") or o["created_at"])
+                except (ValueError, KeyError):
+                    continue
+                committed |= bool(said) and abs(when - at) <= COMMIT_SLACK
+                content = (o.get("message") or {}).get("content")
+                blocks = [c for c in content if isinstance(c, dict)] if isinstance(content, list) else []
+                for c in blocks:
+                    command = str((c.get("input") or {}).get("command") or "")
+                    if c.get("id") and "commit" in command and when <= at:
+                        running[c["id"]] = title in command
+                    named = running.pop(c.get("tool_use_id"), None)
+                    committed |= named is not None and when >= at and (named or rev[:7] in line)
+                calls = [(c.get("name"), c.get("input") or {}) for c in blocks]
+                calls += [(c.get("name"), _decode_args(c.get("args"))) for c in o.get("tool_calls") or []]
+                for name, given in calls:
+                    target = given.get("file_path") or given.get("notebook_path") or given.get("Path")
+                    key = path_key(repo / str(target)) if name in WRITERS and target else None
+                    if key in windows and windows[key][1] < when <= windows[key][2]:
+                        wrote[windows[key][0]] = max(when, wrote.get(windows[key][0], 0))
+    return wrote, committed
+
+
+def cmd_commit(args):
+    """Phiên đã ghi các file của một commit, nhiều file đứng trước."""
+    repo = pathlib.Path(args.repo).resolve() if args.repo else project_dir()
+    at, title, windows = commit_windows(repo, args.rev)
+    if not windows:
+        print(f"{args.rev}: không có commit này ở {repo}, hay commit gộp không file nào")
+        return 1
+    since, rows = min(w[1] for w in windows.values()), []
+    # repo lồng trong dự án khác (submodule): phiên mở ở dự án ngoài, transcript nằm theo đường dẫn của nó
+    opened_at = [repo] if args.transcripts else [repo, *repo.parents]
+    for path in {p: 0 for at_dir in opened_at for p in transcript_files(args.transcripts, at_dir, 10 ** 6, args.harness)}:
+        if _safe_mtime(path) < since or not _can_read_file(path):
+            continue
+        wrote, committed = session_work(path, repo, args.rev, at, title, windows)
+        if wrote or committed:
+            rows.append((committed, len(wrote), session_id_of(path), wrote))
+    print(f"commit {args.rev} · {len(windows)} file")
+    for committed, count, sid, wrote in sorted(rows, key=lambda r: (r[0], r[1]), reverse=True):
+        last = f" · ghi lần cuối {datetime.datetime.fromtimestamp(max(wrote.values())):%Y-%m-%d %H:%M}" if wrote else ""
+        print(f"  {sid} · ghi {count}/{len(windows)} file{last}" + (" · chạy lệnh commit" if committed else ""))
+    unseen = len(windows) - len({f for row in rows for f in row[3]})
+    print(f"file không phiên nào ghi bằng công cụ: {unseen}" if rows else "không phiên nào trên máy này ghi file của commit")
+    return 0 if rows else 1
+
+
+def selftest_commit():
+    """Ca của commit; trả danh sách ca đỏ cho `cmd_selftest`."""
+    import contextlib
+    import io
+    import tempfile
+    fails = []
+    with tempfile.TemporaryDirectory() as td:
+        repo, logs = pathlib.Path(td).resolve() / "repo", pathlib.Path(td) / "logs"
+        repo.mkdir()
+        logs.mkdir()
+        stamp = lambda minute: f"2026-01-01T10:{minute:02d}:00Z"
+
+        def git(*args, minute=0):
+            env = {**os.environ, "GIT_COMMITTER_DATE": stamp(minute), "GIT_AUTHOR_DATE": stamp(minute)}
+            return subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
+                                   *args], check=True, capture_output=True, encoding="utf-8", env=env).stdout.strip()
+
+        git("init", "-q")
+        for minute, files in ((10, "ab"), (30, "abc")):
+            for name in files:
+                (repo / f"{name}.txt").write_text(f"{name}{minute}", encoding="utf-8")
+            git("add", "-A")
+            git("commit", "-q", "--no-verify", "-m", "tiêu đề", minute=minute)
+        rev = git("rev-parse", "HEAD")
+        write = lambda minute, name, tool="Edit": {"type": "assistant", "timestamp": stamp(minute), "message": {"content": [
+            {"type": "tool_use", "name": tool, "input": {"file_path": str(repo / f"{name}.txt")}}]}}
+        printed = lambda minute: {"type": "user", "timestamp": stamp(minute), "message": {"content": [
+            {"type": "tool_result", "content": f"[main {rev[:7]}] x"}]}}
+        def shell(command, start, end, result):   # một lệnh shell: lúc gọi, lúc có kết quả
+            return [{"type": "assistant", "timestamp": stamp(start), "message": {"content": [
+                        {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": command, "description": "commit"}}]}},
+                    {"type": "user", "timestamp": stamp(end), "message": {"content": [
+                        {"type": "tool_result", "tool_use_id": "t1", "content": result}]}}]
+        both = write(20, "a", "Read")   # một lượt vừa đọc file của commit vừa ghi file ngoài commit
+        both["message"]["content"] += write(20, "outside")["message"]["content"]
+        sessions = {"two-files": [write(20, "a"), write(21, "b", "Write"), write(40, "c")],
+                    "old-commit": [write(5, "a")], "after-commit": [write(35, "a"), printed(55)],
+                    "only-read": [both], "ran-commit": [printed(31)], "by-subagent": [write(9, "b")],
+                    "by-subagent/subagents/agent-1": [write(22, "b")],
+                    "quiet-hash": shell("python partial_commit.py commit -m @m.txt && git log -1 --oneline", 29, 31, f"{rev[:8]} x"),
+                    "quiet-title": shell("git -C repo commit -q -m 'tiêu đề'", 29, 31, ""),
+                    "other-commit": shell("git commit -q -F m.txt", 29, 31, "xong"),
+                    "later-commit": shell("git commit -q -m y && git log -3 --oneline", 32, 33, f"{rev[:8]} x"),
+                    "earlier-commit": shell("git commit -q -m 'tiêu đề'", 8, 11, ""),
+                    "only-log": shell("git log -1 --oneline", 29, 31, f"{rev[:8]} x"),
+                    "agy/.system_generated/logs/transcript": [{"step_index": 1, "type": "PLANNER_RESPONSE", "created_at": stamp(23),
+                                                               "tool_calls": [{"name": "write_file", "args": {
+                                                                   "Path": json.dumps(str(repo / "a.txt"))}}]}]}
+        for name, lines in sessions.items():
+            path = logs / f"{name}.jsonl"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("\n".join(json.dumps(line) for line in lines), encoding="utf-8")
+
+        def run(which):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = cmd_commit(argparse.Namespace(rev=which, repo=str(repo), transcripts=str(logs), harness="all"))
+            return code, out.getvalue().splitlines()
+
+        code, lines = run(rev[:8])
+        found = [line.split(" · ")[0].strip() for line in lines[1:-1]]
+        if code or sorted(found[:3]) != ["quiet-hash", "quiet-title", "ran-commit"] or found[3] != "two-files" \
+                or sorted(found[4:]) != ["agy", "by-subagent"]:
+            fails.append(f"commit: phiên và thứ tự {code} {lines}")
+        if not any(line.startswith("  two-files · ghi 2/3 file · ghi lần cuối ") for line in lines) or lines[-1][-1] != "1":
+            fails.append(f"commit: số file {lines}")
+        home = pathlib.Path(td) / "home"
+        kept = {k: os.environ.get(k) for k in ("HOME", "USERPROFILE")}
+        os.environ.update(HOME=str(home), USERPROFILE=str(home))
+        try:
+            outer = transcript_dir(repo.parent)
+            outer.mkdir(parents=True)
+            (outer / "outside.jsonl").write_text(json.dumps(write(20, "a")), encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = cmd_commit(argparse.Namespace(rev=rev, repo=str(repo), transcripts=None, harness="claude"))
+            if code or "outside · ghi 1/3 file" not in out.getvalue():
+                fails.append(f"commit: phiên mở ở thư mục cha của repo {code} {out.getvalue()}")
+        finally:
+            for k, v in kept.items():
+                os.environ.pop(k, None) if v is None else os.environ.update({k: v})
+        if run("0" * 8)[0] != 1:
+            fails.append("commit: hash không có phải trả mã 1")
+    return fails
+
+
 def cmd_selftest(args):
     """Tự kiểm bộ phân tích transcript Claude + Antigravity, AGENTS.md plan base, hook-log hỗn hợp và PermissionError."""
     import contextlib
@@ -1864,6 +2044,7 @@ def cmd_selftest(args):
 
     fails += selftest_background()
     fails += selftest_hook_time()
+    fails += selftest_commit()
     if fails:
         for f in fails:
             print("SAI:", f)
@@ -1899,10 +2080,16 @@ def main():
     p.add_argument("--width", type=int, default=160)
     p.add_argument("--show", help="số # trong bản tóm, cách bằng dấu phẩy: in trọn mục đó (lời, lệnh, script, kết quả)")
     p.add_argument("--with-subagents", action="store_true", help="Antigravity: tự quét kèm các subagent được gọi trong phiên")
+    p = sub.add_parser("commit")
+    p.add_argument("rev", metavar="hash")
+    p.add_argument("--repo", help="thư mục git chứa commit; mặc định dự án này")
+    p.add_argument("--transcripts")
+    p.add_argument("--harness", choices=("claude", "agy", "all"), default="all")
     sub.add_parser("selftest")
     args = ap.parse_args()
     return {"plan": cmd_plan, "sessions": cmd_sessions, "files": cmd_files, "split": cmd_split, "hooks": cmd_hooks,
             "background": cmd_background, "hook-time": cmd_hook_time, "digest": cmd_digest,
+            "commit": cmd_commit,
             "selftest": cmd_selftest}[args.cmd](args)
 
 
