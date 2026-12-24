@@ -229,6 +229,8 @@ namespace Horcrux.Tests
                 Add("off", "Off").SetEnabled(false);
                 Add("a", "Tab A");
                 Add("b", "Tab B");
+                win.rootVisualElement.Add(new Toggle("Pick"));
+                Assert.AreEqual("Save\nRow 1\nOff\nTab A\nTab B\nPick", WindowProbe.Texts(win));
 
                 WindowProbe.Click(win, "Save");
                 WindowProbe.Click(win, "Row");

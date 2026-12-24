@@ -22,6 +22,8 @@ if [ -n "${UNITY_CLI:-}" ]; then U="$UNITY_CLI"
 elif command -v unity >/dev/null 2>&1; then U="$(command -v unity)"
 else U="/c/Users/$USERNAME/AppData/Local/Unity/bin/unity.exe"; fi
 P="$(cygpath -w "${PROJECT_PATH:-$PWD}")"
+# Mọi lượt eval đi qua đây: lệnh của com.unity.pipeline đổi tên giữa các bản (1.0 bỏ `script eval_file`), sửa một chỗ.
+evalfile() { "$U" cmd --project-path "$P" --result-only script eval --file "$(cygpath -w "$1")" 2>&1; }
 SCRIPT="$1"; DEST="$2"; MARKER="${3:-__OUT__}"; TOKEN="${4:-playrun}"; TIMEOUT="${5:-240}"
 
 # DEVICES: một lần Play mỗi máy trên Simulator, gọi lại chính file này với PLAYRUN_DEVICE; xong trả view Play về như cũ.
@@ -38,7 +40,7 @@ if [ -n "${DEVICES:-}" ] && [ -z "${SIZES:-}" ]; then
   done
   restore="$(mktemp -d)"
   echo 'return Horcrux.Editor.Probe.SimulatorDevice.Restore();' > "$restore/restore.cs"
-  echo "play view: $("$U" cmd --project-path "$P" --result-only script eval_file --file "$(cygpath -w "$restore/restore.cs")" 2>&1 | head -c 200)"
+  echo "play view: $(evalfile "$restore/restore.cs" | head -c 200)"
   rm -rf "$restore"
   exit $status
 fi
@@ -54,7 +56,7 @@ if [ -n "${SIZES:-}" ]; then
   done
   restore="$(mktemp -d)"
   echo 'return Horcrux.Editor.Probe.GameViewSize.Restore();' > "$restore/restore.cs"
-  echo "game view: $("$U" cmd --project-path "$P" --result-only script eval_file --file "$(cygpath -w "$restore/restore.cs")" 2>&1 | head -c 200)"
+  echo "game view: $(evalfile "$restore/restore.cs" | head -c 200)"
   rm -rf "$restore"
   if [ -n "${DEVICES:-}" ]; then SIZES= bash "$0" "$@" || status=1; fi
   exit $status
@@ -112,22 +114,21 @@ sleep 2; waitready || exit 1
 # Đặt cỡ trước Play: game đọc cỡ màn lúc khởi động, đổi giữa Play thì layout tính theo màn cũ.
 if [ -n "$SIZE" ]; then
   echo "return Horcrux.Editor.Probe.GameViewSize.Set($SIZE_W, $SIZE_H);" > "$WORK/size.cs"
-  echo "game view: $("$U" cmd --project-path "$P" --result-only script eval_file --file "$(cygpath -w "$WORK/size.cs")" 2>&1 | head -c 200)"
+  echo "game view: $(evalfile "$WORK/size.cs" | head -c 200)"
 fi
 if [ -n "$DEVICE" ]; then
   echo "return Horcrux.Editor.Probe.SimulatorDevice.Set(\"$DEVICE\");" > "$WORK/device.cs"
   # chọn máy hỏng mà vẫn chạy thì đo nhầm máy đang chọn: dừng ở đây, in danh sách máy
-  picked="$("$U" cmd --project-path "$P" --result-only script eval_file --file "$(cygpath -w "$WORK/device.cs")" 2>&1)"
-  echo "$picked" | grep -q '"success": true' || { echo "không chọn được máy $DEVICE:"; echo "$picked" | grep -o 'Devices:[^"]*' | head -c 1500; echo; rm -rf "$WORK"; exit 1; }
-  echo "device: $(echo "$picked" | grep -o '"result": "[^"]*"' | head -c 300)"
+  picked="$(evalfile "$WORK/device.cs")" || { echo "không chọn được máy $DEVICE:"; echo "$picked" | grep -o 'Devices:[^"]*' | head -c 1500; echo; rm -rf "$WORK"; exit 1; }
+  echo "device: $(echo "$picked" | head -c 300)"
 fi
 if [ "${PLAY_FROM_BUILD_SCENE:-0}" = "1" ]; then
   echo 'return Horcrux.Editor.Probe.PlayFrom.Arm();' > "$WORK/arm.cs"
-  echo "start scene: $("$U" cmd --project-path "$P" --result-only script eval_file --file "$(cygpath -w "$WORK/arm.cs")" 2>&1 | head -c 200)"
+  echo "start scene: $(evalfile "$WORK/arm.cs" | head -c 200)"
 else
   # Editor mở scene trống (Untitled) mà không đặt PLAY_FROM_BUILD_SCENE=1 thì vào Play treo tới timeout: dừng ngay.
   echo 'var p = UnityEngine.SceneManagement.SceneManager.GetActiveScene().path; return string.IsNullOrEmpty(p) ? "UNTITLED" : p;' > "$WORK/scene.cs"
-  active_scene="$("$U" cmd --project-path "$P" --result-only script eval_file --file "$(cygpath -w "$WORK/scene.cs")" 2>&1)"
+  active_scene="$(evalfile "$WORK/scene.cs")"
   if echo "$active_scene" | grep -q '"UNTITLED"'; then
     echo "playrun: Editor đang mở scene trống (Untitled); mở scene khởi động hoặc thêm PLAY_FROM_BUILD_SCENE=1"
     rm -rf "$WORK"; exit 1
@@ -137,7 +138,7 @@ fi
 SNAP=""
 if [ "${KEEP_SAVE:-0}" != "1" ]; then
   echo "return Horcrux.Editor.Probe.PrefsSnapshot.Take(@\"$(cygpath -w "$WORK/prefs.json")\");" > "$WORK/take.cs"
-  took="$("$U" cmd --project-path "$P" --result-only script eval_file --file "$(cygpath -w "$WORK/take.cs")" 2>&1)"
+  took="$(evalfile "$WORK/take.cs")"
   if echo "$took" | grep -q 'prefs: chụp'; then SNAP="$WORK/prefs.json"; echo "$(echo "$took" | grep -o 'prefs: [^"]*')"
   else echo "không chụp được PlayerPrefs, lượt này giữ save nó để lại: $(echo "$took" | head -c 300)"; fi
 fi
@@ -146,7 +147,7 @@ restore_save() {
   [ -n "$SNAP" ] || return 0
   echo "return Horcrux.Editor.Probe.PrefsSnapshot.Restore(@\"$(cygpath -w "$SNAP")\");" > "$WORK/restore.cs"
   local restored
-  restored="$("$U" cmd --project-path "$P" --result-only script eval_file --file "$(cygpath -w "$WORK/restore.cs")" 2>&1 | grep -o 'prefs: [^"]*')"
+  restored="$(evalfile "$WORK/restore.cs" | grep -o 'prefs: [^"]*')"
   if [ -n "$restored" ]; then echo "$restored"
   else
     mkdir -p "$(dirname "$DEST")"; cp "$SNAP" "$DEST.prefs.json"
@@ -167,10 +168,10 @@ cli editor.playmode start
 sleep 4; waitready || exit 1
 started=0
 for i in $(seq 1 10); do
-  out=$("$U" cmd --project-path "$P" --result-only script eval_file --file "$(cygpath -w "$WORK/run.cs")" 2>&1)
+  out=$(evalfile "$WORK/run.cs")
   echo "$out" | grep -q "\"$TOKEN\"" && { started=1; break; }
-  # Lỗi compile thử lại không bao giờ qua: dừng ngay, in đủ lỗi.
-  echo "$out" | grep -q 'Compilation Failed' && { echo "$out"; break; }
+  # Lỗi compile, lệnh không có thì thử lại không bao giờ qua: dừng ngay, in đủ lỗi.
+  echo "$out" | grep -qE 'Compilation Failed|REMOTE_COMMAND_NOT_FOUND' && { echo "$out"; break; }
   echo "retry eval: $(echo "$out" | head -c 200)"; sleep 3; waitready
 done
 if [ $started -eq 1 ]; then

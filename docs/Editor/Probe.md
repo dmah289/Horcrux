@@ -56,7 +56,7 @@ kiểm tĩnh trước: `PrefabDump` không cần vào Play.
 script .cs của agent (chứa __OUT__ đúng một lần, dòng cuối return "playrun";)
    │  playrun.sh: thay __OUT__ bằng đường dẫn file tạm kiểu Windows → run.cs
    ▼
-Unity CLI: set_run_in_background, set_auto_tick → playmode stop → PrefsSnapshot.Take → start → script eval_file run.cs (thử lại tới 10 lần)
+Unity CLI: set_run_in_background, set_auto_tick → playmode stop → PrefsSnapshot.Take → start → script eval --file run.cs (thử lại tới 10 lần)
    │
    ▼  thân eval
 PlayProbe.Run(outPath, async (sb, ct) => { vào trạng thái; đo; sb.Append(kết quả) })
@@ -105,6 +105,7 @@ playrun.sh: thấy .done → nhớ cursor console → playmode stop → PrefsSna
 | `FrameSheet.Save(string pngPath, int columns)` · `Count` · `Dispose()` | ghép lưới: ảnh 0 trên trái, đi theo hàng, khe 4 px xám; `Dispose` huỷ texture đã chụp |
 | `FrameSheet.Shrink(...)` · `Compose(...)` | static, dùng khi ghép từ texture có sẵn; texture trả về do người gọi huỷ |
 | `WindowShot.Save(EditorWindow window, string pngPath, bool settleTransitions = true)` · `SaveDarkLight(window, darkPng, lightPng, settleTransitions = true)` | chụp một cửa sổ Editor (cả thanh tab) ra PNG, trả `rộng×cao`; không cần Play, đúng cả khi Unity bị che hay không focus. Mặc định tắt tạm `transition-duration` trên toàn `hierarchy` của UI Toolkit để không bắt màu cũ ở t=0 rồi trả lại inline style gốc. `SaveDarkLight` chụp cả hai skin `.hx-dark`/`.hx-light` của `HorcruxTheme` và trả đúng skin ban đầu trong `finally`. Cửa sổ nằm sau tab khác thì ném `InvalidOperationException`: gọi `Show()` hay `Focus()` trước |
+| `WindowProbe.Texts(EditorWindow window)` | mọi chữ đang hiện của cửa sổ UI Toolkit (nhãn, nút, ô tích, ô nhập), mỗi chữ một dòng: soát danh sách, thông báo mà không chụp ảnh. Phần tử bị ẩn không ra |
 | `WindowProbe.Click(EditorWindow window, string text)` · `Click(Button button)` | bấm nút UI Toolkit của một cửa sổ Editor không cần focus: nút đang hiện duy nhất có chữ (kể cả `Label` con) bắt đầu bằng `text`. Không có, trùng nhiều nút, nút đang tắt thì ném `InvalidOperationException`; hai ca đầu kèm chữ mọi nút đang hiện. Xem, chụp trên một bản mở thêm (`ScriptableObject.CreateInstance(type)` rồi `Show()`), đóng khi xong, để không đổi cửa sổ developer đang mở |
 | `WindowBench.Measure(EditorWindow window, int repaints = 50, int warmup = 5)` | đo GC (`BytesPerRepaint`, `AllocsPerRepaint`) và `MsPerRepaint` của một `EditorWindow` qua `GUIView.RepaintImmediately` (delegate không cấp phát) + `ProfilerRecorder`, kèm mẫu đối chứng 64 B (`ControlBytes`, `ControlAllocs`). Cửa sổ bị tab khác che hoặc đối chứng trả 0 thì ném `InvalidOperationException` |
 | `FrameRecorder.RecordAsync(string directory, int frameCount, Action begin, CancellationToken ct)` | khoá `Time.captureFramerate` = `FrameRecorder.Framerate` (30), gọi `begin`, chụp `frameCount` frame liền cỡ đủ Game view ra `<directory>/f_0000.png…` (frame 0 là frame `begin` chạy), trả `captureFramerate` về giá trị cũ ở mọi đường ra. Xoá `f_####.png` cũ trong thư mục trước khi ghi. Trả đường dẫn mẫu `…/f_%04d.png` cho `video_demo.py` (`docs/Editor/VideoDemo.md`). `directory` tuyệt đối, ngoài thư mục tạm của `playrun.sh` |
@@ -189,7 +190,8 @@ là inset trên. Kiểm file: chạy probe trên máy mới, ảnh chụp Simula
 
 ## Hợp đồng script
 
-Script là **thân một hàm** do `eval_file` biên dịch: không có `using`, mọi type viết đủ namespace.
+Script là một file C# do `script eval --file` biên dịch: `using` đặt đầu file, còn lại là thân hàm. Type trong ví dụ viết đủ
+namespace để chép vào script nào cũng chạy.
 
 ```csharp
 var outPath = @"__OUT__";
@@ -232,7 +234,7 @@ header/txt_title on p=20,-105,0 s=1,1,1 r=0 | rt a=20,8 sd=660,130 anc=0.5,0.5-0
 
 | # | Việc | Thiếu thì |
 |---|---|---|
-| 1 | Unity Editor mở project; Unity CLI và package `com.unity.pipeline` đã cài; `unity status --project-path <project>` báo `ready` | runner báo `pipeline not ready` |
+| 1 | Unity Editor mở project; Unity CLI và package `com.unity.pipeline` từ 1.0 đã cài (đo ở 1.0.1; bản trước chưa thử); `unity status --project-path <project>` báo `ready` | runner báo `pipeline not ready` |
 | 2 | Không có lỗi compile trong project | Editor vào Safe Mode, pipeline không nạp |
 | 3 | Scene khởi động của game đang mở, hoặc chạy với `PLAY_FROM_BUILD_SCENE=1`, nếu script vào level qua menu | script chờ mãi, runner báo timeout |
 | 4 | Game view giữ một độ phân giải cho mọi lần đo so với nhau, và cho mọi `crop` của `FrameSheet`: chạy với `SIZES` hay `DEVICES`, hoặc script gọi `GameViewSize.Set`, `SimulatorDevice.Set` trước khi đo | toạ độ, vùng cắt lệch |

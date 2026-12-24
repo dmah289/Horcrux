@@ -12,7 +12,7 @@ và cùng bố cục ban đầu cho ra file khớp 0 chênh; refactor giữ chuy
 | Người dùng | agent, khi refactor tween, trình diễn mà phải giữ nguyên; developer đọc kết quả diff |
 | Ranh giới | Horcrux giữ lõi quay, định dạng file, công cụ so và tóm tắt; runner là `playrun.sh` của Horcrux Probe (`docs/Editor/Probe.md`). Dự án giữ **một file kịch bản**: ghi entity nào, gõ gì ở frame nào; vào level qua đường tắt Editor của dự án |
 | Chỗ đặt | C# ở `Editor/FeelTrace/` (assembly `com.horcrux.editor`). Python, shell ở `Editor/FeelTrace/Tools~/`: thư mục đuôi `~` Unity không import, không sinh `.meta`, không vào build |
-| Chạy thế nào | Unity CLI vào Play, `script eval_file` chạy kịch bản; kịch bản gọi lõi đã compile sẵn. Đổi kịch bản không cần domain reload |
+| Chạy thế nào | Unity CLI vào Play, `script eval --file` chạy kịch bản; kịch bản gọi lõi đã compile sẵn. Đổi kịch bản không cần domain reload |
 
 **Cố ý KHÔNG làm**
 
@@ -41,7 +41,7 @@ và cùng bố cục ban đầu cho ra file khớp 0 chênh; refactor giữ chuy
 kịch bản .cs của dự án (chứa __TRACE_OUT__ đúng một lần)
    │  feeltrace.sh → playrun.sh <kịch bản> <runs>/<tên>.txt __TRACE_OUT__ feeltrace: thay dấu bằng đường dẫn file tạm → run.cs
    ▼
-Unity CLI: Run In Background, auto-tick → playmode stop → start → script eval_file run.cs   (thử lại tới 10 lần tới khi eval trả "feeltrace")
+Unity CLI: Run In Background, auto-tick → playmode stop → start → script eval --file run.cs   (thử lại tới 10 lần tới khi eval trả "feeltrace")
    │
    ▼  thân eval (kịch bản)
 Boot async: vào level (bấm menu, seed Random…) → dựng FeelTraceRecorder → recorder.Start(isReady, minIdleFrames, Record, Act)
@@ -111,7 +111,7 @@ F1 …
 
 ## Hợp đồng kịch bản
 
-Kịch bản là **thân của một hàm** do `eval_file` biên dịch: không có `using`, mọi type viết đủ namespace; local function và
+Kịch bản là **thân của một hàm** do `script eval --file` biên dịch: `using` đặt đầu file hoặc viết đủ namespace; local function và
 `async UniTaskVoid` dùng được.
 
 1. Chứa chuỗi `__TRACE_OUT__` **đúng một lần** — kể cả trong comment — ở dòng `var outPath = @"__TRACE_OUT__";`.
