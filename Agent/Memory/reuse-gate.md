@@ -24,3 +24,7 @@
 `2026-12` · vấp 1 · đã đo · đúng với Windows PowerShell 5.1
 **Thấy:** khảo sát tìm chuỗi bằng `Select-String -Path "dir/**/*.cs"` chỉ trả kết quả ở độ sâu 1, bỏ lọt file đúng ở độ sâu 2+ mà không báo lỗi. **Vì:** PowerShell 5.1 không có globstar `**`; nó mở rộng `**` như `*` một tầng thư mục.
 **Làm:** duyệt đệ quy bằng `Get-ChildItem -Path <thư mục> -Recurse -Filter "*.cs" | Select-String -Pattern <mẫu>` trước khi kết luận chưa có.
+
+### Hai kho ở hai repo cùng giữ một loại tri thức, mỗi lần đổi phải sửa cả hai
+`2026-12` · vấp 1 · đã đo · đúng với hai hệ khác repo mà một bên đọc, trích hay trỏ vào bên kia
+**Thấy:** bên đọc chép nguyên văn câu của bên kia rồi dựng phép kiểm đỏ khi lệch, giữ selftest "hợp đồng đọc" trên kho thật của bên kia, trỏ sang bằng tiêu đề khối, soi lại tên vai trò và tên nhóm; hơn 40 file của bên đọc nhắc tới bên kia. Developer: *"mất công phải đồng bộ với nhau mà đây là điều tối kỵ, không nên làm cho các hệ thống"*. **Vì:** lúc thiết kế chọn "một bộ đọc, hai chỗ ghi" để khỏi dời tri thức; giá đồng bộ trả ở mọi lần đổi sau. **Làm:** phép kiểm canh hai bản khớp nhau là dấu hiệu đang có hai bản. Ở Thiết kế hỏi *kho nào giữ loại tri thức này*, chọn một, dời phần kia vào rồi xoá; không dựng bộ đọc chung hay phép kiểm khớp để giữ cả hai. Hai bản code buộc khớp ở runtime là ca khác (`horcrux.md` › Phân xử NT6 × NT2).
