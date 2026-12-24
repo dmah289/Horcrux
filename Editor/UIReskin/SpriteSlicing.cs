@@ -108,6 +108,56 @@ namespace Horcrux.Editor.UIReskin
             importer.SaveAndReimport();
             return target.name + ": " + Border(old) + " -> " + Border(border);
         }
+
+        /// <summary>
+        /// Kéo rect của một mảnh (thường sau khi thay đè PNG của sprite Multiple bằng ảnh cỡ khác, giữ nguyên fileID trên prefab)
+        /// về trọn texture đã import, kèm đặt border nếu truyền. <paramref name="spriteName"/> null chỉ khi texture có đúng một mảnh.
+        /// </summary>
+        public static string FitRectToTexture(string texturePath, Vector4? border = null, string spriteName = null)
+        {
+            var importer = (TextureImporter)AssetImporter.GetAtPath(texturePath);
+            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(texturePath);
+            if (tex == null)
+                throw new ArgumentException("không đọc được texture " + texturePath);
+
+            var factories = new SpriteDataProviderFactories();
+            factories.Init();
+            var provider = factories.GetSpriteEditorDataProviderFromObject(importer);
+            provider.InitSpriteEditorDataProvider();
+            var rects = provider.GetSpriteRects();
+
+            SpriteRect target = null;
+            var names = "";
+            foreach (var r in rects)
+            {
+                names += " " + r.name;
+                if (spriteName == null ? rects.Length == 1 : r.name == spriteName)
+                    target = r;
+            }
+            if (target == null)
+                throw new ArgumentException(texturePath + ": chọn mảnh theo tên trong" + names);
+
+            var oldRect = target.rect;
+            var oldBorder = target.border;
+            var newRect = new Rect(0, 0, tex.width, tex.height);
+            var newBorder = border ?? oldBorder;
+            if (oldRect == newRect && oldBorder == newBorder)
+                return $"{target.name}: rect {Rect(oldRect)} border {Border(oldBorder)} (giữ)";
+
+            target.rect = newRect;
+            target.border = newBorder;
+            provider.SetSpriteRects(rects);
+            provider.Apply();
+            if (newBorder != Vector4.zero)
+            {
+                var settings = new TextureImporterSettings();
+                importer.ReadTextureSettings(settings);
+                settings.spriteMeshType = SpriteMeshType.FullRect;
+                importer.SetTextureSettings(settings);
+            }
+            importer.SaveAndReimport();
+            return $"{target.name}: rect {Rect(oldRect)} -> {Rect(newRect)}, border {Border(oldBorder)} -> {Border(newBorder)}";
+        }
 #endif
 
         private static string Rect(Rect r) => $"{r.x:0},{r.y:0} {r.width:0}x{r.height:0}";

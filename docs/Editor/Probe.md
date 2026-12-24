@@ -123,7 +123,7 @@ python -X utf8 -I "Assets/Horcrux/Editor/CompileCheck/Tools~/run_bash.py" "Asset
 | `timeout` | `240` | giây chờ cờ `.done`; hết giờ thì thoát Play, báo `timeout`, giữ thư mục tạm |
 
 Chạy từ gốc project hoặc đặt `PROJECT_PATH`; `UNITY_CLI` đổi đường dẫn `unity.exe`; `PLAY_FROM_BUILD_SCENE=1` vào Play từ scene đầu Build
-Settings qua `PlayFrom.Arm`. Mã thoát khác 0 khi script lỗi compile (in đủ
+Settings qua `PlayFrom.Arm` (bỏ cờ này khi Editor đang mở scene trống `Untitled` thì script dừng ngay với thông báo thay vì vào Play treo tới timeout). Mã thoát khác 0 khi script lỗi compile (in đủ
 lỗi, dừng ngay), không chạy, hay timeout.
 
 Mặc định runner chụp PlayerPrefs trước Play và trả sau khi thoát Play, in dòng `prefs: …` của `PrefsSnapshot`; `KEEP_SAVE=1` giữ

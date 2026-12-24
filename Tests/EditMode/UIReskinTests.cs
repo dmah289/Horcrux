@@ -161,6 +161,36 @@ namespace Horcrux.Tests
         }
 
         [Test]
+        public void FitRectToTexture_ResizesMultipleSliceAfterPngDimensionChange()
+        {
+            var texture = ImportSprite("resize_multi.png", 32, 48);
+            var importer = (TextureImporter)AssetImporter.GetAtPath(texture);
+            importer.spriteImportMode = SpriteImportMode.Multiple;
+            // Dựng một mảnh Multiple cỡ cũ 32x48 qua SerializedObject để assembly test không phải tham chiếu 2D Sprite Editor.
+            var so = new SerializedObject(importer);
+            var sprites = so.FindProperty("m_SpriteSheet.m_Sprites");
+            sprites.arraySize = 1;
+            var elem = sprites.GetArrayElementAtIndex(0);
+            elem.FindPropertyRelative("m_Name").stringValue = "resize_multi_0";
+            elem.FindPropertyRelative("m_Rect").rectValue = new Rect(0, 0, 32, 48);
+            elem.FindPropertyRelative("m_Pivot").vector2Value = new Vector2(0.5f, 0.5f);
+            elem.FindPropertyRelative("m_SpriteID").stringValue = System.Guid.NewGuid().ToString("N");
+            so.ApplyModifiedPropertiesWithoutUndo();
+            importer.SaveAndReimport();
+
+            // Thay đè PNG bằng ảnh cỡ mới 64x40: mảnh cũ vẫn giữ rect 32x48 tới khi gọi FitRectToTexture.
+            File.Copy(WritePng("resize_multi_new.png", 64, 40, (_, _) => Color.cyan), texture, overwrite: true);
+            AssetDatabase.ImportAsset(texture, ImportAssetOptions.ForceUpdate);
+
+            var msg = SpriteSlicing.FitRectToTexture(texture, new Vector4(10, 0, 10, 12));
+            StringAssert.Contains("rect 0,0 32x48 -> 0,0 64x40", msg);
+            var slice = SpriteSlicing.LargestSlice(texture);
+            Assert.AreEqual("resize_multi_0", slice.name);
+            Assert.AreEqual(new Rect(0, 0, 64, 40), slice.rect);
+            Assert.AreEqual(new Vector4(10, 0, 10, 12), slice.border);
+        }
+
+        [Test]
         public void TmpSpriteAsset_HasFaceInfoMetricsAndVersion()
         {
             if (Shader.Find("TextMeshPro/Sprite") == null)
