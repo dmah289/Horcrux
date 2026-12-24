@@ -6,6 +6,7 @@
     python -X utf8 -I repo_audit.py vocab --words <words.json> --repo <dir>
     python -X utf8 -I repo_audit.py dupes --repo <dir> [--repo <dir> ...] [--glob <glob>] [--skip <glob>]
                                     [--extra <file.jsonl>:<trường>[,<trường>]] [--threshold 0.5]
+    python -X utf8 -I repo_audit.py dupes --py --repo <dir> [--repo <dir> ...] [--skip <glob>] [--min-shingles 25]
     python -X utf8 -I repo_audit.py pages <trang.html | thư mục> ...
     python -X utf8 -I repo_audit.py selftest
 
@@ -17,6 +18,8 @@ Mã thoát 1 khi có lỗi, dòng cuối `trang: n · lỗi: k`.
 có tỉ lệ bộ ba từ chung trên đơn vị ngắn hơn ≥ ngưỡng — ứng viên "một điều viết hai nơi" để người dọn phân xử. `--extra`
 thêm mỗi hàng JSONL làm một đơn vị (ví dụ câu của một phép kiểm) và chỉ in cặp chạm hàng đó: luật đã có máy canh mà vẫn
 được viết lại bằng lời. So theo chữ: hai bản khác ngôn ngữ hay viết lại hẳn ý thì không thấy.
+`--py` cùng cách chấm, đơn vị là câu lệnh ghép và dict literal của file Python, token lấy từ AST — ứng viên đoạn code
+chép sang chỗ khác.
 
 `inventory` ghi TSV, mỗi dòng một mục: mọi file trong git của từng `--repo` (bỏ `.meta`), và mọi thư mục ngoài git tới
 sâu 3 dưới mỗi `--outside`. Cột `readers` là số file văn bản của mọi repo đã cho nhắc tới mục đó: đường dẫn hay tên
@@ -33,8 +36,11 @@ dẫn không soát — ảnh, dữ liệu ngoài] · `allow` [{"path": glob, "wo
 lý do}]: miễn từng chỗ, có lý do. Glob theo `fnmatch`, `*` khớp cả `/`.
 """
 import argparse
+import ast
+import contextlib
 import fnmatch
 import html
+import io
 import json
 import os
 import re
@@ -43,6 +49,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import warnings
 
 TEXT_MAX = 4 * 1024 * 1024  # file văn bản lớn hơn thì coi là dữ liệu, không đọc
 FILE_TOKEN = re.compile(r"[\w~.\-/]*[\w\-]\.(?:py|md|jsonl|json|cs|js|html|txt|png|jpg|jpeg|webp|asmdef|toml|ya?ml|tsv|csv|gif|mp4|uss|uxml|shader)\b")
@@ -352,9 +359,122 @@ def md_units(text):
     return units
 
 
+def grams(toks, size=SHINGLE):
+    return {" ".join(toks[i:i + size]) for i in range(len(toks) - size + 1)}
+
+
 def shingles(text):
-    toks = WORD.findall(text.lower())
-    return {" ".join(toks[i:i + SHINGLE]) for i in range(len(toks) - SHINGLE + 1)}
+    return grams(WORD.findall(text.lower()))
+
+
+# `--py`: đơn vị là câu lệnh ghép và dict literal của file Python, token lấy từ AST; chấm điểm chung với văn xuôi
+PY_UNITS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.For, ast.AsyncFor, ast.While, ast.With, ast.AsyncWith, ast.Try,
+            ast.If)
+PY_SHINGLE = 3
+PY_DICT_KEYS = 4  # dict ít khoá hơn là chữ khuôn
+PY_STR_MAX = 20  # chuỗi dài hơn là câu báo: thành một token, đổi lời không che đoạn chép
+
+
+def py_bound(node):
+    """Tên được gán trong đơn vị (đích gán, for, with, comprehension, tham số, tên hàm lồng)."""
+    bound = set()
+    for n in ast.walk(node):
+        if isinstance(n, ast.Name) and not isinstance(n.ctx, ast.Load):
+            bound.add(n.id)
+        elif isinstance(n, ast.arg):
+            bound.add(n.arg)
+        elif isinstance(n, ast.ExceptHandler) and n.name:
+            bound.add(n.name)
+        elif n is not node and isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            bound.add(n.name)
+    return bound
+
+
+def py_tokens(roots, bound):
+    """Đi thẳng AST: tên loại node; tên ngoài đơn vị giữ nguyên, tên gán trong đơn vị thành v0, v1… theo thứ tự gặp."""
+    toks, seen = [], {}
+
+    def name(n):
+        return f"v{seen.setdefault(n, len(seen))}" if n in bound else n
+
+    def walk(node):
+        if isinstance(node, ast.expr_context):
+            return
+        toks.append(type(node).__name__)
+        if isinstance(node, ast.JoinedStr):  # chữ của f-string bỏ, chỉ giữ biểu thức chèn
+            for v in node.values:
+                if isinstance(v, ast.FormattedValue):
+                    walk(v)
+            return
+        if isinstance(node, ast.Name):
+            toks.append(name(node.id))
+        elif isinstance(node, ast.arg):
+            toks.append(name(node.arg))
+        elif isinstance(node, ast.Attribute):
+            toks.append(node.attr)
+        elif isinstance(node, ast.keyword) and node.arg:
+            toks.append(node.arg)
+        elif isinstance(node, ast.alias):
+            toks.append(node.name)
+        elif isinstance(node, (ast.ExceptHandler, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name:
+            toks.append(name(node.name))
+        elif isinstance(node, ast.Constant):
+            v = node.value
+            toks.append("STR" if isinstance(v, (str, bytes)) and len(v) > PY_STR_MAX else repr(v))
+        for child in ast.iter_child_nodes(node):
+            walk(child)
+
+    for root in roots:
+        walk(root)
+    return toks
+
+
+def py_units(source):
+    """[(dòng đầu, dòng cuối, token)]: câu lệnh ghép (hàm chỉ lấy thân, bỏ docstring) và dict từ `PY_DICT_KEYS` khoá."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        tree = ast.parse(source.lstrip("\ufeff"))
+    units = []
+    for node in ast.walk(tree):
+        if isinstance(node, PY_UNITS):
+            roots = [node]
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                roots = node.body[1:] if ast.get_docstring(node) is not None else node.body
+        elif isinstance(node, ast.Dict) and len(node.keys) >= PY_DICT_KEYS:
+            roots = [node]
+        else:
+            continue
+        units.append((node.lineno, node.end_lineno, py_tokens(roots, py_bound(node))))
+    return units
+
+
+def inside(a, b):
+    """Đơn vị a = (file, đầu, cuối) nằm trong b (kể cả trùng dải)."""
+    return a[0] == b[0] and b[1] <= a[1] and a[2] <= b[2]
+
+
+def outer_pairs(pairs, spans):
+    """Bỏ cặp một đơn vị với chính tổ tiên hay con cháu của nó, và cặp đã nằm gọn trong một cặp bao ngoài. Hai cặp
+    trùng dải dòng ở cả hai vế (câu lệnh một dòng và dict trong nó) là một cặp: giữ cặp gặp trước, không để chúng
+    loại lẫn nhau."""
+    kept, taken = [], set()
+    for p in pairs:
+        a, b = spans[p[1]], spans[p[2]]
+        if inside(a, b) or inside(b, a) or frozenset((a, b)) in taken:
+            continue
+        taken.add(frozenset((a, b)))
+        kept.append(p)
+    pairs, by_files = kept, {}
+    for p in pairs:
+        by_files.setdefault(frozenset((spans[p[1]][0], spans[p[2]][0])), []).append(p)
+
+    def implied(p):
+        a, b = spans[p[1]], spans[p[2]]
+        return any(q is not p and (inside(a, spans[q[1]]) and inside(b, spans[q[2]])
+                                   or inside(a, spans[q[2]]) and inside(b, spans[q[1]]))
+                   for q in by_files[frozenset((a[0], b[0]))])
+
+    return [p for p in pairs if not implied(p)]
 
 
 def json_field(row, path):
@@ -391,7 +511,8 @@ def dupe_pairs(units, threshold, min_shared, common):
 
 
 def cmd_dupes(args):
-    units = []  # (nhãn, chữ, bộ ba)
+    units, spans = [], []  # (nhãn, chữ, bộ ba) · `--py`: (file, dòng đầu, dòng cuối) cùng chỉ số
+    py = getattr(args, "py", False)
     for repo in args.repo:
         name = os.path.basename(os.path.abspath(repo))
         for rel in tracked(repo):
@@ -399,6 +520,19 @@ def cmd_dupes(args):
                 continue
             text = read_text(os.path.join(repo, rel))
             if text is None:
+                continue
+            if py:
+                try:
+                    found = py_units(text)
+                except (SyntaxError, ValueError, RecursionError) as e:
+                    print(f"không parse được, bỏ: {name}/{rel}: {e}", file=sys.stderr)
+                    continue
+                lines = text.split("\n")
+                for first, last, toks in found:
+                    sh = grams(toks, PY_SHINGLE)
+                    if len(sh) >= args.min_shingles:
+                        units.append((f"{name}/{rel}:{first}-{last}", lines[first - 1].strip(), sh))
+                        spans.append((f"{name}/{rel}", first, last))
                 continue
             for n, para in md_units(text):
                 sh = shingles(para)
@@ -420,6 +554,8 @@ def cmd_dupes(args):
     pairs = dupe_pairs(units, args.threshold, args.min_shared, args.common)
     if args.extra:
         pairs = [p for p in pairs if (p[1] >= n_doc) != (p[2] >= n_doc)]
+    if py:
+        pairs = outer_pairs(pairs, spans)
     for score, i, j, c in pairs[:args.limit]:
         print(f"{score:.2f} ({c})  {units[i][0]}  ~  {units[j][0]}")
         print(f"    {units[i][1][:140]}")
@@ -544,11 +680,7 @@ def selftest_dupes(tmp):
     }
     for i in range(14):  # chữ khuôn nằm ở hơn `common` file thì không thành cặp
         files[f"x{i}.md"] = f"{boiler}\n"
-    for rel, text in files.items():
-        with open(_mk(repo, rel), "w", encoding="utf-8") as f:
-            f.write(text)
-    for cmd in (["init", "-q"], ["add", "."], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"]):
-        subprocess.run(["git", "-C", repo, *cmd], check=True, capture_output=True)
+    _git_repo(repo, files)
     rows = os.path.join(tmp, "rows.jsonl")
     with open(rows, "w", encoding="utf-8") as f:
         f.write(json.dumps({"id": "r1", "says": rule}) + "\n" + json.dumps({"id": "r2", "says": "câu không ai viết lại ở đâu cả trong mọi file của kho này đâu"}) + "\n")
@@ -574,10 +706,107 @@ def selftest_dupes(tmp):
     return bad
 
 
-def _mk(repo, rel):
-    p = os.path.join(repo, rel)
-    os.makedirs(os.path.dirname(p), exist_ok=True)
-    return p
+def selftest_dupes_py(tmp):
+    """Hàm chép sang file khác, đổi mọi tên cục bộ và lời một câu báo, ra đúng một cặp; hàm khác hẳn, vòng lặp nằm
+    trong chính hàm đó và file hỏng cú pháp thì không. Hai dict cùng bộ khoá ở hai file ra một cặp."""
+    repo = os.path.join(tmp, "p")
+    files = {
+        "a.py": '''import os
+import shutil
+
+
+def copy_files(files, folder, log):
+    """Chép file vào thư mục đích."""
+    os.makedirs(folder, exist_ok=True)
+    rows = []
+    for index, path in enumerate(files, 1):
+        target = os.path.join(folder, f"item-{index}{os.path.splitext(path)[1].lower()}")
+        shutil.copy2(path, target)
+        log.info("đã chép xong một file vào thư mục đích")
+        rows.append((index, target, os.path.getsize(target)))
+    return rows
+''',
+        "b.py": '''import os
+import shutil
+
+
+def stash(sources, out_dir, sink):
+    """Cất file."""
+    os.makedirs(out_dir, exist_ok=True)
+    done = []
+    for k, src in enumerate(sources, 1):
+        dst = os.path.join(out_dir, f"item-{k}{os.path.splitext(src)[1].lower()}")
+        shutil.copy2(src, dst)
+        sink.info("file này đã nằm ở chỗ mới, xong phần chép")
+        done.append((k, dst, os.path.getsize(dst)))
+    return done
+
+
+def total(table):
+    best = None
+    for key, value in sorted(table.items()):
+        if value > 10 and key.startswith("x"):
+            best = max(best or 0, value)
+        elif not value:
+            raise ValueError("bảng có ô rỗng")
+    while best and best % 2:
+        best //= 2
+    return {"best": best, "size": len(table)}
+''',
+        "c.py": "def broken(:\n    pass\n",
+        "line1.py": '''if item.ready and item.size > 3: rows.append({"path": item.path, "origin": "scan", "kind": "file", "unit": item.unit, "at": clock.now(), "size": len(item.data), "source": item.path, "level": item.level + 1})
+''',
+        "line2.py": '''import os
+
+
+if item.ready and item.size > 3: rows.append({"path": item.path, "origin": "scan", "kind": "file", "unit": item.unit, "at": clock.now(), "size": len(item.data), "source": item.path, "level": item.level + 1})
+''',
+        "rows1.py": '''ROW = {"path": item.path, "origin": "scan", "kind": "file", "unit": item.unit, "at": clock.now(),
+       "size": len(item.data), "source": item.path}
+''',
+        "rows2.py": '''TABLE = []
+
+TABLE.insert(0, {"path": item.path, "origin": "scan", "kind": "file", "unit": item.group, "at": clock.now(),
+                 "size": len(item.blob), "source": item.path})
+''',
+    }
+    _git_repo(repo, files)
+
+    def run(glob):
+        ns = argparse.Namespace(repo=[repo], glob=glob, skip=[], extra=[], py=True, limit=50, **DUPE_DEFAULTS[True])
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            cmd_dupes(ns)
+        found = [l for l in out.getvalue().splitlines() if "  ~  " in l]
+        run.scores = [l.split(" ", 1)[0] for l in found]
+        return [l.split("  ", 1)[1] for l in found], err.getvalue()
+
+    bad = []
+    pairs, err = run(["?.py"])
+    if pairs != ["p/a.py:5-14  ~  p/b.py:5-14"]:
+        bad.append(f"dupes --py: cần đúng một cặp hàm a.py:5-14 ~ b.py:5-14, được {pairs}")
+    if run.scores != ["1.00"]:  # chỉ khác tên cục bộ, docstring và lời câu báo: token phải trùng hết
+        bad.append(f"dupes --py: bản chép đổi tên cục bộ, docstring, lời câu báo phải chấm 1.00, được {run.scores}")
+    if "p/c.py" not in err:
+        bad.append(f"dupes --py: file hỏng cú pháp không được nêu ở stderr: {err!r}")
+    pairs, _ = run(["rows*.py"])
+    if pairs != ["p/rows1.py:1-2  ~  p/rows2.py:3-4"]:
+        bad.append(f"dupes --py: cần đúng một cặp dict rows1.py:1-2 ~ rows2.py:3-4, được {pairs}")
+    pairs, _ = run(["line*.py"])
+    if pairs != ["p/line1.py:1-1  ~  p/line2.py:4-4"]:
+        bad.append(f"dupes --py: câu lệnh một dòng chép nguyên cần đúng một cặp line1.py:1-1 ~ line2.py:4-4, được {pairs}")
+    return bad
+
+
+def _git_repo(repo, files):
+    """Repo git tạm đã commit các file {đường dẫn: chữ}."""
+    for rel, text in files.items():
+        p = os.path.join(repo, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(text)
+    for cmd in (["init", "-q"], ["add", "."], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"]):
+        subprocess.run(["git", "-C", repo, *cmd], check=True, capture_output=True)
 
 
 def selftest():
@@ -595,13 +824,7 @@ def selftest():
             "Data/x/one.json": "{}\n",
             "notes.md": "sau đợt restructure\nrestructure được miễn ở đây\n",
         }
-        for rel, text in files.items():
-            p = os.path.join(repo, rel)
-            os.makedirs(os.path.dirname(p), exist_ok=True)
-            with open(p, "w", encoding="utf-8") as f:
-                f.write(text)
-        for cmd in (["init", "-q"], ["add", "."], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"]):
-            subprocess.run(["git", "-C", repo, *cmd], check=True, capture_output=True)
+        _git_repo(repo, files)
         words = os.path.join(tmp, "w.json")
         spec = {"words": {"restructure": {"re": r"\brestructure\b", "why": "t"}},
                 "allow": [{"path": "notes.md", "word": "restructure", "line": "được miễn", "why": "t"},
@@ -645,6 +868,7 @@ def selftest():
         if code != 0:
             bad.append("vocab: đối chứng sạch vẫn đỏ")
         bad += selftest_dupes(tmp)
+        bad += selftest_dupes_py(tmp)
         bad += selftest_pages()
         for b in bad:
             print("ĐỎ", b)
@@ -652,6 +876,11 @@ def selftest():
         return 1 if bad else 0
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+DUPE_DEFAULTS = {False: {"threshold": 0.5, "min_shared": 6, "min_shingles": 8, "common": 12},
+                 # --py: một đoạn code được đếm ở cả đơn vị bao nó (hàm, vòng lặp, if…) nên trần chữ khuôn cao hơn
+                 True: {"threshold": 0.55, "min_shared": 6, "min_shingles": 25, "common": 40}}
 
 
 def main():
@@ -666,13 +895,12 @@ def main():
         p.add_argument("--out")
     p = sub.add_parser("dupes")
     p.add_argument("--repo", action="append", required=True)
-    p.add_argument("--glob", action="append", default=None, help="file soát, mặc định *.md")
+    p.add_argument("--py", action="store_true", help="soát khối code Python gần giống thay cho đoạn văn")
+    p.add_argument("--glob", action="append", default=None, help="file soát, mặc định *.md (--py: *.py)")
     p.add_argument("--skip", action="append", default=[])
     p.add_argument("--extra", action="append", default=[], help="<file.jsonl>:<trường>[,<trường>] — chỉ báo cặp chạm hàng này")
-    p.add_argument("--threshold", type=float, default=0.5)
-    p.add_argument("--min-shared", type=int, default=6)
-    p.add_argument("--min-shingles", type=int, default=8)
-    p.add_argument("--common", type=int, default=12)
+    for flag, kind in (("--threshold", float), ("--min-shared", int), ("--min-shingles", int), ("--common", int)):
+        p.add_argument(flag, type=kind)  # mặc định theo chế độ: DUPE_DEFAULTS
     p.add_argument("--limit", type=int, default=400)
     p = sub.add_parser("pages")
     p.add_argument("--standalone", action="store_true",
@@ -685,7 +913,12 @@ def main():
     if args.cmd == "pages":
         return cmd_pages(args)
     if args.cmd == "dupes":
-        args.glob = args.glob or ["*.md"]
+        if args.py and args.extra:
+            ap.error("--extra là hàng văn xuôi, không đi với --py")
+        args.glob = args.glob or (["*.py"] if args.py else ["*.md"])
+        for key, value in DUPE_DEFAULTS[args.py].items():
+            if getattr(args, key) is None:
+                setattr(args, key, value)
         return cmd_dupes(args)
     return cmd_inventory(args) if args.cmd == "inventory" else cmd_vocab(args)
 
