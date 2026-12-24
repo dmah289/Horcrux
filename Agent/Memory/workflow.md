@@ -45,7 +45,7 @@
 **Thấy:** giao mở 10–15 bài có ảnh trên diễn đàn chạy ~75 phút (>24 bước, 39 lỗi đọc file tạm) tới khi phải nhắn dừng sớm. **Vì:** mở từng trang tuần tự nặng hơn nhiều so với liệt kê metadata trước rồi chỉ kiểm các mục đã lọc.
 **Làm:** có API/JSON metadata công khai thì liệt kê bằng script trước, chỉ mở trình duyệt kiểm trang cần xem trực tiếp; buộc duyệt trình duyệt thì giới hạn lô nhỏ (5–8 mục) kèm điều kiện dừng.
 
-### `context_audit.py digest` không thấy transcript subagent trên Antigravity
-`2026-12` · vấp 1 · đã đo · đúng với Antigravity khi chạy *Học cách triển khai* quét cả subagent
-**Thấy:** `context_audit.py digest --session <id>` xanh ở phiên chính nhưng báo không thấy transcript ở 3 subagent cùng phiên, dù `brain/<id>/.system_generated/logs/transcript.jsonl` có đủ lỗi công cụ. **Vì:** tool chưa tra trực tiếp `brain/<id>/` khi id không nằm trong danh sách phiên chính.
-**Làm:** đề xuất sửa gốc ① mở rộng `context_audit.py` đọc trực tiếp `brain/<id>/.system_generated/logs/transcript.jsonl`; tạm thời quét thẳng file này để không sót lỗi subagent.
+### Lệnh shell bị báo "no verdict … without its leading cd", kéo theo các lệnh gửi cùng lượt
+`2026-12` · vấp 1 · đã đo · đúng với Claude Code chế độ auto, công cụ Bash
+**Thấy:** nhiều lệnh `cd <thư mục> && …` gửi song song trong một lượt bị từ chối dù chỉ đọc, lệnh cạnh chúng bị từ chối theo; gặp ở 6 phiên của một dự án. **Vì:** `cd` của lệnh trước còn lại cho lệnh sau, còn bộ duyệt xét lệnh đã bỏ `cd` đầu nên không khớp nơi lệnh thật sự chạy.
+**Làm:** không `cd` trong lệnh: đứng ở gốc dự án, dùng đường dẫn từ gốc hay tuyệt đối, `git -C <repo>`. Buộc đổi thư mục thì lệnh đó đi một mình một lượt.

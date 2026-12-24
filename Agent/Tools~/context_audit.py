@@ -27,9 +27,9 @@ hook-time mỗi hook trong settings của dự án chạy `--runs` lần trên p
           stdin): trung vị, max ms; rồi giá một lần gọi Bash, Read, Edit, Grep, Glob = chậm nhất Pre + chậm nhất Post,
           vì hook khớp của một event chạy cùng lúc. Gộp hai hook cùng event không bớt giây nào; bỏ hay hẹp matcher thì bớt.
 digest    một phiên (mặc định phiên ghi gần nhất, kể cả phần trước compact) cho bước quét cuối chat (`workflow` › Bàn
-          giao): lời developer, kể cả lựa chọn bấm trong hộp hỏi (dòng `[hỏi]`) · lỗi công cụ gộp theo dấu hiệu, lặp
-          trước (ứng viên memory) · script viết ngoài dự án, heredoc trong lệnh shell từ 8 dòng, `eval_file` (ứng viên
-          công cụ). Bản tóm cắt theo `--width`; `--show` in trọn những mục `#` cần đọc kỹ, thay vì viết script tạm lục
+          giao): lời developer, kể cả lựa chọn bấm trong hộp hỏi (dòng `[hỏi]`) · lỗi công cụ, kể cả lệnh bị
+          hook hay harness từ chối trước khi chạy, gộp theo dấu hiệu, lặp trước (ứng viên memory) · script viết ngoài dự
+          án, heredoc trong lệnh shell từ 8 dòng, `eval_file` (ứng viên công cụ). Bản tóm cắt theo `--width`; `--show` in trọn những mục `#` cần đọc kỹ, thay vì viết script tạm lục
           transcript. Phiên mở từ phiên này (side session) có transcript riêng: gọi lại với `--session` của nó.
 
 Token = byte ÷ tỉ lệ byte/token đo trên chính transcript: lượt chỉ đọc một file .md ≥ 8 KB, lấy phần context tăng ở lượt
@@ -308,6 +308,19 @@ def _prefer_compact_transcript(p):
     return p
 
 
+def agy_brain_transcript(conversation):
+    """Transcript của một phiên hay subagent Antigravity theo id đầy đủ, tra thẳng thư mục brain; không có thì None."""
+    for app in ("antigravity", "antigravity-cli"):
+        logs = pathlib.Path.home() / ".gemini" / app / "brain" / conversation / ".system_generated" / "logs"
+        for name in ("transcript.jsonl", "transcript_full.jsonl"):
+            try:
+                if (logs / name).is_file():
+                    return logs / name
+            except OSError:
+                continue
+    return None
+
+
 def agy_transcript_files(project, last, extra_paths=None):
     by_sid, found = {}, []
 
@@ -337,15 +350,9 @@ def agy_transcript_files(project, last, extra_paths=None):
         add(pathlib.Path(ep))
 
     cid = os.environ.get("ANTIGRAVITY_CONVERSATION_ID")
-    if cid:
-        home = pathlib.Path.home()
-        for app in ("antigravity", "antigravity-cli"):
-            logs = home / ".gemini" / app / "brain" / cid / ".system_generated" / "logs"
-            for name in ("transcript.jsonl", "transcript_full.jsonl"):
-                cand = logs / name
-                add(cand, cid)
-                if by_sid.get(cid) == cand:
-                    break
+    cand = agy_brain_transcript(cid) if cid else None
+    if cand:
+        add(cand, cid)
 
     found.sort(key=_safe_mtime, reverse=True)
     return found[:last]
@@ -899,9 +906,10 @@ def selftest_hook_time():
 
 EXIT_CODE = re.compile(r"^Exit code (\d+)")
 PY_RAISED = re.compile(r"^(?:[\w.]+\.)?\w*(?:Error|Exception|Interrupt)\b:?")
+TOOL_ERROR_TAG = re.compile(r"</?tool_use_error>")
 ERROR_WORD = re.compile(r"error|exception|fail|not found|no such|cannot|denied|traceback", re.I)
 NOT_SPEECH = ("<system-reminder>", "<local-command", "<command-", "Caveat:", "Base directory for this skill",
-              "Tool loaded.", "This session is being continued")
+              "Tool loaded.", "This session is being continued", "<task-notification>")
 HEREDOC = re.compile(r"""(?:\bcat\s*>\s*["']?(?P<file>[^"'\s]+)["']?\s*)?<<-?\s*["']?\w+["']?[^\n]*\n(?P<body>.*)""", re.S)
 # lời harness bọc quanh câu trả lời của hộp hỏi
 ANSWER_WRAP = re.compile(r"^\s*(?:Your questions have been answered|The user answered):\s*"
@@ -936,6 +944,12 @@ def error_of(text):
         raised = [ln.strip() for ln in s.splitlines() if PY_RAISED.match(ln)]
         return raised[-1] if raised else None
     return None
+
+
+def refused_line(text):
+    """Dòng đầu của kết quả mang cờ `is_error` mà `error_of` không nhận ra: hook, harness hay MCP từ chối trước khi lệnh chạy."""
+    s = TOOL_ERROR_TAG.sub("", text).strip()
+    return s.splitlines()[0].strip() if s else "(lỗi không kèm nội dung)"
 
 
 def signature(line):
@@ -1097,7 +1111,7 @@ def cmd_digest(args):
         path = pathlib.Path(args.session)
     else:
         files = transcript_files(args.transcripts, project, 200, harness)
-        path = _pick_digest_transcript(files, args.session)
+        path = _pick_digest_transcript(files, args.session) or (agy_brain_transcript(args.session) if args.session else None)
         if path is None:
             print("không thấy transcript đọc được")
             return 1
@@ -1107,6 +1121,7 @@ def cmd_digest(args):
     if detect_format(path) == "agy":
         return digest_agy(path, project, args)
     names, users, errors, scripts, compacts, idx = {}, [], {}, [], 0, 0
+    counted = set()  # transcript ghi lại cùng một kết quả nhiều lần (sau compact, khi phiên rẽ nhánh)
     show = {int(x) for x in args.show.split(",")} if args.show else set()
     shown = []
     for line in open(path, encoding="utf-8"):
@@ -1149,11 +1164,15 @@ def cmd_digest(args):
                     body = [ln for ln in (m["body"].splitlines() if m else []) if ln.strip()]
                     if len(body) >= HEREDOC_LINES:
                         scripts.append((idx, "heredoc", m["file"] or f"(chạy thẳng) {body[0].strip()[:60]}", body[0].strip()))
-            elif kind == "tool_result":
+            elif kind == "tool_result" and c.get("tool_use_id") not in counted:
+                counted.add(c.get("tool_use_id"))
                 result = result_text(c)
                 err = error_of(result)
+                asked = names.get(c.get("tool_use_id")) == "AskUserQuestion"
+                if err is None and c.get("is_error") and not asked:
+                    err = refused_line(result)
                 # Lựa chọn developer bấm trong hộp hỏi là lời chốt như lời gõ, nhưng nằm trong kết quả công cụ.
-                if names.get(c.get("tool_use_id")) == "AskUserQuestion" and err is None:
+                if asked and err is None:
                     answer = "[hỏi] " + " ".join(ANSWER_WRAP.sub("", result).split())
                     if answer not in (u for _, u in users):
                         users.append((idx, answer))
@@ -1302,6 +1321,55 @@ def cmd_selftest(args):
             check(any(e[0] == "edit" for e in ai["events"]), f"parse_agy edit thiếu: {ai['events']}")
             check(any(e[0] == "compact" for e in ai["events"]), f"parse_agy CHECKPOINT compact thiếu: {ai['events']}")
             check(len(ai["samples"]) == 1, f"parse_agy calibration sample sai: {ai['samples']}")
+
+            # Digest Claude: lời từ chối chỉ mang cờ is_error, kết quả ghi hai lần cùng id
+            d_path = root / "digest-claude.jsonl"
+            calls = [("d1", "Bash", True, "PreToolUse:Bash hook error: Commit không pathspec lấy cả index"),
+                     ("d2", "Write", True, "<tool_use_error>File has not been read yet.</tool_use_error>"),
+                     ("d3", "Bash", True, "Exit code 1\nboom failed"),
+                     ("d3", "Bash", True, "Exit code 1\nboom failed"),
+                     ("d4", "Bash", False, "0 error, 3 hook error cũ trong log"),
+                     ("d5", "AskUserQuestion", True, "chưa chọn, làm theo mặc định")]
+            d_path.write_text("\n".join(json.dumps(x) for tid, name, bad, text in calls for x in (
+                {"type": "assistant", "message": {"role": "assistant", "content": [
+                    {"type": "tool_use", "id": tid, "name": name, "input": {}}]}},
+                {"type": "user", "message": {"role": "user", "content": [
+                    {"type": "tool_result", "tool_use_id": tid, "is_error": bad, "content": text}]}})) + "\n",
+                encoding="utf-8")
+            dbuf = io.StringIO()
+            with contextlib.redirect_stdout(dbuf):
+                cmd_digest(argparse.Namespace(session=str(d_path), transcripts=None, width=160, show=None, harness="all"))
+            dout = dbuf.getvalue()
+            check("×1 Bash" in dout and "hook error: Commit không pathspec" in dout, f"digest bỏ sót lệnh bị hook chặn: {dout}")
+            check("×1 Write" in dout and ": File has not been read yet.\n" in dout, f"digest bỏ sót tool_use_error hay còn thẻ: {dout}")
+            check("×2" not in dout and "exit 1: boom failed" in dout, f"digest đếm đôi kết quả cùng id: {dout}")
+            check("lỗi công cụ (3, 3 dấu hiệu" in dout, f"digest tính nhầm kết quả xanh hay câu trả lời hộp hỏi là lỗi: {dout}")
+            check("[hỏi] chưa chọn, làm theo mặc định" in dout, f"digest mất câu trả lời hộp hỏi mang is_error: {dout}")
+
+            d_path.write_text(json.dumps({"type": "user", "message": {"role": "user", "content":
+                              "<task-notification> việc nền xong"}}) + "\n", encoding="utf-8")
+            dbuf = io.StringIO()
+            with contextlib.redirect_stdout(dbuf):
+                cmd_digest(argparse.Namespace(session=str(d_path), transcripts=None, width=160, show=None, harness="all"))
+            check("lời developer (0)" in dbuf.getvalue(), f"digest tính thông báo việc nền là lời developer: {dbuf.getvalue()}")
+
+            # Digest subagent Antigravity: chỉ có trong brain/, không có trong agy-sessions.json
+            sub_logs = root / "home" / ".gemini" / "antigravity-cli" / "brain" / "sub-conv-1" / ".system_generated" / "logs"
+            sub_logs.mkdir(parents=True)
+            (sub_logs / "transcript.jsonl").write_bytes(a_path.read_bytes())
+            old_home = {k: os.environ.get(k) for k in ("USERPROFILE", "HOME")}
+            os.environ.update({k: str(root / "home") for k in old_home})
+            try:
+                dbuf = io.StringIO()
+                with contextlib.redirect_stdout(dbuf):
+                    src = cmd_digest(argparse.Namespace(session="sub-conv-1", transcripts=None, width=160, show=None, harness="all"))
+                check(src == 0 and "ValueError: boom" in dbuf.getvalue(), f"digest không tìm ra subagent agy theo id: {dbuf.getvalue()}")
+            finally:
+                for k, v in old_home.items():
+                    if v is None:
+                        os.environ.pop(k, None)
+                    else:
+                        os.environ[k] = v
 
             # Digest Antigravity
             buf = io.StringIO()
