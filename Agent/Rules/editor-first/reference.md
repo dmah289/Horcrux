@@ -94,7 +94,7 @@ khác đang sửa) rồi chờ; câu hỏi YAML trả lời được thì đọc
 
 **Sổ tay** — type `internal` của dự án: `System.Type.GetType("Ns.Type, TênAssembly")` rồi `AddComponent(type)`; field
 `[SerializeField]` gán qua `SerializedObject.FindProperty(...)` · nối ô trong scene (ngoài Play): `Horcrux.Editor.Utilities.SceneEdit`
-— `Edit(path, scene => …)` mở additive nếu chưa mở, lưu, đóng, ném khi scene đang mở có thay đổi chưa lưu; `Find(scene,
+— `Edit(path, scene => …)` mở additive nếu chưa mở, lưu, đóng, ném khi scene đang mở có thay đổi chưa lưu (xem là gì: `SaveScene(scene, "Temp/x.unity", true)` rồi `git diff --no-index`); eval tự lưu sau `Undo.RecordObject` thì `Undo.FlushUndoRecordObjects()` trước, không thì khung sau scene lại bẩn; `Find(scene,
 "Root/Con")` nhận đường dẫn `prefab_yaml.py path` in; soát bằng `SceneEdit.Read` (scene chưa mở thì đọc bản trên đĩa) ở lượt eval sau,
 rồi `git diff` chỉ còn khối vừa thêm · sửa prefab qua helper Horcrux (`docs/Editor/UIReskin.md` › `PrefabEdit`); tự mở thì `UnloadPrefabContents` huỷ cây vừa sửa — giá trị cần trả dựng thành chuỗi trước khi dỡ; lỗi ở
 dòng `return` sau khi đã lưu thì soát file trên đĩa trước khi chạy lại · sau lượt Play qua công cụ có ghi vào `ScriptableObject` nạp bằng `Resources.Load`, gọi `Resources.UnloadAsset` rồi `AssetDatabase.ImportAsset(path, ForceUpdate)` trước khi chạy test EditMode để test không đọc bản bẩn trong bộ nhớ · script dài viết file `.cs`, chạy `eval_file` để
