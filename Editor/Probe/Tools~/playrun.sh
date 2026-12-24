@@ -43,6 +43,19 @@ evalfile() {
   echo "$out"; return $code
 }
 
+# Bước đặt trạng thái trước Play (cỡ, máy, scene khởi động), đặt lại bao nhiêu lần cũng được: Editor bận quá giờ thì thử lại.
+# Hỏng hẳn thì trả lỗi để bên gọi dừng: chạy tiếp là đo ở cỡ khác mà file ra vẫn mang tên cỡ được yêu cầu.
+prepare() {
+  local out code
+  for i in 1 2 3; do
+    out="$(evalfile "$1")"; code=$?
+    [ $code -eq 0 ] && ! echo "$out" | grep -q '"success": false' && { echo "$out"; return 0; }
+    echo "$out" | grep -qE 'EDITOR_TIMEOUT|504' || break
+    waitready >/dev/null
+  done
+  echo "$out"; return 1
+}
+
 # DEVICES: một lần Play mỗi máy trên Simulator, gọi lại chính file này với PLAYRUN_DEVICE; xong trả view Play về như cũ.
 if [ -n "${DEVICES:-}" ] && [ -z "${SIZES:-}" ]; then
   dir="$(dirname "$DEST")"; base="$(basename "$DEST")"
@@ -122,6 +135,10 @@ restore_pipe_config() {
     else echo "EditorPipelineConfig.json đổi giá trị sau lần chạy, giữ bản Unity ghi"; fi
   fi
   rm -f "$PIPE_SNAPSHOT"
+  # Trong lượt chạy file mang giá trị tạm: ai stage lúc đó thì index giữ giá trị tạm dù file trên đĩa đã trả về.
+  [ -f "$PIPE_CONFIG" ] && ! git -C "$(dirname "$PIPE_CONFIG")" diff --cached --quiet -- EditorPipelineConfig.json 2>/dev/null &&
+    echo "EditorPipelineConfig.json đang nằm trong index: có thể bị stage giữa lượt chạy với giá trị tạm, soát git diff --cached trước khi commit"
+  return 0
 }
 # Cờ --enabled từ com.unity.pipeline 1.0, bản trước là --enable. Từ 1.0 auto-tick bật sẵn: lúc trả lại thì để nguyên bật.
 if cli editor.playmode set_run_in_background --enabled true; then
@@ -136,18 +153,19 @@ sleep 2; waitready || exit 1
 # Đặt cỡ trước Play: game đọc cỡ màn lúc khởi động, đổi giữa Play thì layout tính theo màn cũ.
 if [ -n "$SIZE" ]; then
   echo "return Horcrux.Editor.Probe.GameViewSize.Set($SIZE_W, $SIZE_H);" > "$WORK/size.cs"
-  echo "game view: $(evalfile "$WORK/size.cs" | head -c 200)"
+  sized="$(prepare "$WORK/size.cs")" || { echo "không đặt được cỡ $SIZE, dừng trước khi vào Play:"; echo "$sized" | head -c 600; echo; rm -rf "$WORK"; exit 1; }
+  echo "game view: $(echo "$sized" | head -c 200)"
 fi
 if [ -n "$DEVICE" ]; then
   echo "return Horcrux.Editor.Probe.SimulatorDevice.Set(\"$DEVICE\");" > "$WORK/device.cs"
   # chọn máy hỏng mà vẫn chạy thì đo nhầm máy đang chọn: dừng ở đây, in danh sách máy
-  picked="$(evalfile "$WORK/device.cs")"; code=$?
-  { [ $code -eq 0 ] && ! echo "$picked" | grep -q '"success": false'; } || { echo "không chọn được máy $DEVICE:"; echo "$picked" | grep -o 'Devices:[^"]*' | head -c 1500; echo; rm -rf "$WORK"; exit 1; }
+  picked="$(prepare "$WORK/device.cs")" || { echo "không chọn được máy $DEVICE:"; echo "$picked" | grep -o 'Devices:[^"]*' | head -c 1500; echo; rm -rf "$WORK"; exit 1; }
   echo "device: $(echo "$picked" | head -c 300)"
 fi
 if [ "${PLAY_FROM_BUILD_SCENE:-0}" = "1" ]; then
   echo 'return Horcrux.Editor.Probe.PlayFrom.Arm();' > "$WORK/arm.cs"
-  echo "start scene: $(evalfile "$WORK/arm.cs" | head -c 200)"
+  armed="$(prepare "$WORK/arm.cs")" || { echo "không đặt được scene khởi động, dừng trước khi vào Play:"; echo "$armed" | head -c 600; echo; rm -rf "$WORK"; exit 1; }
+  echo "start scene: $(echo "$armed" | head -c 200)"
 else
   # Editor mở scene trống (Untitled) mà không đặt PLAY_FROM_BUILD_SCENE=1 thì vào Play treo tới timeout: dừng ngay.
   echo 'var p = UnityEngine.SceneManagement.SceneManager.GetActiveScene().path; return string.IsNullOrEmpty(p) ? "UNTITLED" : p;' > "$WORK/scene.cs"
@@ -215,13 +233,19 @@ for i in $(seq 1 10); do
   echo "retry eval: $(echo "$out" | head -c 200)"; sleep 3; waitready
 done
 if [ $started -eq 1 ]; then
-  for i in $(seq 1 $((TIMEOUT / 3))); do [ -f "$OUT.done" ] && break; sleep 3; done
+  for i in $(seq 1 $((TIMEOUT / 3))); do
+    [ -f "$OUT.done" ] && break
+    # File ra đã ghi, đứng yên 30 giây mà không có cờ: script tự ghi file, chờ hết giờ cũng không có cờ.
+    [ -f "$OUT" ] && [ $(($(date +%s) - $(stat -c %Y "$OUT"))) -ge 30 ] && { NOFLAG=1; break; }
+    sleep 3
+  done
   CURSOR="$("$U" cmd --project-path "$P" --result-only console status 2>/dev/null | grep -o '"cursor": [0-9]*' | grep -o '[0-9]*$')"
 fi
 cli editor.playmode stop
 sleep 2; waitready
 restore_save
 [ $started -eq 1 ] || { echo "script không chạy, xem $WORK/run.cs"; exit 1; }
+[ -z "${NOFLAG:-}" ] || { echo "file ra đã có mà thiếu cờ .done, dừng chờ: script phải ghi qua PlayProbe.Run; nội dung ở $OUT"; print_exit_log; exit 1; }
 [ -f "$OUT.done" ] || { echo "timeout sau $TIMEOUT giây, xem $WORK"; print_exit_log; exit 1; }
 mkdir -p "$(dirname "$DEST")"
 mv "$OUT" "$DEST"

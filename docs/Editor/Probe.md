@@ -133,7 +133,7 @@ python -X utf8 -I "Assets/Horcrux/Editor/CompileCheck/Tools~/run_bash.py" "Asset
 |---|---|---|
 | `marker` | `__OUT__` | chuỗi được thay bằng đường dẫn file ra kiểu Windows; phải xuất hiện đúng một lần, kể cả trong comment |
 | `token` | `playrun` | script trả chuỗi này ở dòng cuối; runner dựa vào nó để biết eval đã chạy tới cuối |
-| `timeout` | `240` | giây chờ cờ `.done`; hết giờ thì thoát Play, báo `timeout`, giữ thư mục tạm |
+| `timeout` | `240` | giây chờ cờ `.done`; hết giờ thì thoát Play, báo `timeout`, giữ thư mục tạm. File ra đã có mà đứng yên 30 giây không có cờ (script tự ghi file, không qua `PlayProbe.Run`) thì dừng sớm và nói rõ |
 
 Chạy từ gốc project hoặc đặt `PROJECT_PATH`; `UNITY_CLI` đổi đường dẫn `unity.exe`; `PLAY_FROM_BUILD_SCENE=1` vào Play từ scene đầu Build
 Settings qua `PlayFrom.Arm` (bỏ cờ này khi Editor đang mở scene trống `Untitled` thì script dừng ngay với thông báo thay vì vào Play treo tới timeout). Mã thoát khác 0 khi script lỗi compile (in đủ
@@ -156,7 +156,8 @@ mới. Tên không có chỗ trong script, hay script còn `__TÊN__` chưa có 
 
 `SIZES="1080x2340 1080x1920"` chạy cùng script một lần mỗi cỡ Game view, đặt cỡ trước khi vào Play. File ra thêm hậu tố cỡ trước đuôi
 (`out.txt` → `out_1080x2340.txt`), mọi `__SIZE__` trong script thành cỡ đó (đặt tên ảnh chụp), xong trả Game view về cỡ trước lần đặt
-đầu. Một cỡ hỏng thì vẫn chạy cỡ sau, mã thoát 1.
+đầu. Một cỡ hỏng thì vẫn chạy cỡ sau, mã thoát 1. Đặt cỡ, chọn máy, đặt scene khởi động mà Editor bận quá giờ (`EDITOR_TIMEOUT`, 504)
+thì thử tới 3 lần; vẫn hỏng thì dừng trước khi vào Play, không đo ở cỡ khác dưới tên cỡ được yêu cầu.
 
 ```bash
 SIZES="1080x2340 1080x2220 1080x1920" PLAY_FROM_BUILD_SCENE=1 bash "Assets/Horcrux/Editor/Probe/Tools~/playrun.sh" probe.cs out.txt
@@ -293,7 +294,9 @@ Run In Background và auto-tick runner tự bật, và trả lại khi thoát �
   `ProjectSettings/Packages/com.unity.pipeline/EditorPipelineConfig.json`. *Đã sai một lần:* runner bật mà không trả, file hiện trong
   `git status` của dự án sau mỗi lần đo. Runner trả lại bằng `trap … EXIT`; thêm lệnh cài đặt mới thì trả lại cùng chỗ. Giá trị đã về
   như cũ mà file vẫn hiện trong `git status`: Unity ghi lại nó với xuống dòng LF. Runner chép lại bản trước khi chạy khi hai bản chỉ khác
-  xuống dòng; khác giá trị thì giữ bản Unity ghi và in một dòng báo.
+  xuống dòng; khác giá trị thì giữ bản Unity ghi và in một dòng báo. Trong lượt chạy file mang giá trị tạm: ai stage lúc đó (app git bấm
+  *Stage all*) thì index giữ giá trị tạm dù đĩa đã trả về. Cuối lượt runner báo khi file đang nằm trong index: soát `git diff --cached`, bỏ
+  stage file đó nếu là giá trị tạm.
 - **Scene đang mở có thay đổi chưa lưu**: Editor hỏi lưu khi vào Play hay khi chạy test và đứng chờ hộp thoại; CLI chỉ thấy timeout,
   `unity status` báo `unreachable`. Lưu hoặc bỏ thay đổi trước khi chạy.
 - **Đúng ở Game view, lệch trên máy thật**: Game view không có tai thỏ, thanh home. Khối neo theo vùng an toàn chỉ lộ lệch trên Simulator
@@ -332,6 +335,8 @@ mọi khối neo mép trên; tên máy sai thì runner dừng và in danh sách;
 giữ trên nút) ra cùng object nhận, cùng hit và cùng trạng thái lúc mờ hẳn, lúc hiện lại với bản viết tay bằng `RaycastAll`, `ExecuteEvents` trước đó.
 `WaitForComponentAsync`, `SettleAsync`, `TapAsync(target)` kiểm bằng chạy thật: một kịch bản lướt trang, mua hàng, mở màn đè lên ra cùng trạng thái,
 cùng điểm đầu cuối, cùng số frame đi ngược với bản viết tay trước đó; `Settle` có test EditMode trên mẫu tính tay (vọt quá đích, rung dưới dung sai, đứng yên).
+Thử lại khi quá giờ và dòng báo stage kiểm bằng `unity` giả: 504 một lần thì đặt lại rồi vào Play; 504 mãi thì gọi 3 lần, mã thoát 1, không vào Play;
+file stage với giá trị tạm thì in dòng báo, không stage thì im; file ra không kèm cờ thì dừng sau 30 giây, file ghi dần mỗi 10 giây thì chờ tiếp tới khi có cờ.
 `PixelAsync` và nhãn bước trong `LOG` kiểm bằng chạy thật: một probe năm ca trên sprite đổi màu qua property block ra cùng số với bản viết tay bằng `CaptureScreenshotAsTexture`, `logMessageReceived` trước đó; lỗi cố ý ở ca cuối mang đúng nhãn ca cuối.
 `SignalMeter` có test EditMode trên sóng tính tay (kênh tối đi, kênh trễ, kênh đứng yên); chạy thật trên hai hiệu ứng nhịp (sprite, UI) ra cùng đỉnh, số nhịp, lệch pha với hai vòng lấy mẫu viết tay trước đó, độ dài hơn đúng một frame (vòng viết tay dò lúc bắt đầu ở `Update`, trước khi tween ghi ở `LateUpdate`).
 `WindowShot` kiểm bằng chạy thật trên Unity 6000.0, Direct3D 11: ảnh một cửa sổ IMGUI trùng từng pixel với bản chụp viết tay trước đó (lệch 0
