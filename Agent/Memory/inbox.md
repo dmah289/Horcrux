@@ -22,8 +22,10 @@ static: B ghi đè lúc mở, xoá lúc đóng, A không còn được nhớ. **
 bỏ đúng phần tử của mình, đọc phần tử cuối. Thêm một màn vào hệ có sẵn thì hỏi trước: nó có thể nằm dưới màn khác không?
 
 ### Git báo index.lock tồn tại, không thấy lệnh git nào đang chạy
-`2026-12` · vấp 1 · đã đo · đúng với Windows
-**Thấy:** commit dừng ở *Unable to create index.lock: File exists*, chờ vẫn còn. **Vì:** thường là một lệnh git trước đó chết giữa chừng để lại khoá; thấy
-`git.exe` trong danh sách tiến trình chưa nói gì, vì app và hook gọi git liên tục, mỗi lần chưa tới một giây. **Làm:** so giờ tạo khoá với giờ khởi động của
-mọi tiến trình git. Có tiến trình cũ bằng khoá thì chờ nó; không có, và mở khoá ở chế độ độc quyền được, là khoá mồ côi: dời sang chỗ khác,
-không xoá, rồi báo developer. Submodule thì khoá nằm ở `.git/modules/<đường dẫn>/`.
+`2026-12` · vấp 2 · đã đo · đúng với Windows
+**Thấy:** commit dừng ở *Unable to create index.lock: File exists*, chờ vẫn còn; khoá rỗng hoặc là bản index ghi dở, nhỏ hơn `.git/index`. **Vì:**
+thường là một lệnh git nền (app, hook gọi `git status`) bị ngắt giữa chừng để lại khoá; thấy `git.exe` trong danh sách tiến trình chưa nói gì, vì
+các lệnh đó đến liên tục, mỗi lần chưa tới một giây. **Làm:** so giờ tạo khoá với giờ khởi động của mọi tiến trình git. Có tiến trình cũ bằng khoá thì
+chờ nó; không có, và mở khoá ở chế độ độc quyền được, là khoá mồ côi: dời sang chỗ khác, không xoá, rồi báo developer. Submodule thì khoá nằm ở
+`.git/modules/<đường dẫn>/`. `partial_commit.py` gặp khoá này ở bước cuối thì **commit đã thành** mà index còn cũ (`git status` hiện `MM`): xem
+`git log` trước, đừng commit lại; dời khoá rồi `git reset -q -- <các path vừa commit>`.
