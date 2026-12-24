@@ -49,3 +49,8 @@
 `2026-12` · vấp 1 · đã đo · đúng với game tự chuyển màn khi đóng popup kết quả
 **Thấy:** nạp level ngay sau khi đóng popup thì kẹt. **Vì:** đóng popup đã gọi chuyển màn, hai lượt tranh nhau; popup hiện muộn hơn cờ hết level.
 **Làm:** chờ popup → đóng → chờ màn chính xong → nạp.
+
+### Ảnh trước và sau khi sửa lỗi lớp vẽ trông giống hệt nhau
+`2026-12` · vấp 1 · đã đo · đúng với lỗi hoà thứ tự (nhiều `SortingGroup`, renderer cùng layer, cùng order)
+**Thấy:** trả mọi order về bằng nhau để tái hiện lỗi cũ, ảnh vẫn đúng như bản đã sửa. **Vì:** hoà thứ tự ngã về phía nào tuỳ lượt chạy, lượt đó ngã đúng phía không lỗi; thêm nữa hai bounds chạm nhau có khi chỉ là viền trong suốt.
+**Làm:** đối chứng bằng **đảo ngược** order, không cho bằng nhau; dừng thời gian, chụp hai bản cùng khung ở màn có vùng chồng sâu nhất (lọc từ dữ liệu màn), và nói rõ ảnh đảo là ca xấu nhất dựng ra.
