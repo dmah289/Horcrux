@@ -39,8 +39,8 @@ hook-time mỗi hook trong settings của dự án chạy `--runs` lần trên p
           vì hook khớp của một event chạy cùng lúc. Gộp hai hook cùng event không bớt giây nào; bỏ hay hẹp matcher thì bớt.
 digest    một phiên (mặc định phiên ghi gần nhất, kể cả phần trước compact) cho bước quét cuối chat (`workflow` › Bàn
           giao): lời developer, kể cả lời gõ giữa lượt và lựa chọn bấm trong hộp hỏi (dòng `[hỏi]`) · tin của phiên khác,
-          subagent ở mục riêng, không phải lời developer · lỗi công cụ gộp theo dấu hiệu, lặp
-          trước (ứng viên memory) · script viết ngoài dự án, heredoc trong lệnh shell từ 8 dòng, `eval_file` (ứng viên
+          subagent ở mục riêng, không phải lời developer · lỗi công cụ, kể cả lượt bị hook hay harness chặn,
+          gộp theo dấu hiệu, lặp trước (ứng viên memory) · script viết ngoài dự án, heredoc trong lệnh shell từ 8 dòng, `eval_file` (ứng viên
           công cụ). Bản tóm cắt theo `--width`; `--show` in trọn những mục `#` cần đọc kỹ, thay vì viết script tạm lục
           transcript. Phiên mở từ phiên này (side session) có transcript riêng: gọi lại với `--session` của nó.
 
@@ -1152,15 +1152,17 @@ ANSWER_WRAP = re.compile(r"^\s*(?:Your questions have been answered|The user ans
                          r"|\s*(?:You can now continue|Read the answers carefully).*$", re.S)
 HEREDOC_LINES = 8  # dưới mức này là lệnh nhỏ gõ tại chỗ, không phải script đáng thành công cụ
 SHOW_CHARS = 4000  # một mục --show: đủ một lời developer dài hay một script tạm, không đổ cả log
-NOISE = [(re.compile(r"[A-Za-z]:[\\/][^\s'\"]*|/[\w.~-]+(?:/[\w.~%-]+)+"), "<path>"),
+NOISE = [(re.compile(r"`[^`]+`"), "`…`"),  # hook trích lệnh bị chặn trong backtick: mỗi lần một lệnh, cùng một lỗi
+         (re.compile(r"[A-Za-z]:[\\/][^\s'\"]*|/[\w.~-]+(?:/[\w.~%-]+)+"), "<path>"),
          (re.compile(r"\b[0-9a-f]{8,}\b"), "<hex>"),
          (re.compile(r"\d+(?:\.\d+)?"), "#")]
 
 
-def error_of(text):
-    """Dòng lỗi của một kết quả công cụ, hoặc None khi kết quả không phải lỗi. Ba dạng: `Exit code N` (N khác 0) của shell,
+def error_of(text, flagged_error=False):
+    """Dòng lỗi của một kết quả công cụ, hoặc None khi kết quả không phải lỗi. Bốn dạng: `Exit code N` (N khác 0) của shell,
     JSON `"success": false` của MCP (lời lỗi ở `diagnostics`, `errorDetails`, `error` hay `message`; không có lời nào
-    vẫn là lỗi), traceback Python in ra giữa output thành công."""
+    vẫn là lỗi), traceback Python in ra giữa output thành công, và kết quả harness gắn cờ `is_error` (`flagged_error`):
+    hook chặn, auto mode từ chối, Edit không chạy — chữ của chúng không theo ba dạng kia."""
     s = text.lstrip()
     m = EXIT_CODE.match(s)
     if m:
@@ -1180,7 +1182,11 @@ def error_of(text):
             return (str(said).strip().splitlines() or ["success: false"])[0]
     if "Traceback (most recent call last)" in s:
         raised = [ln.strip() for ln in s.splitlines() if PY_RAISED.match(ln)]
-        return raised[-1] if raised else None
+        if raised:
+            return raised[-1]
+    if flagged_error:
+        said = s.replace("<tool_use_error>", "").replace("</tool_use_error>", "").strip()
+        return (said.splitlines() or ["is_error"])[0]
     return None
 
 
@@ -1488,7 +1494,7 @@ def cmd_digest(args):
                         scripts.append((idx, "heredoc", m["file"] or f"(chạy thẳng) {body[0].strip()[:60]}", body[0].strip()))
             elif kind == "tool_result":
                 result = result_text(c)
-                err = error_of(result)
+                err = error_of(result, bool(c.get("is_error")))
                 # Lựa chọn developer bấm trong hộp hỏi là lời chốt như lời gõ, nhưng nằm trong kết quả công cụ.
                 if names.get(c.get("tool_use_id")) == "AskUserQuestion" and err is None:
                     answer = "[hỏi] " + " ".join(ANSWER_WRAP.sub("", result).split())
@@ -1654,6 +1660,9 @@ def cmd_selftest(args):
                 d_path = c_dir / "claude-sess-digest.jsonl"
                 peer = {"kind": "peer", "name": "phiên khác"}
                 boom = {"type": "tool_result", "tool_use_id": "d1", "content": "Exit code 1\nValueError: hỏng"}
+                blocked = lambda cmd: {"type": "user", "message": {"role": "user", "content": [
+                    {"type": "tool_result", "tool_use_id": "d1", "is_error": True,
+                     "content": f"PreToolUse:Bash hook error: Không nối pipe (`{cmd}`): che mã thoát"}]}}
                 queued = lambda prompt, origin: {"type": "attachment", "attachment": {
                     "type": "queued_command", "prompt": prompt, "origin": origin}}
                 d_lines = [
@@ -1663,6 +1672,7 @@ def cmd_selftest(args):
                     {"type": "assistant", "message": {"role": "assistant", "content": [
                         {"type": "tool_use", "id": "d1", "name": "Bash", "input": {"command": "python x.py"}}]}},
                     {"type": "user", "message": {"role": "user", "content": [boom]}},
+                    blocked("python a.py | tail"), blocked("grep -n x b.md | head"),
                     {"type": "api-request-blob", "message": {"role": "user", "content": [
                         boom, {"type": "text", "text": "lời-chép-lại"}]}},
                     queued([{"type": "text", "text": "<system-reminder>\nnhắc-của-harness\n</system-reminder>\n\n"
@@ -1681,6 +1691,8 @@ def cmd_selftest(args):
                 check("nhắc-của-harness" not in dout and "side-sessions-event" not in dout, f"digest claude: lẫn lời harness: {dout}")
                 check("tin-phiên-A" in rest and "tin-phiên-B" in rest, f"digest claude: tin phiên khác không vào mục riêng: {dout}")
                 check("×1 Bash" in dout and "lời-chép-lại" not in dout, f"digest claude: đọc cả dòng chép lại: {dout}")
+                check("×2 Bash" in dout and "Không nối pipe" in dout,
+                      f"digest claude: lượt bị hook chặn không đếm, hay không gộp hai lệnh khác nhau: {dout}")
                 check("Kiểm tra hệ thống jump" in out, f"digest agy mất lời user: {out}")
                 check("Sửa dòng 5." in out, f"digest agy mất comment artifact trước <USER_REQUEST> rỗng: {out}")
                 check("<USER_REQUEST>" not in out and "<ADDITIONAL_METADATA>" not in out and "<USER_SETTINGS_CHANGE>" not in out,

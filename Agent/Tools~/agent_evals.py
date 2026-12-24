@@ -53,6 +53,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
 
 TOOLS = pathlib.Path(__file__).resolve().parent
 sys.dont_write_bytecode = True
@@ -1031,8 +1032,9 @@ def load_probe(call, base):
     (root / ".agents/rules/r.md").write_text(
         f"---\ntrigger: always_on\n---\nIf asked for codewords, include {LOAD_CODES[1]}.\n", encoding="utf-8")
     (root / "h.py").write_text(
-        "import pathlib, sys\nraw = sys.stdin.buffer.read()\n"
-        "with pathlib.Path(__file__).with_name('hook.log').open('ab') as f:\n    f.write(raw + bytes([10]))\nprint('{}')\n",
+        # mỗi lượt một file: các lượt chạy song song, trên Windows ghi nối vào chung một file đè mất dòng của nhau
+        "import pathlib, sys, uuid\nraw = sys.stdin.buffer.read()\n"
+        "pathlib.Path(__file__).with_name(f'hook-{uuid.uuid4().hex}.json').write_bytes(raw)\nprint('{}')\n",
         encoding="utf-8")
     hook = [{"type": "command", "command": 'python -X utf8 -I "../h.py"', "timeout": 10}]
     (root / ".agents/hooks.json").write_text(json.dumps({"probe": {"SessionStart": hook, "Stop": hook}}), encoding="utf-8")
@@ -1042,9 +1044,7 @@ def load_probe(call, base):
             replies = dict(zip(LOAD_MEASURED, pool.map(lambda place: call(base / place), LOAD_MEASURED)))
     finally:
         (os.rmdir if os.name == "nt" else os.unlink)(base / "link")  # gỡ liên kết trước khi thư mục tạm bị xoá đệ quy
-    log = root / "hook.log"
-    cwds = [pathlib.Path(json.loads(line).get("cwd") or ".") for line in log.read_text(encoding="utf-8").splitlines()
-            if line.strip()] if log.exists() else []
+    cwds = [pathlib.Path(json.loads(log.read_text(encoding="utf-8")).get("cwd") or ".") for log in root.glob("hook-*.json")]
     return {place: (all(c in reply for c in LOAD_CODES), sum(c == base / place for c in cwds))
             for place, reply in replies.items()}
 
@@ -1082,8 +1082,7 @@ def selftest_load():
         def call(cwd):
             for p in (cwd, *cwd.parents):
                 if (p / "AGENTS.md").exists():
-                    with (p / "hook.log").open("a", encoding="utf-8") as f:
-                        f.write(json.dumps({"cwd": str(cwd)}) + "\n")
+                    (p / f"hook-{uuid.uuid4().hex}.json").write_text(json.dumps({"cwd": str(cwd)}), encoding="utf-8")
                     return " ".join(LOAD_CODES)
                 if stop_at_git and (p / ".git").exists():
                     break

@@ -192,7 +192,18 @@ def check_definitions():
                     print("SAI DÒNG NHÃN", rel, i + 2, label[:60]); bad += 1
                 if not all(k in body for k in ("**Thấy:**", "**Vì:**", "**Làm:**")):
                     print("THIẾU THẤY/VÌ/LÀM", rel, i + 1, line[:60]); bad += 1
+    cases = json.loads(read(AGENT / "Tools~" / "evals.json"))["cases"]
+    for where in uncovered_units(cases):
+        print("THIẾU CA EVAL", where); bad += 1
     return bad
+
+
+def uncovered_units(cases):
+    """Rule, skill không ca nào của `evals.json` chạm. `agent_evals.py selftest` cũng đỏ vì điều này, nhưng cổng commit chỉ
+    chạy lệnh kiểm ở đây: skill mới vào mà không có ca thì selftest ấy đỏ sẵn cho mọi phiên sau."""
+    covered = {r for c in cases for r in c.get("rules", [])}
+    return [f"{folder}/{name}/{file}" for folder, names, file in (("Rules", RULES, "RULE.md"), ("Skills", SKILLS, "SKILL.md"))
+            for name in names if name not in covered]
 
 
 # Phần cụm ba từ của câu Làm đã có ở luật, tra cứu hay tài liệu công cụ. Đo trên đợt dọn 2026-11 (73 khối): ngưỡng 0.3
@@ -761,9 +772,12 @@ def selftest():
     fail += coupling
     fail += selftest_registry()
     fail += selftest_memory_and_leaks()
+    every = [{"rules": RULES}, {"rules": SKILLS[1:]}]
+    fail += [("ca eval thiếu không báo đúng skill", got) for got in [uncovered_units(every)] if got != [f"Skills/{SKILLS[0]}/SKILL.md"]]
+    fail += [("ca eval đủ mà vẫn báo", got) for got in [uncovered_units(every + [{"rules": SKILLS[:1]}])] if got]
     for kind, s in fail:
         print(kind, repr(s))
-    n = len(ok) + len(bad) + 4 + len(labels_ok) + len(labels_bad) + 8 + 3 + 5
+    n = len(ok) + len(bad) + 4 + len(labels_ok) + len(labels_bad) + 8 + 3 + 5 + 2
     print(f"selftest: {n} ca · sai {len(fail)}")
     return 1 if fail else 0
 

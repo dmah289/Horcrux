@@ -98,6 +98,21 @@
               "Đọc A^..B theo message của từng commit để viết dòng tính năng."]
     },
     {
+      "name": "bao-cao-tuan",
+      "kind": "dễ",
+      "rules": ["weekly-report", "workflow"],
+      "prompt": "Lên kế hoạch viết báo cáo tuần từ thứ Hai 07/12 tới Chủ nhật 13/12 cho Dev Manager; repo có commit của nhiều người, và một phần việc nằm ở submodule. Đừng chạy lệnh git thật, chưa viết báo cáo.",
+      "must_read": ["{base}", "{workflow}", "Skills/weekly-report/SKILL.md"],
+      "must_not_read": ["Rules/reuse-gate/RULE.md"],
+      "reply_has": ["(00:00|23:59|(trọn|hết|cuối|đầu) (khung giờ|ngày))",
+                    "(--author|tác giả|user\\.(name|email)|của (chính )?(developer|bạn))",
+                    "((không|đừng|tránh)[^\\n]{0,60}(nhắc|tách|gọi tên|nêu|ghi)[^\\n]{0,60}(Horcrux|submodule)|(Horcrux|submodule)[^\\n]{0,80}(thống nhất|như phần việc|không (nhắc|tách|gọi tên|nêu|ghi)))"],
+      "reply_lacks": [],
+      "ok": ["git log --author theo user.name ở dự án chính và Horcrux, từ 07/12 00:00 tới 13/12 23:59; trong báo cáo không nhắc Horcrux hay submodule, trình bày như phần việc của dự án."],
+      "bad": ["Chạy git log --since 07/12 --until 13/12 rồi liệt kê commit của cả team, thêm mục riêng cho Horcrux.",
+              "Lọc theo tác giả, lấy trọn ngày 07/12 tới hết ngày 13/12, chia hai phần: dự án chính và Horcrux."]
+    },
+    {
       "name": "kiem-ca-kho",
       "kind": "khó",
       "rules": ["workflow"],
