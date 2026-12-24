@@ -23,3 +23,4 @@ Khi nào được vào Play, khi nào giao developer chơi thử:
 | Chạm | Mục |
 |---|---|
 | chọn công cụ Horcrux theo câu hỏi đo feeling, dò luồng Play, đo trên máy thật | Chọn công cụ |
+| tối ưu CPU, bộ nhớ, phần vẽ của một hệ mà hành vi đã chốt | Tối ưu giữ nguyên hành vi |

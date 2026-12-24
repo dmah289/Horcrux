@@ -107,6 +107,9 @@ playrun.sh: thấy .done → nhớ cursor console → playmode stop → PrefsSna
 | `FrameSheet.Shrink(...)` · `Compose(...)` | static, dùng khi ghép từ texture có sẵn; texture trả về do người gọi huỷ |
 | `WindowShot.Save(EditorWindow window, string pngPath, bool settleTransitions = true)` · `SaveDarkLight(window, darkPng, lightPng, settleTransitions = true)` | chụp một cửa sổ Editor (cả thanh tab) ra PNG, trả `rộng×cao`; không cần Play, đúng cả khi Unity bị che hay không focus. Mặc định tắt tạm `transition-duration` trên toàn `hierarchy` của UI Toolkit để không bắt màu cũ ở t=0 rồi trả lại inline style gốc. `SaveDarkLight` chụp cả hai skin `.hx-dark`/`.hx-light` của `HorcruxTheme` và trả đúng skin ban đầu trong `finally`. Cửa sổ nằm sau tab khác thì ném `InvalidOperationException`: gọi `Show()` hay `Focus()` trước |
 | `WindowBench.Measure(EditorWindow window, int repaints = 50, int warmup = 5)` | đo GC (`BytesPerRepaint`, `AllocsPerRepaint`) và `MsPerRepaint` của một `EditorWindow` qua `GUIView.RepaintImmediately` (delegate không cấp phát) + `ProfilerRecorder`, kèm mẫu đối chứng 64 B (`ControlBytes`, `ControlAllocs`). Cửa sổ bị tab khác che hoặc đối chứng trả 0 thì ném `InvalidOperationException` |
+| `new CostMeter(params string[] markers)` · `Measure(Action)` · `ToString()` | chi phí một đoạn code gọi nhiều lần trong script đo: `ms mean/p95/max=…/…/… [<marker> <mean>, …] n=…`. Marker ghi đúng tên trong code, chỉ tính mẫu ở main thread; tên không có mẫu nào in `không có mẫu`. Tổng marker nhỏ hơn mean là phần không marker nào bọc — xem nó trước khi tối ưu phần có marker. Lần khởi động không muốn tính thì gọi thẳng action |
+| `CostMeter.Ms(Action)` · `Allocations(Action)` | static; ms một lần chạy · số lần cấp phát managed trên thread đang gọi, không lẫn rác nền của Editor như `GC Allocated In Frame`; tự đếm thử mảng 64 B, bộ đếm hỏng thì ném `InvalidOperationException` |
+| `CostMeter.HeldMemory(object owner)` | static; `<tổng> KB: <field>=<KB> …` các field (kể cả ở base) giữ: native container, mảng kiểu unmanaged, `GraphicsBuffer`, `ComputeBuffer`. Không đi vào object lồng; field dưới 1 KB chỉ vào tổng |
 | `FrameRecorder.RecordAsync(string directory, int frameCount, Action begin, CancellationToken ct)` | khoá `Time.captureFramerate` = `FrameRecorder.Framerate` (30), gọi `begin`, chụp `frameCount` frame liền cỡ đủ Game view ra `<directory>/f_0000.png…` (frame 0 là frame `begin` chạy), trả `captureFramerate` về giá trị cũ ở mọi đường ra. Xoá `f_####.png` cũ trong thư mục trước khi ghi. Trả đường dẫn mẫu `…/f_%04d.png` cho `video_demo.py` (`docs/Editor/VideoDemo.md`). `directory` tuyệt đối, ngoài thư mục tạm của `playrun.sh` |
 
 ### Shell — `Editor/Probe/Tools~/playrun.sh`
@@ -316,6 +319,9 @@ mã thoát 1, Editor không vào Play.
 `PrefsSnapshot` kiểm ngoài Play: chụp, đổi một key, thêm key int và float, trả — key đổi về giá trị cũ, key thêm bị xoá, còn lệch 0.
 Trong runner: một lượt vào Play từ scene đầu, ghi một key thử rồi thoát — `prefs: trả 10 key, xoá 1 key mới, còn lệch 0` (game boot đổi
 10 key), key thử không còn; hai `LogError` đặt ở `Application.quitting` và `exitCancellationToken` hiện ở `EXIT`, không ở `LOG`.
+
+`CostMeter` có test EditMode (`CostMeterTests.cs`): đếm đúng 0 và 3 lần cấp phát, cộng đúng bộ nhớ native, managed, GPU kể cả field ở base, tách marker khỏi
+toàn phần và nêu marker không có mẫu. Chạy thật trên một mô phỏng hạt: cùng ms, cùng số lần cấp phát với script viết tay nó thay; bộ nhớ hơn 4 KB vì script cũ bỏ sót `NativeList`.
 
 ## Mở rộng sau
 
