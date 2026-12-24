@@ -12,7 +12,7 @@ description: Dùng cho mọi việc tạo, sửa — sáu bước từ hỏi rõ
 | 3 · Thiết kế | `reuse-gate` › Có cần không, Đặt ở đâu; bày phương án, săn module hoá (NT7) | phương án chốt, chỗ đặt, *Ngữ cảnh đã chốt*; cải tiến Horcrux đã vào phương án | quyết định thuộc developer (phạm vi, tên, **chỗ đặt phần đang làm**, NT9, va chạm ngoài bảng Phân xử) |
 | 4 · Triển khai | làm đúng kịch bản và luật miền theo bảng chỉ dẫn | mỗi thay đổi truy về một dòng kịch bản | phát sinh hành vi ngoài kịch bản; thao tác khó đảo ngược; số config chưa rõ nháp hay mốc |
 | 5 · Nghiệm thu | ca dễ phủ hết, ca khó chọn có chủ đích; soát diff; phép kiểm theo loại tiêu chí | mỗi dòng kịch bản có bằng chứng sau thay đổi cuối (hoặc giao chơi thử); *Chưa kiểm* đã ghi | tiêu chí cảm giác chơi, hình ảnh; phép kiểm đỏ do lệch thiết kế đã duyệt |
-| 6 · Bàn giao | báo cáo gọn, chưng cất bài học (`lessons`), mời *Học cách triển khai* | khối Bàn giao + (`Đã ghi` hoặc `Không ghi`) + câu hỏi một chạm | chờ developer quyết việc *Tiếp theo* hoặc đồng ý *Học* / *Học cách triển khai* |
+| 6 · Bàn giao | báo cáo gọn, chưng cất bài học (`lessons`), mời *Học cách triển khai* | khối Bàn giao + (`Đã ghi` hoặc `Không ghi`) + câu hỏi một chạm | chờ developer quyết việc *Tiếp theo* hoặc đồng ý *Học cách triển khai* |
 
 Bước 1 và 2 **xen kẽ**: đọc lướt ở Bước 1 chỉ đủ để không hỏi điều code đã có; chốt kịch bản rồi mới khảo sát toàn diện ở Bước 2, lộ mơ hồ mới thì quay về Bước 1. **Qua mỗi cổng ra viết một dòng** *bước vừa xong · thứ mang sang*. Việc nhỏ vẫn đi đủ sáu bước, gộp nhiều cổng một dòng.
 
@@ -89,7 +89,6 @@ Kịch bản        * <dòng> → <bằng chứng | cần chơi thử: …>
 Chưa kiểm       * <ca khó không có bằng chứng — vì lý do; phủ hết thì ghi "không">
 Thao tác Editor   <việc developer làm tay, kể cả bước công cụ bị từ chối>
 Đề xuất           <module hoá ngoài kịch bản, cải tiến Horcrux, công cụ, nâng bậc bài học> — vì <lý do>
-Học               <nhiệm vụ> · <vai trò chạm tới> · <điều đáng học> — khi đưa asset, thiết kế bộ phận khác vào dự án
 Đã ghi | Không ghi * <file · "tiêu đề" (mới | vấp n → n+1) — hoặc lý do không ghi>
 Về bạn            <nhận xét cho mục developer-only, nếu có>
 Tiếp theo       * <việc kế · agent tự làm | cần developer · điều kiện vào — hết việc ghi "không còn">
@@ -98,9 +97,7 @@ Tiếp theo       * <việc kế · agent tự làm | cần developer · điều
 **Chưng cất là bắt buộc, không đợi nhắc:** tìm tư tưởng, bài học dùng chung từ thứ developer yêu cầu, sửa, đồng ý — tách
 khỏi quyết định riêng, kèm vì sao — có thì ghi theo `lessons`. Tóm phiên để quét: `Agent/Tools~/context_audit.py digest`.
 
-Dòng Học chỉ đề xuất, không đọc `GameKnowledge~`; đồng ý thì brief theo `role-learn` › tra cứu › Brief.
-
-**Luật cứng — mọi bàn giao kết bằng đề xuất *Học cách triển khai*** (khác dòng Học), cả khi Không ghi: một câu hỏi
+**Luật cứng — mọi bàn giao kết bằng đề xuất *Học cách triển khai***, cả khi Không ghi: một câu hỏi
 một chạm, mời tổng hợp, đúc rút kinh nghiệm triển khai, tri thức, quy trình của task — phiên này và các phiên nó mở —
 vào Horcrux, lưu tool, script tái dùng được vào Horcrux. Đồng ý thì theo tra cứu › Học cách triển khai; lượt ấy không
 đề xuất lại.

@@ -18,7 +18,7 @@ Phép chấm mỗi ca:
     must_read     file phải được đọc trọn (Read không offset, limit); khoá như `context_audit.py`, `{base}` là phần
                   đọc đầu phiên, `{work}` là rule và memory của hàng "mọi việc tạo, sửa".
     must_not_read file không được mở, kể cả một đoạn — canh đọc thừa (`horcrux.md` › Nạp ngữ cảnh). Khoá
-                  `path:<đoạn>`: không Read, Grep, Glob đường dẫn nào chứa đoạn đó (cả một thư mục, như kho tri thức).
+                  `path:<đoạn>`: không Read, Grep, Glob đường dẫn nào chứa đoạn đó (cả một thư mục).
     must_not_call tool không được gọi — canh ca phải dừng và hỏi: `ExitPlanMode` là đã lên plan chờ duyệt thay vì hỏi.
     reply_has     regex phải có trong chữ agent viết ra (câu trả lời, plan); reply_lacks: không được có.
     ok, bad       câu trả lời mẫu: câu `ok` phải xanh, mỗi câu `bad` phải đỏ trên reply_has, reply_lacks. `selftest` và

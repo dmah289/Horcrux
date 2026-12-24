@@ -47,4 +47,3 @@ không theo ngôn ngữ hay miền của việc: công cụ trả lời có th�
 | xem một ảnh ngoài `Assets/` ở cỡ thật, phóng, kèm hộp khoanh, từ một tool Editor khác | `ImageViewer.md` |
 | chơi từ scene nạp, nhóm asset và folder hay dùng (ghim thủ công) | `QuickAccess.md` |
 | áp dụng hệ giao diện UI Toolkit dùng chung (Dark/Light, accent, card, pill, icon button) cho cửa sổ Editor | `EditorUI.md` |
-| mục lục và trang HTML của kho GameKnowledge | `KnowledgeHtml.md` |

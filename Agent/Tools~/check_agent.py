@@ -32,15 +32,12 @@ import uuid
 AGENT = pathlib.Path(__file__).resolve().parent.parent
 HORCRUX = AGENT.parent
 RULES = ["workflow", "reuse-gate", "code-design", "async-presentation", "editor-first", "math-physics", "data-integrity", "docs", "lessons"]
-SKILLS = ["feel-tune", "build-size", "compile-check", "ui-reskin", "demo-compare", "merge-audit", "changelog", "weekly-report", "localize", "role-learn"]
+SKILLS = ["feel-tune", "build-size", "compile-check", "ui-reskin", "demo-compare", "merge-audit", "changelog", "weekly-report", "localize"]
 # Đầu phiên chỉ đọc horcrux.md; WORKFLOW cho mọi việc làm, WORK cộng thêm reuse-gate cho việc tạo, sửa, lên Plan.
 ALWAYS = []
 WORKFLOW = ["workflow"]
 WORK = ["workflow", "reuse-gate"]
-CEIL = {"horcrux": 19 * 1024, "rule": 14 * 1024, "skill": 8 * 1024, "memory": 9 * 1024, "knowledge": 16 * 1024,
-        "section": 4 * 1024}
-# Kho tri thức vai trò (`role-learn`): `Projects/` mang từ vựng dự án theo thiết kế — ngoại lệ duy nhất của NT8.
-KNOWLEDGE = HORCRUX / "GameKnowledge~"
+CEIL = {"horcrux": 19 * 1024, "rule": 14 * 1024, "skill": 8 * 1024, "memory": 9 * 1024, "section": 4 * 1024}
 DEV_START, DEV_END = "<!-- DEVELOPER-ONLY: START", "<!-- DEVELOPER-ONLY: END -->"
 LABEL = re.compile(
     r"^`\d{4}-\d{2}` · vấp \d+ · (đã đo|đọc tài liệu|suy luận|chuyển sang, chưa kiểm lại)( · đúng với .+)?$")
@@ -266,7 +263,7 @@ def check_sizes():
         bad += 1 if over else 0
         print(f"{size:7d} {'ĐẦU PHIÊN' if first else '         '} {'VƯỢT TRẦN' if over else ''} {rel}")
     print("đọc đầu phiên:", always)
-    return bad + check_section_sizes() + check_knowledge_sizes()
+    return bad + check_section_sizes()
 
 
 def sections(text):
@@ -292,18 +289,6 @@ def check_section_sizes():
             for name, size in sections(read(ref_file(n))):
                 if size > CEIL["section"]:
                     print(f"{size:7d}           VƯỢT TRẦN MỤC {ref_file(n).relative_to(AGENT)} › {name}"); bad += 1
-    return bad
-
-
-def check_knowledge_sizes():
-    """File vai trò trong kho tri thức: vượt trần thì tách thành thư mục `<VaiTrò>/` theo chủ đề."""
-    bad = 0
-    for f in sorted(KNOWLEDGE.rglob("*.md")) if KNOWLEDGE.exists() else []:
-        if f.name in ("README.md", "Questions.md") or f.parent.name == "Description":
-            continue
-        size = text_size(f)
-        if size > CEIL["knowledge"]:
-            print(f"{size:7d}           VƯỢT TRẦN {f.relative_to(HORCRUX).as_posix()} — tách theo chủ đề"); bad += 1
     return bad
 
 
@@ -450,8 +435,7 @@ def check_leaks():
     bad, warn = 0, collections.Counter()
     for f in sorted(HORCRUX.rglob("*")):
         rel = f.relative_to(HORCRUX)
-        if f.suffix not in LEAK_EXT or any(p.startswith(".") or p in ("Library", "__pycache__") for p in rel.parts) \
-                or (KNOWLEDGE / "Projects") in f.parents:
+        if f.suffix not in LEAK_EXT or any(p.startswith(".") or p in ("Library", "__pycache__") for p in rel.parts):
             continue
         for i, line in enumerate(f.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
             hit = next((m.group(0) for p in pats for m in [p.search(line)] if m), None)
@@ -501,11 +485,9 @@ def project_code(project, horcrux):
 
 
 def horcrux_text_files(horcrux):
-    knowledge = horcrux / "GameKnowledge~" / "Projects"
     for f in sorted(horcrux.rglob("*")):
         rel = f.relative_to(horcrux)
-        if f.suffix in LEAK_EXT and not any(p.startswith(".") or p in ("Library", "__pycache__") for p in rel.parts) \
-                and knowledge not in f.parents:
+        if f.suffix in LEAK_EXT and not any(p.startswith(".") or p in ("Library", "__pycache__") for p in rel.parts):
             yield f, rel
 
 
