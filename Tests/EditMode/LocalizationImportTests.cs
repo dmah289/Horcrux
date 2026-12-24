@@ -226,6 +226,19 @@ namespace Horcrux.Tests
                 "the old text is back: it clears de, and leaves fr translated from the text that went away");
         }
 
+        // Only a hyphen right before a break may vanish: any other hyphen or space makes another word.
+        [TestCase("\"Arm-\nchair\"", "Armchair", false)]
+        [TestCase("\"Arm\nchair\"", "Arm chair", false)]
+        [TestCase("Arm chair", "Armchair", true)]
+        [TestCase("Arm-chair", "Armchair", true)]
+        public void FallbackText_ThatOnlyBreaksElsewhere_LeavesTranslationsCurrent(string before, string after, bool isOutdated)
+        {
+            Import(Clean.Replace("Chair", before));
+
+            Assert.That(Import(Clean.Replace("Chair", after)).Issues.All.Any(issue => issue.isOutdatedTranslation), Is.EqualTo(isOutdated));
+            Assert.That(File.Exists(_project.TextFolder + "/stale.tsv"), Is.EqualTo(isOutdated));
+        }
+
         // Confirmed before the import, the game still holds the old fallback text; confirmed after it, the new one.
         [TestCase(false)]
         [TestCase(true)]

@@ -111,7 +111,8 @@ F1 …
 
 ## Hợp đồng kịch bản
 
-Kịch bản là **thân của một hàm** do `script eval --file` biên dịch: `using` đặt đầu file hoặc viết đủ namespace; local function và
+Kịch bản là **thân của một hàm** do `script eval --file` biên dịch: `using` đặt đầu file hoặc viết đủ namespace (Pipeline
+trước 1.0 chạy bằng `eval_file`, không nhận `using`: viết đủ namespace thì chạy được trên cả hai bản); local function và
 `async UniTaskVoid` dùng được.
 
 1. Chứa chuỗi `__TRACE_OUT__` **đúng một lần** — kể cả trong comment — ở dòng `var outPath = @"__TRACE_OUT__";`.

@@ -74,7 +74,8 @@ Câu trống không được ghi. Ngôn ngữ có cột mà chưa dịch câu n�
 **Tham số khác câu gốc:** `context` nhắc tới `{1}` thì bản dịch được dùng `{1}` thay `{0}`; số lượng tham số vẫn phải bằng câu gốc.
 
 **Câu gốc đã đổi:** `stale.tsv` giữ câu gốc mà bản dịch được dịch từ đó (`mã ⇥ key ⇥ câu gốc cũ`). Thiếu file này thì lần nhập sau
-lấy câu gốc mới làm mốc và im lặng, nên commit nó cùng file chữ. Dòng tự mất khi bản dịch đổi hoặc câu gốc trở lại như cũ. Đọc lại
+lấy câu gốc mới làm mốc và im lặng, nên commit nó cùng file chữ. Dòng tự mất khi bản dịch đổi hoặc câu gốc trở lại như cũ. Câu gốc chỉ
+đổi chỗ xuống dòng (kể cả dấu gạch ngay trước chỗ ngắt) thì không tính là đổi. Đọc lại
 mà bản dịch vẫn đúng thì bấm **Bản dịch vẫn đúng** cạnh cảnh báo, hoặc gọi `LocalizationImport.ConfirmTranslation`.
 
 ## Trước khi chạy

@@ -48,6 +48,7 @@ kiểm tĩnh trước: `PrefabDump` không cần vào Play.
 | `SimulatorDevice` đổi view Play chính bằng `PlayModeView.SwapMainWindow` qua reflection | không có API công khai chọn máy; swap trong cùng ô dock, Simulator nhớ máy đã chọn qua domain reload. Tên type, method nội bộ kiểm trên Unity 6 |
 | `DEVICES` dừng lần chạy khi không chọn được máy | chạy tiếp là đo máy đang chọn từ trước mà file ra mang tên máy mới |
 | `playrun.sh` mặc định chụp PlayerPrefs trước Play và trả sau khi thoát Play | lượt đo đi trên save thật của developer: thắng level, cộng tiền, mở tính năng là đổi tiến độ của họ. Trả **sau** khi thoát Play vì game flush save lúc thoát |
+| `--cmd` hỏi `Application.isPlaying` rồi mới chạy lệnh, không tin mã thoát của lệnh vào Play | Editor còn biên dịch thì lệnh start bị bỏ qua, kịch bản sau đó đo ngoài Play mà trông như đo thật |
 | `playrun.sh` in `EXIT` từ console, ngoài `LOG` | `LOG` đóng khi script xong; lỗi lúc thoát Play (`OnDestroy`, dọn lúc thoát) chỉ còn trong console Unity |
 
 ## Luồng dữ liệu
@@ -108,6 +109,9 @@ playrun.sh: thấy .done → nhớ cursor console → playmode stop → PrefsSna
 | `WindowProbe.Texts(EditorWindow window)` | mọi chữ đang hiện của cửa sổ UI Toolkit (nhãn, nút, ô tích, ô nhập), mỗi chữ một dòng: soát danh sách, thông báo mà không chụp ảnh. Phần tử bị ẩn không ra |
 | `WindowProbe.Click(EditorWindow window, string text)` · `Click(Button button)` | bấm nút UI Toolkit của một cửa sổ Editor không cần focus: nút đang hiện duy nhất có chữ (kể cả `Label` con) bắt đầu bằng `text`. Không có, trùng nhiều nút, nút đang tắt thì ném `InvalidOperationException`; hai ca đầu kèm chữ mọi nút đang hiện. Xem, chụp trên một bản mở thêm (`ScriptableObject.CreateInstance(type)` rồi `Show()`), đóng khi xong, để không đổi cửa sổ developer đang mở |
 | `WindowBench.Measure(EditorWindow window, int repaints = 50, int warmup = 5)` | đo GC (`BytesPerRepaint`, `AllocsPerRepaint`) và `MsPerRepaint` của một `EditorWindow` qua `GUIView.RepaintImmediately` (delegate không cấp phát) + `ProfilerRecorder`, kèm mẫu đối chứng 64 B (`ControlBytes`, `ControlAllocs`). Cửa sổ bị tab khác che hoặc đối chứng trả 0 thì ném `InvalidOperationException` |
+| `new CostMeter(params string[] markers)` · `Measure(Action)` · `ToString()` | chi phí một đoạn code gọi nhiều lần trong script đo: `ms mean/p95/max=…/…/… [<marker> <mean>, …] n=…`. Marker ghi đúng tên trong code, chỉ tính mẫu ở main thread; tên không có mẫu nào in `không có mẫu`. Tổng marker nhỏ hơn mean là phần không marker nào bọc — xem nó trước khi tối ưu phần có marker. Lần khởi động không muốn tính thì gọi thẳng action |
+| `CostMeter.Ms(Action)` · `Allocations(Action)` | static; ms một lần chạy · số lần cấp phát managed trên thread đang gọi, không lẫn rác nền của Editor như `GC Allocated In Frame`; tự đếm thử mảng 64 B, bộ đếm hỏng thì ném `InvalidOperationException` |
+| `CostMeter.HeldMemory(object owner)` | static; `<tổng> KB: <field>=<KB> …` các field (kể cả ở base) giữ: native container, mảng kiểu unmanaged, `GraphicsBuffer`, `ComputeBuffer`. Không đi vào object lồng; field dưới 1 KB chỉ vào tổng |
 | `FrameRecorder.RecordAsync(string directory, int frameCount, Action begin, CancellationToken ct)` | khoá `Time.captureFramerate` = `FrameRecorder.Framerate` (30), gọi `begin`, chụp `frameCount` frame liền cỡ đủ Game view ra `<directory>/f_0000.png…` (frame 0 là frame `begin` chạy), trả `captureFramerate` về giá trị cũ ở mọi đường ra. Xoá `f_####.png` cũ trong thư mục trước khi ghi. Trả đường dẫn mẫu `…/f_%04d.png` cho `video_demo.py` (`docs/Editor/VideoDemo.md`). `directory` tuyệt đối, ngoài thư mục tạm của `playrun.sh` |
 
 ### Shell — `Editor/Probe/Tools~/playrun.sh`
@@ -131,6 +135,14 @@ lỗi, dừng ngay), không chạy, hay timeout.
 Mặc định runner chụp PlayerPrefs trước Play và trả sau khi thoát Play, in dòng `prefs: …` của `PrefsSnapshot`; `KEEP_SAVE=1` giữ
 save lượt chạy để lại (dựng trạng thái cho lượt sau). Cuối bản in là `EXIT:` khi console có lỗi từ lúc script xong tới khi thoát Play
 hẳn — chỗ lỗi dọn lúc thoát hiện ra; không có lỗi thì không in.
+
+`--cmd <lệnh…>` thay cho script và file ra: runner vào Play, chạy lệnh shell đó, thoát Play, trả PlayerPrefs; mã thoát là của lệnh. Dùng
+khi kịch bản đo của dự án tự gọi Unity CLI nhiều lượt trong **một** phiên Play — quét nhiều giá trị của một núm, ghép ảnh giữa các lượt.
+Không dùng cùng `SIZES`, `DEVICES`, `VARS`; không có `LOG`, chỉ có `EXIT`.
+
+```bash
+bash "Assets/Horcrux/Editor/Probe/Tools~/playrun.sh" --cmd bash <kịch bản đo của dự án>.sh <tham số>
+```
 
 `VARS="LANG=vi;LEVEL=12"` thay `__LANG__`, `__LEVEL__` trong script, cách nhau bằng `;`: một script chạy nhiều ca mà không sinh file
 mới. Tên không có chỗ trong script, hay script còn `__TÊN__` chưa có giá trị, thì dừng trước khi vào Play.
@@ -190,8 +202,9 @@ là inset trên. Kiểm file: chạy probe trên máy mới, ảnh chụp Simula
 
 ## Hợp đồng script
 
-Script là một file C# do `script eval --file` biên dịch: `using` đặt đầu file, còn lại là thân hàm. Type trong ví dụ viết đủ
-namespace để chép vào script nào cũng chạy.
+Script là một file C# do `script eval --file` (Pipeline trước 1.0: `eval_file`) biên dịch: `using` đặt đầu file, còn lại là
+thân hàm. Viết không `using`, mọi type đủ namespace thì chạy được trên cả hai bản; type trong ví dụ viết như vậy để chép vào
+script nào cũng chạy.
 
 ```csharp
 var outPath = @"__OUT__";
@@ -293,7 +306,9 @@ xen đúng chỗ; chuỗi có vị trí thì ra mỗi frame một dòng (lý do 
 cắt; `Compose` đặt ảnh 0 trên trái theo hàng; `TextDump.Active` xếp theo đường dẫn, bỏ chữ tắt, object tắt, đường dẫn trong `skipPaths`; `Dump` tính bounds trong hệ toạ độ root và đánh dấu object tắt.
 
 Runner kiểm bằng chạy thật: trace quay qua `playrun.sh` khớp 0 chênh với trace cùng chữ ký quay bằng runner trước nó; một probe vào
-level, tap, chụp bốn ảnh ghép một sheet, đọc field private, in kết quả ba dòng. `ScreenBox` và `SIZES` kiểm cùng một lần chạy hai cỡ:
+level, tap, chụp bốn ảnh ghép một sheet, đọc field private, in kết quả ba dòng. `--cmd` kiểm bằng chạy thật: một kịch bản quét ba cảnh ra cùng mọi số đếm với lượt vào–thoát Play bằng tay; lệnh con trả 3 thì runner trả 3.
+Trên `com.unity.pipeline` 1.0.1, đường script, `SIZES`, chọn sai máy, script lỗi compile đều chạy lại đúng; nhánh gọi `eval_file` cho bản
+cũ hơn chưa chạy lại. `ScreenBox` và `SIZES` kiểm cùng một lần chạy hai cỡ:
 khung sprite và ô chữ world khớp số tự tính bằng `WorldToScreenPoint`, rect UI Overlay co theo cỡ màn, Game view về cỡ cũ, `git status`
 của dự án sạch. `SimulatorDevice` và `DEVICES` kiểm bằng một máy đo từ ảnh chụp: ảnh Simulator trùng ảnh máy theo từng dải màu ở
 mọi khối neo mép trên; tên máy sai thì runner dừng và in danh sách; tên trần chọn đúng máy mẫu; view Play về Game view sau lần chạy.
@@ -309,6 +324,9 @@ mã thoát 1, Editor không vào Play.
 `PrefsSnapshot` kiểm ngoài Play: chụp, đổi một key, thêm key int và float, trả — key đổi về giá trị cũ, key thêm bị xoá, còn lệch 0.
 Trong runner: một lượt vào Play từ scene đầu, ghi một key thử rồi thoát — `prefs: trả 10 key, xoá 1 key mới, còn lệch 0` (game boot đổi
 10 key), key thử không còn; hai `LogError` đặt ở `Application.quitting` và `exitCancellationToken` hiện ở `EXIT`, không ở `LOG`.
+
+`CostMeter` có test EditMode (`CostMeterTests.cs`): đếm đúng 0 và 3 lần cấp phát, cộng đúng bộ nhớ native, managed, GPU kể cả field ở base, tách marker khỏi
+toàn phần và nêu marker không có mẫu. Chạy thật trên một mô phỏng hạt: cùng ms, cùng số lần cấp phát với script viết tay nó thay; bộ nhớ hơn 4 KB vì script cũ bỏ sót `NativeList`.
 
 ## Mở rộng sau
 

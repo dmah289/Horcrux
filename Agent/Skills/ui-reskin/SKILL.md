@@ -39,6 +39,7 @@ dependency dù không dùng. Thiếu atlas không lộ qua ảnh chụp — soá
 | chọn công cụ Horcrux dựng, soát, chụp prefab, đo chữ art, kiểm atlas | Chọn công cụ |
 | tắt cây skin cũ, variant, override, layout, chữ co, thanh co giãn, 9-slice | Dựng prefab |
 | nhìn cây trước khi sửa, chụp ngoài Play hay trong Play, hình lệch giữa Prefab Mode và Play | Soát prefab |
+| đổi rect, cỡ chữ, padding, scale của chỗ chứa chữ; art mới làm khung chữ rộng ra hay hẹp lại | Đổi khung chữ |
 | tách lớp chữ art, đo màu và bề dày | Chữ art |
 | chia atlas, pack hay để lẻ, Addressables, gỡ art cũ | Atlas |
 | dựng, lưu, apply prefab; sprite, border, atlas, bundle; SerializedProperty; diff có dòng lạ | Hành vi UGUI, prefab, sprite cần biết |

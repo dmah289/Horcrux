@@ -83,6 +83,39 @@ Cách dùng chúng trong một task reskin ở `Agent/Skills/ui-reskin/SKILL.md`
 | `Overflows` | khối chữ vẫn lớn hơn khung dù đã co, đúng cả với chữ trong world chỉ rộng một hai đơn vị. UniText dừng co khi gần vừa, nên có chuỗi còn cao hơn khung chừng 2% dù cỡ chưa chạm mức nhỏ nhất (đo 2 trên 438 chuỗi): vẫn là tràn, rút ngắn chữ hay nới khung |
 | `Missing` | ký tự không font nào trong font stack có; font hệ điều hành vẽ thay cũng tính là thiếu, vì máy người chơi có thể không có font đó |
 
+### `TextFrameDiff` — khung chữ đổi thì chuỗi nào chịu
+
+Bốn hàm trả chữ để đọc, không ghi prefab thật. Bản cũ lấy từ git, dựng thành prefab tạm ở `Assets/HorcruxTextFrameDiffTemp`, xoá khi đo xong.
+
+| Member | Hợp đồng |
+|---|---|
+| `Report(string gitRef, string folder, Vector2 screen = default)` | nhãn UniText có khung, cỡ chữ, autosize đổi giữa `gitRef` và bản đang có, trong mọi prefab đổi hay chứa prefab đổi. `screen` là cỡ canvas của màn hẹp nhất, cho khung kéo theo mép màn |
+| `Compare(string gitRef, string prefabPath, string nodePath, IEnumerable<string> texts, float readable = 0.8f, string oldNodePath = null)` | đo cùng bộ chuỗi trong khung cũ và khung mới. Đưa vào **mọi** chuỗi thật của nhãn, mọi ngôn ngữ. `oldNodePath` khi nhãn đã đổi tên, đổi chỗ |
+| `CompareFrames(oldPath, oldNodePath, prefabPath, nodePath, texts, readable = 0.8f)` | như trên giữa hai nhãn đang có: thử trên bản chép trước khi sửa prefab thật |
+| `RemovableBreaks(string prefabPath, IEnumerable<string> texts, params (string NodePath, float MinScale)[] frames)` | xuống dòng gõ tay mà bỏ đi vẫn đạt mức ở mọi khung. Khung khác nhau được đặt mức khác nhau |
+
+Nhãn của `Report`: `! node \| 1.04x0.8 size 0.32 auto từ 0.1 → 1.4x0.819 size 0.35 auto từ 0.1 \| rộng 3.25 → 4em, cao 2.501 → 2.341em`
+
+| Phần | Nghĩa |
+|---|---|
+| `!` | có chiều hẹp đi **so với cỡ chữ**, hay cỡ chữ nhỏ đi: chạy `Compare`. Không cờ là khung chỉ rộng ra: chạy `RemovableBreaks` |
+| `+`, `-` | nhãn thêm, mất. Nhãn đổi tên ra một cặp |
+| `1.04x0.8` | vùng chữ được nằm, đã trừ padding và nhân scale của cha. Scale lưu bằng 0 (chờ tween) tính là 1 |
+| `rộng … em, cao … em` | khung chia cỡ chữ lớn nhất. Rộng quyết định cỡ của từ dài nhất, cao quyết định cỡ của chữ nhiều dòng |
+
+Dòng của `Compare`, xấu nhất trước: `% a⏎b⏎c \| 73% → 68% \| size 0.234 → 0.239 \| 3 → 3 dòng`
+
+| Cờ | Nghĩa | Làm |
+|---|---|---|
+| `!` | chữ thật nhỏ đi, hay nay tràn | rút ngắn chữ hoặc sửa khung |
+| `%` | chỉ phần trăm giảm vì cỡ tối đa tăng, chữ thật không nhỏ hơn | xem lại ngưỡng tính theo phần trăm, không sửa chữ |
+
+Dòng của `RemovableBreaks`: `Globo⏎de fiesta → Globo de fiesta \| 100% Globo de⏎fiesta · 97% Globo⏎de⏎fiesta`, một phần sau `\|` cho mỗi khung, kèm các dòng khi chữ vẫn
+xuống dòng. Đây là ứng viên, người dịch chọn: chỗ ngắt tự động có thể xấu hơn, và `-` trước chỗ ngắt có thể là gạch thật nên ra hai dòng, một bỏ gạch, một giữ.
+
+Giới hạn: chỉ UniText trong prefab, không đọc scene, không so prefab nằm trong submodule · prefab đổi tên thì không ghép được với bản cũ · bản cũ đo bằng font đang có · khung do
+`ContentSizeFitter` co theo chữ thì phải đo trong Play. `Report` chạy vài giây tới nửa phút tuỳ số prefab: eval đặt `timeout` 120.
+
 Dòng override: `~ variant | boosters/booster_1:RectTransform.m_AnchoredPosition.x = 12`
 
 | Phần | Nghĩa |
@@ -163,7 +196,9 @@ của art; Image dùng bản trắng ra đúng màu đặt trên Image. Bản tr
 | `Diff(string demoPath, string capturePath, params RectInt[] exclude)` | ảnh chụp đưa về cỡ demo; mỗi pixel ngoài `exclude` lấy kênh RGB lệch nhất (0–255): `mean m p95 p max x at x,y (n px)`; không còn pixel là `none`. Số lệch còn lại để báo sau khi dựng |
 | `Diff(string demoPath, RectInt demoRegion, string capturePath, Vector2Int captureOrigin, params RectInt[] exclude)` | như trên trên một khối, so 1:1 không đổi cỡ: khối nằm chỗ khác nhau trên hai ảnh (ảnh `Variants` có lề 4 px, bố cục đã dời). `exclude` và `at` tính trong khối, 0,0 là góc trên trái khối. Vùng ra ngoài ảnh thì ném |
 | `FitRadialGlow(string demoPath, params RectInt[] exclude)` | dò thông số shader `Horcrux/ui_radial_glow` (`Shader/ui_radial_glow.shader`) từ demo mà rect nền phủ kín: trả `RadialGlowFit`. Fit trong không gian màu project (Linear thì linear, đúng chỗ shader nội suy): lưới thô trên ~1500 mẫu, dò mẫu trên ~40 000; màu tâm, mép giải đóng bằng hồi quy theo trọng số. Demo 363×783 mất ~13 s. Ngoài `exclude` còn dưới 16 pixel thì ném |
-| `RadialGlowFit` | `Center` (uv gốc dưới trái), `Radius` (× chiều cao rect), `Falloff`, `CenterColor`, `EdgeColor` (màu Inspector), `FittedInLinear`, `ModelDiff` (bản render mô phỏng so với demo, định dạng `Diff`). `ApplyTo(Material)` ghi đúng các ô và lưu asset; material không dùng `ui_radial_glow` thì ném. `ToString()` in một dòng theo tên ô |
+| `FitCoverGlow(string backgroundPath, params RectInt[] exclude)` | như trên, nhưng ảnh vào là nền mà game phóng phủ kín màn: dò thêm lõi phẳng `_Core`, luôn bật `_Smooth` (dải bắt đầu đột ngột để lại vòng mờ quanh lõi mà số lệch không bắt được), đặt `_CoverAspect` bằng tỉ lệ ảnh để vầng sáng co cùng ảnh ở mọi tỉ lệ màn. Rect dùng material phải phủ trọn màn, không nằm trong vùng an toàn. Dò mẫu trên ~2500 mẫu; ảnh 1080×2340 mất ~12 s |
+| `Cover(string imagePath, int width, int height, string outPath)` | ảnh nền như người chơi thấy trên màn `width`×`height` khi game phóng phủ kín: giữ tỉ lệ, canh giữa, cắt phần thừa. Dùng làm demo cho `Diff`, `SideBySide` ở từng cỡ màn |
+| `RadialGlowFit` | `Center` (uv gốc dưới trái), `Radius` (× chiều cao rect), `Falloff`, `CenterColor`, `EdgeColor` (màu Inspector), `FittedInLinear`, `ModelDiff` (bản render mô phỏng so với demo, định dạng `Diff`). `Core` (lõi phẳng, × chiều cao rect), `Smooth` (làm trơn dải chuyển), `CoverAspect` (co theo ảnh nền phủ kín màn) chỉ `FitCoverGlow` dò, `FitRadialGlow` để 0. `ApplyTo(Material)` ghi mọi ô, kể cả ô bằng 0, rồi lưu asset; material không dùng `ui_radial_glow` thì ném. `ToString()` in một dòng theo tên ô |
 | `FitOverlayAlpha(Color32 overlay, Color32[] backgrounds, Color32[] observed)` | alpha cho lớp phủ màu `overlay` để, trộn trong không gian màu project lên `backgrounds[i]`, ra `observed[i]` đo trên demo; bình phương tối thiểu trên ba kênh của mọi mẫu. Số mẫu khác nhau hay 0, hoặc overlay trùng mọi background thì ném. Trả `OverlayAlphaFit` |
 | `OverlayAlphaFit` | `Alpha` (cho project), `GammaAlpha` (trộn sRGB như tool thiết kế; khớp số hoạ sĩ đặt thì phép đo đúng), `FittedInLinear`, `MaxError` (kênh lệch nhất, 0–255: overlay khác sắc demo thì alpha không bù được, số này lớn) |
 | `FitOverlay(string artPath, Color32 designerColor, float designerAlpha)` | màu **và** alpha cho lớp phủ lên art để project ra đúng phép trộn sRGB hoạ sĩ ghi (màu + %). Mẫu: mọi pixel đặc (alpha 255) của art; đích: trộn sRGB làm tròn lên từng pixel. Alpha dò lưới 0.01 rồi 0.001 trên tối đa 20 000 mẫu, chọn theo p99 lệch nhìn thấy; màu giải đóng mỗi alpha. Gamma ra lại số hoạ sĩ. Art gần một màu (độ sáng chênh < 8) thì ném: alpha không xác định, dùng `FitOverlayAlpha`. Trả `OverlayFit` |
@@ -172,9 +207,15 @@ của art; Image dùng bản trắng ra đúng màu đặt trên Image. Bản tr
 `FitOverlayAlpha` hay `FitOverlay`: màu phủ đã chốt (đo được, hoạ sĩ không cho phép đổi) thì `FitOverlayAlpha`; chỉ có màu + %
 của hoạ sĩ và lớp phủ đè lên art nhiều tông thì `FitOverlay` — trong Linear, một mình alpha không đưa được mọi tông về cùng lúc.
 
-`exclude` của `Diff`, `FitRadialGlow` gồm mọi thứ không phải nền: logo, chữ, cả **khung viền ảnh demo** — demo xuất từ tool thiết kế
+**Hai màn liền nhau, một màn vẽ nền bằng ảnh, màn kia bằng shader** (màn khởi động không nạp ảnh nặng): khớp hình ở một cỡ chưa đủ,
+hai nền phải co cùng luật thì chuyển màn mới không nhảy hình. `FitCoverGlow` trên ảnh nền → `ApplyTo` → chụp màn shader bằng
+`UICapture.Canvas` ở vài cỡ, có điện thoại cao, điện thoại ngắn, tablet → ở mỗi cỡ `Cover` ảnh nền ra đúng cỡ đó rồi `Diff`,
+`SideBySide` với ảnh chụp. `ModelDiff` đã cao thì chỉnh số không cứu được, shader thiếu hình dạng của ảnh: xem `SideBySide` để biết
+thiếu gì trước khi sửa shader; ô mới của shader mặc định giữ hình cũ, vì material khác đang dùng.
+
+`exclude` của `Diff`, `FitRadialGlow`, `FitCoverGlow` gồm mọi thứ không phải nền: logo, chữ, cả **khung viền ảnh demo** — demo xuất từ tool thiết kế
 có thể kèm viền xám dày khác nhau mỗi cạnh; đo bằng `Runs` ở mép trước khi tin số `max`. `GlowShape.Weight` là bản C# của frag
-trong shader: sửa shader thì sửa theo, test `FitRadialGlow_RecoversRenderedParameters` dùng oracle viết riêng để bắt lệch.
+trong shader: sửa shader thì sửa theo; test của hai hàm fit dùng oracle viết riêng để bắt `Weight` lệch.
 
 ### `Layers` trong Python — `Tools~/layers.py`
 
@@ -214,7 +255,8 @@ return Horcrux.Editor.UIReskin.PrefabAudit.Report("Assets/MyGame/Popups");
 `Tests/EditMode/DemoCompareLayersTests.cs`: `Layers` bỏ pixel khử răng cưa, giữ ruột gradient một lớp, gộp lớp bị nhiễu cắt;
 `LayerDiff` bắt thiếu bóng và viền mỏng hơn. `Tests/EditMode/UIReskinTests.cs`: `BBox`, `Runs` theo gốc trên trái; `TemplateMatch` tìm đúng chỗ art đặt sẵn; `SideBySide` ghép
 đúng cỡ; `Diff` chỉ đếm pixel ngoài `exclude`; `FitRadialGlow` lấy lại tâm, bán kính, falloff, hai màu (±1 trên 255) của vầng sáng
-render bằng oracle riêng, có khối logo che giữa; `PruneNoise` gỡ vị trí do LayoutGroup ghi và giữ cỡ cố ý, chạy thử không đổi file; `SetBorder` trả giá trị cũ và ghi;
+render bằng oracle riêng, có khối logo che giữa; `FitCoverGlow` lấy lại cả lõi phẳng, `ApplyTo` ghi đủ ba ô `_Core`, `_Smooth`, `_CoverAspect`;
+`Cover` giữ tỉ lệ và canh giữa ở màn hẹp hơn, rộng hơn ảnh; `PruneNoise` gỡ vị trí do LayoutGroup ghi và giữ cỡ cố ý, chạy thử không đổi file; `SetBorder` trả giá trị cũ và ghi;
 sprite asset TMP mang face info, metric, version; `CopyLogic` nối reference sang object mới; `World` đặt sprite pivot lệch giữa khung ở
 đúng px/unit, `pose` chạy mỗi ảnh, object nguồn không đổi; `FitOverlayAlpha` lấy lại alpha trộn bằng `Color.linear` (oracle riêng),
 alpha sRGB thấp hơn alpha Linear; `FitOverlay` trên art nhiều tông: Gamma ra lại 0.3, Linear cần alpha cao hơn và lệch p99 dưới một
@@ -224,7 +266,7 @@ chép PPU, border, override Android, gọi lại sau khi art đổi giữ GUID, 
 `Assets/HorcruxUIReskinTestTemp`, xoá sau mỗi test. `Tests/EditMode/TextFitAuditTests.cs`: `InnerRegion` ra đúng lòng gradient
 trong viền (so với seed thay vì pixel kề thì lòng bị cắt), seed trên viền ra dải viền, seed ngoài ảnh thì ném; `TextFit` chỉ đánh
 dấu chữ autosize phủ rect Image và chữ script giữ mà cỡ cố định, chữ autosize thụt vào và nhãn tĩnh không cờ; `FitTexts` co từ rộng hơn khung
-mà không ngắt giữa từ, tách ở U+00AD, báo tràn và ký tự thiếu font, không báo tràn oan ở chữ cỡ world, không lưu prefab; `FitProblems` so với câu gốc chứ không với cỡ author. Máy không có `arial.ttf` thì ca `FitTexts` bị bỏ qua. `Tests/EditMode/HiddenArtTests.cs`: `List` gom theo object tắt ngoài cùng;
+mà không ngắt giữa từ, tách ở U+00AD, báo tràn và ký tự thiếu font, không báo tràn oan ở chữ cỡ world, không lưu prefab; `FitProblems` so với câu gốc chứ không với cỡ author; `TextFrameDiff.CompareFrames` tách chuỗi chỉ giảm phần trăm khỏi chuỗi nhỏ đi thật, prefab lưu ở scale 0 đo như scale 1; `RemovableBreaks` bỏ qua chuỗi vẫn ngắt y như cũ và chuỗi font thiếu chữ. Máy không có `arial.ttf` thì ca `FitTexts` bị bỏ qua. `Tests/EditMode/HiddenArtTests.cs`: `List` gom theo object tắt ngoài cùng;
 `Clear` chạy thử không đổi, gỡ thật chỉ thành override của variant, từ chối gốc đang bật; art đã gỡ trên variant không còn trong
 `AtlasAudit.Usage`.
 
@@ -239,7 +281,11 @@ màu + % hoạ sĩ `#001545` 30% trong project Linear: `#001350` alpha 0.448, l�
 cùng kết quả bản fit viết tay trước đó; đặt số fit lên Image, chụp trong Play, lòng khung lệch demo ≤ 2. `SpriteSilhouette.Create`
 sinh lại bản trắng của khung đó: pixel trùng bản đã commit, file và `.meta` không đổi, tự vào atlas của khung. `Diff` theo khối giữa
 nút khoá trên demo (477, 2063) và trong ảnh Play (479, 2026): mean 5.54, p95 23, max ở mép ổ khoá lệch 1 px; `SideBySide` theo khối
-phóng 2 lần thay bốn script ghép ảnh viết tay.
+phóng 2 lần thay bốn script ghép ảnh viết tay. `TextFrameDiff.Report` với một commit nới một nhãn: ra đúng nhãn đó, đủ khung và cỡ chữ; với mốc
+40 prefab đổi, có prefab lồng: 38 prefab trong 6–11 s, thư mục tạm không còn. `RemovableBreaks` ra đủ 109 chỗ bỏ ngắt mà lượt đo tay trước đó đã chọn. Phần lấy
+bản cũ từ git không có test tự động. `FitCoverGlow` trên ảnh nền gameplay 1080×2340: vẽ bằng chính shader ngoài Play rồi `Diff` với `Cover`, mean 2.06,
+1.96, 1.96, 1.82 ở 1080×2340, 1080×2160, 1080×2520, 1536×2048 (p95 4–5, max 9), ngang bản dò tay bằng Python nó thay (mean 1.79–2.15,
+p95 5–6, max 11). Không lõi phẳng, không làm trơn thì chỉnh số tốt nhất vẫn lệch mean 5.0, max 17.
 
 ## Mở rộng sau
 

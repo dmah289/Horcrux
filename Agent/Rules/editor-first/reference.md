@@ -76,7 +76,9 @@
 > rộng: `Query<T>()` cần `using UnityEngine.UIElements;`, thiếu thì CS1061. Type `internal` của dự án báo CS0122 kể cả bật
 > `internals` (cờ đó chỉ mở module của Unity). `Object` mơ hồ giữa `System` và `UnityEngine` — luôn viết
 > `UnityEngine.Object`. Component vắng trả object giả-null: `?.`, `??` bỏ qua phép so null của Unity, dùng
-> `TryGetComponent` hoặc `x != null`.
+> `TryGetComponent` hoặc `x != null`. Bản trước 1.0 (`eval_file`): script là thân một hàm không async, `using` ở đầu báo
+> `Identifier expected`, `await` thẳng lỗi; script còn phải chạy ở bản cũ thì viết đủ namespace, LINQ qua
+> `System.Linq.Enumerable`, chờ bằng hàm cục bộ `async UniTaskVoid` hoặc lượt eval sau.
 
 > **Nền tảng** — Editor mất focus thì frame Play đứng: bật `Application.runInBackground` trong Play (`PlayFrom` của Probe
 > tự bật). Scene đang mở có thay đổi chưa lưu thì vào Play hay chạy test bật hộp thoại hỏi lưu: Editor đứng, CLI chỉ thấy
@@ -97,7 +99,7 @@ khác đang sửa) rồi chờ; câu hỏi YAML trả lời được thì đọc
 — `Edit(path, scene => …)` mở additive nếu chưa mở, lưu, đóng, ném khi scene đang mở có thay đổi chưa lưu; `Find(scene,
 "Root/Con")` nhận đường dẫn `prefab_yaml.py path` in; soát bằng `SceneEdit.Read` (scene chưa mở thì đọc bản trên đĩa) ở lượt eval sau,
 rồi `git diff` chỉ còn khối vừa thêm · sửa prefab qua helper Horcrux (`docs/Editor/UIReskin.md` › `PrefabEdit`); tự mở thì `UnloadPrefabContents` huỷ cây vừa sửa — giá trị cần trả dựng thành chuỗi trước khi dỡ; lỗi ở
-dòng `return` sau khi đã lưu thì soát file trên đĩa trước khi chạy lại · sau lượt Play qua công cụ có ghi vào `ScriptableObject` nạp bằng `Resources.Load`, gọi `Resources.UnloadAsset` rồi `AssetDatabase.ImportAsset(path, ForceUpdate)` trước khi chạy test EditMode để test không đọc bản bẩn trong bộ nhớ · script dài viết file `.cs`, chạy `script eval --file` để
+dòng `return` sau khi đã lưu thì soát file trên đĩa trước khi chạy lại · sau lượt Play qua công cụ có ghi vào `ScriptableObject` nạp bằng `Resources.Load`, gọi `Resources.UnloadAsset` rồi `AssetDatabase.ImportAsset(path, ForceUpdate)` trước khi chạy test EditMode để test không đọc bản bẩn trong bộ nhớ · script dài viết file `.cs`, chạy bằng `script eval --file` để
 sửa một chỗ rồi chạy lại; gọi từ Git Bash thì `MSYS_NO_PATHCONV=1` và đường dẫn Windows từ `cygpath -w` (MSYS đổi đối số
 trông như đường dẫn POSIX).
 
