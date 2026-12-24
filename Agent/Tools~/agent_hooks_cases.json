@@ -22,5 +22,8 @@
    "new": "return True"},
   {"name": "pipe-find-exec-lenh-doc", "file": "Agent/Tools~/agent_hooks.py",
    "old": "return reads_only(runs.group(1)) if runs else True",
-   "new": "return not runs"}
+   "new": "return not runs"},
+  {"name": "thay-chuoi-bien-gan-trong-lenh", "file": "Agent/Tools~/agent_hooks.py",
+   "old": "values.get(m.group(1), m.group(0))",
+   "new": "m.group(0)"}
 ]

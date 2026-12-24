@@ -48,8 +48,9 @@ commit    phiên nào trên máy này đã làm ra một commit của `--repo` (
           mỗi file của commit mà công cụ ghi của phiên (kể cả subagent) đã ghi sau lần commit trước của chính file đó và
           trước giờ commit; phiên chạy chính lệnh commit đó thì đứng đầu: giờ commit nằm giữa lúc gọi và lúc có kết quả
           của một lệnh có chữ `commit` (git hay công cụ commit), kết quả in hash hoặc lệnh mang tiêu đề của commit; hay có dòng `[nhánh hash]`. File
-          do lệnh shell, Editor hay người ghi thì không thấy: dòng cuối đếm chúng. Không phiên nào khớp → mã 1: người
-          commit tay, phiên ở máy khác hay đã xoá.
+          do lệnh shell, Editor hay người ghi thì không thấy: dòng cuối đếm chúng. Không phiên nào khớp → mã 1; dòng
+          đầu nói hỏi ở đâu: mục reflog sớm nhất là lệnh commit → làm trên máy này, người commit tay hay phiên đã xoá · là
+          `pull`, `fetch`, `clone`, hay reflog không có → tới từ máy khác (reflog cũ quá hạn thì cũng mất mục).
 
 Token = byte ÷ tỉ lệ byte/token đo trên chính transcript: lượt chỉ đọc một file .md ≥ 8 KB, lấy phần context tăng ở lượt
 sau so với byte kết quả. Dưới 3 mẫu thì dùng 2.3 (tài liệu tiếng Việt của Horcrux, 2026-11). Ước lượng, lệch cỡ ±10%.
@@ -57,7 +58,7 @@ Transcript: `~/.claude/projects/<đường dẫn dự án, ký tự ngoài chữ
 `<phiên>/subagents/`. Gốc dự án: `CLAUDE_PROJECT_DIR`, không có thì tính từ chỗ đặt Agent/.
 
 Đối chứng (`docs/Editor/MutateCheck.md`): `context_audit_cases.json` bỏ từng bước của `background`, `hooks --replay`,
-`hook-time`, `digest`, `commit`: 47/47 đỏ (2026-12-24). Gốc chép là gốc Horcrux vì selftest neo vào bố cục `<gốc>/Agent/`:
+`hook-time`, `digest`, `commit`: 49/49 đỏ (2026-12-24). Gốc chép là gốc Horcrux vì selftest neo vào bố cục `<gốc>/Agent/`:
     python -X utf8 -I Editor/MutateCheck/Tools~/mutate_check.py run --root . --cases Agent/Tools~/context_audit_cases.json --workers 4 --show "^FAIL|^SAI" -- {python} -X utf8 -I {root}/Agent/Tools~/context_audit.py selftest
 """
 import argparse
@@ -1537,6 +1538,19 @@ def commit_windows(repo, rev):
     return at, git("show", "-s", "--format=%s", rev) if at else "", {path_key(repo / f): (f, int(git("log", "-1", "--format=%ct", f"{rev}^", "--", f) or 0), at) for f in files}
 
 
+def arrival(repo, rev):
+    """Mục reflog sớm nhất trỏ tới commit: lệnh đưa nó vào máy này, và lúc nào."""
+    git = lambda *args: subprocess.run(
+        ["git", "-C", str(repo), *args], capture_output=True, encoding="utf-8", errors="replace").stdout
+    full = git("rev-parse", f"{rev}^{{commit}}").strip()
+    rows = [line.split("\t") for line in git("reflog", "show", "--all", "--date=unix", "--format=%H%x09%gd%x09%gs").splitlines()]
+    seen = [(int(ref.rsplit("{", 1)[1][:-1]), said) for commit, ref, said, *_ in rows if commit == full]
+    if not seen:
+        return "reflog không có commit này"
+    at, said = min(seen)
+    return f"vào máy này {datetime.datetime.fromtimestamp(at):%Y-%m-%d %H:%M} bằng `{said[:80]}`"
+
+
 def epoch(stamp):
     return datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp()
 
@@ -1592,7 +1606,7 @@ def cmd_commit(args):
         wrote, committed = session_work(path, repo, args.rev, at, title, windows)
         if wrote or committed:
             rows.append((committed, len(wrote), session_id_of(path), wrote))
-    print(f"commit {args.rev} · {len(windows)} file")
+    print(f"commit {args.rev} · {len(windows)} file · {arrival(repo, args.rev)}")
     for committed, count, sid, wrote in sorted(rows, key=lambda r: (r[0], r[1]), reverse=True):
         last = f" · ghi lần cuối {datetime.datetime.fromtimestamp(max(wrote.values())):%Y-%m-%d %H:%M}" if wrote else ""
         print(f"  {sid} · ghi {count}/{len(windows)} file{last}" + (" · chạy lệnh commit" if committed else ""))
@@ -1654,10 +1668,10 @@ def selftest_commit():
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("\n".join(json.dumps(line) for line in lines), encoding="utf-8")
 
-        def run(which):
+        def run(which, where=repo):
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
-                code = cmd_commit(argparse.Namespace(rev=which, repo=str(repo), transcripts=str(logs), harness="all"))
+                code = cmd_commit(argparse.Namespace(rev=which, repo=str(where), transcripts=str(logs), harness="all"))
             return code, out.getvalue().splitlines()
 
         code, lines = run(rev[:8])
@@ -1684,6 +1698,14 @@ def selftest_commit():
                 os.environ.pop(k, None) if v is None else os.environ.update({k: v})
         if run("0" * 8)[0] != 1:
             fails.append("commit: hash không có phải trả mã 1")
+        git("branch", "later", minute=40)   # mục reflog muộn hơn của cùng commit, không phải lệnh tạo ra nó
+        copy = pathlib.Path(td).resolve() / "copy"
+        git("clone", "-q", str(repo), str(copy))
+        for which, where, want in ((rev, repo, "bằng `commit: tiêu đề`"), (rev, copy, "bằng `clone: from "),
+                                   (git("rev-parse", "HEAD^"), copy, "reflog không có commit này")):
+            head = run(which, where)[1][0]
+            if want not in head:
+                fails.append(f"commit: cách vào máy, chờ {want!r}: {head}")
     return fails
 
 

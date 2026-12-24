@@ -151,5 +151,11 @@
    "new": "when >= at"},
   {"name": "commit-moi-lenh-deu-tinh", "file": "Agent/Tools~/context_audit.py",
    "old": "c.get(\"id\") and \"commit\" in command and",
-   "new": "c.get(\"id\") and"}
+   "new": "c.get(\"id\") and"},
+  {"name": "commit-vao-may-lay-muc-muon-nhat", "file": "Agent/Tools~/context_audit.py",
+   "old": "at, said = min(seen)",
+   "new": "at, said = max(seen)"},
+  {"name": "commit-vao-may-lay-muc-commit-khac", "file": "Agent/Tools~/context_audit.py",
+   "old": "said, *_ in rows if commit == full]",
+   "new": "said, *_ in rows]"}
 ]

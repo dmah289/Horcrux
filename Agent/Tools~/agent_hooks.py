@@ -15,7 +15,7 @@ cảnh báo không chặn sau tool (`eol-churn`, `editor-setting`, `graphify-nud
 tiêm `systemMessage` mà giữ nguyên output gốc của tool. Hook hỏng (ngoại lệ) thì fail-open để không chặn việc.
 
 Đối chứng (`docs/Editor/MutateCheck.md`): `agent_hooks_cases.json` bỏ từng bước của `check-pipe` (xem trợ giúp, đường dẫn
-trong nháy, `find -exec`): 8/8 đỏ (2026-12-23).
+trong nháy, `find -exec`) và của `hand-replace` (biến gán trong lệnh): 9/9 đỏ (2026-12-24).
     python -X utf8 -I Editor/MutateCheck/Tools~/mutate_check.py run --root . --cases Agent/Tools~/agent_hooks_cases.json --show "^SAI" -- {python} -X utf8 -I {root}/Agent/Tools~/agent_hooks.py selftest
 """
 import hashlib
@@ -478,13 +478,19 @@ def script_python(command, cwd):
     """Mã của script `.py` trong thư mục tạm mà lệnh chạy, chỉ lấy script tự xử lý CRLF: đo 2026-12 trên 10 script tạm
     thay chuỗi, 6 script sửa file thật đều có, 4 script test và đột biến đều không. Script trong repo có chủ nên để qua."""
     temp = pathlib.Path(tempfile.gettempdir()).resolve()
-    codes = []
+    codes, values = [], {}  # values: biến gán ngay trong lệnh (`S=<thư mục>; python $S/x.py`)
     for toks in segments(command):
+        for tok in toks:
+            if not re.match(r"\w+=", tok):
+                break
+            var, value = tok.split("=", 1)
+            values[var] = value
         if not (toks and PYTHON.search(" " + toks[0] + " ")):
             continue
         name = next((t for t in toks[1:] if t.endswith(".py")), None)
         if name is None:
             continue
+        name = re.sub(r"\$\{?(\w+)\}?", lambda m: values.get(m.group(1), m.group(0)), name)
         path = (pathlib.Path(cwd) / native(os.path.expandvars(name))).resolve()
         if temp in path.parents and path.is_file():
             code = path.read_text(encoding="utf-8", errors="replace")
@@ -1826,7 +1832,9 @@ def selftest_hand_replace():
     with tempfile.TemporaryDirectory() as tmp:
         for name, code, want in (("edit.py", crlf + edit, True), ("mutate.py", edit, False), ("read.py", crlf, False)):
             (pathlib.Path(tmp) / name).write_text(code, encoding="utf-8")
-            for cmd in (f"python -X utf8 -I {name}", f'python "{(pathlib.Path(tmp) / name).as_posix()}" x'):
+            folder = pathlib.Path(tmp).as_posix()
+            for cmd in (f"python -X utf8 -I {name}", f'python "{folder}/{name}" x', f'S="{folder}"; python -I $S/{name} && ls',
+                        f'S={folder}\npython "${{S}}/{name}"'):
                 if bool(hand_replace(cmd, tmp)) != want:
                     bad.append(f"hand-replace {'sót' if want else 'bắt nhầm'} script tạm: {cmd[:60]!r}")
     return bad
