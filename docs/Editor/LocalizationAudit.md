@@ -11,6 +11,7 @@ Mỗi công cụ trả lời một câu hỏi, xếp theo lúc cần tới:
 | Sau khi nhập: câu nào, giá nào font trong build không vẽ được; font nào bị mang hai bản? | `LocalizationAudit` | như trên |
 | Câu dịch nào nhỏ hơn hẳn câu gốc, tràn khung, ở nhãn nào? | `LabelFitAudit` | như trên; chữ do code đặt thì không thấy |
 | Câu đang cân nhắc, chưa nhập, có vừa một nhãn biết trước không? | `PrefabAudit.FitProblems` | eval, *Thử câu chưa nhập* |
+| Khung hay cỡ chữ của nhãn vừa đổi: câu nào nhỏ đi, chỗ ngắt nào nay bỏ được? | `TextFrameDiff` | eval, `docs/Editor/UIReskin.md` |
 | Trên màn thật: chữ nào không đến từ bảng, chữ code ghép co tới đâu? | `LocalizationProbe` | script Play của dự án, khi thêm màn hay thêm ngôn ngữ |
 
 Nhập, kiểm bản dịch: `LocalizationImport.md`. Lớp nối `ALocalizationImportProject` khai ở đó; `LocalizationAudit` và `LabelFitAudit` đọc file chữ, font qua chính lớp ấy.

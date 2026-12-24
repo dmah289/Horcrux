@@ -70,6 +70,21 @@ namespace Horcrux.Editor.UIReskin
         }
 
         /// <summary>
+        /// Ghi ra ảnh nền như người chơi thấy trên màn width×height khi game phóng nó phủ kín màn (giữ tỉ lệ, canh giữa, cắt phần
+        /// thừa). Đưa ảnh này vào <see cref="Diff(string,string,RectInt[])"/>, <see cref="SideBySide(string,string,string,int,int)"/>
+        /// làm demo để so một màn dựng cách khác ở từng cỡ màn.
+        /// </summary>
+        public static string Cover(string imagePath, int width, int height, string outPath)
+        {
+            var image = Load(imagePath);
+            var scale = Mathf.Max((float)width / image.Width, (float)height / image.Height);
+            int scaledWidth = Mathf.Max(width, Mathf.RoundToInt(image.Width * scale)), scaledHeight = Mathf.Max(height, Mathf.RoundToInt(image.Height * scale));
+            image.Resized(scaledWidth, scaledHeight)
+                .Cropped(new RectInt((scaledWidth - width) / 2, (scaledHeight - height) / 2, width, height), imagePath).Save(outPath);
+            return outPath;
+        }
+
+        /// <summary>
         /// Khối demoRegion của demo bên trái, khối cùng cỡ ở captureOrigin của ảnh chụp bên phải, khe 20 px hồng; mỗi pixel phóng
         /// zoom lần không nội suy để thấy từng pixel viền. Không có vạch lưới: hai khối đã thẳng hàng theo gốc của chúng.
         /// </summary>

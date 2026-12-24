@@ -144,6 +144,62 @@ namespace Horcrux.Tests
             Assert.Throws<System.ArgumentException>(() => PrefabAudit.FitTexts(prefab, "tag", new[] { "m" }));
         }
 
+        // Khung và cỡ chữ cùng to lên nhưng khung thấp đi so với cỡ chữ: chuỗi nhiều dòng giảm phần trăm mà chữ thật không nhỏ hơn.
+        // Khung hẹp lại thì chữ nhỏ đi thật.
+        [Test]
+        public void CompareFrames_TellsAPercentageDropFromTextThatReallyShrank()
+        {
+            var font = CreateFont();
+            var before = SaveFrame("before", new Vector2(200, 120), 40, font);
+            var after = SaveFrame("after", new Vector2(300, 130), 50, font);
+            var narrow = SaveFrame("narrow", new Vector2(120, 120), 40, font);
+            var texts = new[] { "m", "m\nm\nm\nm", "mmmm" };
+
+            var lines = TextFrameDiff.CompareFrames(before, "text", after, "text", texts).Split('\n');
+            Assert.AreEqual("200x120 size 40 auto từ 10 → 300x130 size 50 auto từ 12.5 | rộng 5 → 6em, cao 3 → 2.6em", lines[0]);
+            StringAssert.StartsWith("3 chuỗi | nhỏ nhất ", lines[1]);
+            StringAssert.StartsWith("% m⏎m⏎m⏎m | ", lines[2]);
+            Assert.AreEqual("", lines[3], "chuỗi không kém đi thì không ghi");
+
+            StringAssert.Contains("\n! mmmm | 100% → ", TextFrameDiff.CompareFrames(before, "text", narrow, "text", texts));
+
+            // popup lưu ở scale 0, chờ tween hiện ra
+            var hidden = SaveFrame("hidden", new Vector2(200, 120), 40, font, 0);
+            StringAssert.StartsWith("200x120 size 40 auto từ 10 → 200x120 size 40 auto từ 10 |", TextFrameDiff.CompareFrames(before, "text", hidden, "text", texts));
+        }
+
+        [Test]
+        public void RemovableBreaks_ListsOnlyBreaksWhoseRemovalFitsEveryFrameAndChangesTheLines()
+        {
+            var font = CreateFont();
+            // m rộng 33, dấu cách 11: chín chữ m và hai dấu cách là 322, vừa khung 400
+            var wide = SaveFrame("wide", new Vector2(400, 120), 40, font);
+            var texts = new[] { "mm-\nmm", "mmmmmmm\nmmmmmmm", "m\nmmmm mmmm mmm", "mm mm", "椅\n子" };
+
+            Assert.AreEqual("mm-⏎mm → mmmm | 100%\nmm-⏎mm → mm-mm | 100%\nm⏎mmmm mmmm mmm → m mmmm mmmm mmm | 100% m mmmm mmmm⏎mmm\n", TextFrameDiff.RemovableBreaks(wide, texts, ("text", 0.9f)),
+                "hai từ dài vẫn tự xuống dòng ở chỗ cũ thì không ghi, font thiếu chữ thì không đạt");
+
+            var narrow = SaveFrame("narrow", new Vector2(100, 120), 40, font);
+            Assert.AreEqual("", TextFrameDiff.RemovableBreaks(narrow, new[] { "mm-\nmm" }, ("text", 0.9f)));
+        }
+
+        private static string SaveFrame(string name, Vector2 area, float size, UniTextFont font, float scale = 1)
+        {
+            var root = new GameObject(name, typeof(RectTransform));
+            try
+            {
+                ((RectTransform)root.transform).sizeDelta = area;
+                root.transform.localScale = Vector3.one * scale;
+                SetFont(AddText(root.transform, "text", Vector2.zero, true, size), font);
+                PrefabUtility.SaveAsPrefabAsset(root, Folder + "/" + name + ".prefab");
+                return Folder + "/" + name + ".prefab";
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+            }
+        }
+
         // UniText không gán font thì không dàn dòng nào. Lấy font của máy để test không cần asset font trong repo.
         private static UniTextFont CreateFont()
         {

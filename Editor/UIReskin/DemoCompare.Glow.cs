@@ -12,6 +12,11 @@ namespace Horcrux.Editor.UIReskin
         private const int CoarseSamples = 1500;
         private const int FineSamples = 40000;
 
+        // Lõi phẳng thêm một chiều dò (242 láng giềng thay vì 80): ít mẫu hơn để thời gian không nhân ba.
+        private static readonly float[] CoarseCoreRatios = { 0f, 0.2f, 0.4f, 0.6f };
+        private const int CoverSamples = 2500;
+        private const float MaxCoreRatio = 0.95f;
+
         /// <summary>
         /// Dò thông số shader <c>Horcrux/ui_radial_glow</c> từ ảnh demo mà rect nền phủ kín. Fit trong không gian màu project,
         /// đúng chỗ shader nội suy; exclude (logo, chữ, viền ảnh) bỏ khỏi phép đo. Kèm số lệch của bản render mô phỏng.
@@ -39,8 +44,44 @@ namespace Horcrux.Editor.UIReskin
                     if (error < bestError) { bestError = error; best = shape; }
                 }
 
-            // Dò mẫu quanh điểm thô: thử 80 láng giềng, không khá hơn thì chia đôi bước.
-            bestError = fine.Solve(best, aspect, out _, out _);
+            return FitResult(demo, all, Refine(fine, best, aspect, fitCore: false), 0f, linear, exclude);
+        }
+
+        /// <summary>
+        /// Như <see cref="FitRadialGlow"/> nhưng cho ảnh nền mà game phóng phủ kín màn: dò thêm lõi phẳng, luôn làm trơn dải chuyển,
+        /// và ghi tỉ lệ ảnh vào <c>_CoverAspect</c> để vầng sáng co cùng ảnh ở mọi tỉ lệ màn.
+        /// </summary>
+        public static RadialGlowFit FitCoverGlow(string backgroundPath, params RectInt[] exclude)
+        {
+            var background = Load(backgroundPath);
+            var linear = QualitySettings.activeColorSpace == ColorSpace.Linear;
+            var aspect = (float)background.Width / background.Height;
+            var all = GlowSamples.From(background, exclude, linear, int.MaxValue);
+            if (all.Count < 16)
+                throw new ArgumentException("ngoài exclude còn quá ít pixel để fit: " + all.Count);
+            var coarse = GlowSamples.From(background, exclude, linear, CoarseSamples);
+
+            var best = new GlowShape(new Vector2(0.5f, 0.5f), 0.5f, 1f, 0f, true);
+            var bestError = double.MaxValue;
+            for (var cx = 0f; cx <= 1.0001f; cx += 0.1f)
+            for (var cy = 0f; cy <= 1.0001f; cy += 0.05f)
+            for (var radius = 0.05f; radius <= 1.5001f; radius += 0.05f)
+                foreach (var ratio in CoarseCoreRatios)
+                {
+                    var shape = new GlowShape(new Vector2(cx, cy), radius, 1f, radius * ratio, true);
+                    var error = coarse.Solve(shape, aspect, out _, out _);
+                    if (error < bestError) { bestError = error; best = shape; }
+                }
+
+            var fine = GlowSamples.From(background, exclude, linear, CoverSamples);
+            return FitResult(background, all, Refine(fine, best, aspect, fitCore: true), aspect, linear, exclude);
+        }
+
+        // Dò mẫu quanh điểm thô: thử mọi láng giềng, không khá hơn thì chia đôi bước.
+        private static GlowShape Refine(GlowSamples samples, GlowShape best, float aspect, bool fitCore)
+        {
+            var bestError = samples.Solve(best, aspect, out _, out _);
+            var coreRange = fitCore ? 1 : 0;
             float stepCenter = 0.05f, stepRadius = 0.05f, stepFalloff = 0.25f;
             while (stepCenter > 0.0005f)
             {
@@ -49,29 +90,36 @@ namespace Horcrux.Editor.UIReskin
                 for (var j = -1; j <= 1; j++)
                 for (var k = -1; k <= 1; k++)
                 for (var l = -1; l <= 1; l++)
+                for (var m = -coreRange; m <= coreRange; m++)
                 {
-                    if (i == 0 && j == 0 && k == 0 && l == 0)
+                    if (i == 0 && j == 0 && k == 0 && l == 0 && m == 0)
                         continue;
-                    var shape = new GlowShape(best.Center + new Vector2(i * stepCenter, j * stepCenter),
-                        Mathf.Max(0.01f, best.Radius + k * stepRadius), Mathf.Max(0.1f, best.Falloff + l * stepFalloff));
-                    var error = fine.Solve(shape, aspect, out _, out _);
+                    var radius = Mathf.Max(0.01f, best.Radius + k * stepRadius);
+                    var shape = new GlowShape(best.Center + new Vector2(i * stepCenter, j * stepCenter), radius,
+                        Mathf.Max(0.1f, best.Falloff + l * stepFalloff), Mathf.Clamp(best.Core + m * stepRadius, 0f, radius * MaxCoreRatio), best.Smooth);
+                    var error = samples.Solve(shape, aspect, out _, out _);
                     if (error < bestError) { bestError = error; best = shape; moved = true; }
                 }
                 if (moved)
                     continue;
                 stepCenter *= 0.5f; stepRadius *= 0.5f; stepFalloff *= 0.5f;
             }
+            return best;
+        }
 
-            all.Solve(best, aspect, out var edge, out var center);
-            var model = new Pixels(demo.Width, demo.Height);
-            for (var y = 0; y < demo.Height; y++)
-            for (var x = 0; x < demo.Width; x++)
+        private static RadialGlowFit FitResult(Pixels source, GlowSamples all, GlowShape shape, float coverAspect, bool linear, RectInt[] exclude)
+        {
+            var aspect = (float)source.Width / source.Height;
+            all.Solve(shape, aspect, out var edge, out var center);
+            var model = new Pixels(source.Width, source.Height);
+            for (var y = 0; y < source.Height; y++)
+            for (var x = 0; x < source.Width; x++)
             {
-                var f = best.Weight(UvX(x, demo.Width), UvY(y, demo.Height), aspect);
+                var f = shape.Weight(UvX(x, source.Width), UvY(y, source.Height), aspect);
                 model.Set(x, y, ToByteColor(Vector3.LerpUnclamped(edge, center, f), linear));
             }
-            return new RadialGlowFit(best.Center, best.Radius, best.Falloff, ToMaterialColor(center, linear), ToMaterialColor(edge, linear), linear,
-                DiffStats(demo, model, exclude));
+            return new RadialGlowFit(shape.Center, shape.Radius, shape.Falloff, shape.Core, shape.Smooth, coverAspect,
+                ToMaterialColor(center, linear), ToMaterialColor(edge, linear), linear, DiffStats(source, model, exclude));
         }
 
         private static float UvX(int x, int width) => (x + 0.5f) / width;
@@ -91,23 +139,31 @@ namespace Horcrux.Editor.UIReskin
 
         private static Color32 ToByteColor(Vector3 c, bool linear) => ToMaterialColor(c, linear);
 
-        /// <summary>Hình dạng vầng sáng; Weight là bản C# của frag trong ui_radial_glow.shader, đổi shader thì đổi theo.</summary>
+        /// <summary>
+        /// Hình dạng vầng sáng; Weight là bản C# của frag trong ui_radial_glow.shader trên rect đúng tỉ lệ ảnh (ở đó _CoverAspect
+        /// không đổi gì), đổi shader thì đổi theo.
+        /// </summary>
         private readonly struct GlowShape
         {
             public readonly Vector2 Center;
-            public readonly float Radius, Falloff;
+            public readonly float Radius, Falloff, Core;
+            public readonly bool Smooth;
 
-            public GlowShape(Vector2 center, float radius, float falloff)
+            public GlowShape(Vector2 center, float radius, float falloff, float core = 0f, bool smooth = false)
             {
                 Center = center;
                 Radius = radius;
                 Falloff = falloff;
+                Core = core;
+                Smooth = smooth;
             }
 
             public float Weight(float u, float v, float aspect)
             {
                 float dx = (u - Center.x) * aspect, dy = v - Center.y;
-                var t = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy) / Radius);
+                var t = Mathf.Clamp01((Radius - Mathf.Sqrt(dx * dx + dy * dy)) / Mathf.Max(Radius - Core, 1e-4f));
+                if (Smooth)
+                    t = t * t * (3f - 2f * t);
                 return Mathf.Pow(t, Falloff);
             }
         }
@@ -192,18 +248,25 @@ namespace Horcrux.Editor.UIReskin
     {
         public readonly Vector2 Center;
         public readonly float Radius, Falloff;
+
+        /// <summary>Lõi phẳng, làm trơn dải chuyển, tỉ lệ ảnh nền phủ kín màn; <c>FitRadialGlow</c> để cả ba bằng 0.</summary>
+        public readonly float Core, CoverAspect;
+        public readonly bool Smooth;
         public readonly Color CenterColor, EdgeColor;
         public readonly bool FittedInLinear;
 
         /// <summary>Lệch của bản render mô phỏng so với demo, định dạng của <see cref="DemoCompare.Diff"/>.</summary>
         public readonly string ModelDiff;
 
-        internal RadialGlowFit(Vector2 center, float radius, float falloff, Color centerColor, Color edgeColor, bool fittedInLinear,
-            string modelDiff)
+        internal RadialGlowFit(Vector2 center, float radius, float falloff, float core, bool smooth, float coverAspect, Color centerColor,
+            Color edgeColor, bool fittedInLinear, string modelDiff)
         {
             Center = center;
             Radius = radius;
             Falloff = falloff;
+            Core = core;
+            Smooth = smooth;
+            CoverAspect = coverAspect;
             CenterColor = centerColor;
             EdgeColor = edgeColor;
             FittedInLinear = fittedInLinear;
@@ -218,6 +281,10 @@ namespace Horcrux.Editor.UIReskin
             material.SetVector("_Center", new Vector4(Center.x, Center.y, 0f, 0f));
             material.SetFloat("_Radius", Radius);
             material.SetFloat("_Falloff", Falloff);
+            // Ghi cả khi bằng 0: số cũ còn trên material sẽ làm hình lệch bản fit.
+            material.SetFloat("_Core", Core);
+            material.SetFloat("_Smooth", Smooth ? 1f : 0f);
+            material.SetFloat("_CoverAspect", CoverAspect);
             material.SetColor("_CenterColor", CenterColor);
             material.SetColor("_EdgeColor", EdgeColor);
             EditorUtility.SetDirty(material);
@@ -226,6 +293,7 @@ namespace Horcrux.Editor.UIReskin
 
         public override string ToString() =>
             $"_Center ({Center.x:0.###}, {Center.y:0.###}) _Radius {Radius:0.###} _Falloff {Falloff:0.##} " +
+            (CoverAspect > 0f ? $"_Core {Core:0.###} _Smooth {(Smooth ? 1 : 0)} _CoverAspect {CoverAspect:0.####} " : "") +
             $"_CenterColor #{ColorUtility.ToHtmlStringRGB(CenterColor)} _EdgeColor #{ColorUtility.ToHtmlStringRGB(EdgeColor)} " +
             $"fit {(FittedInLinear ? "linear" : "gamma")} | model {ModelDiff}";
     }

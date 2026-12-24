@@ -9,11 +9,29 @@
 | bố cục ngoài Play; một look ở vài giá trị; vật world | `UICapture` |
 | vùng chữ được phép nằm, lớp của chữ art, số lệch với demo | `DemoCompare` |
 | chữ có tràn khung không, cả thư mục | `PrefabAudit.TextFit` |
+| khung hay cỡ chữ vừa đổi: nhãn nào, chuỗi nào nhỏ đi, chỗ ngắt nào bỏ được | `TextFrameDiff` |
 | chuyển chữ TMP sang UniText giữ kiểu viền bóng | `TmpToUniText` |
 | atlas thiếu, trùng, trang thưa; art cũ object tắt còn giữ | `AtlasAudit`, `SpriteAtlasBuilder`, `HiddenArt` |
 | màn cần service, nhiều cỡ màn | `playrun.sh` với `SIZES` (`Probe`) |
 
 Lệnh, API: `docs/Editor/UIReskin.md`, `TmpToUniText.md`, `SpriteAtlasBuilder.md`, `Probe.md`; hạt và Spine trên canvas khi dự án dùng hai thư viện đó: `docs/ToolUsage/UIParticle.md`, `Spine.md`.
+
+## Đổi khung chữ
+
+Khung, cỡ tối đa, padding hay scale của cha đổi thì mọi chuỗi từng được chỉnh theo khung cũ đều phải xét lại, cả khi khung rộng ra.
+
+- **Phần trăm và cỡ thật là hai số khác nhau.** Autosize co theo tỉ số khung trên cỡ tối đa: bề rộng theo em quyết định cỡ của từ dài nhất, chiều cao
+  theo em quyết định cỡ của chữ nhiều dòng. Khung to hơn mà cỡ tối đa tăng nhanh hơn thì phần trăm giảm dù chữ thật không nhỏ đi.
+- **Tìm nhãn đổi bằng công cụ, không theo trí nhớ:** prefab lồng và variant đổi theo mà diff của chúng trống.
+- **Đo bằng mọi chuỗi thật** của nhãn, mọi ngôn ngữ; một chuỗi hiện ở nhiều khung thì khung không được nới là giới hạn.
+- **Khung hẹp lại:** chuỗi nhỏ đi thật thì rút ngắn, theo `localize` › tra cứu › Rút ngắn cho vừa khung, hoặc báo developer sửa khung.
+- **Khung rộng ra:** gỡ nhượng bộ của khung cũ: chỗ ngắt gõ tay, dấu gạch chỉ để ngắt, từ chọn vì ngắn chứ không vì đúng, ngoại lệ đã ghi. Chỗ ngắt
+  tự động có thể xấu hơn chỗ gõ tay, nên máy chỉ nêu ứng viên.
+- **Ngưỡng tính theo phần trăm** (test, mức chặn, ngân sách chữ) chọn cho cỡ tối đa cũ: đưa developer cỡ thật ở ngưỡng trước–sau để chọn lại. Test
+  đỏ vì ngưỡng lệch thì không đi tìm chuỗi mẫu khác cho xanh.
+- **Kiểm lại vừa đủ:** chỉ bỏ chỗ ngắt thì đo lại là xong; đổi từ thì kiểm mù lại, kèm các tên dễ lẫn. Số ngân sách chữ ghi trong tài liệu, ngữ cảnh dịch
+  sửa cùng lượt.
+- **Chưa sửa prefab** thì thử trên bản chép và so hai bản trước, vì chọn khung lúc này rẻ hơn dịch lại.
 
 ## Dựng prefab
 

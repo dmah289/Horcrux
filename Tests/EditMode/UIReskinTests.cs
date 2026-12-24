@@ -111,6 +111,59 @@ namespace Horcrux.Tests
             StringAssert.StartsWith("mean 0", fit.ModelDiff);
         }
 
+        [Test]
+        public void FitCoverGlow_RecoversFlatCoreAndWritesEveryMaterialField()
+        {
+            // Oracle viết riêng theo frag của ui_radial_glow với _Smooth bật, trên rect đúng tỉ lệ ảnh.
+            var linear = QualitySettings.activeColorSpace == ColorSpace.Linear;
+            Color edge = new Color32(25, 82, 185, 255), center = new Color32(77, 161, 234, 255);
+            Vector2 glowCenter = new(0.5f, 0.42f);
+            const int width = 120, height = 260;
+            const float radius = 0.45f, core = 0.15f, aspect = (float)width / height;
+            Color Glow(int x, int y)
+            {
+                float u = (x + 0.5f) / width, v = 1f - (y + 0.5f) / height;
+                float dx = (u - glowCenter.x) * aspect, dy = v - glowCenter.y;
+                var f = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(radius, core, Mathf.Sqrt(dx * dx + dy * dy)));
+                return linear ? Color.LerpUnclamped(edge.linear, center.linear, f).gamma : Color.LerpUnclamped(edge, center, f);
+            }
+
+            var fit = DemoCompare.FitCoverGlow(WritePng("cover_glow.png", width, height, Glow));
+
+            Assert.AreEqual(glowCenter.x, fit.Center.x, 0.01f, fit.ToString());
+            Assert.AreEqual(glowCenter.y, fit.Center.y, 0.01f, fit.ToString());
+            Assert.AreEqual(radius, fit.Radius, 0.015f, fit.ToString());
+            Assert.AreEqual(core, fit.Core, 0.015f, fit.ToString());
+            Assert.AreEqual(1f, fit.Falloff, 0.1f, fit.ToString());
+            AssertColor(center, fit.CenterColor, fit.ToString());
+            AssertColor(edge, fit.EdgeColor, fit.ToString());
+            StringAssert.StartsWith("mean 0", fit.ModelDiff);
+
+            var material = new Material(Shader.Find(DemoCompare.RadialGlowShader));
+            AssetDatabase.CreateAsset(material, Folder + "/glow.mat");
+            fit.ApplyTo(material);
+            Assert.AreEqual(fit.Core, material.GetFloat("_Core"));
+            Assert.AreEqual(1f, material.GetFloat("_Smooth"));
+            Assert.AreEqual(aspect, material.GetFloat("_CoverAspect"), 1e-4f);
+        }
+
+        [TestCase(20, 40, TestName = "Cover_NarrowScreen_CutsSides")]
+        [TestCase(80, 40, TestName = "Cover_WideScreen_CutsTopAndBottom")]
+        public void Cover_KeepsAspectAndCropsFromCenter(int width, int height)
+        {
+            // Ô đỏ 10×10 ở tâm ảnh vuông 40×40: phủ màn nào cũng còn vuông, nằm giữa, to theo cạnh dài của màn.
+            var image = WritePng("cover.png", 40, 40, (x, y) => x >= 15 && x < 25 && y >= 15 && y < 25 ? Color.red : Color.blue);
+            var output = DemoCompare.Cover(image, width, height, Path.Combine(_pngFolder, "covered.png"));
+
+            var texture = new Texture2D(2, 2);
+            texture.LoadImage(File.ReadAllBytes(output));
+            Assert.AreEqual(new Vector2Int(width, height), new Vector2Int(texture.width, texture.height));
+            Object.DestroyImmediate(texture);
+            var side = Mathf.Max(width, height) / 4;
+            Assert.AreEqual($"{(width - side) / 2},{(height - side) / 2} {(width + side) / 2 - 1},{(height + side) / 2 - 1} ({side} x {side})",
+                DemoCompare.BBox(output, new RectInt(0, 0, width, height), c => c.r > c.b));
+        }
+
         private static void AssertColor(Color expected, Color actual, string message)
         {
             const float tolerance = 1.5f / 255f;
