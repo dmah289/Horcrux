@@ -7,8 +7,8 @@
 
 ### Bàn giao "chỉ còn chơi thử cảm giác", mà một nhánh của hiệu ứng hỏng ở mọi lần chạy
 `2026-12` · vấp 1 · đã đo · đúng với hiệu ứng có nhiều đích hay nhiều lớp con, có đích chỉ chạy ở trạng thái hiếm
-**Thấy:** compile, test, review code theo Plan đều xanh; đích dùng ở trạng thái hiếm (hết tài nguyên) chưa chạy lần nào trên vật thật, guard của nó luôn đúng nên vật chỉ nhún, không sáng; developer gặp log lỗi khi chơi. Lượt đo bù xanh mà đo nhầm hình: kịch bản ép điều kiện chọn đích, vật vẫn mang hình theo save thật (hết lượt), hình đó không bao giờ đi cùng hiệu ứng. **Vì:** test chỉ phủ phần thuần, review so code với Plan mà giả định sai nằm ngay trong Plan; cả hiệu ứng bị xếp vào "cảm giác" nên phần đúng–sai đo được (có chạy, màu có đổi, nghỉ có trả) không ai kiểm.
-**Làm:** trước khi giao chơi thử, tách phần đo được khỏi cảm giác và chạy mỗi đích, mỗi lớp con một lần trong Play: in điều kiện thật trước, giả lập trạng thái hiếm trong bộ nhớ kèm cả hình của vật ở trạng thái đó, đo lúc diễn, lúc nghỉ (`SignalMeter`) và một pixel trên màn (`PixelAsync`, `docs/Editor/Probe.md`).
+**Thấy:** compile, test, review theo Plan đều xanh; đích chỉ dùng ở trạng thái hiếm (hết tài nguyên) chưa chạy lần nào trên vật thật, guard của nó luôn đúng nên vật chỉ nhún, không sáng. Lượt đo bù xanh mà đo nhầm hình: kịch bản ép điều kiện chọn đích, vật vẫn mang hình theo save thật, hình không bao giờ đi cùng hiệu ứng. **Vì:** test chỉ phủ phần thuần, giả định sai nằm ngay trong Plan; cả hiệu ứng bị xếp vào "cảm giác" nên phần đúng–sai không ai kiểm.
+**Làm:** trước khi giao chơi thử, chạy mỗi đích, mỗi lớp con một lần trong Play: in điều kiện thật trước, giả lập trạng thái hiếm trong bộ nhớ kèm cả hình của vật ở trạng thái đó, đo lúc diễn, lúc nghỉ (`SignalMeter`) và một pixel trên màn (`PixelAsync`, `docs/Editor/Probe.md`).
 
 ### GC vọt vài MB trong một frame lúc chữ mới hiện
 `2026-10` · vấp 1 · suy luận · đúng với font TMP atlas Dynamic
@@ -32,7 +32,7 @@
 
 ### Doanh thu quảng cáo dồn về giá trị mặc định (level đầu, placement "0") mà code không gửi giá trị đó
 `2026-11` · vấp 1 · đã đo · đúng với SDK quảng cáo tự log doanh thu thẳng lên analytics, còn event của game đi qua cổng có anti-cheat
-**Thấy:** một nhóm nhỏ user có doanh thu quảng cáo dồn ở giá trị mặc định của level và placement; code không có chỗ sinh giá trị đó. **Vì:** máy cài APK ngoài store bị anti-cheat của game coi là cheater, cổng analytics của game bỏ mọi event và user property, nhưng SDK quảng cáo log `ad_impression` thẳng và hỏi anti-cheat riêng của SDK (chưa đăng ký nên luôn "không cheat"); báo cáo ghép thiếu nên rơi về mặc định.
+**Thấy:** chỉ một nhóm nhỏ user bị, code không có chỗ sinh giá trị đó. **Vì:** máy cài APK ngoài store bị anti-cheat của game coi là cheater, cổng analytics của game bỏ mọi event và user property, nhưng SDK quảng cáo log `ad_impression` thẳng và hỏi anti-cheat riêng của SDK (chưa đăng ký nên luôn "không cheat"); báo cáo ghép thiếu nên rơi về mặc định.
 **Làm:** đo trên máy cắm cáp sớm, trước khi đoán tiếp: DeviceProbe `events` in nguồn cài, event theo tên và tham số, callback doanh thu của SDK (`docs/Editor/DeviceProbe.md` › Kiểm event analytics). Sửa bằng một luật: đăng ký interface anti-cheat của SDK trỏ về anti-cheat của game, hoặc cho cả hai cùng qua rồi lọc theo nguồn cài ở phía dữ liệu.
 
 ### Chạm mù trên máy thật mở sheet thanh toán hoặc kẹt ở quảng cáo không có nút đóng
@@ -57,5 +57,5 @@
 
 ### Một dòng kết quả đo tự chọi nhau: chi phí về 0 mà mọi vật vẫn "còn thức"
 `2026-12` · vấp 1 · đã đo · đúng với script đo chép một ngưỡng của hệ đang đo
-**Thấy:** quét ngưỡng số bước đứng yên để ngủ 20 → 12; script in chi phí 0,00 ms nhưng số vật còn thức bằng toàn bộ, agent kết luận "không bao giờ ngủ" và loại biến thể. **Vì:** script đếm vật thức bằng bản sao ngưỡng 20 viết cứng; bộ đếm của hệ dừng ở 12 nên không vật nào chạm 20.
+**Thấy:** quét ngưỡng số bước đứng yên để ngủ 20 → 12; script in chi phí 0,00 ms mà mọi vật còn thức, agent kết luận "không bao giờ ngủ" và loại biến thể. **Vì:** script đếm vật thức bằng bản sao ngưỡng 20 viết cứng; bộ đếm của hệ dừng ở 12 nên không vật nào chạm 20.
 **Làm:** script đo đọc ngưỡng từ chính hệ (field, hằng qua reflection), không chép số; hai số trong cùng dòng chọi nhau thì nghi phép đo trước khi loại biến thể.
