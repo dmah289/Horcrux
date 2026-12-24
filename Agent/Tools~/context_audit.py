@@ -38,7 +38,8 @@ hook-time mỗi hook trong settings của dự án chạy `--runs` lần trên p
           stdin): trung vị, max ms; rồi giá một lần gọi Bash, Read, Edit, Grep, Glob = chậm nhất Pre + chậm nhất Post,
           vì hook khớp của một event chạy cùng lúc. Gộp hai hook cùng event không bớt giây nào; bỏ hay hẹp matcher thì bớt.
 digest    một phiên (mặc định phiên ghi gần nhất, kể cả phần trước compact) cho bước quét cuối chat (`workflow` › Bàn
-          giao): lời developer, kể cả lựa chọn bấm trong hộp hỏi (dòng `[hỏi]`) · lỗi công cụ gộp theo dấu hiệu, lặp
+          giao): lời developer, kể cả lời gõ giữa lượt và lựa chọn bấm trong hộp hỏi (dòng `[hỏi]`) · tin của phiên khác,
+          subagent ở mục riêng, không phải lời developer · lỗi công cụ gộp theo dấu hiệu, lặp
           trước (ứng viên memory) · script viết ngoài dự án, heredoc trong lệnh shell từ 8 dòng, `eval_file` (ứng viên
           công cụ). Bản tóm cắt theo `--width`; `--show` in trọn những mục `#` cần đọc kỹ, thay vì viết script tạm lục
           transcript. Phiên mở từ phiên này (side session) có transcript riêng: gọi lại với `--session` của nó.
@@ -49,7 +50,7 @@ Transcript: `~/.claude/projects/<đường dẫn dự án, ký tự ngoài chữ
 `<phiên>/subagents/`. Gốc dự án: `CLAUDE_PROJECT_DIR`, không có thì tính từ chỗ đặt Agent/.
 
 Đối chứng (`docs/Editor/MutateCheck.md`): `context_audit_cases.json` bỏ từng bước của `background`, `hooks --replay`,
-`hook-time`: 28/28 đỏ (2026-12-23). Gốc chép là gốc Horcrux vì selftest neo vào bố cục `<gốc>/Agent/`:
+`hook-time`, `digest`: 32/32 đỏ (2026-12-24). Gốc chép là gốc Horcrux vì selftest neo vào bố cục `<gốc>/Agent/`:
     python -X utf8 -I Editor/MutateCheck/Tools~/mutate_check.py run --root . --cases Agent/Tools~/context_audit_cases.json --workers 4 --show "^FAIL|^SAI" -- {python} -X utf8 -I {root}/Agent/Tools~/context_audit.py selftest
 """
 import argparse
@@ -1141,8 +1142,10 @@ def selftest_hook_time():
 EXIT_CODE = re.compile(r"^Exit code (\d+)")
 PY_RAISED = re.compile(r"^(?:[\w.]+\.)?\w*(?:Error|Exception|Interrupt)\b:?")
 ERROR_WORD = re.compile(r"error|exception|fail|not found|no such|cannot|denied|traceback", re.I)
-NOT_SPEECH = ("<system-reminder>", "<local-command", "<command-", "Caveat:", "Base directory for this skill",
+NOT_SPEECH = ("<system-reminder>", "<local-command", "<command-", "<task-notification", "<side-sessions-event", "Caveat:", "Base directory for this skill",
               "Tool loaded.", "This session is being continued")
+# harness chèn lời nhắc vào cùng khối với lời gõ: bỏ khối nhắc, giữ phần developer gõ
+REMINDER = re.compile(r"<system-reminder\b[^>]*>.*?</system-reminder>", re.S)
 HEREDOC = re.compile(r"""(?:\bcat\s*>\s*["']?(?P<file>[^"'\s]+)["']?\s*)?<<-?\s*["']?\w+["']?[^\n]*\n(?P<body>.*)""", re.S)
 # lời harness bọc quanh câu trả lời của hộp hỏi
 ANSWER_WRAP = re.compile(r"^\s*(?:Your questions have been answered|The user answered):\s*"
@@ -1272,7 +1275,7 @@ def _find_agy_session(session, project, brain_roots=None):
     return None
 
 
-def _print_digest(label, compacts, users, errors, scripts, shown, args, subagents=None):
+def _print_digest(label, compacts, users, errors, scripts, shown, args, subagents=None, peers=()):
     if shown is not None:
         for i, kind, name, body in shown:
             print(f"=== #{i} {kind} {name}\n{body[:SHOW_CHARS]}\n")
@@ -1281,6 +1284,10 @@ def _print_digest(label, compacts, users, errors, scripts, shown, args, subagent
     print(f"\nlời developer ({len(users)}):")
     for i, text in users:
         print(f"  #{i} {text[:args.width]}")
+    if peers:
+        print(f"\ntin của phiên khác, subagent — không phải lời developer ({len(peers)}):")
+        for i, text in peers:
+            print(f"  #{i} {text[:args.width]}")
     print(f"\nlỗi công cụ ({sum(v[0] for v in errors.values())}, {len(errors)} dấu hiệu; lặp ≥ 2 trước):")
     for (tool, _), (n, first, sample) in sorted(errors.items(), key=lambda kv: (-kv[1][0], kv[1][1])):
         print(f"  ×{n} {tool} #{first}: {sample[:args.width]}")
@@ -1427,6 +1434,7 @@ def cmd_digest(args):
     if detect_format(path) == "agy":
         return digest_agy(path, project, args)
     names, users, errors, scripts, compacts, idx = {}, [], {}, [], 0, 0
+    peers = []
     show = {int(x) for x in args.show.split(",")} if args.show else set()
     shown = []
     for line in open(path, encoding="utf-8"):
@@ -1436,6 +1444,15 @@ def cmd_digest(args):
             continue
         if o.get("type") == "system" and o.get("subtype") == "compact_boundary":
             compacts += 1
+        # Lời gõ giữa lượt nằm ở `attachment` kiểu `queued_command`. Mọi loại dòng khác (`api-request-blob` chép lại cả yêu
+        # cầu gửi model) lặp nội dung đã có, đọc vào thì đếm lỗi hai lần và lời của harness thành lời developer.
+        queued = o.get("attachment") or {}
+        if o.get("type") == "attachment" and queued.get("type") == "queued_command":
+            o = {**o, "message": {"role": "user", "content": queued.get("prompt")}, "origin": queued.get("origin")}
+        elif o.get("type") not in ("user", "assistant"):
+            continue
+        origin = o.get("origin")
+        peer = isinstance(origin, dict) and origin.get("kind") == "peer"
         msg = o.get("message") or {}
         content = msg.get("content")
         if isinstance(content, str):
@@ -1450,11 +1467,11 @@ def cmd_digest(args):
                 body = c.get("text") or inp.get("command") or inp.get("content") or (
                     result_text(c) if kind == "tool_result" else json.dumps(inp, ensure_ascii=False))
                 shown.append((idx, kind, c.get("name", ""), body))
-            if kind == "text" and msg.get("role") == "user" and not o.get("isMeta"):
-                text = c["text"].strip()
-                text = " ".join(text.split())
-                if text and not text.startswith(NOT_SPEECH) and text not in (u for _, u in users):
-                    users.append((idx, text))
+            if kind == "text" and msg.get("role") == "user" and (peer or not o.get("isMeta")):
+                text = " ".join(REMINDER.sub("", c["text"]).split())
+                said = peers if peer else users
+                if text and not text.startswith(NOT_SPEECH) and text not in (u for _, u in said):
+                    said.append((idx, text))
             elif kind == "tool_use":
                 names[c.get("id")] = c.get("name", "?")
                 inp = c.get("input") or {}
@@ -1481,7 +1498,7 @@ def cmd_digest(args):
                     key = (names.get(c.get("tool_use_id"), "?"), signature(err))
                     hit = errors.setdefault(key, [0, idx, err])
                     hit[0] += 1
-    return _print_digest(path.stem, compacts, users, errors, scripts, shown if show else None, args)
+    return _print_digest(path.stem, compacts, users, errors, scripts, shown if show else None, args, peers=peers)
 
 
 def cmd_selftest(args):
@@ -1632,6 +1649,38 @@ def cmd_selftest(args):
                     rc = cmd_digest(argparse.Namespace(session=str(a_path), transcripts=None, width=160, show=None, harness="all"))
                 out = buf.getvalue()
                 check(rc == 0, f"digest agy exit {rc}")
+
+                # Digest Claude: lời developer tách khỏi tin phiên khác; lời gõ giữa lượt vẫn thấy; dòng chép lại không đếm
+                d_path = c_dir / "claude-sess-digest.jsonl"
+                peer = {"kind": "peer", "name": "phiên khác"}
+                boom = {"type": "tool_result", "tool_use_id": "d1", "content": "Exit code 1\nValueError: hỏng"}
+                queued = lambda prompt, origin: {"type": "attachment", "attachment": {
+                    "type": "queued_command", "prompt": prompt, "origin": origin}}
+                d_lines = [
+                    {"type": "user", "message": {"role": "user", "content": "Sửa bug jump"}},
+                    {"type": "user", "isMeta": True, "origin": peer,
+                     "message": {"role": "user", "content": "Another Claude session sent a message: tin-phiên-A"}},
+                    {"type": "assistant", "message": {"role": "assistant", "content": [
+                        {"type": "tool_use", "id": "d1", "name": "Bash", "input": {"command": "python x.py"}}]}},
+                    {"type": "user", "message": {"role": "user", "content": [boom]}},
+                    {"type": "api-request-blob", "message": {"role": "user", "content": [
+                        boom, {"type": "text", "text": "lời-chép-lại"}]}},
+                    queued([{"type": "text", "text": "<system-reminder>\nnhắc-của-harness\n</system-reminder>\n\n"
+                                                      "làm luôn phần hai"}], {"kind": "human"}),
+                    queued("tin-phiên-B", peer),
+                    {"type": "user", "message": {"role": "user", "content": "<side-sessions-event>phiên con xong"}},
+                ]
+                d_path.write_text("\n".join(json.dumps(x) for x in d_lines) + "\n", encoding="utf-8")
+                dbuf = io.StringIO()
+                with contextlib.redirect_stdout(dbuf):
+                    cmd_digest(argparse.Namespace(session=str(d_path), transcripts=None, width=160, show=None, harness="all"))
+                dout = dbuf.getvalue()
+                said, _, rest = dout.partition("tin của phiên khác")
+                check("lời developer (2):" in said and "Sửa bug jump" in said and "làm luôn phần hai" in said,
+                      f"digest claude: lời developer sai: {dout}")
+                check("nhắc-của-harness" not in dout and "side-sessions-event" not in dout, f"digest claude: lẫn lời harness: {dout}")
+                check("tin-phiên-A" in rest and "tin-phiên-B" in rest, f"digest claude: tin phiên khác không vào mục riêng: {dout}")
+                check("×1 Bash" in dout and "lời-chép-lại" not in dout, f"digest claude: đọc cả dòng chép lại: {dout}")
                 check("Kiểm tra hệ thống jump" in out, f"digest agy mất lời user: {out}")
                 check("Sửa dòng 5." in out, f"digest agy mất comment artifact trước <USER_REQUEST> rỗng: {out}")
                 check("<USER_REQUEST>" not in out and "<ADDITIONAL_METADATA>" not in out and "<USER_SETTINGS_CHANGE>" not in out,

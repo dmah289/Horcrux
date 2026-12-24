@@ -245,7 +245,8 @@ run_filter() {
   fi
   # Hết hạn thì CLI huỷ lượt (không trả in_progress). Lượt treo từng chờ đủ 600 s rồi chạy lại xong trong vài chục giây
   # (đo 2026-11): huỷ sớm, chạy lại một lần với hạn đầy đủ.
-  if [ "$first" -lt "$TIMEOUT" ] && echo "$RAW" | grep -q "timed out"; then
+  # Câu quá hạn đổi theo bản CLI: bản cũ `timed out`, bản mới `'test run' did not complete within its 149.997 s timeout.`
+  if [ "$first" -lt "$TIMEOUT" ] && echo "$RAW" | grep -qE "timed out|did not complete within"; then
     echo "tests $label: lượt đầu quá $first s, chạy lại với hạn $TIMEOUT s"
     wait_ready 60 >/dev/null; started=$SECONDS
     RAW="$(test_run "$ftype" "$filter" "$TIMEOUT")"

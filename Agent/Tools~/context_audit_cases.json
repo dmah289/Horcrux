@@ -1,4 +1,28 @@
 [
+ {
+  "name": "digest-tin-phien-khac-thanh-loi-developer",
+  "file": "Agent/Tools~/context_audit.py",
+  "old": "said = peers if peer else users",
+  "new": "said = users"
+ },
+ {
+  "name": "digest-bo-loi-go-giua-luot",
+  "file": "Agent/Tools~/context_audit.py",
+  "old": "if o.get(\"type\") == \"attachment\" and queued.get(\"type\") == \"queued_command\":",
+  "new": "if False:"
+ },
+ {
+  "name": "digest-doc-ca-dong-chep-lai",
+  "file": "Agent/Tools~/context_audit.py",
+  "old": "elif o.get(\"type\") not in (\"user\", \"assistant\"):",
+  "new": "elif False:"
+ },
+ {
+  "name": "digest-khong-boc-loi-nhac",
+  "file": "Agent/Tools~/context_audit.py",
+  "old": "REMINDER.sub(\"\", c[\"text\"])",
+  "new": "c[\"text\"]"
+ },
   {"name": "bg-loi-bao-trich-lai", "file": "Agent/Tools~/context_audit.py",
    "old": "if isinstance(note, str) and note.lstrip().startswith(\"<task-notification>\"):",
    "new": "if isinstance(note, str):"},

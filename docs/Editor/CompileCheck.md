@@ -156,6 +156,8 @@ build (chỉ khi không Editor hay recompile LỖI) 3 s mỗi csproj khi đã bu
 - Vá csproj bằng tay sau `git mv` rồi kết luận lỗi đường dẫn là lỗi thật: Editor đang mở sinh lại csproj, bản vá bị ghi đè hoặc thừa.
 - Chạy batchmode `-runTests` khi Editor đang mở project: khoá `Temp/UnityLockfile`, lệnh treo tới timeout không một dòng lỗi.
 - `test run` trả "socket hang up" bị báo `không đọc được kết quả` như test hỏng; lần chạy lại treo không một dòng vì lệnh gọi pipe qua `tail`. Bài học: lỗi kết nối hỏi lại trạng thái Editor; người gọi đọc output thẳng.
+- Unity CLI bản mới đổi câu quá hạn từ `timed out` sang `did not complete within`: nhánh chạy lại với `--timeout` không vào, lượt đầu quá
+  150 s báo thẳng `không đọc được kết quả`. Bài học: nâng CLI thì soát lại mọi chỗ `verify.sh` so câu chữ của nó.
 - Chạy Unity với `-nographics` để test: test của package PrimeTween fail vì shader, không liên quan code dự án.
 - Chạy cả assembly mỗi task dù task chỉ đổi chữ: lượt test là phần chậm nhất và hay bị domain reload cắt phải chạy lại.
   Bài học: chọn test theo file đổi, task không chạm test nào thì bỏ bước test.
