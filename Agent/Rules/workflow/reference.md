@@ -75,7 +75,7 @@ số là đại lượng gốc**, không phải đại lượng đã bị núm k
 ## Nghiệm thu
 
 - **Soát diff** — **NT2:** không interface/abstract một implementation cùng assembly, không tham số thiếu caller truyền khác mặc định, không lớp bọc một người gọi (`code-design` › Hình dạng) · **NT3:** mỗi phép tính mới khai được nhịp; ở nhịp mỗi frame (`Update`, `LateUpdate`, `OnGUI`, vòng lặp hot path) không cấp phát (`new` class, LINQ, closure, nối chuỗi, boxing) · **NT4, NT8:** phụ thuộc một chiều dự án → Horcrux, Horcrux không gọi type hay từ vựng dự án (`Agent/Tools~/check_agent.py all`) · **NT5:** grep `GetComponent|Find|AddComponent|Resources\.Load|Bind|Attach` (`editor-first`), mỗi dòng trúng nêu *thời điểm biết được* hoặc chuyển sang Editor.
-- **Ca khó** — dò từng nhóm, giữ nhóm hệ có chạm: *biên dữ liệu* (rỗng, một phần tử, chạm giới hạn, trùng, ngoài dải, thứ tự đảo) · *thời điểm, vòng đời* (frame đầu, object huỷ hay tắt giữa chừng, ngắt giữa tween hay `await`, đổi scene, app vào nền hay bị giết) · *chồng và lặp* (hai sự kiện cùng frame, bấm liên tiếp, gọi lại sau khi xong, tái nhập) · *dữ liệu sống lâu* (cài mới, save cũ, phiên sau, remote chưa về — `data-integrity` › Kịch bản bắt buộc) · *ngẫu nhiên* (nhiều seed, seed biên) · *dài hạn* (rò rỉ sau hàng nghìn vòng) · *nền tảng* (nhánh define khác — `compile-check`). Ca từng làm hỏng hệ này xếp đầu.
+- **Ca khó** — dò từng nhóm, giữ nhóm hệ có chạm: *biên dữ liệu* (rỗng, một phần tử, chạm giới hạn, trùng, ngoài dải, thứ tự đảo) · *thời điểm, vòng đời* (frame đầu, object huỷ hay tắt giữa chừng, ngắt giữa tween hay `await`, đổi scene, app vào nền hay bị giết) · *chồng và lặp* (hai sự kiện cùng frame, bấm liên tiếp, gọi lại sau khi xong, tái nhập) · *dữ liệu sống lâu* (cài mới, save cũ, phiên sau, remote chưa về — `data-integrity` › Kịch bản bắt buộc) · *ngẫu nhiên* (nhiều seed, seed biên) · *dài hạn* (rò rỉ sau hàng nghìn vòng) · *nền tảng* (nhánh define khác — `compile-check`) · *đường chung* (thêm một dạng, một nguồn dữ liệu vào chỗ dựng cho dạng cũ: mỗi nơi in, nhập, lọc, gộp, đọc kho từng chỉ gặp dạng cũ). Ca từng làm hỏng hệ này xếp đầu.
 - **Đối chứng:** mỗi bước của thuật toán có ít nhất một case đỏ khi bỏ bước đó, chạy đối chứng một lần; case đỏ oan dạy người đọc bỏ qua màu đỏ. Lỗi chập chờn thì đối chứng với bản chưa sửa trên cùng máy, nhiều lượt, báo tỉ lệ hỏng. **Đợt sửa:** mỗi bản sửa có ca đỏ trên code chưa sửa, chứng minh từng hàm một (`docs/Editor/MutateCheck.md` › `revert`); trả cả đợt cùng lúc thì một lỗi chữ ký che các hàm không ca nào bắt. **Ca từ chối một input** đổi đúng một trường của fixture, giữ nguyên phần còn lại để fixture lớn thêm không làm đột biến sống sót. **Đầu vào chọn ở chỗ bản sai ra khác**, không theo số tròn dễ trùng kết quả (vd `23.4 / 1.8` thay vì `300 / 1.2`). **Đột biến sống sót** là phép kiểm thiếu: trước khi dựng ca hỏi *bỏ bước này, input sai nào lọt?* Không input nào lọt là bước thừa — bỏ cả bước lẫn ca của nó.
 - **Tất định:** phép kiểm không dựa vào giờ thật, frame thật, random không seed, state sót từ lượt trước, thứ tự chạy.
 - **Số đo:** mắt developer trái số đo thì nghi chỗ đo trước.
@@ -227,6 +227,11 @@ chạy trơn, chỉ một lỗi công cụ, lượt quét vẫn ra một bài h�
 > `rm -rf` đúng danh sách qua được khi developer chọn xoá hẳn. Bị chặn lần đầu thì dừng, không thử biến thể: đưa
 > developer lệnh tự chạy (lấy lại được) hoặc hỏi xoá hẳn.
 
+> **Nền tảng** — chế độ auto của Claude Code trả "gave no verdict … without its leading cd" khi các lệnh shell gọi trong
+> cùng một lượt `cd` tới thư mục khác nhau (đo 2026-12, hai phiên): lệnh đầu dời shell, lệnh sau chưa được xét. Không
+> phải từ chối: gửi lại đúng lệnh đó một lần, một mình. Tránh bằng cách để cả lượt đứng một thư mục, repo khác thì
+> `git -C <repo>` và đường dẫn đầy đủ.
+
 ## Lệnh chạy nền
 
 > **Nền tảng** — lệnh chạy nền sống theo tiến trình của phiên (app desktop Claude Code, đo 2026-12 bằng
@@ -265,6 +270,10 @@ chạy trơn, chỉ một lỗi công cụ, lượt quét vẫn ra một bài h�
 > **Nền tảng** — trong vòng `while read … done <<< "$list"` (hay `< file`, `cmd | while read`), lệnh ngoài trong thân vòng
 > thừa hưởng stdin của vòng; lệnh nào đọc stdin (CLI, `ssh`, `ffmpeg`) nuốt các dòng còn lại, vòng chỉ chạy lượt đầu mà
 > không báo gì. Lệnh ngoài trong vòng đọc dòng nhận `< /dev/null`; đo bằng số lượt thật chạy, không bằng mã thoát.
+
+> **Nền tảng** — `grep -r` đọc cả thứ git bỏ qua: model, môi trường ảo, cache. Đo 2026-12 trên một thư mục công cụ có 142
+> file theo dõi nhưng 20.934 file, 16,6 GB trên đĩa: `grep -r` quá 120 s, `git grep` 0,1–0,2 s (lượt đầu của phiên
+> tới 41 s). Tìm trong repo dùng `git grep -n <mẫu> -- <thư mục>`; file chưa add thì thêm `--untracked`.
 
 ## Selftest và script công cụ
 
