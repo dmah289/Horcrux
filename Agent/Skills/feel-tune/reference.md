@@ -35,7 +35,10 @@ Cho hệ tất định (mô phỏng, thuật toán) có hành vi đã được d
 
 1. **Khoá mốc trước khi sửa:** mỗi bước ghi một dòng hash của toàn trạng thái theo đúng thứ tự (`Hash128.Compute`), qua
    nhiều kịch bản gồm cả ca hiếm và tải lớn nhất. Code gốc chạy hai lượt phải trùng nhau, không thì mốc chưa dùng được:
-   thứ tự nạp, thứ tự lệnh đo trước đó cũng làm lệch.
+   thứ tự nạp, thứ tự lệnh đo trước đó cũng làm lệch, kể cả một object tắt rồi bật lại nên xuống cuối danh sách đăng ký.
+   Script đổi tuỳ chọn Burst (như tắt kiểm tra an toàn) thì đặt `BurstCompiler.Options.EnableBurstCompileSynchronously =
+   true` ngay trước đó, đo xong trả lại: không đặt thì lượt đầu chạy C# thường trong lúc Burst biên dịch lại, chậm hơn
+   hơn 30 lần và lệch 315/320 bước vì làm tròn khác; đặt rồi thì lệch 0 (đo 2026-12).
 2. **Đo cả khung rồi mới chọn chỗ sửa** (`CostMeter`): khâu chính, phần không marker nào bọc, phần vẽ, bước đột biến
    (sinh, xoá hàng loạt), lúc đứng yên. Ở một mô phỏng 10 nghìn vật đã chạy Burst, phần lợi lớn nhất nằm ngoài bộ giải:
    vòng C# thường duyệt `NativeArray` để ghi dữ liệu vẽ (2,96 → 0,08 ms mỗi khung) và để xoá, sinh vật (65 → 6,6 ms một
