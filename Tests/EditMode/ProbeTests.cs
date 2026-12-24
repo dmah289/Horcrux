@@ -218,6 +218,21 @@ namespace Horcrux.Tests
         }
 
         [Test]
+        public void SignalMeter_Settle_ReadsLastMoveAndCountsBackwardFrames()
+        {
+            // Đi xuống 0 → -10, vọt tới -12 rồi về -10: hai frame về là đi ngược; đứng từ mẫu 0.4 s.
+            var overshoot = new[] { (1f, 0f), (1.1f, -6f), (1.2f, -12f), (1.3f, -11f), (1.4f, -10f), (1.5f, -10f), (1.9f, -10f) };
+            Assert.AreEqual("0.0 -> -10.0, yên sau 0.40s, frame đi ngược=2", SignalMeter.Settle(overshoot, 0.5f));
+
+            // Lùi 0.3 dưới dung sai 0.5 thì không đếm.
+            var jitter = new[] { (0f, 0f), (0.1f, 5f), (0.2f, 4.7f), (0.3f, 8f) };
+            Assert.AreEqual("0.0 -> 8.0, yên sau 0.30s, frame đi ngược=0", SignalMeter.Settle(jitter, 0.5f));
+
+            var still = new[] { (0f, 3f), (0.5f, 3f) };
+            Assert.AreEqual("3.0 -> 3.0, yên sau 0.00s, frame đi ngược=0", SignalMeter.Settle(still, 0.5f));
+        }
+
+        [Test]
         public void TextDump_ListsEnabledTextsByPath_AndSkips()
         {
             var root = Track(new GameObject("text_dump_root"));

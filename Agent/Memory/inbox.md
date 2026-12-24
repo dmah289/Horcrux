@@ -7,4 +7,23 @@ Chờ lượt dọn xếp về đúng miền.
 **Thấy:** lướt giữa các trang đều về đúng chỗ, riêng kéo quá trang đầu rồi nhả thì thẻ đứng lệch ~26 px và không tự về. **Vì:** nhả
 ở ngoài biên thì trang không đổi nên snap không chạy, còn quán tính của `ScrollRect` trôi tiếp qua đích rồi dừng ở đó.
 **Làm:** đặt `ScrollRect.decelerationRate` = 0, để snap lo hết chuyển động sau khi nhả. Kiểm bằng `PlayProbe.SwipeAsync` ở cả hai
-biên, đọc vị trí content sau 1,5 s; chỉ thử lướt giữa trang thì không thấy lỗi.
+biên, đọc vị trí content bằng `SignalMeter.SettleAsync`; chỉ thử lướt giữa trang thì không thấy lỗi.
+
+### Số trang lướt ngang đổi lúc chạy, còn một trang thì cả dải biến mất
+`2026-12` · vấp 1 · đọc tài liệu · đúng với `HorizontalScrollSnap`, `VerticalScrollSnap` của UIExtensions
+**Thấy:** ẩn bớt trang cho tới khi còn một thì content không hiện, vị trí là NaN. **Vì:** lúc bật, nó đặt vị trí bằng *trang hiện tại /
+(số trang − 1)*, còn một trang là 0/0. **Làm:** để component tắt sẵn trong prefab, chỉ bật khi có từ hai trang; còn một trang thì tự đặt vị trí
+content và khoá kéo.
+
+### Tracking ghi nhầm màn sau khi đóng màn mở đè lên
+`2026-12` · vấp 1 · suy luận
+**Thấy:** màn A bán hàng, từ A mở B cũng bán hàng, đóng B rồi mua ở A thì sự kiện mua thiếu hay mang tên B. **Vì:** "màn đang mở" giữ trong một biến
+static: B ghi đè lúc mở, xoá lúc đóng, A không còn được nhớ. **Làm:** màn nào chồng được lên nhau thì giữ danh sách, mở thì thêm, đóng thì
+bỏ đúng phần tử của mình, đọc phần tử cuối. Thêm một màn vào hệ có sẵn thì hỏi trước: nó có thể nằm dưới màn khác không?
+
+### Git báo index.lock tồn tại, không thấy lệnh git nào đang chạy
+`2026-12` · vấp 1 · đã đo · đúng với Windows
+**Thấy:** commit dừng ở *Unable to create index.lock: File exists*, chờ vẫn còn. **Vì:** thường là một lệnh git trước đó chết giữa chừng để lại khoá; thấy
+`git.exe` trong danh sách tiến trình chưa nói gì, vì app và hook gọi git liên tục, mỗi lần chưa tới một giây. **Làm:** so giờ tạo khoá với giờ khởi động của
+mọi tiến trình git. Có tiến trình cũ bằng khoá thì chờ nó; không có, và mở khoá ở chế độ độc quyền được, là khoá mồ côi: dời sang chỗ khác,
+không xoá, rồi báo developer. Submodule thì khoá nằm ở `.git/modules/<đường dẫn>/`.

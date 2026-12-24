@@ -52,6 +52,42 @@ namespace Horcrux.Editor.Probe
             }
         }
 
+        /// <summary>
+        /// Đo một giá trị đi từ chỗ này sang chỗ khác rồi đứng (trang lướt về đích, panel trượt vào): lấy mẫu mỗi frame ở
+        /// PostLateUpdate từ lúc gọi tới khi nó đứng liền quietSeconds giây thật, trả một dòng của Settle.
+        /// </summary>
+        public static async UniTask<string> SettleAsync(Func<float> read, float tolerance, float quietSeconds, CancellationToken ct)
+        {
+            var samples = new List<(float time, float value)> { (Time.realtimeSinceStartup, read()) };
+            var lastMoved = samples[0].time;
+            while (samples[^1].time - lastMoved < quietSeconds)
+            {
+                await UniTask.Yield(PlayerLoopTiming.PostLateUpdate, ct);
+                samples.Add((Time.realtimeSinceStartup, read()));
+                if (Mathf.Abs(samples[^1].value - samples[^2].value) > MovedBy) lastMoved = samples[^1].time;
+            }
+            return Settle(samples, tolerance);
+        }
+
+        /// <summary>
+        /// "đầu -> cuối, yên sau s, frame đi ngược=n": yên là lần đổi cuối tính từ mẫu đầu; đi ngược là frame lùi quá tolerance so với
+        /// chiều đầu -> cuối, nên vọt quá đích rồi về cũng đếm.
+        /// </summary>
+        public static string Settle(IReadOnlyList<(float time, float value)> samples, float tolerance)
+        {
+            var direction = Mathf.Sign(samples[^1].value - samples[0].value);
+            var settledAt = 0f;
+            var backward = 0;
+            for (var i = 1; i < samples.Count; i++)
+            {
+                var step = samples[i].value - samples[i - 1].value;
+                if (Mathf.Abs(step) > MovedBy) settledAt = samples[i].time - samples[0].time;
+                if (step * direction < -tolerance) backward++;
+            }
+            return FormattableString.Invariant(
+                $"{samples[0].value:F1} -> {samples[^1].value:F1}, yên sau {settledAt:F2}s, frame đi ngược={backward}");
+        }
+
         /// <summary>Lấy một mẫu mọi kênh; trả kênh đầu có đang rời nghỉ không. RecordAsync tự gọi.</summary>
         public bool Sample(float time)
         {
