@@ -91,7 +91,10 @@ namespace Horcrux.Editor.UIReskin
 
         private static Color32 ToByteColor(Vector3 c, bool linear) => ToMaterialColor(c, linear);
 
-        /// <summary>Hình dạng vầng sáng; Weight là bản C# của frag trong ui_radial_glow.shader, đổi shader thì đổi theo.</summary>
+        /// <summary>
+        /// Hình dạng vầng sáng; Weight là bản C# của frag trong ui_radial_glow.shader khi _Core, _Smooth, _CoverAspect bằng 0,
+        /// đổi shader thì đổi theo.
+        /// </summary>
         private readonly struct GlowShape
         {
             public readonly Vector2 Center;
@@ -218,6 +221,10 @@ namespace Horcrux.Editor.UIReskin
             material.SetVector("_Center", new Vector4(Center.x, Center.y, 0f, 0f));
             material.SetFloat("_Radius", Radius);
             material.SetFloat("_Falloff", Falloff);
+            // Bản fit không dò lõi phẳng, làm trơn và cover: số cũ còn trên material sẽ làm hình lệch bản fit.
+            material.SetFloat("_Core", 0f);
+            material.SetFloat("_Smooth", 0f);
+            material.SetFloat("_CoverAspect", 0f);
             material.SetColor("_CenterColor", CenterColor);
             material.SetColor("_EdgeColor", EdgeColor);
             EditorUtility.SetDirty(material);
