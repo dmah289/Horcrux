@@ -4,7 +4,7 @@ Code: `Editor/MergeAudit/Tools~/merge_audit.py`
 
 Bốn phép kiểm cho một lần merge, một phép trước push. `plan`, chạy trước merge, chỉ ra chỗ git sẽ ghép sai: commit dời thư mục, cặp rename khác
 GUID, asset không đi theo `.meta`, file mới lạc vào thư mục bên kia đã dời. `lines`, chạy sau merge, chứng minh mỗi dòng
-một cha thêm vẫn còn trong merge. `assets` chứng minh merge không sinh GUID trùng, `.meta` lệch, tham chiếu gãy, thư mục
+một cha thêm vẫn còn trong merge, và chỉ ra chỗ hai cha sửa sát nhau mà git ghép không conflict. `assets` chứng minh merge không sinh GUID trùng, `.meta` lệch, tham chiếu gãy, thư mục
 sống lại, field một cha đã bỏ mà merge còn ghi, entry Addressables mất hay con trỏ submodule lùi. `refs`, chạy trước push, chỉ ra YAML trong một khoảng commit
 trỏ GUID mà commit không mang — asset mới còn nằm ngoài git. `replay` dựng lại merge tự động của một merge commit có sẵn và chỉ ra phần người merge
 sửa tay. `move` dời chuỗi commit chưa push sang nhánh khác: chép lên đích, chứng minh bản chép mang đúng thay đổi, rồi
@@ -39,6 +39,8 @@ repo cha còn trỏ tới. Git chỉ báo conflict text; ghép nhầm file, đ�
 | `plan` báo asset mà `.meta` rename 100% nhưng chính asset bị git coi là xoá + thêm | asset sửa nhiều khi dời (prefab dựng lại) rớt ngưỡng 50%; thay đổi của phía kia trên file cũ thành conflict modify/delete hoặc đổ sang file giống nhất |
 | `lines` bỏ dòng đã có trong bản base của cùng file | file dời mà không ghép rename thì cả file hiện là "thêm"; dòng base bị phía kia sửa không phải dòng mất |
 | `lines` tìm file đích trong merge theo GUID của `.meta` | file một cha sửa có thể đã bị cha kia dời; tra theo đường dẫn thì báo "không còn" sai |
+| `lines` báo chỗ hai cha sửa cách nhau 1 tới `--near` dòng, chỉ khi merge còn nguyên dòng cả hai bên thêm | git chỉ báo conflict khi hai chỗ sửa chồng hay liền nhau; cách một dòng là ghép sạch, câu bên này vẫn có thể trỏ vào thứ bên kia vừa xoá. Chỗ người merge đã viết lại thì đã hiện ở phần dòng mất |
+| mục ghép sát bỏ asset YAML, và chỉ so file cùng đường dẫn ở cả hai cha | hai bên sửa hai field cạnh nhau của một component là chuyện thường, dữ liệu đã có `assets` soát; file một cha dời thì không vào mục này |
 | `assets` chỉ đếm lỗi **mới do merge** | dự án lớn luôn có tham chiếu gãy có sẵn; lỗi có sẵn ở một cha in số đếm, `--all` mới liệt kê, mỗi dòng gắn `[cha 1]`, `[cha 2]` hay `[cả hai]` — lỗi chỉ ở cha nhánh nguồn là mới với nhánh đích dù không do merge sinh ra |
 | Tham chiếu gãy tính là có sẵn khi GUID đó đã gãy ở một cha, kể cả ở file khác | file dời giữa hai cha mang theo tham chiếu gãy cũ |
 | Field đã bỏ xét theo từng script (GUID `m_Script`), không theo tên khoá toàn repo | tên field như `level`, `speed` lặp ở nhiều script; một script đổi tên field không nói gì về script khác giữ tên đó |
@@ -64,6 +66,8 @@ plan ours theirs
 lines merge
   cha k: diff --no-renames base cha (A, M, --ext) ── GUID(cha:path.meta) → đường dẫn trong merge
   dòng (strip, bỏ ngoặc trơn) của cha  −  dòng của merge  −  dòng base cùng GUID  → dòng mất
+  file cả hai cha sửa (M, cùng đường dẫn, không phải asset YAML): diff -U0 base cha k → đoạn theo số dòng base
+  cặp đoạn cha 1 × cha 2 cách nhau 1..--near dòng base  ∧  merge còn đủ dòng hai đoạn thêm  → ghép sạch mà sát nhau
 
 assets merge
   merge, cha 1, cha 2, base: ls-tree, guid map, grep "guid: …" trên YAML, m_GUID trong AssetGroups
@@ -90,7 +94,7 @@ squash (từ dưới lên: ghi)
 
 ```bash
 python -X utf8 -I "<horcrux>/Editor/MergeAudit/Tools~/merge_audit.py" plan   <ours> <theirs> [--min-renames 20]
-python -X utf8 -I "<horcrux>/Editor/MergeAudit/Tools~/merge_audit.py" lines  [<merge>] [--ext .cs,.md,...] [--samples 3]
+python -X utf8 -I "<horcrux>/Editor/MergeAudit/Tools~/merge_audit.py" lines  [<merge>] [--ext .cs,.md,...] [--samples 3] [--near 3]
 python -X utf8 -I "<horcrux>/Editor/MergeAudit/Tools~/merge_audit.py" assets [<merge>] [--all] [--groups <dir>]
 python -X utf8 -I "<horcrux>/Editor/MergeAudit/Tools~/merge_audit.py" refs   [<a>..<b> | <commit>]
 python -X utf8 -I "<horcrux>/Editor/MergeAudit/Tools~/merge_audit.py" replay <merge>... | --range <a>..<b> [--find-renames 100]
@@ -104,7 +108,8 @@ python -X utf8 -I "<horcrux>/Editor/MergeAudit/Tools~/merge_audit.py" squash [-m
 | `--top` | số mục tối đa mỗi phần, mặc định 40 |
 | `--min-renames` | `plan`: số rename nguyên vẹn để coi một commit là commit dời thư mục |
 | `--ext` | `lines`: đuôi file text được so dòng |
-| `--samples` | `lines`: số dòng mẫu in dưới mỗi file |
+| `--samples` | `lines`: số dòng mẫu, số chỗ ghép sát in dưới mỗi file |
+| `--near` | `lines`: số dòng base tối đa giữa hai chỗ sửa của hai cha để còn báo là ghép sát, mặc định 3; `0` tắt mục |
 | `--all` | `assets`: in cả lỗi có sẵn ở một cha |
 | `--groups` | `assets`: thư mục group Addressables, mặc định `Assets/AddressableAssetsData/AssetGroups` |
 | `--range` | `replay`: mọi merge commit trong `a..b` · `move`: chuỗi cần dời, mặc định `<nguồn>@{upstream}..<nguồn>` (commit chưa push) |
@@ -126,7 +131,8 @@ Merge commit tạo bằng `commit-tree` hay merge thường đều đọc đư�
 | `plan` `[ASSET KHÔNG THEO META]` | thay đổi của phía kia trên asset cũ không tự sang đường dẫn mới | sau merge, ghép tay vào file mới; `lines` xác nhận |
 | `plan` file mới lạc thư mục | rename nguyên vẹn không kéo theo directory rename | `git mv <cũ> <gợi ý>` trước khi commit bậc |
 | `lines` `KHÔNG CÒN trong merge` | file một cha thêm hoặc sửa biến mất | chủ ý (tính năng bị bỏ) thì ghi vào báo cáo; không thì lấy lại từ cha |
-| `lines` `n dòng mất` | dòng cha thêm không còn | đọc mẫu: phía kia sửa cùng chỗ → chủ ý; không ai sửa → rơi |
+| `lines` `n dòng mất` | dòng cha thêm không còn | đọc mẫu: phía kia sửa cùng chỗ → chủ ý; không ai sửa → rơi. Rơi ở file vừa giải conflict bằng cách lấy nguyên một bên thì dựng lại file từ ba bản, lấy một bên theo từng khối: `git merge-file -p --ours\|--theirs <bản cha 1> <bản base> <bản cha 2>` |
+| `lines` `ghép sạch mà sát nhau` `n chỗ <file>`, kèm `dòng base a (cha 1) · b (cha 2) · cách k` | hai cha sửa hai chỗ gần nhau, git ghép cả hai không hỏi | mở đoạn đó trong merge, đọc liền cả hai phần: hàng bảng, khối, hàm độc lập đứng cạnh nhau → chủ ý; câu bên này nhắc tới thứ bên kia vừa đổi hay xoá ("như trên", tên biến, điều kiện) → viết lại cho khớp, là conflict ngữ nghĩa thì hỏi developer |
 | `assets` GUID trùng mới | hai file cùng GUID: Unity sinh GUID mới cho một bên lúc import, tham chiếu trỏ lệch | giữ bản có tham chiếu, xoá bản kia |
 | `assets` tham chiếu gãy mới, ghi `từng là X ở cha k` | một cha xoá asset mà file của cha kia còn dùng | gắn asset thay thế, hoặc khôi phục asset |
 | `assets` thư mục sống lại | file thêm vào thư mục cũ sau khi bên kia dời | `git mv` sang thư mục mới |
@@ -162,6 +168,10 @@ Merge commit tạo bằng `commit-tree` hay merge thường đều đọc đư�
 - `git worktree list` trong submodule ghi worktree chính bằng thư mục `.git/modules/<path>`; so theo đường dẫn thì nhánh
   đang gộp tự giữ chính nó.
 - `git cat-file --batch` trả `<rev>:<path> missing`; đường dẫn có dấu cách cũng tách ba mảnh như header thật.
+- Giải một file conflict bằng `git checkout --theirs <file>`: cả file về bản phía kia, sáu dòng phía này mà git đã ghép
+  sạch ở chỗ khác trong file rơi theo; `lines` báo, dựng lại bằng `git merge-file`.
+- Một đoạn hai bên cùng sửa cách nhau một dòng ghép sạch, câu của một bên trỏ vào phần bên kia đã viết lại; `lines` không
+  mất dòng nào nên không báo, chỉ lộ vì đọc lại đoạn đó. Từ đó `lines` có mục ghép sát.
 
 ## Nghiệm thu
 
@@ -189,3 +199,11 @@ script khác, field nhánh kia mới thêm, script bị một cha xoá đều kh
 trong phần tử list báo đúng document của script đó. Bỏ từng điều kiện (base có field, cha còn dùng script, khoá trong phần tử
 list) thì 5, 1, 1 ca đỏ. Repo thật: nhánh nội dung viết trên field tham chiếu đã đổi sang field enum ở nhánh đích, merge lấy
 nguyên bản nhánh nội dung báo đúng một dòng 28 file, trùng 28 file conflict; merge đã đổi báo 0.
+
+Mục ghép sát của `lines`, trên repo giả (`Tools~/merge_audit_near_test.py`), đáp án viết tay theo số dòng base, 9/9 ca: hai
+dòng liền nhau thì git báo conflict (giả định của mục này); cách một dòng báo đúng file và số dòng; cách bốn dòng chỉ báo
+khi `--near 4`; một bên chỉ xoá, một bên chỉ chèn; chỗ người merge đã viết lại chuyển sang phần dòng mất; hai bên sửa giống
+hệt, asset YAML, `--near 0` không báo. Bỏ từng điều kiện (lọc chỗ đã viết lại, bỏ qua YAML, cận trên, vị trí đoạn chèn) thì
+mỗi lần đúng một ca đỏ. Repo thật, merge 24 commit với 16 commit, 6 file conflict: trên bản git tự ghép báo 4 file, trong
+đó một đoạn tài liệu mà câu một bên thêm trỏ tới giới hạn bên kia vừa viết lại (cách 1 dòng, không conflict, `lines` và
+`assets` cũ đều không thấy); ba file còn lại là hàng bảng và khối độc lập đứng cạnh nhau. Sau khi viết lại câu đó còn 3 file.
