@@ -26,6 +26,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 import time
 
 TOOLS = pathlib.Path(__file__).resolve().parent
@@ -473,6 +474,24 @@ def inline_python(command):
     return codes
 
 
+def script_python(command, cwd):
+    """Mã của script `.py` trong thư mục tạm mà lệnh chạy, chỉ lấy script tự xử lý CRLF: đo 2026-12 trên 10 script tạm
+    thay chuỗi, 6 script sửa file thật đều có, 4 script test và đột biến đều không. Script trong repo có chủ nên để qua."""
+    temp = pathlib.Path(tempfile.gettempdir()).resolve()
+    codes = []
+    for toks in segments(command):
+        if not (toks and PYTHON.search(" " + toks[0] + " ")):
+            continue
+        name = next((t for t in toks[1:] if t.endswith(".py")), None)
+        if name is None:
+            continue
+        path = (pathlib.Path(cwd) / native(os.path.expandvars(name))).resolve()
+        if temp in path.parents and path.is_file():
+            code = path.read_text(encoding="utf-8", errors="replace")
+            codes += [code] if r"\r\n" in code else []
+    return codes
+
+
 CHECK_TOOL_FILES = (r"(?:verify\.sh|check_agent\.py|agent_evals\.py|agent_hooks\.py|context_audit\.py|repo_audit\.py|"
                     r"plan_check\.py|mutate_check\.py|selftests?\.py)")
 CHECK_TOOL_RE = re.compile(rf"\b{CHECK_TOOL_FILES}\b|\bselftest\b")
@@ -521,9 +540,9 @@ def check_pipe_hits(command):
 REPLAY = {"check-pipe": check_pipe_hits}
 
 
-def hand_replace(command):
+def hand_replace(command, cwd="."):
     """Script tay thay chuỗi trên str rồi ghi file — việc `text_edit.py` làm sẵn. Thay trên bytes (sửa xuống dòng) để qua."""
-    return [c for c in inline_python(command) if STR_REPLACE.search(c) and FILE_WRITE.search(c)]
+    return [c for c in inline_python(command) + script_python(command, cwd) if STR_REPLACE.search(c) and FILE_WRITE.search(c)]
 
 
 def first_time(data, kind, key):
@@ -554,7 +573,7 @@ def pre_shell(data):
                     f"Không nối lệnh kiểm qua pipe (`{check_pipe[0][:80]}`): pipe che mã thoát đỏ và giữ toàn bộ dòng "
                     "tới khi lệnh xong. Chạy lệnh kiểm thẳng (hoặc ghi ra file rồi kiểm mã thoát).")
     # 2026-12, một lượt chạy Plan: 11 heredoc tự viết hàm thay chuỗi (agent chính 5, subagent 6) dù tool đã có.
-    if hand_replace(command) and first_time(ev, "hand-replace", command):
+    if hand_replace(command, ev["cwd"]) and first_time(ev, "hand-replace", command):
         tool = rel(AGENT.parent / "Editor" / "TextEdit" / "Tools~" / "text_edit.py", project_dir(ev))
         return deny(ev, "hand-replace", command[:200],
                     f"Script Python tự thay chuỗi rồi ghi file: dùng `python -X utf8 -I {tool} apply <spec.json>` — "
@@ -1801,8 +1820,16 @@ def selftest_hand_replace():
         (f"cat > f.txt <<'EOF'\n{edit}\nEOF", False),  # heredoc không đưa vào python
         ("python -X utf8 -I text_edit.py apply spec.json", False),
     ]
-    return [f"hand-replace {'sót' if want else 'bắt nhầm'}: {cmd[:50]!r}"
-            for cmd, want in cases if bool(hand_replace(cmd)) != want]
+    bad = [f"hand-replace {'sót' if want else 'bắt nhầm'}: {cmd[:50]!r}"
+           for cmd, want in cases if bool(hand_replace(cmd)) != want]
+    crlf = "s = s.re" + r"place('\r\n', '\n')" + "\n"
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, code, want in (("edit.py", crlf + edit, True), ("mutate.py", edit, False), ("read.py", crlf, False)):
+            (pathlib.Path(tmp) / name).write_text(code, encoding="utf-8")
+            for cmd in (f"python -X utf8 -I {name}", f'python "{(pathlib.Path(tmp) / name).as_posix()}" x'):
+                if bool(hand_replace(cmd, tmp)) != want:
+                    bad.append(f"hand-replace {'sót' if want else 'bắt nhầm'} script tạm: {cmd[:60]!r}")
+    return bad
 
 
 def selftest_git_dir(top):
