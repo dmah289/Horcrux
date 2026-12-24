@@ -11,7 +11,7 @@
 #   --all-tests  chạy cả các assembly trong --tests, không chọn — trước merge, release, hoặc khi nghi bộ chọn sót.
 #   --timeout  giây chờ mỗi assembly test (mặc định 600). Lượt đầu chỉ chờ --first-timeout (mặc định 150): lượt treo
 #              (Editor không xử lý lệnh) thì huỷ rồi chạy lại một lần với --timeout, thay vì chờ đủ 600 s.
-#   --ready-wait  giây chờ Editor đang bận (import sau pull, merge) về ready trước bước Unity (mặc định 600). Editor đang nạp project (cửa sổ Opening project) cũng chờ. Không Editor nào mở project thì không chờ.
+#   --ready-wait  giây chờ Editor đang bận (import sau pull, merge) về ready trước bước Unity (mặc định 600). Editor đang nạp project (cửa sổ Opening project) hay tự bận (tiêu đề có "(busy for …)") cũng chờ. Không Editor nào mở project thì không chờ.
 #   Test fail ghi vào Library/HorcruxVerify/<assembly>.fail; lượt sau đánh dấu fail mới, in fail đã hết so với lượt đó.
 #   OK, hoặc chỉ còn fail có sẵn (0 fail mới), thì ghi Library/HorcruxVerify/last-ok (giờ epoch, kèm hậu tố khi bỏ bước
 #   Unity) — mốc cho hook Stop của Agent. Chỉ còn fail có sẵn vẫn thoát mã 1 và in tên assembly còn fail. Mọi lượt
@@ -20,11 +20,14 @@
 #   --print-builder  in builder sẽ dùng (`dotnet` hoặc đường dẫn Windows của MSBuild.exe) rồi thoát; không có builder thì mã 1.
 #   Mỗi lượt chạy trước tiên plan_drift.py: file bản tạm của một Plan Horcrux đổi mà Plan không đổi thì in tên Plan và file,
 #   dòng cuối kèm `· cảnh báo: n Plan lệch bản tạm`. Chỉ cảnh báo, không đổi mã thoát.
+#   Editor ready thì chạy thêm cli_check.py: script Tools~ gọi lệnh, cờ Unity CLI không còn có thì in dòng gọi, dòng cuối kèm
+#   `· cảnh báo: n lời gọi Unity CLI sai tên`. Cũng chỉ cảnh báo.
+#   --selftest  kiểm phần chờ Editor và câu báo không ready trên trạng thái, cửa sổ giả; không chạm Editor.
 set -u
 # Bash đọc script dần trong lúc chạy: file bị sửa giữa lượt (phiên khác, git) thì phần sau chạy lệch. Khối { … exit; }
 # bắt bash đọc hết thân trước khi chạy.
 {
-PROJECT="$PWD"; CSPROJ=""; TESTS=""; UNITY=1; RUN_TESTS=1; ALL_TESTS=0; TIMEOUT=600; FIRST_TIMEOUT=150; READY_WAIT=600; PRINT_BUILDER=0; FORCE_BUILD=0
+PROJECT="$PWD"; CSPROJ=""; TESTS=""; UNITY=1; RUN_TESTS=1; ALL_TESTS=0; TIMEOUT=600; FIRST_TIMEOUT=150; READY_WAIT=600; PRINT_BUILDER=0; FORCE_BUILD=0; SELFTEST=0
 HERE="$(cd "$(dirname "$0")" && pwd)"
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -39,6 +42,7 @@ while [ $# -gt 0 ]; do
     --build) FORCE_BUILD=1; shift ;;
     --ready-wait) READY_WAIT="$2"; shift 2 ;;
     --print-builder) PRINT_BUILDER=1; shift ;;
+    --selftest) SELFTEST=1; shift ;;
     --help|-h) sed -n '2,/^set -u/p' "$0" | sed '$d;s/^# \{0,1\}//'; exit 0 ;;
     *) echo "verify.sh: tham số lạ $1"; exit 2 ;;
   esac
@@ -89,6 +93,7 @@ fi
 
 # Bản tạm lệch Plan: hook Stop buộc chạy verify sau mỗi lần agent sửa .cs, mà bản tạm luôn là code, nên đây là chỗ chắc
 # chắn chạy trước khi báo xong. Chạy đầu tiên vì rẻ (<1 s) và các bước sau có thể dừng sớm; dòng cuối mang số Plan lệch.
+if [ $SELFTEST -eq 0 ]; then
 DRIFT_OUT="$(python -X utf8 -I "$HERE/plan_drift.py" --project "$PROJECT" 2>&1)"
 case $? in
   1) echo "$DRIFT_OUT"; DRIFT=" · cảnh báo: $(echo "$DRIFT_OUT" | grep -c '^plan_drift: Plans/') Plan lệch bản tạm" ;;
@@ -102,6 +107,7 @@ RUNNING="$PROJECT/Library/HorcruxVerify/running"
 mkdir -p "$PROJECT/Library/HorcruxVerify"
 echo "$(cat "/proc/$$/winpid" 2>/dev/null || echo $$) $(date +%s)" > "$RUNNING"
 trap 'rm -f "$RUNNING"' EXIT
+fi
 
 # Trạng thái Editor đang mở project (cột state của `unity status`: ready hay trạng thái bận); rỗng khi không Editor nào mở.
 editor_state() {
@@ -117,24 +123,79 @@ editor_windows() {
   command -v powershell.exe >/dev/null 2>&1 || return 0
   powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$HERE/editor_windows.ps1")" -Project "$W" 2>/dev/null | tr -d '\r'
 }
+# Editor đang nạp project, hay luồng chính đang bận (Unity tự thêm "(busy for 27s)", "(busy for 02:09)" vào tiêu đề cửa sổ
+# tiến độ), thì status trống như khi không có Editor, nhưng tự xong: phải chờ. Hộp thoại chờ bấm thì không tự xong.
+# stdin: danh sách cửa sổ; in tiêu đề đầu tiên thuộc loại tự xong, không có thì trả 1.
+busy_title() { grep -m1 -E '^Opening project|\(busy for [0-9]'; }
 # Sau pull, merge kéo nhiều file, Editor import vài phút và báo bận; gọi lệnh lúc đó thì timeout. Chờ thay vì báo FAIL unity.
 # $1: giây vẫn chờ khi status không thấy Editor — ngay sau khi kết nối rớt giữa lượt, status trả trống vài giây dù Editor còn sống.
 wait_ready() {
-  local s waited=0 absent_grace="${1:-0}"
+  local s busy waited=0 absent_grace="${1:-0}"
   s="$(editor_state)"
   [ "$s" = "ready" ] && return 0
-  if [ -z "$s" ] && [ "$absent_grace" -le 0 ]; then opening || return 1; s="mở project"; fi
-  echo "unity: Editor đang ${s:-không trả lời}, chờ ready (tối đa $READY_WAIT s)"
+  if [ -z "$s" ] && [ "$absent_grace" -le 0 ]; then
+    # Editor có thể hết bận giữa lần hỏi status và lần xem cửa sổ: không thấy cửa sổ bận thì hỏi lại status một lần.
+    busy="$(editor_windows | busy_title)" || { s="$(editor_state)"; [ "$s" = "ready" ] && return 0; [ -z "$s" ] && return 1; }
+  fi
+  if [ -n "$s" ]; then echo "unity: Editor đang $s, chờ ready (tối đa $READY_WAIT s)"
+  else echo "unity: Editor không trả lời${busy:+, đang tự bận ($busy)}, chờ ready (tối đa $READY_WAIT s)"; fi
   while [ $waited -lt "$READY_WAIT" ]; do
     sleep 5; waited=$((waited + 5)); s="$(editor_state)"
+    if [ -z "$s" ] && [ $waited -ge "$absent_grace" ] && ! editor_windows | busy_title >/dev/null; then
+      s="$(editor_state)"; [ -z "$s" ] && return 1
+    fi
     [ "$s" = "ready" ] && { echo "unity: ready sau $waited s"; return 0; }
-    [ -z "$s" ] && [ $waited -ge "$absent_grace" ] && ! opening && return 1
   done
   return 1
 }
-# Editor vừa mở lại (sau crash, đổi nhánh) chưa nối CLI nên status trống như khi không có Editor; cửa sổ nạp project
-# phân biệt được: chờ nó, không báo FAIL unity ngay.
-opening() { editor_windows | grep -q '^Opening project'; }
+# Câu báo khi không ready. $1: trạng thái, $2: danh sách cửa sổ.
+not_ready_line() {
+  local busy
+  if [ -n "$1" ]; then echo "unity: Editor vẫn $1 sau $READY_WAIT s (hộp thoại đang mở? import nặng thì tăng --ready-wait)"
+  elif busy="$(busy_title <<< "$2")"; then echo "unity: Editor vẫn tự bận sau $READY_WAIT s ($busy) — chờ xong rồi chạy lại, hoặc tăng --ready-wait"
+  elif [ -n "$2" ]; then echo "unity: Editor đang mở project nhưng không trả lời CLI — hộp thoại chờ bấm thì developer bấm, không đi vòng"
+  else echo "unity: Editor chưa mở project"; fi
+}
+
+# Chạy wait_ready, not_ready_line thật trên trạng thái và cửa sổ giả, không chạm Editor. Mỗi ca có hai dãy phân cách bằng '|':
+# lần hỏi status thứ n, lần xem cửa sổ thứ n (hết dãy thì lặp phần tử cuối). Đếm bằng file vì hai hàm giả chạy trong $( ).
+selftest() {
+  local tmp bad=0 total=0 main="Demo - Main - Android - Unity 6.3"
+  local cb="Running managed callbacks (busy for 02:09)..." cs="Running managed callbacks (busy for 27s)..."
+  tmp="$(mktemp -d)"; READY_WAIT=20
+  pick() { local n; echo x >> "$tmp/$1.n"; n=$(wc -l < "$tmp/$1.n"); awk -F'|' -v n="$n" '{ print (n > NF) ? $NF : $n }' "$tmp/$1"; }
+  sleep() { :; }
+  editor_state() { pick status; }
+  editor_windows() { pick windows | tr '~' '\n' | sed '/^$/d'; }
+  # tên · dãy status · dãy cửa sổ ('~' ngăn hai cửa sổ cùng lúc) · grace · mã chờ đợi · đoạn phải có trong output
+  check() {
+    local out rc
+    total=$((total + 1)); echo "$2" > "$tmp/status"; echo "$3" > "$tmp/windows"; rm -f "$tmp"/*.n
+    out="$(wait_ready "$4")"; rc=$?
+    [ $rc -ne 0 ] && out="$out"$'\n'"$(not_ready_line "$(editor_state)" "$(editor_windows)")"
+    if [ $rc -ne "$5" ] || ! grep -qF -- "$6" <<< "$out"; then
+      bad=$((bad + 1)); echo "selftest ĐỎ: $1 — mã $rc (đợi $5), cần có \"$6\", in ra:"; echo "$out" | sed 's/^/  /'
+    fi
+  }
+  check "ready ngay"                    "ready"            ""                    0 0 ""
+  check "import rồi ready"              "importing|ready"  "$main"               0 0 "ready sau 5 s"
+  check "import không xong"             "importing"        "$main"               0 1 "vẫn importing sau 20 s"
+  check "không Editor"                  ""                 ""                    0 1 "chưa mở project"
+  check "đang nạp project rồi ready"    "||ready"          "Opening project..."  0 0 "ready sau 10 s"
+  check "luồng chính bận mm:ss"         "||ready"          "$main~$cb"           0 0 "ready sau 10 s"
+  check "luồng chính bận tính bằng giây" "||ready"         "$cs~$main"           0 0 "ready sau 10 s"
+  check "bận quá hạn"                   ""                 "$main~$cb"           0 1 "vẫn tự bận sau 20 s ($cb)"
+  check "nạp project quá hạn"           ""                 "Opening project..."  0 1 "vẫn tự bận sau 20 s (Opening project...)"
+  check "hộp thoại chờ bấm"             ""                 "$main~Save Scene"    0 1 "hộp thoại chờ bấm"
+  check "bận rồi hiện hộp thoại"        ""                 "$cb|$main~Save Scene" 0 1 "hộp thoại chờ bấm"
+  check "hết bận giữa hai lần hỏi"      "|ready"           "$main"               0 0 ""
+  check "hết bận giữa vòng chờ"         "||ready"          "$cb|$main"           0 0 "ready sau 5 s"
+  check "rớt kết nối trong thời gian chờ thêm" "||ready"   "$main"               15 0 "ready sau 10 s"
+  rm -rf "$tmp"
+  [ $bad -eq 0 ] && { echo "verify.sh selftest: xanh, $total ca"; return 0; }
+  echo "verify.sh selftest: ĐỎ $bad/$total ca"; return 1
+}
+[ $SELFTEST -eq 1 ] && { selftest; exit $?; }
 
 # 0. Editor mở thì Refresh trước build: file mới từ pull, merge chỉ vào csproj khi Editor nạp chúng — build csproj cũ báo CS0246 giả.
 # Editor không focus cũng chưa thấy file sửa từ ngoài: recompile trả up_to_date trên bản cũ.
@@ -178,11 +239,7 @@ fi
 
 # 2. Unity recompile: hỏi trạng thái tới khi completed hoặc up_to_date; lỗi biên dịch nằm trong errors.
 if [ $EDITOR_READY -eq 0 ]; then
-  s="$(editor_state)"; windows="$(editor_windows)"
-  if [ -n "$s" ]; then echo "unity: Editor vẫn $s sau $READY_WAIT s (hộp thoại đang mở? import nặng thì tăng --ready-wait)"
-  elif echo "$windows" | grep -q '^Opening project'; then echo "unity: Editor vẫn đang mở project sau $READY_WAIT s — chờ cửa sổ chính hiện rồi chạy lại, hoặc tăng --ready-wait"
-  elif [ -n "$windows" ]; then echo "unity: Editor đang mở project nhưng không trả lời CLI — hộp thoại chờ bấm thì developer bấm, không đi vòng"
-  else echo "unity: Editor chưa mở project"; fi
+  windows="$(editor_windows)"; not_ready_line "$(editor_state)" "$windows"
   [ -n "$windows" ] && echo "$windows" | sed 's/^/  cửa sổ: /'
   FAIL="$FAIL unity"; finish
 fi
@@ -208,6 +265,15 @@ else echo "recompile: $status ($((SECONDS - step)) s)"; fi
 
 # Recompile xong còn domain reload: Pipeline ngắt vài giây, lệnh gửi lúc đó trả EDITOR_NOT_RUNNING. Đợi ready lại.
 for i in $(seq 1 30); do "$U" status --project-path "$W" 2>&1 | grep -q "ready" && break; sleep 2; done
+
+# Script Tools~ gọi lệnh, cờ mà gói điều khiển Editor đã bỏ thì vẫn chạy tiếp và ra kết quả sai. Chỉ cảnh báo: hỏng vì nâng
+# gói, không phải do task đang kiểm.
+CLI_OUT="$(python -X utf8 -I "$HERE/cli_check.py" --project "$PROJECT" 2>&1)"
+case $? in
+  0) ;;
+  1) echo "$CLI_OUT"; DRIFT="$DRIFT · cảnh báo: $(echo "$CLI_OUT" | grep -cE '^cli_check: .+:[0-9]+: ') lời gọi Unity CLI sai tên" ;;
+  *) echo "$CLI_OUT" | tail -3 ;;
+esac
 
 # Exception ném trong lượt nạp lại domain (OnEnable của cửa sổ đang mở, InitializeOnLoad) không làm đỏ bước nào khác. Chỉ in,
 # không tính FAIL: console là chung, có cả lỗi của tool khác.
@@ -237,7 +303,7 @@ fi
 TEST_DIALECT="summary"
 test_run() {
   if [ "$TEST_DIALECT" = "summary" ]; then
-    "$U" cmd --project-path "$W" --result-only test run --mode EditMode --filter_type "$1" --filter "$2" --timeout "$3" 2>&1
+    "$U" cmd --project-path "$W" --result-only test run --mode EditMode --filter_type "$1" --filter "$2" --timeout "$3" 2>&1  # unity-cli: bản cũ
     return
   fi
   "$U" cmd --project-path "$W" --format json test run --mode editor --filter-type "$1" --filter "$2" --timeout "$3" 2>&1 | python -X utf8 -I -c '

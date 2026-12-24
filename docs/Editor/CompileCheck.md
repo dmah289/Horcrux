@@ -2,7 +2,7 @@
 
 `verify.sh` chạy các phép kiểm mà mọi task code đều cần, theo thứ tự rẻ tới đắt, và in một dòng kết quả kèm số giây cho mỗi
 bước: bản tạm lệch Plan (`plan_drift.py`, chỉ cảnh báo) → Unity recompile trong Editor đang mở (Editor không mở thì build các csproj Unity sinh bằng `dotnet` hoặc MSBuild) →
-test EditMode **bị chạm bởi file đổi từ lượt test trước** (`affected_tests.py`; `--all-tests` thì cả assembly). Mã thoát 1 khi một bước hỏng, nên
+lời gọi Unity CLI sai tên trong script `Tools~` (`cli_check.py`, chỉ cảnh báo) → test EditMode **bị chạm bởi file đổi từ lượt test trước** (`affected_tests.py`; `--all-tests` thì cả assembly). Mã thoát 1 khi một bước hỏng, nên
 dùng được làm điều kiện commit.
 
 ## Ngữ cảnh đã chốt
@@ -13,7 +13,7 @@ dùng được làm điều kiện commit.
 | Đầu vào | csproj ở gốc project do Unity sinh (gitignore) · Editor đang mở project (`unity status` ra `ready`) · tên assembly test EditMode |
 | Ranh giới | tool chỉ **chạy và tóm tắt**; sửa lỗi là việc đọc code sau đó. Không chạy PlayMode: PlayMode cần Play và chiếm Editor, developer chạy trong Test Runner |
 | Chỗ đặt | `Editor/CompileCheck/Tools~/verify.sh`: thư mục đuôi `~` Unity không import. Không có C# |
-| Công cụ anh em | `affected_tests.py` — chọn test bị chạm, verify.sh gọi (mục Chọn test) · `plan_check.py` — kiểm code của Plan trước khi giao (mục cùng tên) · `define_check.py` — biên dịch khối bọc define nền tảng không thuộc target đang mở (mục cùng tên) · `plan_drift.py` — bản tạm đổi mà Plan không đổi, verify.sh gọi đầu mỗi lượt (mục cùng tên) · `find_builder.py` — chọn builder C# dùng chung cho `verify.sh` và `plan_check.py` · `run_bash.py` — tìm và gọi Git Bash khi shell là PowerShell không có `bash` trên PATH |
+| Công cụ anh em | `affected_tests.py` — chọn test bị chạm, verify.sh gọi (mục Chọn test) · `plan_check.py` — kiểm code của Plan trước khi giao (mục cùng tên) · `define_check.py` — biên dịch khối bọc define nền tảng không thuộc target đang mở (mục cùng tên) · `plan_drift.py` — bản tạm đổi mà Plan không đổi, verify.sh gọi đầu mỗi lượt (mục cùng tên) · `cli_check.py` — script `Tools~` gọi lệnh, cờ Unity CLI không còn có, verify.sh gọi sau recompile (mục cùng tên) · `find_builder.py` — chọn builder C# dùng chung cho `verify.sh` và `plan_check.py` · `run_bash.py` — tìm và gọi Git Bash khi shell là PowerShell không có `bash` trên PATH |
 
 **Cố ý KHÔNG làm**
 
@@ -34,7 +34,7 @@ dùng được làm điều kiện commit.
 | Lỗi build lọc bằng `sort -u` | MSBuild in mỗi lỗi hai lần (một của compiler, một của tổng kết) |
 | `AssetDatabase.Refresh` qua `script eval` **trước recompile** khi Editor mở | Editor không focus thì chưa nạp file sửa từ ngoài: recompile trả `up_to_date` trên bản cũ và báo xanh giả; file mới từ pull, merge chưa vào csproj nên build báo `CS0246` giả |
 | Editor đang bận (import sau pull) thì chờ tới `--ready-wait`, không báo `FAIL unity` | import vài chục file mất vài phút, lệnh gửi lúc đó timeout; không Editor nào mở project thì không chờ |
-| `unity status` trống mà cửa sổ `Opening project...` đang hiện thì cũng chờ | Editor vừa mở lại (sau crash) chưa nối CLI, status trống y như không có Editor; trước đây lượt này báo `FAIL unity` ngay, agent phải chạy lại tay nhiều lần (2026-12) |
+| `unity status` trống mà có cửa sổ `Opening project...`, hay tiêu đề chứa `(busy for 27s)`, `(busy for 02:09)`, thì cũng chờ tới `--ready-wait` | Editor đang nạp project, hay luồng chính tự bận (gặp ngay sau merge mang file C# về), thì status trống y như không có Editor nhưng tự xong; hộp thoại chờ bấm không có hậu tố đó và không tự xong nên báo ngay. Không thấy cửa sổ bận thì hỏi lại status một lần trước khi kết luận: Editor có thể vừa hết bận giữa hai lần hỏi (2026-12) |
 | Ghi tên test fail vào `Library/HorcruxVerify/<assembly>.fail`; fail mới ghi `+tên<tab>lượt` và giữ nhãn `(mới, sau lượt <giờ> @<commit>)` tới khi pass; lượt ghi kèm là lượt cuối chưa thấy nó fail | fail có sẵn trước task chỉ phân biệt được với fail task gây ra bằng tên, không bằng số; ghi đè thẳng thì lượt chạy lại thứ hai coi fail mới là có sẵn. `Library` không vào git, mỗi máy một mốc; xoá file để đặt lại mốc |
 | Ghi tên mọi test từng chạy vào `<assembly>.seen`; test fail chưa từng chạy mà tên hàm có ở HEAD (`git grep --recurse-submodules`) mang nhãn `(chưa có mốc)`, không chặn | tool chỉ chạy lớp bị chạm nên test có sẵn hay chạy lần đầu: dữ liệu commit trước đó làm nó đỏ thì nhãn `(mới)` chặn hook tới khi developer sửa dữ liệu. Test task vừa viết không có ở HEAD nên vẫn là `(mới)`, kể cả `TestCase` thêm vào hàm cũ: file chứa lớp test đang khác HEAD thì không tính là có ở HEAD; test từng chạy qua rồi fail là `(mới)`. Giá: task làm đỏ một test có sẵn chưa từng chạy trên máy này cũng ra `(chưa có mốc)` — đọc message trước khi báo |
 | Ghi `Library/HorcruxVerify/last-ok` khi OK, hoặc khi chỉ còn fail có sẵn (dòng cuối `verify: FAIL tests chỉ là fail có sẵn (…)`, vẫn thoát mã 1); mọi lượt chạy tới cuối, kể cả FAIL, ghi `last-run` | hook Stop của Agent (`Agent/Tools~/agent_hooks.py`) so mtime file `.cs` agent sửa với mốc mới hơn trong hai mốc để chặn báo xong khi **chưa chạy** kiểm. Lượt FAIL đã cho agent kết quả để báo; chỉ tính lượt xanh thì fail ngoài task (dữ liệu asset) làm hook ép chạy lại mọi lượt dừng (đo 2026-11: 35 lần chặn trong 6 phiên). Hook chỉ tính file Unity compile: dưới `Assets/`, `Packages/`, ngoài thư mục đuôi `~`. Script probe trong `docs/` không vào assembly nào, verify không kiểm được; chạy nó bằng `playrun.sh` |
@@ -47,10 +47,11 @@ dùng được làm điều kiện commit.
 ## Luồng dữ liệu
 
 ```
---project   ──► unity status: ready | bận → chờ tới --ready-wait | không Editor ──► (ready) AssetDatabase.Refresh — Editor sinh lại csproj
+--project   ──► unity status: ready | bận, hoặc trống mà cửa sổ tự bận → chờ tới --ready-wait | không Editor ──► (ready) AssetDatabase.Refresh — Editor sinh lại csproj
 --csproj a,b ──► (không Editor | --build | recompile LỖI) chọn builder (MSBUILD › dotnet › MSBuild Rider/VS) ──► build -v q -clp:ErrorsOnly
 (ready?)    ──► script recompile ──► poll recompile_status tới completed|up_to_date ──► errors[]          (không ready → FAIL unity)
 (completed)  ──► chờ ready ──► console get --since <cursor đầu lượt> ──► in exception mới (cursor lấy trước Refresh vì Refresh cũng nạp lại domain; không đổi mã thoát)
+(ready lại)  ──► cli_check.py: lời gọi Unity CLI trong Tools~ ↔ danh mục lệnh của Editor ──► in lời gọi sai tên (không đổi mã thoát)
 --tests X,Y ──► affected_tests.py: file đổi từ tested-at → lớp test bị chạm theo assembly (0 lớp → bỏ bước test)
                 ──► mỗi lớp (≤ 2) một test run --filter_type testName | quá 2 lớp, --all-tests → --filter_type assembly
                 ──► lượt đầu hạn --first-timeout; hết hạn → chạy lại một lần với --timeout
@@ -109,6 +110,7 @@ python -X utf8 -I "<horcrux>/Editor/CompileCheck/Tools~/run_bash.py" "<horcrux>/
 | `--first-timeout` | giây chờ lượt `test run` đầu; hết hạn thì chạy lại một lần với `--timeout`; mặc định 150 |
 | `--ready-wait` | giây chờ Editor đang bận về `ready` trước bước Unity; mặc định 600 |
 | `--print-builder` | in builder sẽ dùng (`dotnet` hoặc đường dẫn Windows của `MSBuild.exe`) rồi thoát, không kiểm gì; không có builder thì mã 1. `plan_check.py` gọi cờ này |
+| `--selftest` | chạy phần chờ Editor và câu báo không ready trên trạng thái, danh sách cửa sổ giả; không chạm Editor, không ghi mốc; mã 1 khi một ca sai |
 | `UNITY_CLI` | biến môi trường ép đường dẫn `unity.exe`; mặc định `unity` trên PATH |
 | `MSBUILD` | biến môi trường ép đường dẫn `MSBuild.exe`; không đặt thì dùng `dotnet` trên PATH, thiếu nữa thì MSBuild mới nhất của Rider hay Visual Studio trong `Program Files` ổ c–h |
 
@@ -148,8 +150,9 @@ build (chỉ khi không Editor hay recompile LỖI) 3 s mỗi csproj khi đã bu
 | `unity: Editor chưa mở project` | không Editor nào mở project này | mở Editor, hoặc `--no-unity` (không Refresh được nên csproj có thể cũ) |
 | bước test im lặng chạy lại một lần rồi mới ra kết quả | Unity CLI bản mới đổi lệnh test: `--filter-type`, `--mode editor`, `--format json` in mỗi test một dòng; bản cũ dùng `--filter_type`, `--mode EditMode`, `--result-only` | không phải lỗi: `verify.sh` gọi kiểu cũ trước, gặp `no parameter --filter_type` thì cả lượt chuyển kiểu mới và đổi kết quả về cùng một hình |
 | `plan_drift: Plans/<Plan> — bản tạm đổi, Plan không đổi: <file>` và dòng cuối `… · cảnh báo: n Plan lệch bản tạm` | file mà dòng `Bản tạm:` của Plan nêu đã khác HEAD, Plan thì không; mã thoát verify không đổi | mục `plan_drift.py` |
-| `unity: Editor đang mở project, chờ ready` rồi `vẫn đang mở project sau n s` | Editor đang nạp project (cửa sổ `Opening project...`) lâu hơn `--ready-wait` | chờ cửa sổ chính hiện rồi chạy lại; nạp lâu thì tăng `--ready-wait` |
-| `unity: Editor đang mở project nhưng không trả lời CLI` kèm dòng `cửa sổ: <tiêu đề>` | có `Unity.exe` mở project nhưng `unity status` trả trống: luồng chính đang kẹt ở hộp thoại modal (vd "Missing Signature" sau khi thêm package `.tgz` không ký) | dòng `cửa sổ` không phải cửa sổ chính là hộp thoại đang chờ; developer bấm rồi chạy lại, không sửa `manifest.json` để né hộp thoại bảo mật. Tiêu đề có `(busy for mm:ss)` (vd `Running managed callbacks (busy for 02:09)...`, gặp ngay sau merge mang file C# mới về) là Editor đang tự bận, không có gì để bấm: chờ nó xong rồi chạy lại một lần; dòng `build … LỖI` thiếu type của file vừa về in kèm lượt đó là lỗi tạm. Danh sách lấy bằng `editor_windows.ps1` (cần PowerShell; không có thì chỉ báo `chưa mở`) |
+| `cli_check: <script>:<dòng>: không có lệnh …`, `… không có cờ …` và dòng cuối `… · cảnh báo: n lời gọi Unity CLI sai tên` | script `Tools~` gọi lệnh, cờ mà CLI hay gói điều khiển Editor đang cài không có; mã thoát verify không đổi | mục `cli_check.py` |
+| `unity: Editor không trả lời, đang tự bận (<tiêu đề>), chờ ready` rồi `vẫn tự bận sau n s (<tiêu đề>)` | Editor đang nạp project (`Opening project...`) hay luồng chính bận (`Running managed callbacks (busy for 02:09)...`) lâu hơn `--ready-wait`; không có gì để bấm | chờ xong rồi chạy lại, hoặc tăng `--ready-wait`; dòng `build … LỖI` thiếu type của file vừa merge về in kèm lượt đó là lỗi tạm |
+| `unity: Editor đang mở project nhưng không trả lời CLI` kèm dòng `cửa sổ: <tiêu đề>` | có `Unity.exe` mở project nhưng `unity status` trả trống: luồng chính đang kẹt ở hộp thoại modal (vd "Missing Signature" sau khi thêm package `.tgz` không ký) | dòng `cửa sổ` không phải cửa sổ chính là hộp thoại đang chờ; developer bấm rồi chạy lại, không sửa `manifest.json` để né hộp thoại bảo mật. Danh sách lấy bằng `editor_windows.ps1` (cần PowerShell; không có thì chỉ báo `chưa mở`) |
 
 ## Đã sai một lần
 
@@ -192,6 +195,9 @@ Hai lớp một assembly (đo 2026-12): chép `verify.sh` ra thư mục tạm c�
 Dòng `console:` (đo 2026-12): mở một cửa sổ UI Toolkit có cờ "đã dựng" không `[NonSerialized]`, nạp lại domain → in
 `NullReferenceException` kèm `OnEnable` của nó, trong khi biên dịch và test xanh; đặt mốc sau lỗi đó → không in gì; sửa cờ, để
 cửa sổ mở, chạy lại → không in gì.
+Phần chờ Editor (đo 2026-12): `verify.sh --selftest` 14/14; chín bản đột biến (không nhận `(busy for`, không nhận
+`Opening project`, chỉ nhận dạng `mm:ss`, bỏ mỗi chỗ hỏi lại status, vòng chờ không xem cửa sổ, bỏ thời gian chờ thêm, bỏ câu
+báo tự bận, coi hộp thoại như chưa mở) đều đỏ.
 
 ---
 
@@ -326,6 +332,47 @@ thư mục ngữ cảnh — mỗi bản đỏ đúng một ca. Repo tạm có Pl
 OK · sửa X → kêu, mã 1, dòng cuối verify `· cảnh báo: 1 Plan lệch bản tạm` · sửa cả Plan → OK · `--base HEAD~1` sau
 commit cả hai → OK; trả Plan về bản base → kêu. Ca thật trên dự án chủ: một bản tạm và test của nó
 đang sửa, Plan của nó chưa đổi → kêu đúng Plan đó cùng hai file; cả lệnh 0,4 s trên 37 Plan.
+
+---
+
+## `cli_check.py` — script gọi lệnh, cờ Unity CLI không còn có
+
+Gói điều khiển Editor lên bản mới thì đổi tên lệnh, cờ (`script eval_file` thành `script eval --file`, `--enable` thành
+`--enabled`). Script gọi tên cũ mà bỏ output, không xem mã thoát thì vẫn chạy hết và cho kết quả sai. Tool đọc mọi lời gọi
+trong script `Tools~/*.sh`, `Tools~/*.py` git theo dõi (kể cả submodule), đối chiếu với danh mục lệnh kèm cờ mà Editor đang
+mở trả về (`unity cmd --json --detail full`) và cờ của chính CLI (`unity <lệnh con> --help`). `verify.sh` gọi sau recompile, khi Editor đã
+ready lại; in khi có lời gọi sai, gắn số vào dòng cuối, không đổi mã thoát: hỏng vì nâng gói, không phải do task đang kiểm.
+
+```bash
+python -X utf8 -I "<horcrux>/Editor/CompileCheck/Tools~/cli_check.py" [--project <gốc>] [--file <script> ...]
+python -X utf8 -I "<horcrux>/Editor/CompileCheck/Tools~/cli_check.py" --selftest
+```
+
+| Cờ | Nghĩa |
+|---|---|
+| `--project` | gốc project đang mở trong Editor; mặc định thư mục hiện tại |
+| `--file` | chỉ xét các script này, kể cả script git chưa theo dõi |
+| `--selftest` | các ca trên script và danh mục dựng sẵn, không gọi CLI; mã 1 khi một ca sai |
+
+Mã thoát: 0 mọi lời gọi có thật · 1 có lời gọi sai tên · 2 không lấy được danh mục (Editor không trả lời).
+
+**Gặp cảnh báo:** sửa lời gọi theo tên gần nhất, cờ đang có mà dòng báo nêu. Lời gọi cố ý dùng tên cũ để đỡ máy còn gói bản trước thì
+đặt comment `unity-cli: bản cũ` ở cùng dòng, hay một dòng comment ngay trên. Nâng CLI hay gói thì chạy tool này trước tiên.
+
+**Đọc được và không đọc được**
+
+| Dạng lời gọi | Đọc |
+|---|---|
+| `unity …`, `"$U" …` với `U` gán từ `UNITY_CLI` hay đường dẫn `unity.exe`; hàm bọc một dòng `f() { "$U" cmd … "$@"; }` và mọi chỗ gọi `f` | có |
+| Python: danh sách `[cli, 'cmd', …]`, cộng `x += […]` trong cùng hàm | có |
+| Tên lệnh là biến, tính lúc chạy | không; đếm vào "tên tính lúc chạy" ở dòng tổng |
+| Danh sách đối số Python ghép qua nhiều hàm; giá trị của cờ; hình dạng kết quả, câu báo của CLI | không |
+
+Mã thoát của `unity cmd` (đo 2026-12, CLI 1.3.0, gói 1.0.1): **13** sai tên lệnh (`REMOTE_COMMAND_NOT_FOUND`) · **2** sai tên cờ
+(`INVALID_COMMAND_ARGS`).
+
+**Nghiệm thu** (2026-12): `--selftest` 21/21, 16 bản đột biến đều đỏ. Ca thật: `playrun.sh` trước khi sửa theo gói 1.0 → 13 dòng (9 `eval_file`,
+4 `--enable`), trùng từng dòng với grep; bản hiện tại → OK, 34 lời gọi ở 5 script, 6 nhánh bản cũ. Cả lệnh 2–3 s.
 
 ---
 
