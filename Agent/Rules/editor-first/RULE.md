@@ -48,7 +48,8 @@ Tiêu chí: **một tool là một đơn vị gói kín** · **thứ dùng chung
 đổi giữa các lần vẽ phải có sẵn** (NT3 áp cho `OnGUI`).
 
 **Tool có người dùng thì UX là thiết kế:** thứ khác vai trò không chung một vùng · điều kiện vẽ và điều kiện bấm suy từ một
-nguồn · **không giấu thứ có thật** · kiểm hợp lệ chạy **khi được hỏi**, không chạy nền. **Tool đọc trong Play qua chính
+nguồn · danh sách chọn chỉ mời thứ bước sau nhận (lọc bằng chính điều kiện bước sau từ chối; trống thì nói phải làm gì
+trước) · **không giấu thứ có thật** · kiểm hợp lệ chạy **khi được hỏi**, không chạy nền. **Tool đọc trong Play qua chính
 đối tượng runtime** — thấy đúng thứ runtime thấy — không dựng bản thứ hai của getter để chạy ngoài Play.
 
 ## Tra cứu — `editor-first/reference.md`
