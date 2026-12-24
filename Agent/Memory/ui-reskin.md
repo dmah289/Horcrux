@@ -15,16 +15,6 @@
 **Thấy:** cần mũi tên, dấu đặc biệt trên chữ; `Font.HasCharacter` trả `true` cho cả chữ Hán trên font Latin. **Vì:** font động trả lời theo cả font dự phòng của hệ điều hành trên máy Editor; máy người chơi có thể không có font đó, glyph thành ô trống.
 **Làm:** không dùng `HasCharacter` làm phép kiểm glyph; icon (mũi tên, dấu) vẽ bằng sprite, ví dụ sprite dựng sẵn `UI/Skin/DropdownArrow.psd` (`AssetDatabase.GetBuiltinExtraResource<Sprite>`), xoay để đổi hướng. Chữ UniText: `PrefabAudit.FitTexts` trả ký tự thiếu ở `Missing`, font hệ điều hành vẽ thay cũng tính là thiếu (`docs/Editor/UIReskin.md`).
 
-### Từ dài ngắt ở chỗ đặt ngắt mềm mà cuối dòng không có dấu gạch
-`2026-12` · vấp 1 · đã đo · đúng với UniText 3 và U+00AD
-**Thấy:** đặt U+00AD giữa từ ghép để chữ không bị co; UniText ngắt đúng chỗ, nhưng ảnh chụp ra hai nửa từ không dấu gạch, đọc như viết sai. Tài liệu đã ghi "gạch chỉ hiện khi ngắt thật" và script đo đã cộng bề rộng dấu gạch. **Vì:** chuẩn chữ quy định vẽ dấu gạch ở đó, nên cả tài liệu lẫn script lấy theo chuẩn mà chưa nhìn hình; bộ dàn chữ chỉ làm nửa "cho phép ngắt" và ẩn ký tự đó.
-**Làm:** tính năng chữ lấy từ chuẩn (ngắt mềm, dấu cách không ngắt, chữ ghép) thì chụp một câu có dùng nó bằng `UICapture` trước khi viết vào tài liệu. Khi đo cỡ cho từ sẽ có dấu gạch, thay U+00AD bằng `-` để chừa chỗ. Trong code viết `\u00AD`, không dán ký tự vô hình.
-
-### Tên ngắn hơn lại hiện nhỏ hơn tên dài trong cùng một khung
-`2026-12` · vấp 1 · đã đo · đúng với UniText autosize có xuống dòng
-**Thấy:** một từ 9 chữ cái bị co còn 80%, trong khi tên ba từ dài 12 ký tự vẫn đủ cỡ; ước theo tổng số chữ thì sai cả hai. **Vì:** autosize co tới khi từ dài nhất nằm nguyên trên một dòng; tổng độ dài chỉ ảnh hưởng số dòng.
-**Làm:** muốn chữ to lên thì rút ngắn hay cho ngắt từ dài nhất. Nghiệm thu nhiều chuỗi bằng `PrefabAudit.FitTexts` (cỡ còn lại, từng dòng, tràn), không viết lại thuật toán co và không tự so `MeasureText` với khung: nó làm tròn bề rộng lên số nguyên, nên chữ đặt trong world (rộng một hai đơn vị) thì chuỗi nào cũng thành tràn.
-
 ### Thêm con vào hàng do LayoutGroup xếp, lưu xong chữ cạnh nó biến mất
 `2026-12` · vấp 1 · đã đo · đúng với UI Text cũ tràn dọc `Truncate`, cha có LayoutGroup điều khiển cỡ con
 **Thấy:** thêm icon vào hàng tiêu đề, prefab lưu sạch, wiring đúng; trong Play tiêu đề trống. **Vì:** đoán hàng xếp ngang theo hình, thật ra là `VerticalLayoutGroup` điều khiển cao con: icon thành một dòng nữa, chữ còn ~17 px, dưới cỡ một dòng, Text `Truncate` không vẽ dòng nào. Phép kiểm sau lưu chỉ in thứ tự con và wiring, không đo rect.
@@ -40,11 +30,6 @@
 **Thấy:** eval thêm chữ vào canvas của scene đang mở rồi chụp Game view: ảnh vẫn là hình trước khi thêm, trông như chữ không vẽ được. **Vì:** Game view ngoài Play chỉ vẽ lại khi Editor có focus; lệnh chụp trả khung cũ *(suy luận)*.
 **Làm:** ngoài Play chụp bằng `UICapture.Canvas` (`docs/Editor/UIReskin.md`): nó tự vẽ canvas qua camera tạm. Chụp xong mở lại scene từ đĩa, không lưu object thử.
 
-### Dấu câu hay một từ ngắn rơi một mình xuống dòng sau
-`2026-12` · vấp 1 · đã đo · đúng với UniText, nhãn tự xuống dòng
-**Thấy:** câu dịch kết bằng một từ ngắn, xuống dòng ngay trước nó; khung chữ và cỡ đều đạt nên phép đo không báo, chỉ ảnh chụp lộ ra. **Vì:** dấu cách thường là chỗ được ngắt; dấu cách trước `!`, `?` của tiếng Pháp cũng vậy.
-**Làm:** thay bằng dấu cách không ngắt: U+202F, vẽ hẹp bằng nửa dấu cách, trước dấu câu; U+00A0, rộng như dấu cách thường, giữa hai từ phải đi cùng nhau. Ký tự không nhìn thấy dễ rơi khi chép ô: bảng dịch CSV thì sửa và soát bằng `sheet_cells.py` (`docs/Editor/LocalizationImport.md`), nó in chúng thành mã.
-
 ### Đo chữ ngoài Play ném NullReference ở vài nhãn tắt, nhãn tắt khác vẫn đo được
 `2026-12` · vấp 1 · đã đo · đúng với UniText, nhãn nằm trên object tắt trong prefab hay scene mở để đọc
 **Thấy:** gán câu rồi đọc cỡ chữ: 553 nhãn tắt đo được với chữ thử, tới câu thật thì `Buffers` null; fixture của test cũng dùng chữ thử nên vẫn xanh khi bỏ bước bật nhãn. **Vì:** nhãn chưa từng bật thì chưa dựng dữ liệu dàn chữ, mà gán lại đúng câu đang ghi trong prefab là UniText không làm gì.
@@ -53,3 +38,16 @@
 ### Shader vẽ hình theo UV của sprite ra méo hay lệch
 `2026-12` · vấp 1 · đọc tài liệu · đúng với sprite nằm trong Sprite Atlas
 **Thấy:** shader glow bo góc tính hình từ UV quad. **Vì:** sprite trong atlas mang UV của vùng nó trong texture atlas, không chạy 0..1. **Làm:** sprite cho shader kiểu đó đặt ở thư mục ngoài mọi atlas, Mesh Type Full Rect; in `sprite.uv` để kiểm.
+
+### Trang lướt ngang dừng lệch vài chục pixel khi kéo quá trang đầu hay cuối rồi nhả
+`2026-12` · vấp 1 · đã đo · đúng với `HorizontalScrollSnap` của UIExtensions trên `ScrollRect` Elastic
+**Thấy:** lướt giữa các trang đều về đúng chỗ, riêng kéo quá trang đầu rồi nhả thì thẻ đứng lệch ~26 px và không tự về. **Vì:** nhả
+ở ngoài biên thì trang không đổi nên snap không chạy, còn quán tính của `ScrollRect` trôi tiếp qua đích rồi dừng ở đó.
+**Làm:** đặt `ScrollRect.decelerationRate` = 0, để snap lo hết chuyển động sau khi nhả. Kiểm bằng `PlayProbe.SwipeAsync` ở cả hai
+biên, đọc vị trí content bằng `SignalMeter.SettleAsync`; chỉ thử lướt giữa trang thì không thấy lỗi.
+
+### Số trang lướt ngang đổi lúc chạy, còn một trang thì cả dải biến mất
+`2026-12` · vấp 1 · đọc tài liệu · đúng với `HorizontalScrollSnap`, `VerticalScrollSnap` của UIExtensions
+**Thấy:** ẩn bớt trang cho tới khi còn một thì content không hiện, vị trí là NaN. **Vì:** lúc bật, nó đặt vị trí bằng *trang hiện tại /
+(số trang − 1)*, còn một trang là 0/0. **Làm:** để component tắt sẵn trong prefab, chỉ bật khi có từ hai trang; còn một trang thì tự đặt vị trí
+content và khoá kéo.

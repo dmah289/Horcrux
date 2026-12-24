@@ -19,6 +19,8 @@
       In mọi path khác HEAD, mỗi dòng một path: sửa, xoá, mới chưa track, con trỏ submodule đã đổi commit. File dời ra
       hai path (tên cũ xoá, tên mới thêm). --exclude bỏ đúng path đó hoặc cả thư mục đó. Ghi ra file, soát, rồi
       đưa vào `commit --whole @<file>`.
+  python partial_commit.py lock
+      Git báo index.lock tồn tại: khoá còn chủ hay mồ côi, và làm gì tiếp. Mã 1 khi còn khoá.
   python partial_commit.py selftest
 
 Đường dẫn tính từ gốc repo chứa thư mục hiện tại (submodule thì chạy trong submodule). --whole nhận cả file xoá và
@@ -33,6 +35,10 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
+import time
+
+LOCK_WAIT = 5  # giây chờ một lệnh git khác nhả index trước khi coi là kẹt
 
 
 def git(args, cwd, env=None, data=None, check=True):
@@ -278,7 +284,99 @@ def tree_entry(root, rev, path):
     return [mode, sha]
 
 
+def git_processes():
+    """Tiến trình git đang chạy: [(pid, giờ khởi động epoch, dòng lệnh)]; None khi máy không liệt kê được."""
+    if os.name == "nt":
+        script = ("Get-CimInstance Win32_Process -Filter \"Name LIKE 'git%'\" | ForEach-Object { "
+                  "'{0}|{1}|{2}' -f $_.ProcessId, ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds(), $_.CommandLine }")
+        command = ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script]
+    else:
+        command = ["ps", "-Ao", "pid=,etime=,args="]
+    try:
+        result = subprocess.run(command, capture_output=True, timeout=20)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if result.returncode != 0:
+        return None
+    found, now = [], time.time()
+    for line in result.stdout.decode("utf-8", "replace").splitlines():
+        if os.name == "nt":
+            m = re.match(r"(\d+)\|(\d+)\|(.*)", line)
+            if m:
+                found.append((int(m.group(1)), int(m.group(2)) / 1000, m.group(3)))
+            continue
+        m = re.match(r"\s*(\d+)\s+(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+)\s+(.*)", line)
+        if m and os.path.basename(m.group(6).split(" ")[0]).startswith("git"):
+            days, hours, minutes, seconds = (int(g or 0) for g in m.group(2, 3, 4, 5))
+            found.append((int(m.group(1)), now - (((days * 24 + hours) * 60 + minutes) * 60 + seconds), m.group(6)))
+    return [p for p in found if "fsmonitor--daemon" not in p[2]]  # chạy thường trực, không giữ khoá index
+
+
+def lock_path(root):
+    return os.path.join(root, git(["rev-parse", "--git-path", "index.lock"], root).decode("utf-8").strip())
+
+
+def wait_lock(lock, seconds=None):
+    """Lệnh git nền (app, hook gọi `git status`) giữ khoá dưới một giây: chờ ngắn rồi mới coi là kẹt. True khi khoá đã nhả."""
+    deadline = time.time() + (LOCK_WAIT if seconds is None else seconds)
+    while os.path.exists(lock):
+        if time.time() >= deadline:
+            return False
+        time.sleep(0.1)
+    return True
+
+
+def lock_report(lock, processes=None):
+    """Khoá còn chủ hay mồ côi, và làm gì tiếp; "" khi khoá đã nhả."""
+    def written():
+        try:
+            return os.stat(lock).st_mtime
+        except OSError:
+            return None
+    # Giờ ghi, không dùng giờ tạo: NTFS trả lại giờ tạo cũ cho file cùng tên tạo lại trong 15 giây, khoá đang sống sẽ trông mồ côi.
+    stamp = written()
+    if stamp is None:
+        return ""
+    running = (processes or git_processes)()
+    if written() != stamp:
+        return f"khoá {lock} vừa đổi: có lệnh git đang chạy, chờ rồi chạy lại"
+    if running is None:
+        return f"khoá {lock}: không liệt kê được tiến trình git, không biết còn chủ không; đừng dời khi chưa chắc"
+    # Chủ khoá phải khởi động trước lần ghi khoá; nới 2 giây vì `ps` chỉ có độ mịn một giây.
+    owners = [p for p in running if p[1] <= stamp + 2]
+    if owners:
+        listed = "".join(f"\n  pid {pid} · {command[:120]}" for pid, _, command in owners)
+        return f"khoá {lock} có thể còn chủ, chờ các tiến trình này xong rồi chạy lại:{listed}"
+    try:
+        os.rename(lock, lock)  # đổi sang chính tên nó: không đổi gì, chỉ hỏng khi có chương trình đang mở file
+    except OSError:
+        return f"khoá {lock} đang bị một chương trình không phải git mở (app Git, IDE): chờ nó xong, hoặc đóng nó"
+    return (f"khoá mồ côi: không tiến trình git nào chạy từ trước lần ghi khoá. Dời đi (không xoá), báo developer, rồi chạy lại:"
+            f'\n  mv "{lock}" "{lock}.orphan"')
+
+
+def update_real_index(root, commit, steps):
+    """Đưa index thật theo commit mới: `steps` là [(path, tham số update-index)]. Lúc này commit đã thành, nên hỏng thì phải
+    nói vậy kèm lệnh làm nốt: báo lỗi trơn của git thì người gọi tưởng chưa commit và commit lại."""
+    lock = lock_path(root)
+    for done, (_, args) in enumerate(steps):
+        for _ in range(3):  # khoá có thể nhả rồi bị lệnh nền khác lấy ngay giữa lần chờ và lần gọi
+            result = subprocess.run(["git", *args], cwd=root, capture_output=True)
+            if result.returncode == 0 or not wait_lock(lock):
+                break
+        if result.returncode != 0:
+            left = " ".join(f'"{path}"' for path, _ in steps[done:])
+            why = lock_report(lock) or result.stderr.decode("utf-8", "replace").strip()
+            sys.exit(f"commit {commit[:10]} ĐÃ THÀNH, đừng commit lại; chỉ index còn cũ (git status hiện MM).\n{why}\n"
+                     f"Hết khoá thì chạy: git reset -q -- {left}")
+
+
 def cmd_commit(root, message, hunk_specs, wholes, patches, id_specs=(), block_specs=(), drop_specs=()):
+    lock = lock_path(root)
+    if not wait_lock(lock):  # bước cuối ghi index thật: biết trước là kẹt thì dừng khi chưa tạo gì
+        report = lock_report(lock)
+        if report:
+            sys.exit(f"chưa commit gì.\n{report}")
     head = git(["rev-parse", "HEAD"], root).strip().decode()
     branch = git(["symbolic-ref", "-q", "--short", "HEAD"], root, check=False).strip().decode()
     fd, tmp_index = tempfile.mkstemp(prefix="partial_commit_index_")
@@ -378,7 +476,7 @@ def cmd_commit(root, message, hunk_specs, wholes, patches, id_specs=(), block_sp
         os.remove(tmp_index)
 
     git(["update-ref", "-m", "partial_commit", "HEAD", commit, head], root)
-    kept = []
+    kept, steps = [], []
     for path in dict.fromkeys(touched):
         if index_entry(root, None, path) != tree_entry(root, head, path):
             kept.append(path)
@@ -386,9 +484,10 @@ def cmd_commit(root, message, hunk_specs, wholes, patches, id_specs=(), block_sp
         new = tree_entry(root, commit, path)
         if new:
             # --add: file mới chưa track không có trong index thật, thiếu cờ thì git từ chối sau khi commit đã tạo.
-            git(["update-index", "--add", "--cacheinfo", f"{new[0].decode()},{new[1].decode()},{path}"], root)
+            steps.append((path, ["update-index", "--add", "--cacheinfo", f"{new[0].decode()},{new[1].decode()},{path}"]))
         else:
-            git(["update-index", "--force-remove", "--", path], root)
+            steps.append((path, ["update-index", "--force-remove", "--", path]))
+    update_real_index(root, commit, steps)
     print(git(["log", "--stat", "--format=%h %s", "-1", commit], root).decode("utf-8", "replace").rstrip())
     if not branch:
         print("cảnh báo: HEAD đang detached — đưa nhánh lên commit này (git branch -f <nhánh> HEAD)")
@@ -397,6 +496,9 @@ def cmd_commit(root, message, hunk_specs, wholes, patches, id_specs=(), block_sp
 
 
 def cmd_selftest():
+    # ca khoá thay git bằng bản chen khoá vào giữa lượt commit, và danh sách tiến trình bằng danh sách rỗng: git thật của phiên khác
+    # chạy cùng lúc sẽ làm ca đỏ chập chờn
+    global LOCK_WAIT, git, git_processes
     results = []
 
     def check(condition, label):
@@ -582,12 +684,95 @@ def cmd_selftest():
               f"commit --whole theo changed: tên cũ của file dời và file xoá rời cây, file mới vào ({tree})")
         check(run2("show", "HEAD:other.txt").decode("utf-8") == "other.txt base\n",
               "commit --whole theo changed: file đã loại giữ bản HEAD")
+    with tempfile.TemporaryDirectory() as root:
+        def run3(*args):
+            return git(list(args), root).decode("utf-8").strip()
+
+        def save(text):
+            with open(os.path.join(root, "a b.txt"), "w", encoding="utf-8", newline="") as f:
+                f.write(text)
+
+        def commit_all():
+            with contextlib.redirect_stdout(io.StringIO()):
+                cmd_commit(root, "t", [], ["a b.txt"], [])
+
+        run3("init", "-q")
+        run3("config", "user.name", "t")
+        run3("config", "user.email", "t@t")
+        run3("config", "core.autocrlf", "false")
+        save("1\n")
+        run3("add", ".")
+        run3("commit", "-q", "-m", "base")
+        lock = lock_path(root)
+
+        def hold():
+            open(lock, "wb").close()
+        now = time.time()
+        old, young = (7, now - 60, "git gc"), (8, now + 60, "git status")
+        check(lock_report(lock, lambda: [old]) == "", "khoá: không có khoá thì không báo gì")
+        hold()
+        check("mồ côi" in lock_report(lock, lambda: [young]), "khoá: mọi git sinh sau khoá thì mồ côi")
+        said = lock_report(lock, lambda: [old, young])
+        check("pid 7" in said and "pid 8" not in said and "mồ côi" not in said, "khoá: git có từ trước khoá là chủ khả dĩ")
+        check("không biết còn chủ" in lock_report(lock, lambda: None), "khoá: không liệt kê được tiến trình thì không kết luận")
+
+        def rewritten():
+            os.utime(lock, (now + 5, now + 5))
+            return []
+        check("vừa đổi" in lock_report(lock, rewritten), "khoá: bị ghi lại giữa lúc soát thì còn chủ")
+        if os.name == "nt":
+            with open(lock, "rb"):
+                check("không phải git" in lock_report(lock, lambda: []), "khoá: chương trình khác đang mở thì còn chủ")
+        alive = subprocess.Popen(["git", "cat-file", "--batch"], cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        started = [p[1] for p in git_processes() or [] if p[0] == alive.pid]
+        alive.communicate()
+        check(started and abs(started[0] - time.time()) < 30, f"khoá: git đang chạy có trong danh sách, đúng giờ ({started})")
+
+        full_wait, real_git, real_list = LOCK_WAIT, git, git_processes
+        LOCK_WAIT, git_processes = 0.3, lambda: []
+        try:
+            save("2\n")
+            before = run3("rev-parse", "HEAD")
+            said = refused(commit_all)
+            check("chưa commit gì" in said and "mồ côi" in said and run3("rev-parse", "HEAD") == before,
+                  f"khoá có sẵn: từ chối trước khi tạo commit ({said[:60]})")
+            os.remove(lock)
+
+            def lock_after_commit(args, *rest, **named):
+                out = real_git(args, *rest, **named)
+                if args[0] == "update-ref":
+                    hold()
+                return out
+            git = lock_after_commit
+            said = refused(commit_all)
+            git = real_git
+            after = run3("rev-parse", "HEAD")
+            check(after != before and after[:10] in said and "ĐÃ THÀNH" in said, f"khoá ở bước cuối: nói commit đã thành ({said[:60]})")
+            os.remove(lock)
+            check(run3("status", "--short") != "" and 'git reset -q -- "a b.txt"' in said, "khoá ở bước cuối: index còn cũ, có lệnh làm nốt")
+            run3("reset", "-q", "--", "a b.txt")
+            check(run3("status", "--short") == "", "khoá ở bước cuối: chạy lệnh làm nốt thì sạch")
+
+            LOCK_WAIT = 10
+            save("3\n")
+
+            def brief_lock(args, *rest, **named):
+                out = lock_after_commit(args, *rest, **named)
+                if args[0] == "update-ref":
+                    threading.Timer(0.5, os.remove, [lock]).start()
+                return out
+            git = brief_lock
+            said = refused(commit_all)
+            git = real_git
+            check(said == "" and run3("status", "--short") == "", f"khoá thoáng qua: chờ rồi làm nốt ({said[:60]})")
+        finally:
+            LOCK_WAIT, git, git_processes = full_wait, real_git, real_list
     print(f"selftest: {'OK' if all(results) else str(results.count(False)) + ' lỗi'} ({len(results)} phép kiểm)")
     return 0 if all(results) else 1
 
 
 def main(argv):
-    if len(argv) < 2 or argv[1] not in ("list", "commit", "changed", "selftest"):
+    if len(argv) < 2 or argv[1] not in ("list", "commit", "changed", "lock", "selftest"):
         sys.exit(__doc__)
     if argv[1] == "selftest":
         sys.exit(cmd_selftest())
@@ -595,6 +780,10 @@ def main(argv):
     if argv[1] == "list":
         cmd_list(root, argv[2:])
         return
+    if argv[1] == "lock":
+        report = lock_report(lock_path(root))
+        print(report or "không có khoá")
+        sys.exit(1 if report else 0)
     if argv[1] == "changed":
         rest = argv[2:]
         if len(rest) % 2 or any(flag != "--exclude" for flag in rest[::2]):

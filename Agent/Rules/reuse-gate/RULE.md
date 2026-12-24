@@ -16,6 +16,10 @@ cần đề xuất gộp. Đề xuất có bảng **"Đã khảo sát"**: *ngu�
 
 - **Khảo sát gồm cả quyết định đã ghi** của dự án (bố cục, lớp vẽ, cấu trúc) và **đường di sản song song** cho cùng việc:
   thiết kế trái quyết định cũ không compile error nào bắt.
+- **Khái niệm đã có tên** (tên file, khoá, định dạng) thì grep tên đó **cả repo** trước khi đọc, ghi hay tính lại nó, kể cả
+  trong module đang sửa. **Việc nhiều đợt, nhiều phiên kết bằng một lượt soát chéo bản trùng**
+  (`workflow` › tra cứu › Subagent), script Python thì dò trước bằng `repo_audit.py dupes --py` (`docs/Editor/RepoAudit.md`): phép kiểm mỗi đợt không
+  hỏi hai nơi có tính cùng một điều không.
 - **Script dùng một lần cũng là code:** eval dựng, dump, chụp, script đo đi qua cùng câu hỏi trước dòng đầu, chạy `-h`
   của công cụ đang dùng trước — viết tay thì vấp lại lỗi helper đã xử lý, và số của hai lần đo không so được với nhau.
 - **Chức năng đã có code hay Plan thì tối ưu trên bản đó**, không dựng bản song song. Chức năng mới dựa trên Plan còn chờ

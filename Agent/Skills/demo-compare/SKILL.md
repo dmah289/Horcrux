@@ -1,17 +1,12 @@
 ---
 name: demo-compare
-description: Dùng khi so màn game với ảnh demo hay ảnh chụp máy thật, khi bố cục trên máy khác Editor, trước khi build để xem màn trên máy có tai thỏ, thanh home, tỉ lệ khác, hoặc khi demo là video (mp4) cần dựng, chỉnh anim, hiệu ứng theo. Đo bằng số trên ảnh chụp và trên video, không bằng mắt.
+description: Dùng khi so màn game với ảnh demo hay ảnh chụp máy thật, khi bố cục trên máy khác Editor, trước khi build để xem màn trên máy có tai thỏ, thanh home, tỉ lệ khác, hoặc khi demo là video cần dựng, chỉnh anim, hiệu ứng theo.
 ---
 
 # demo-compare — so demo ở Game view và trên máy giả lập
 
-Dựng prefab UI theo demo: `ui-reskin`. Số đo là điểm xuất phát; cảm giác do developer chơi thử (`workflow` › Nghiệm thu).
-
-| Câu hỏi | Tài liệu tool (`docs/Editor/`) |
-|---|---|
-| chạy nhiều cỡ, nhiều máy; chọn, thêm máy Simulator; đo khung object | `Probe.md` |
-| dò dải màu, ghép ảnh cạnh nhau, số lệch, fit vầng sáng | `UIReskin.md` (`DemoCompare`) |
-| video demo: lưới khung, đoạn động, bám vật ra thời lượng và ease, mốc từng lớp, so nhịp với bản quay Unity | `VideoDemo.md`; quay bản Unity bằng `FrameRecorder` của Probe |
+Dựng prefab UI theo demo: `ui-reskin`. Chọn công cụ đo: `feel-tune` › tra cứu › Công cụ hình, bố cục. Số đo là điểm xuất phát; cảm
+giác do developer chơi thử (`workflow` › Nghiệm thu).
 
 ## Tư tưởng
 

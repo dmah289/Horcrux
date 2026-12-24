@@ -2,7 +2,7 @@
 
 ## Trình tự cho một game
 
-**Sổ tay** — thứ tự đã chạy trọn trên một game, tám ngôn ngữ. Bước nào game đã có thì bỏ; cột phải là giá của việc làm sai thứ tự.
+**Sổ tay** — thứ tự đã chạy trọn. Bước nào game đã có thì bỏ; cột phải là giá của việc làm sai thứ tự.
 
 | # | Làm | Vì sao ở chỗ này |
 |---|---|---|
@@ -19,8 +19,7 @@ Font còn tạm thì ghi ngay ngôn ngữ nào dùng nó: thay font là làm l�
 
 ## Quy ước từng ngôn ngữ
 
-**Sổ tay** — bộ quy ước cho game phổ thông, giọng thân mật. Game khác giọng thì đổi cột xưng hô, giữ các cột còn lại. Cả tám dòng
-đã qua kiểm mù trên một game.
+**Sổ tay** — bộ quy ước cho game phổ thông, giọng thân mật, đã qua kiểm mù. Game khác giọng thì đổi cột xưng hô, giữ các cột còn lại.
 
 | | Tên vật | Xưng hô, nút | Dấu câu | Câu chèn tên |
 |---|---|---|---|---|
@@ -69,6 +68,5 @@ Người soát màn nhận ảnh từng màn cạnh bản gốc, trả bảng *m
 
 Ghi xong và kiểm file tài liệu phát là có rồi mới mở agent, không cùng một lượt lệnh: lệnh chuẩn bị hỏng thì agent chạy trên thư mục trống.
 
-**Số lượt:** tính sẵn hai lượt kiểm mù, lượt ba chỉ cho câu vừa sửa. Đo trên năm ngôn ngữ, khoảng 200 tên và 90 câu mỗi ngôn ngữ: lượt đầu không tên
-nào ghép sai nhưng 16–21 câu có ghi chú; lượt hai với người mới còn 0–4. Ba ngôn ngữ sau, mỗi lần nghĩ ra câu hay hơn lại sửa một hai câu: thành
-khoảng mười lượt nhỏ, lượt nào cũng cần người mới. Gom mọi chỗ muốn sửa, đo cỡ xong cả gói, rồi mới kiểm một lượt.
+**Số lượt:** tính sẵn hai lượt kiểm mù, lượt ba chỉ cho câu vừa sửa. Gom mọi chỗ muốn sửa, đo cỡ xong cả gói, rồi mới kiểm một lượt: sửa
+lẻ từng câu thì mỗi câu lại tốn một lượt với người mới.

@@ -137,6 +137,9 @@ Hệ không giữ lựa chọn, nên game làm ba việc:
 Chữ đặt bằng code trên màn có thể đang mở lúc đổi ngôn ngữ:
 
 ```csharp
+// Công cụ nhập sinh từ bảng chữ; tên class theo tên file ở ConstantsPath của lớp nối.
+public static class LocKeys { public const string ResultScore = "result_score"; }
+
 private void OnEnable()
 {
     _localization.LanguageChanged += ShowTexts;

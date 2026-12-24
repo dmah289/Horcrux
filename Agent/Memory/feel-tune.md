@@ -1,10 +1,5 @@
 # feel-tune — kinh nghiệm
 
-### Play ra lỗi thiếu service, event đăng ký trùng sau một eval mở scene
-`2026-10` · vấp 1 · đã đo · đúng với service toàn cục nằm ở scene do scene khởi động nạp
-**Thấy:** Play báo thiếu service — code không đổi gì. **Vì:** eval `OpenScene` để lại scene khác scene khởi động; Play từ đó bỏ qua bước nạp scene chứa service.
-**Làm:** eval nào mở scene thì cuối cùng mở lại scene khởi động; thiếu service lúc Play thì xem scene đang mở trước khi sửa code.
-
 ### Bàn giao "chỉ còn chơi thử cảm giác", mà một nhánh của hiệu ứng hỏng ở mọi lần chạy
 `2026-12` · vấp 1 · đã đo · đúng với hiệu ứng có nhiều đích hay nhiều lớp con, có đích chỉ chạy ở trạng thái hiếm
 **Thấy:** compile, test, review theo Plan đều xanh; đích chỉ dùng ở trạng thái hiếm (hết tài nguyên) chưa chạy lần nào trên vật thật, guard của nó luôn đúng nên vật chỉ nhún, không sáng. Lượt đo bù xanh mà đo nhầm hình: kịch bản ép điều kiện chọn đích, vật vẫn mang hình theo save thật, hình không bao giờ đi cùng hiệu ứng. **Vì:** test chỉ phủ phần thuần, giả định sai nằm ngay trong Plan; cả hiệu ứng bị xếp vào "cảm giác" nên phần đúng–sai không ai kiểm.
@@ -43,7 +38,7 @@
 ### Chi phí mỗi event analytics không tách được bằng FPS quanh mốc bắn
 `2026-12` · vấp 1 · đã đo · đúng với Unity 6 Editor (Mono) và đo FPS theo giây trên máy thật
 **Thấy:** FPS tụt đúng lúc bắn nhiều event; eval Editor đo `GC.GetAllocatedBytesForCurrentThread`, `GC.GetTotalMemory` ra 0 byte dù có boxing. **Vì:** mốc bắn trùng popup, chuyển level nên FPS đo popup; Mono của Editor không đếm byte theo luồng.
-**Làm:** trên máy A/B ở màn tĩnh, cùng nhịp chạm: nút có event với chỗ trống, mỗi bên ≥ 7 s, hai vòng. Editor đếm cấp phát bằng `Recorder.Get("GC.Alloc")` (`FilterToCurrentThread`, `sampleBlockCount`).
+**Làm:** trên máy A/B ở màn tĩnh, cùng nhịp chạm: nút có event với chỗ trống, mỗi bên ≥ 7 s, hai vòng. Trong Editor đếm cấp phát bằng `CostMeter.Allocations` (`docs/Editor/Probe.md`).
 
 ### Kịch bản Play mở level kế mà đứng ở màn chính
 `2026-12` · vấp 1 · đã đo · đúng với game tự chuyển màn khi đóng popup kết quả

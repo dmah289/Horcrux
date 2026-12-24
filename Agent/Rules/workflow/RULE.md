@@ -106,7 +106,7 @@ vào Horcrux, lưu tool, script tái dùng được vào Horcrux. Đồng ý th�
 
 | Chạm | Mục |
 |---|---|
-| commit, working tree có sửa dở, submodule, file đổi giữa phiên, developer thao tác git song song | Git |
+| commit, `index.lock`, working tree có sửa dở, submodule, file đổi giữa phiên, developer thao tác git song song | Git |
 | file nhiễu, worktree | File nhiễu, worktree |
 | phỏng vấn, đọc code, asset, cấu hình để đối chiếu | Đối chiếu |
 | viết đề xuất, mở đầu tài liệu, Plan; đề xuất công cụ | Thiết kế |
@@ -120,4 +120,4 @@ vào Horcrux, lưu tool, script tái dùng được vào Horcrux. Đồng ý th�
 | chạy script Python, lệnh bị harness từ chối | Công cụ |
 | lệnh chạy nền, chờ kết quả lệnh dài, chạy song song trong một lệnh | Lệnh chạy nền |
 | heredoc, script bash, pipeline, Git Bash | Shell trên Windows |
-| viết selftest Python, khoá liên tiến trình, cây tạm, xoá hàm module | Selftest và script công cụ |
+| viết selftest Python, script gọi CLI ngoài hay đọc file chương trình khác ghi, khoá liên tiến trình, cây tạm, xoá hàm module | Selftest và script công cụ |

@@ -15,7 +15,7 @@
 2. Worktree từ đích, đường dẫn ngắn: `git -c core.longpaths=true worktree add <thư mục tạm> <đích> --detach`; gỡ cũng kèm cờ
    đó. Worktree không cần index của checkout chính sạch, nên không `stash`.
 3. Mỗi bậc: `git merge --no-ff --no-commit -X find-renames=100% <mốc bậc>` → `git mv` file lạc thư mục của bậc → giải
-   conflict theo Luật → commit bậc.
+   conflict theo Tư tưởng → commit bậc.
 4. Gói thành một merge commit hai cha: `git commit-tree <tree bậc cuối> -p <đích> -p <nhánh> -F <message>`, đưa nhánh đích
    lên commit đó bằng `merge --ff-only` ở checkout chính (chỉ từ chối khi chạm đúng file đang bẩn), xoá worktree.
 5. `lines <merge>`, `assets <merge>`: phân loại từng dòng, sửa phần rơi bằng commit tiếp theo.
@@ -36,7 +36,7 @@ Dấu hiệu: conflict dồn vào file dữ liệu (level, config) đúng dòng 
 hay tham chiếu gãy tới asset cha k đã xoá. Nguy hiểm nhất là file **không** conflict: file mới và file git tự ghép của nhánh
 viết trên dữ liệu cũ merge sạch mà mang giá trị mặc định.
 
-**Sổ tay** — một lượt đã chạy được (34 file nội dung, 28 conflict):
+**Sổ tay** — một lượt đã chạy được:
 
 1. Tìm commit migrate ở nhánh đích (`git log` trên file conflict) và đọc luật đổi của nó: commit message, công cụ migrate, hay
    so một file trước–sau.

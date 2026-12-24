@@ -15,10 +15,6 @@
 **Thấy:** kiểm headless một import trong `CLAUDE.md` trả NONE khi chạy dưới scratchpad của phiên, còn cùng các file đó đặt dưới một thư mục thường thì import nạp được. **Vì:** thư mục tạm không phải dự án tin cậy nên file memory bị bỏ qua, không báo gì.
 **Làm:** kiểm việc nạp `CLAUDE.md` (import, ca hành vi, `agent_evals.py`) trong thư mục ngoài thư mục tạm, xong thì xoá.
 
-### Ca eval đỏ ở cả bản luật trước lẫn bản sau, cùng một regex thiếu
-`2026-12` · vấp 1 · đã đo · đúng với ca chấm chữ agent viết bằng regex (`reply_has`)
-**Thấy:** ca kiểm biên đỏ ở cả hai bản vì thiếu regex "phía ngoài biên"; đọc luồng thì cả hai agent đã có đúng ca đó trong bảng (số cụ thể, "sát trên biên", "mỗi ngưỡng có ca ở cả hai phía"). **Vì:** regex viết theo câu mẫu `ok` do người viết ca nghĩ ra, không theo chữ agent thật viết; ý đúng có nhiều cách nói. **Làm:** đỏ cùng lý do ở cả trước lẫn sau thì nghi phép chấm trước khi nghi luật; đọc luồng, đúng ý mà sai chữ thì nới regex, thêm chính câu agent đã viết vào `ok`, thêm một câu `bad` sát ranh giới để chứng minh regex nới vẫn đỏ được, rồi `agent_evals.py grade` luồng cũ (0 token) thay vì chạy lại.
-
 ### Câu hỏi có–không gửi model chấm trộn chiều: "có" lúc là lỗi, lúc là tốt
 `2026-12` · vấp 1 · đã đo · đúng với một lượt gửi nhiều câu hỏi có–không cho model chấm ảnh hay chữ
 **Thấy:** trong 151 ca, model trả "có" (lỗi) cho 5 ảnh tốt ở câu "mọi nút còn đủ viền chưa?", trong khi dòng bằng chứng của chính nó nói viền còn nguyên; viết lại để "có" là lỗi thì còn 0. **Vì:** các câu khác trong lượt đều hỏi "có lỗi không", câu lạc chiều bị đọc theo số đông *(suy luận)*.

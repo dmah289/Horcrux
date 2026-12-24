@@ -5,7 +5,7 @@ description: Dùng khi viết, sửa hay thiết kế hệ ghi dữ liệu sốn
 
 # data-integrity — dữ liệu ghi ra giữ đủ ACID
 
-Chỗ đặt cửa ghi, đặt cọc, lệnh tới hệ ngoài: `code-design` › Bất biến.
+Chỗ đặt cửa ghi: `code-design` › Bất biến; đặt cọc, lệnh tới hệ ngoài: `code-design` › tra cứu › Thao tác có giá và lệnh hệ ngoài.
 
 Dữ liệu ghi ra (save, event gửi bên phân tích, giao dịch tiền tệ, lệnh chờ SDK hay server) sống lâu hơn code sinh ra nó
 và hỏng **im lặng**: sai chỉ lộ trên dashboard, trong save người chơi, sau phát hành. Hệ loại này giữ đủ bốn tính chất;

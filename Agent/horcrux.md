@@ -64,7 +64,7 @@ nói tại chỗ kèm giá.
 
 **NT7 · Săn thứ đáng module hoá — đề xuất, developer quyết.** Ở mọi lượt viết, sửa, review, hỏi: *gói thành hàm, class, service gọi lại được không · dự án khác dùng nguyên được không · code hay Plan Horcrux tối ưu thêm được không?* Có thì **đề xuất ngay lượt đó** kèm lý do, được–mất, use case (`reuse-gate` › Đặt ở đâu). Im lặng viết vào dự án thứ mang đi được là vi phạm.
 
-**NT8 · Horcrux là hệ base — không mang phạm vi dự án vào.** Code, tài liệu, Plan, skill của Horcrux không gọi tên type, từ vựng, kịch bản hay con số dự án nào. **Framework sở hữu cơ chế, dự án sở hữu từ vựng** qua type parameter, tham số hoặc lớp nối ở dự án (*dự án khác thể loại dùng nguyên không cần truyền giá trị giả*).
+**NT8 · Horcrux là hệ base — không mang phạm vi dự án vào.** Code, tài liệu, Plan, skill của Horcrux không gọi tên type, từ vựng, kịch bản hay con số dự án nào. **Framework sở hữu cơ chế, dự án sở hữu từ vựng** qua type parameter, tham số hoặc lớp nối ở dự án (*dự án khác thể loại dùng nguyên không cần truyền giá trị giả*). Ngoại lệ: Plan được ghi dự án nguồn ở dòng mở, dòng *Bản tạm*, khối *Chuyển dự án* — nơi bản tạm đang nằm; Plan xoá là hết.
 
 ### Phân xử
 
@@ -124,7 +124,6 @@ cắt; đổi rồi không để bản cũ làm cầu. Chi tiết: `docs` › K�
 | Build nặng, giảm size | `build-size` | `reuse-gate` khi sửa asset, cấu hình hay công cụ đo |
 | Gắn key cho chữ; thêm ngôn ngữ, font; dịch, soát hay sửa bản dịch | `localize` | `ui-reskin` · `editor-first` · `compile-check` |
 | Viết changelog từ commit A tới B | `changelog` | |
-| Viết báo cáo tuần trong khoảng hai ngày A tới B | `weekly-report` | |
 | Kết thúc task sửa code C#, trước khi báo xong hay commit | `compile-check` | |
 | Merge nhánh, `git pull` ra merge commit, soát merge người khác đẩy, dời commit sang nhánh khác | `merge-audit`, `compile-check` | `editor-first` khi ghép prefab, scene |
 | Giao việc cho subagent | `workflow` › tra cứu › Subagent | hàng của việc được giao |

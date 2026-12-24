@@ -56,9 +56,8 @@ sau so với byte kết quả. Dưới 3 mẫu thì dùng 2.3 (tài liệu tiế
 Transcript: `~/.claude/projects/<đường dẫn dự án, ký tự ngoài chữ-số thành '-'>/<phiên>.jsonl`, subagent ở
 `<phiên>/subagents/`. Gốc dự án: `CLAUDE_PROJECT_DIR`, không có thì tính từ chỗ đặt Agent/.
 
-Đối chứng (`docs/Editor/MutateCheck.md`): `context_audit_cases.json` bỏ từng bước của `background`, `hooks --replay`,
-`hook-time`, `digest`, `commit`: 47/47 đỏ (2026-12-24). Gốc chép là gốc Horcrux vì selftest neo vào bố cục `<gốc>/Agent/`:
-    python -X utf8 -I Editor/MutateCheck/Tools~/mutate_check.py run --root . --cases Agent/Tools~/context_audit_cases.json --workers 4 --show "^FAIL|^SAI" -- {python} -X utf8 -I {root}/Agent/Tools~/context_audit.py selftest
+Đối chứng (`docs/Editor/MutateCheck.md` › Bộ ca của `Agent/`): `context_audit_cases.json` bỏ từng bước của `background`, `hooks --replay`,
+`hook-time`, `digest`, `commit`.
 """
 import argparse
 import collections
@@ -149,7 +148,7 @@ def kb(nbytes):
 
 # ---------- plan: theo bảng chỉ dẫn ----------
 
-NON_CREATE_UNITS = {"lessons", "changelog", "weekly-report", "build-size", "compile-check"}
+NON_CREATE_UNITS = {"lessons", "changelog", "build-size", "compile-check"}
 
 
 def _parse_routing_col(col, known):

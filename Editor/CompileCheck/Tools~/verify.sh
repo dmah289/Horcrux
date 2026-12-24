@@ -14,7 +14,7 @@
 #   --ready-wait  giây chờ Editor đang bận (import sau pull, merge) về ready trước bước Unity (mặc định 600). Editor đang nạp project (cửa sổ Opening project) cũng chờ. Không Editor nào mở project thì không chờ.
 #   Test fail ghi vào Library/HorcruxVerify/<assembly>.fail; lượt sau đánh dấu fail mới, in fail đã hết so với lượt đó.
 #   OK, hoặc chỉ còn fail có sẵn (0 fail mới), thì ghi Library/HorcruxVerify/last-ok (giờ epoch, kèm hậu tố khi bỏ bước
-#   Unity) — mốc cho hook Stop của Agent. Chỉ còn fail có sẵn vẫn thoát mã 1 và in tên assembly còn fail. Mọi lượt
+#   Unity) — mốc cho hook Stop của Agent. Chỉ còn fail có sẵn thì `verify: OK (n fail có sẵn …)`, mã 0. Mọi lượt
 #   chạy tới cuối (kể cả FAIL) ghi last-run: agent đã có kết quả để báo, hook không ép chạy lại.
 #   UNITY_CLI ép đường dẫn unity.exe (mặc định tìm `unity` trên PATH). Chạy từ gốc project hoặc đặt --project.
 #   --print-builder  in builder sẽ dùng (`dotnet` hoặc đường dẫn Windows của MSBuild.exe) rồi thoát; không có builder thì mã 1.
@@ -47,7 +47,7 @@ if [ -n "${UNITY_CLI:-}" ]; then U="$UNITY_CLI"
 elif command -v unity >/dev/null 2>&1; then U="$(command -v unity)"
 else U="/c/Users/$USERNAME/AppData/Local/Unity/bin/unity.exe"; fi
 W="$(cygpath -w "$PROJECT")"
-FAIL=""; KNOWN_FAIL=""; DRIFT=""
+FAIL=""; KNOWN_FAIL=""; KNOWN_COUNT=0; DRIFT=""
 
 # Một trường của object JSON đầu tiên trên stdin. CLI in thêm một dòng hint sau JSON nên không json.load thẳng.
 jfield() { python -X utf8 -I -c '
@@ -70,7 +70,8 @@ finish() {
   mkdir -p "$PROJECT/Library/HorcruxVerify" && date +%s > "$PROJECT/Library/HorcruxVerify/last-run"
   [ -n "$FAIL" ] && { echo "verify: FAIL$FAIL$DRIFT"; exit 1; }
   echo "$(date +%s)${1:-}" > "$PROJECT/Library/HorcruxVerify/last-ok"
-  [ -n "$KNOWN_FAIL" ] && { echo "verify: FAIL tests chỉ là fail có sẵn ($KNOWN_FAIL), 0 fail mới — đã ghi mốc last-ok ($SECONDS s)$DRIFT"; exit 1; }
+  # Đỏ vì fail có sẵn thì mọi lượt đều đỏ và fail mới chìm trong đó: mã 1 chỉ dành cho thứ task làm hỏng.
+  [ -n "$KNOWN_FAIL" ] && { echo "verify: OK ($KNOWN_COUNT fail có sẵn: $KNOWN_FAIL; 0 fail mới) ($SECONDS s)$DRIFT"; exit 0; }
   echo "verify: OK${1:-} ($SECONDS s)$DRIFT"; exit 0
 }
 
@@ -385,7 +386,10 @@ sys.exit(1 if new else (2 if fails else 0))' \
     "$PROJECT/Library/HorcruxVerify/$asm.fail" "$PROJECT" "$MERGED" "$asm" "$SCOPE" "$((SECONDS - step))"
   rc=$?
   rm -f "$MERGED"
-  if [ $rc -eq 1 ]; then FAIL="$FAIL tests"; elif [ $rc -eq 2 ]; then KNOWN_FAIL="${KNOWN_FAIL:+$KNOWN_FAIL, }$asm"; fi
+  if [ $rc -eq 1 ]; then FAIL="$FAIL tests"; elif [ $rc -eq 2 ]; then
+    KNOWN_FAIL="${KNOWN_FAIL:+$KNOWN_FAIL, }$asm"
+    KNOWN_COUNT=$((KNOWN_COUNT + $(tail -n +2 "$PROJECT/Library/HorcruxVerify/$asm.fail" | grep -c .)))
+  fi
 done <<< "$ASMS"
 
 # Mốc chọn test dời khi lượt test không có fail mới: lượt sau chỉ xét file đổi từ đây.

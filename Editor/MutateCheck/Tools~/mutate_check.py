@@ -150,7 +150,8 @@ def run_cases(root, cases, command, timeout, env=None, show=None, workers=1):
     with tempfile.TemporaryDirectory(prefix='mutate_check_', ignore_cleanup_errors=True) as temp:
         # a fresh copy per case: no mutation or bytecode cache of one case can leak into the next
         def fresh_copy(label):
-            copy_root = os.path.join(temp, label)
+            # keeps the folder name: a command that finds its files by `<name>/...` works on the copy as it does in place
+            copy_root = os.path.join(temp, label, os.path.basename(os.path.abspath(root)))
             shutil.copytree(root, copy_root, ignore=COPY_IGNORE)
             return copy_root
 
@@ -536,6 +537,9 @@ def selftest_report(check):
               code == 0 and reasons(report) == ['tổng kết · stderr: cảnh báo chung'] * 2)
         code, report = run_cases(root, noisy, command, 30, show=mark)
         check('--show: mỗi ca mang dòng báo lỗi của riêng nó', code == 0 and reasons(report) == ['✗ bước A', '✗ bước B'])
+
+        code, report = run_cases(root, noisy[:1], ['{python}', '-I', '-c', 'import os, sys; sys.exit(os.path.basename(os.getcwd()) != "src")'], 30)
+        check('bản sao mang tên thư mục được chép', code == 1)
 
         meet = [case('ca A', 'A = 0', 'A = 1', 'meet.py'), case('ca B', 'B = 0', 'B = 1', 'meet.py')]
 

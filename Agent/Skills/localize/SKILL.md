@@ -1,6 +1,6 @@
 ---
 name: localize
-description: Dùng khi đưa chữ của game vào bảng dịch (kiểm kê chữ viết cứng, gắn key), khi dịch sang ngôn ngữ khác, soát bản dịch, đổi tên vật hay câu giao diện đã dịch mà không có người bản ngữ duyệt — kiểm kê từ thứ build kéo theo, dịch theo thứ người chơi thấy, kiểm bằng người không biết câu gốc, đo trên khung chữ thật.
+description: Dùng khi đưa chữ của game vào bảng dịch (kiểm kê chữ viết cứng, gắn key), khi dịch sang ngôn ngữ khác, soát hay sửa bản dịch, đổi tên vật hay câu giao diện đã dịch, thêm ngôn ngữ hay font.
 ---
 
 # localize — bản dịch đúng khi người chơi làm đúng
@@ -8,7 +8,9 @@ description: Dùng khi đưa chữ của game vào bảng dịch (kiểm kê ch�
 Không có người bản ngữ duyệt thì người dịch không tự chấm được bài mình: đọc lại chỉ thấy ý đã biết. Bản dịch đạt khi **một
 người không thấy câu gốc hiểu ra đúng việc phải làm**, không phải khi người dịch thấy ổn.
 
-## Đưa chữ vào bảng dịch
+## Tư tưởng
+
+### Đưa chữ vào bảng dịch
 
 - **Kiểm kê từ thứ build kéo theo**, không từ màn đã mở: prefab, scene, config, câu ghép trong code, chữ vẽ trong ảnh. Màn chưa mở là màn sót.
 - **Mỗi chữ có một nơi quyết định:** nhãn cố định thì key nằm trên nhãn; chữ theo dữ liệu thì dữ liệu giữ key; câu có số thì code điền. Hai nơi
@@ -17,7 +19,7 @@ người không thấy câu gốc hiểu ra đúng việc phải làm**, không 
 - **Xong khi có đủ hai bằng chứng:** chữ ngôn ngữ gốc ở mọi màn giống hệt trước khi gắn, và mọi chữ trên màn đều đến từ bảng dịch. Có một thì chưa
   xong: chữ viết cứng sót lại vẫn giống hệt bản cũ.
 
-## Dịch từ thứ người chơi thấy
+### Dịch từ thứ người chơi thấy
 
 - **Nguồn dịch là màn hình, hình và hậu quả khi bấm**, không phải câu gốc. Tên của vật có hình thì dịch từ mô tả viết khi nhìn
   mọi hình của nó; cột ngữ cảnh, tên file hình là lời người khác viết, đối chiếu với hình trước khi tin.
@@ -31,7 +33,7 @@ người không thấy câu gốc hiểu ra đúng việc phải làm**, không 
 - **Câu có chỗ chèn phải đúng với mọi giá trị chèn vào**, ở dạng gốc của nó: viết câu né giống, cách, trợ từ.
 - **Biết khung rộng bao nhiêu trước khi dịch**, thành ngân sách chữ cho từ dài nhất và số dòng; dịch xong mới đo thì phải dịch lại.
 
-## Mỗi vòng kiểm bắt một loại lỗi
+### Mỗi vòng kiểm bắt một loại lỗi
 
 | Vòng | Bắt | Ai |
 |---|---|---|
@@ -48,7 +50,7 @@ người không thấy câu gốc hiểu ra đúng việc phải làm**, không 
   hình: báo developer, không đổi tên để vá.
 - **Dừng khi lượt kiểm mù mới không còn lỗi làm người chơi hiểu sai**, không phải khi hết ghi chú.
 
-## Thứ không đạt được thì ghi ra
+### Thứ không đạt được thì ghi ra
 
 Không có cách nói vừa đúng vừa đủ chỗ thì giữ bản đúng, ghi ngoại lệ kèm số đo và phương án thứ hai; không cắt cụt từ, không viết
 tắt thứ người ta không viết tắt. Các vòng này không chắc bắt được từ đúng nghĩa mà lạ tai theo vùng: nói rõ điều đó khi báo đủ điều

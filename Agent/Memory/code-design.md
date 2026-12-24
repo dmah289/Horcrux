@@ -49,8 +49,3 @@
 `2026-12` · vấp 1 · đã đo · đúng với Mono của Unity 6000.0
 **Thấy:** `char.GetUnicodeCategory` trả `DashPunctuation` cho U+00AD, nên phép lọc `Format` bỏ sót; U+200B thì đúng. **Vì:** `char` dùng bảng Latin-1 riêng, lệch Unicode.
 **Làm:** gọi `CharUnicodeInfo.GetUnicodeCategory` (trả `Format`), và cho U+00AD một ca test.
-
-### Đo cấp phát GC trong Editor trả 0 byte kể cả khi cấp phát thật
-`2026-12` · vấp 1 · đã đo · đúng với Mono của Unity 6000.0
-**Thấy:** `GC.GetAllocatedBytesForCurrentThread()` trả `0 B` cho `new byte[64]`; `Profiler.GetMonoUsedSizeLong()` và `GC.GetTotalMemory(false)` cũng trả `0 B` cho 100×64 B sau `GC.Collect()`. **Vì:** Mono của Unity không đếm trên `GetAllocatedBytesForCurrentThread`, còn Boehm GC cấp phát trong vùng trống sẵn của block đã mở.
-**Làm:** đo bằng `ProfilerRecorder.StartNew(ProfilerCategory.Memory, "GC Allocated In Frame")` (kèm `"GC Allocation In Frame Count"`), luôn kèm mẫu đối chứng `new byte[64]` (ra `96 B / 1 alloc`) để xác nhận đồng hồ bắt đúng (`code-design` › Hiệu năng).

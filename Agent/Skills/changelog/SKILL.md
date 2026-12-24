@@ -1,6 +1,6 @@
 ---
 name: changelog
-description: Dùng khi developer nhờ viết changelog từ commit A tới B — mục lớn theo tag New, Fix, Change, Remove; mỗi dòng ngắn một thay đổi mở bằng tên tính năng, kèm chỗ test; mục Cần chú ý khi có key Remote Config mới, cheat, hay đụng ads, IAP, SDK.
+description: Dùng khi developer nhờ viết changelog từ commit A tới B cho QA và người nhận build.
 ---
 
 # changelog — bản build khác gì, test ở đâu
@@ -8,7 +8,9 @@ description: Dùng khi developer nhờ viết changelog từ commit A tới B �
 Người đọc là QA và người nhận build: họ cần biết **cái gì khác** và **test ở đâu** để chọn chỗ kiểm; cách sửa, tên class
 không giúp gì. Chi tiết nằm ở ticket — changelog là mục lục trỏ vào đó.
 
-## Nguồn
+## Tư tưởng
+
+### Nguồn
 
 - **Viết từ commit và diff trong khoảng A–B, tính cả chính A** (`A^..B`): developer đưa A là commit đầu cần ghi. Kể cả
   phần Horcrux đổi giữa hai con trỏ submodule ở đầu và cuối khoảng — nó cũng vào build. Message mơ hồ thì đọc thân commit, `--stat`, diff; không đoán. Không biết test ở đâu thì hỏi developer.
@@ -18,7 +20,7 @@ không giúp gì. Chi tiết nằm ở ticket — changelog là mục lục tr�
   người chơi đi qua thì ghi một dòng `[Change]` để QA kiểm hồi quy.
 - **Mã ticket lấy từ commit hay tên nhánh**, không bịa; không có thì bỏ trống.
 
-## Hình dạng
+### Hình dạng
 
 - **Mục lớn là tag** (`[New]` `[Fix]` `[Change]` `[Remove]`), không chia theo tính năng; tag không có dòng nào thì bỏ mục.
 - **Mỗi tính năng hay task một dòng chính**, không theo commit: mở bằng tên tính năng, nói nó làm gì cho người chơi. **Ca
@@ -27,7 +29,7 @@ không giúp gì. Chi tiết nằm ở ticket — changelog là mục lục tr�
 - **Test ở đâu** viết bằng thứ thấy trên màn (màn, nút, level, cheat), không đường dẫn file; một chỗ chính là đủ.
 - **Khối changelog dán thẳng được**; ngoài khối chỉ nói phạm vi: từ A tới B, commit nào bỏ, vì sao.
 
-## Cần chú ý
+### Cần chú ý
 
 Chỉ có khi khoảng A–B có: **key Remote Config** mới, đổi tên, đổi giá trị mặc định · **cheat**, lệnh debug mới · đụng
 **ads, IAP, SDK** (code gọi, package, cấu hình). Không có thì bỏ cả mục. Soát bằng **diff**, không chỉ message — commit

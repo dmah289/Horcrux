@@ -30,7 +30,7 @@ liệu thì grep **tham chiếu chết** trong comment, file hướng dẫn agen
 
 **Sổ tay** — quét máy: `repo_audit.py pages <trang>` (`docs/Editor/RepoAudit.md`); đọc tay: mọi dòng "Trước khi chạy" của `.md` có trong `.html`.
 
-**Trang là chương trình:**
+## Trang là chương trình
 - **Thư viện ngoài được dùng** khi làm trang rõ, đẹp hơn mà tự viết thì tốn: sơ đồ (Mermaid), công thức (KaTeX), tô màu
   code, font, icon. Nạp từ CDN, ghim phiên bản (`tên@x.y.z`), không bước build; nội dung nằm trong HTML, thư viện chỉ
   trình bày — mất mạng thì sơ đồ hiện mã nguồn, font lùi về font hệ thống.
@@ -81,6 +81,9 @@ Khối không có nội dung thì bỏ, không ghi "không". Tên dự án ngu�
   đảm — developer gõ nguyên và tin. Kết quả kiểm khác ghi trong báo cáo chat, không ghi vào Plan. Code runtime Horcrux là
   phần developer gõ nên không ghi tạm vào `Assets/`: viết file mẫu ở scratchpad, mỗi giai đoạn một lần
   `Editor/CompileCheck/Tools~/plan_check.py` (cách dùng ở `docs/Editor/CompileCheck.md`).
+- **Trích và số đo kiểm lúc viết:** đoạn gọi hàm có sẵn thì đọc nhánh trả về rỗng của hàm ấy và chạy đoạn đó một lần trên
+  dữ liệu thật · số đo kèm lệnh tái lập · thêm chữ vào file có trần thì ghi cỡ và chỗ còn trống của đích. Người làm theo Plan
+  chạy lệnh đếm và ca kiểm của Plan trước khi dựa vào; lệch thì sửa Plan, nêu trong báo cáo.
 - **Plan chạm cả Horcrux lẫn consumer thì phần Horcrux chỉ thêm** (member mới mang mặc định, API cũ giữ); xoá API cũ là việc
   riêng. Sau mỗi giai đoạn developer gõ, agent compile, so code với Plan, phân loại chỗ lệch: *lỗi* → báo kèm bằng chứng ·
   *trôi* (tên, thứ tự, chi tiết không mang lý do) → sync Plan theo code · *tư tưởng* (đổi hình dạng, ranh giới, kiểu, cách
@@ -91,6 +94,8 @@ Khối không có nội dung thì bỏ, không ghi "không". Tên dự án ngu�
   án — nối dự án ngay trong giai đoạn, xoá bản tạm cùng tên cùng lúc.
 - Nhiều utility độc lập trong một Plan: mỗi cơ chế một Kịch bản, Flow và chuỗi giai đoạn riêng; chung dòng mở, Chuyển dự
   án, Không làm.
+
+## Kiểm Plan
 
 **Sổ tay** — đồng bộ đoạn code với file thật bằng chép rồi so máy: `plan_check.py` chỉ ra khối lệch và dòng lệch đầu tiên,
 thay nguyên khối từ file mẫu, chạy lại tới 0 khối lệch. Văn xuôi đo bằng chính lần chạy đó (dòng `văn xuôi`; chỉ `--plan`

@@ -93,13 +93,23 @@
 khác đang sửa) rồi chờ; câu hỏi YAML trả lời được thì đọc tĩnh, không chờ — đường dẫn Hierarchy: `docs/Editor/PrefabYaml.md`
 › `path`. Lượt Play kẹt giữa chừng làm PlayerPrefs hỏng thì chạy lệnh trả tay `playrun.sh` in ra.
 
-**Sổ tay** — type `internal` của dự án: `System.Type.GetType("Ns.Type, TênAssembly")` rồi `AddComponent(type)`; field
-`[SerializeField]` gán qua `SerializedObject.FindProperty(...)` · nối ô trong scene (ngoài Play): `Horcrux.Editor.Utilities.SceneEdit`
-— `Edit(path, scene => …)` mở additive nếu chưa mở, lưu, đóng, ném khi scene đang mở có thay đổi chưa lưu (xem là gì: `SaveScene(scene, "Temp/x.unity", true)` rồi `git diff --no-index`); eval tự lưu sau `Undo.RecordObject` thì `Undo.FlushUndoRecordObjects()` trước, không thì khung sau scene lại bẩn; `Find(scene,
-"Root/Con")` nhận đường dẫn `prefab_yaml.py path` in; soát bằng `SceneEdit.Read` (scene chưa mở thì đọc bản trên đĩa) ở lượt eval sau,
-rồi `git diff` chỉ còn khối vừa thêm · sửa prefab qua helper Horcrux (`docs/Editor/UIReskin.md` › `PrefabEdit`); tự mở thì `UnloadPrefabContents` huỷ cây vừa sửa — giá trị cần trả dựng thành chuỗi trước khi dỡ; lỗi ở
-dòng `return` sau khi đã lưu thì soát file trên đĩa trước khi chạy lại · sau lượt Play qua công cụ có ghi vào `ScriptableObject` nạp bằng `Resources.Load`, gọi `Resources.UnloadAsset` rồi `AssetDatabase.ImportAsset(path, ForceUpdate)` trước test EditMode, không thì test đọc bản bẩn trong bộ nhớ · script dài viết file `.cs` để sửa rồi chạy lại; gọi từ Git Bash thì `MSYS_NO_PATHCONV=1` và đường dẫn Windows từ `cygpath -w` (MSYS đổi đối số
-trông như đường dẫn POSIX).
+## Khuôn eval
+
+**Sổ tay** —
+
+- **Type `internal` của dự án:** `System.Type.GetType("Ns.Type, TênAssembly")` rồi `AddComponent(type)`; field
+  `[SerializeField]` gán qua `SerializedObject.FindProperty(...)`.
+- **Nối ô trong scene (ngoài Play):** `Horcrux.Editor.Utilities.SceneEdit` — `Edit(path, scene => …)` mở additive nếu chưa mở,
+  lưu, đóng, ném khi scene đang mở có thay đổi chưa lưu (xem là gì: `SaveScene(scene, "Temp/x.unity", true)` rồi
+  `git diff --no-index`). `Find(scene, "Root/Con")` nhận đường dẫn `prefab_yaml.py path` in; soát bằng `SceneEdit.Read` (scene
+  chưa mở thì đọc bản trên đĩa) ở lượt eval sau, rồi `git diff` chỉ còn khối vừa thêm. Eval tự lưu sau `Undo.RecordObject` thì
+  `Undo.FlushUndoRecordObjects()` trước, không thì khung sau scene lại bẩn.
+- **Sửa prefab** qua helper Horcrux (`docs/Editor/UIReskin.md` › `PrefabEdit`); tự mở thì `UnloadPrefabContents` huỷ cây vừa sửa
+  — giá trị cần trả dựng thành chuỗi trước khi dỡ; lỗi ở dòng `return` sau khi đã lưu thì soát file trên đĩa trước khi chạy lại.
+- **Sau lượt Play qua công cụ có ghi vào `ScriptableObject`** nạp bằng `Resources.Load`: gọi `Resources.UnloadAsset` rồi
+  `AssetDatabase.ImportAsset(path, ForceUpdate)` trước test EditMode, không thì test đọc bản bẩn trong bộ nhớ.
+- **Script dài** viết file `.cs` để sửa rồi chạy lại; gọi từ Git Bash thì `MSYS_NO_PATHCONV=1` và đường dẫn Windows từ
+  `cygpath -w` (MSYS đổi đối số trông như đường dẫn POSIX).
 
 ## Gói asset từ ngoài
 
@@ -117,9 +127,11 @@ override, ô tham chiếu và soát bằng mở prefab lồng nó.
 
 ## Import/export và UX của tool
 
-- **Bảo toàn phần ngoài tầm tool** (`editor-first` › Import/export): export clone dữ liệu gốc rồi ghi đè đúng khoá tool sở hữu; **dữ liệu gốc đi theo đối tượng**, không tra lại theo toạ độ hay vị trí mảng; Import và Export nằm chung một file.
+- **Export clone dữ liệu gốc rồi ghi đè đúng khoá tool sở hữu;** dữ liệu gốc đi theo đối tượng, không tra lại theo toạ độ hay vị trí
+  mảng; Import và Export nằm chung một file.
 - **Vai trò của vùng:** ghi dữ liệu / đổi cách xem / dùng mọi lúc.
-- **Không giấu thứ có thật:** điều kiện vẽ là *"có dữ liệu"*, tra thiếu tài nguyên thì vẽ dạng lỗi kèm id; field chỉ-đọc vẫn hiện, khác kiểu field sửa được. Kiểm hợp lệ không chạy nền mỗi thay đổi.
+- **Không giấu thứ có thật:** điều kiện vẽ là *"có dữ liệu"*, tra thiếu tài nguyên thì vẽ dạng lỗi kèm id; field chỉ-đọc vẫn hiện, khác
+  kiểu field sửa được.
 
 > **Nền tảng** — ghi nhiều asset rồi `AssetDatabase.SaveAssetIfDirty`: Ctrl+Z trả bản trong bộ nhớ, file trên đĩa giữ bản
 > đã lưu tới lần lưu kế. Excel ở locale dùng dấu phẩy thập phân (vi-VN, de-DE…) lưu CSV phân cách bằng `;`.
@@ -174,9 +186,8 @@ và ghi khi đổi, làm mới qua `projectChanged`/`sceneListChanged` (`OnEnabl
 
 ## UI Toolkit
 
-> **Nền tảng** — UI Toolkit chạy retained mode (0 `OnGUI`, 0 C# khi tĩnh; `:hover`/`:active` qua CSS transition). Đo Unity
-> 6000.0: Quick Access 38 item `2,005 B/rep`; PlayerPrefs `ListView` 58 dòng `2,033 B/rep`, `3.32 ms` (`0 B/dòng` so với
-> `345,377 B/rep`, `28.58 ms` IMGUI).
+> **Nền tảng** — UI Toolkit chạy retained mode (0 `OnGUI`, 0 C# khi tĩnh; `:hover`/`:active` qua CSS transition). Danh sách vài
+> chục dòng: `ListView` 0 B mỗi dòng khi vẽ lại, bản IMGUI cấp phát hàng trăm KB và chậm gấp gần 9 lần (đo Unity 6000.0).
 
 > **Nền tảng** — `border-radius` kẹp độc lập từng trục (`width/2`, `height/2`): `999px` trên khối chữ nhật ra bầu dục nhọn;
 > đặt đúng nửa cạnh ngắn (`17px` cho cao `34px`, `13px` cho `26px`, `9px` cho `18px`, `3px` cho thanh trượt rộng `6px`).

@@ -1,20 +1,5 @@
 # ui-reskin — tra cứu
 
-## Chọn công cụ
-
-| Câu hỏi | Công cụ |
-|---|---|
-| cây, override, wiring của prefab trước và sau khi sửa | `PrefabDump`, `PrefabAudit` |
-| sửa, thay khối, tạo variant prefab | `PrefabEdit` |
-| bố cục ngoài Play; một look ở vài giá trị; vật world | `UICapture` |
-| vùng chữ được phép nằm, lớp của chữ art, số lệch với demo | `DemoCompare` |
-| chữ có tràn khung không, cả thư mục | `PrefabAudit.TextFit` |
-| khung hay cỡ chữ vừa đổi: nhãn nào, chuỗi nào nhỏ đi, chỗ ngắt nào bỏ được | `TextFrameDiff` |
-| chuyển chữ TMP sang UniText giữ kiểu viền bóng | `TmpToUniText` |
-| atlas thiếu, trùng, trang thưa; art cũ object tắt còn giữ | `AtlasAudit`, `SpriteAtlasBuilder`, `HiddenArt` |
-| màn cần service, nhiều cỡ màn | `playrun.sh` với `SIZES` (`Probe`) |
-
-Lệnh, API: `docs/Editor/UIReskin.md`, `TmpToUniText.md`, `SpriteAtlasBuilder.md`, `Probe.md`; hạt và Spine trên canvas khi dự án dùng hai thư viện đó: `docs/ToolUsage/UIParticle.md`, `Spine.md`.
 
 ## Đổi khung chữ
 
@@ -47,6 +32,8 @@ Khung, cỡ tối đa, padding hay scale của cha đổi thì mọi chuỗi t�
   buộc khớp, đặt ở gốc rộng hơn kéo theo nhóm khác.
 - **Nhiễu layout:** LayoutGroup, ContentSizeFitter ghi đè vị trí, cỡ mỗi lần tính; override đó che thay đổi của prefab gốc —
   gỡ bằng `PrefabAudit.PruneNoise`, xem danh sách trước: cùng một property có thể là ý đồ.
+## Bố cục co giãn
+
 - **Số đo trên demo:** một pixel demo là một đơn vị UI khi reference resolution bằng cỡ demo. Rect của art gồm cả bóng và
   viền trong suốt, nên khung đo trên demo nhỏ hơn rect.
 - **Chữ co:** khung co là vùng chữ được phép nằm (lòng trừ viền, gờ, icon), không phải rect của Image; phần chạy theo nhịp

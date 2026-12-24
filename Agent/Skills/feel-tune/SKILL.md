@@ -1,6 +1,6 @@
 ---
 name: feel-tune
-description: Dùng khi chỉnh, refactor hay dò lỗi feeling của game Unity — tween, trình diễn, hiệu ứng, nhịp, juice — hoặc đo GC, batches trong lúc trình diễn, hoặc dò một luồng runtime trong Play (treo, không chuyển màn, quảng cáo, popup kẹt) bằng trạng thái nội bộ, hoặc đo FPS, giật, CPU và chơi qua kịch bản trên máy Android thật đang cắm cáp. Chọn công cụ đo dựng sẵn trong Horcrux theo câu hỏi, thay vì viết script chạy ngầm mới mỗi lần.
+description: Dùng khi chỉnh, refactor hay dò lỗi feeling của game Unity (tween, trình diễn, hiệu ứng, nhịp, juice), đo GC, batches lúc trình diễn, dò một luồng runtime kẹt trong Play, hoặc đo FPS, giật, CPU và chơi qua kịch bản trên máy Android thật đang cắm cáp.
 ---
 
 # feel-tune — chỉnh feeling với công cụ dựng sẵn
@@ -22,5 +22,6 @@ Khi nào được vào Play, khi nào giao developer chơi thử:
 
 | Chạm | Mục |
 |---|---|
-| chọn công cụ Horcrux theo câu hỏi đo feeling, dò luồng Play, đo trên máy thật | Chọn công cụ |
+| chọn công cụ đo feeling, dò luồng Play, đo trên máy thật | Chọn công cụ |
+| chọn công cụ dựng, soát, chụp prefab, đo demo, video demo, chữ, atlas, nhiều cỡ màn | Công cụ hình, bố cục |
 | tối ưu CPU, bộ nhớ, phần vẽ của một hệ mà hành vi đã chốt | Tối ưu giữ nguyên hành vi |

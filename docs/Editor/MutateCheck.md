@@ -70,6 +70,18 @@ python -X utf8 -I "<horcrux>/Editor/MutateCheck/Tools~/mutate_check.py" selftest
 | `--workers <n>` | số ca chạy cùng lúc, mặc định 1; mỗi ca vẫn một bản sao riêng, báo cáo in theo thứ tự ca sau khi mọi ca xong. Nhỏ hơn 1 thì thoát 2. Chỉ bật khi lệnh kiểm chạy song song được với chính nó (Bẫy) |
 | lệnh | sau `--`; `{root}` thành bản sao, `{python}` thành Python đang chạy tool; chạy với bản sao là thư mục hiện tại |
 
+### Bộ ca của `Agent/`
+
+Mọi lần sửa phép chấm trong `Agent/Tools~/` (`agent_hooks`, `check_agent`, `context_audit`, `agent_evals`): thêm ca bỏ bước vừa
+thêm vào `<script>_cases.json`, chạy từ gốc Horcrux; `--only <tên>` để chỉ chạy ca vừa thêm. `file` của ca tính từ `Agent/`.
+
+```bash
+python -X utf8 -I Editor/MutateCheck/Tools~/mutate_check.py run --root Agent --cases Agent/Tools~/<script>_cases.json --workers 4 --show "^SAI|^FAIL|^selftest" -- {python} -X utf8 -I {root}/Tools~/<script>.py selftest
+```
+
+`check_agent.py all` in `CA ĐỐI CHỨNG LỆCH` khi `old` của một ca không còn đúng một lần trong code: sửa ca theo code mới, không xoá
+ca để hết đỏ.
+
 Ví dụ — hai bước của một script có `selftest`, nằm trong `tests_demo/`:
 
 ```json
@@ -98,7 +110,7 @@ python -X utf8 -I "<horcrux>/Editor/MutateCheck/Tools~/mutate_check.py" revert -
 | Bẫy | Hệ quả |
 |---|---|
 | Lệnh import từ đường dẫn tuyệt đối ngoài `{root}` | kiểm bản gốc, không phải bản sao: mọi ca về xanh; với module anh em, dùng đường dẫn tương đối theo script hoặc đặt chúng trong `--root` |
-| Bản nguyên vẹn đỏ trên bản sao mà chạy tại chỗ thì xanh | lệnh kiểm dựa vào tên thư mục gốc hay thứ nằm ngoài `--root` (bản sao mang tên `intact`, `case<n>`, không mang tên thư mục được chép): đưa `--root` lên thư mục cha, hoặc dựng một thư mục tạm chứa thư mục đó dưới đúng tên rồi trỏ `--root` vào thư mục tạm. Đỏ chập chờn giữa các lượt là phép kiểm đo thời gian trong lệnh kiểm: chạy lại một worker |
+| Bản nguyên vẹn đỏ trên bản sao mà chạy tại chỗ thì xanh | lệnh kiểm dựa vào thứ nằm ngoài `--root` (bản sao giữ tên thư mục được chép, thư mục cha thì không): đưa `--root` lên thư mục cha, hoặc dựng một thư mục tạm chứa đủ thứ lệnh cần rồi trỏ `--root` vào đó. Đỏ chập chờn giữa các lượt là phép kiểm đo thời gian trong lệnh kiểm: chạy lại một worker |
 | Coi ca xanh là lỗi của tool | ca xanh là phát hiện: thêm phép kiểm bắt bước bị bỏ, hoặc nói vì sao bước không quan sát được rồi bỏ ca |
 | `--allow` một chương trình nằm chung thư mục với dịch vụ ngoài | cả thư mục vào PATH bịt: trên Linux, macOS `git` ở `/usr/bin` cùng gần mọi chương trình, PATH bịt gần như mở; soát thư mục `which <tên>` trước |
 | `revert` đỏ vì `TypeError` ở phần `stderr:` của lý do | hàm đổi chữ ký: bản cũ trả về làm caller mới gãy, đỏ không chứng minh ca kiểm nào bắt bản sửa. Đọc cột lý do của mỗi ca đỏ; ca như vậy viết tay cho `run`, bỏ riêng phần sửa trong thân hàm |
@@ -111,7 +123,7 @@ python -X utf8 -I "<horcrux>/Editor/MutateCheck/Tools~/mutate_check.py" revert -
 
 ## Nghiệm thu
 
-`selftest` 53 phép kiểm: bước có phủ thì đỏ · bước không phủ thì xanh, thoát 1 · ca không thấy đột biến của ca trước · `old`
+`selftest` 54 phép kiểm: bản sao mang tên thư mục được chép · bước có phủ thì đỏ · bước không phủ thì xanh, thoát 1 · ca không thấy đột biến của ca trước · `old`
 nhiều dòng khớp file CRLF · treo thì đỏ và có nhãn · thư mục được đưa vào không đổi · mười một kiểu dữ liệu ca hỏng thoát 2
 (đường dẫn tuyệt đối và `..`, file không phải UTF-8 trong số đó) · lệnh không khởi động được và bản nguyên vẹn đã đỏ thoát 2 ·
 qua CLI: file ca có BOM, thiếu lệnh, file ca không đọc được · `--sealed`: một chương trình giả trên PATH máy gọi được khi
