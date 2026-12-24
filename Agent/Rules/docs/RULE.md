@@ -1,9 +1,9 @@
 ---
 name: docs
-description: Dùng khi viết hoặc cập nhật tài liệu — .md cho agent, .html cho developer và designer, Plan cho developer tự gõ, Manual cho người dùng tool — và kỷ luật viết chung cho mọi loại.
+description: Dùng khi viết hoặc cập nhật tài liệu — .md cho agent, .html cho developer và designer, Plan cho developer tự gõ, tài liệu gõ lại để học hệ đã có, Manual cho người dùng tool — và kỷ luật viết chung cho mọi loại.
 ---
 
-# docs — .md, .html, Plan, Manual
+# docs — .md, .html, Plan, tài liệu gõ lại, Manual
 
 Mỗi hệ và tool có tài liệu riêng, **không đặt cạnh code**, tên theo tên hệ, `.md` mở đầu bằng dòng `Code:` trỏ thư mục code
 tính từ gốc Horcrux. **Hệ Runtime có đủ cặp** `.md` + `.html` trong `docs/Runtime/<Hệ>/` — utility thuần cũng là hệ Runtime;
@@ -14,6 +14,7 @@ tính từ gốc Horcrux. **Hệ Runtime có đủ cặp** `.md` + `.html` trong
 | **`.md`** | **agent** — bản đặc, đủ mọi tầng tới code; nguồn sinh `.html` | cùng lần làm với mỗi thay đổi |
 | **`.html`** | **developer, designer** — dùng hệ không cần đọc code; agent không đọc khi đã có `.md` | cùng lần làm với `.md` |
 | **Plan** | developer **tự gõ** — khi được yêu cầu, và code runtime vào Horcrux đã duyệt | hệ dựng xong có tài liệu module thì xoá Plan |
+| **Tài liệu gõ lại** | developer **học một hệ đã chạy** bằng cách tự dựng lại — khi được yêu cầu | giữ lại; hệ đổi thì sửa cùng lần làm |
 | **Manual** | người dùng tool không phải developer, để **thao tác** | cạnh tài liệu của tool |
 | **Rule, Skill, Reference, Memory** | agent mọi dự án | qua cổng ghi (`lessons`) |
 
@@ -45,6 +46,15 @@ vào có caller thật trong cùng giai đoạn (NT2). **Code trong Plan là cod
 neo, đã qua compiler, thuật toán đã qua bản mẫu. Lõi developer viết, test agent viết; việc phát sinh lúc làm Plan thì đầu ra
 là Plan, không tạo file code.
 
+## Tài liệu gõ lại — để developer học hệ đã có
+
+Khác Plan ở mục đích: hệ đã chạy, người đọc gõ để **hiểu dần mà không ngợp**, nên giải thích dài tới đâu cũng được miễn phục
+vụ chặng đang gõ; trần văn xuôi và bảy khối của Plan không áp. Đích là bản đang chạy; chỗ cố ý khác bản đó thì nêu.
+**Mỗi chặng thêm một ý vào bản đang chạy được:** vấn đề người đọc vừa thấy ở chặng trước → ý giải nó → code gõ → chạy thử,
+**phải thấy gì**. Thứ tự chặng theo điều thấy được khi chạy thật, không theo mức "nâng cao" của khái niệm.
+**Đã gõ thử trước khi giao:** làm đúng từng bước như người đọc thì mỗi chặng biên dịch được và chạy đúng như tài liệu tả,
+chặng cuối khớp hành vi bản gốc; số và ảnh lấy từ chính các chặng đó.
+
 ## Kỷ luật viết — mọi đầu ra: chat, tài liệu, comment
 
 Đủ để người đọc tự làm việc của họ — *đang có*, *sẽ đổi*, *đánh đổi*, kèm số hay đường dẫn để kiểm; dòng không đổi gì
@@ -72,4 +82,4 @@ thức cho định lượng, một câu cho trực giác; dễ → khó, tổng 
 | viết `.md` của hệ, công thức KaTeX, đồng bộ tài liệu | `.md` |
 | viết, sửa, nghiệm thu trang `.html`; demo, Canvas | `.html` |
 | khối của Plan, thứ tự khối | Plan |
-| viết, sửa, nghiệm thu Plan; so code developer gõ với Plan | Viết Plan |
+| viết, sửa, nghiệm thu Plan; so code developer gõ với Plan; gõ thử tài liệu gõ lại | Viết Plan |

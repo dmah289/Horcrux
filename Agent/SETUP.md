@@ -59,8 +59,8 @@ phần lệch (mã thoát 1 khi `lệch > 0`) và cảnh báo thủ công (`cả
 | Hook | Chặn / nhắc gì | Claude Code | Antigravity | Luật |
 |---|---|---|---|---|
 | mở phiên | không chặn; báo lệch `install` và cảnh báo cấu hình đang ảnh hưởng harness | `SessionStart` (`startup`) | `SessionStart` (phiên gốc) | mục này |
-| sau compact | không chặn; nhắc đọc lại trọn `horcrux.md` và luật đang làm | `SessionStart` (`compact`) | phát hiện `CHECKPOINT` mới trong transcript → `PostInvocation` tiêm `systemMessage` | `horcrux.md` › Nạp ngữ cảnh |
-| trước lệnh shell | `git add -A`/`-u`/`.` · `git commit -a` · commit thiếu `-- <paths>` · commit vào Horcrux khi lệnh kiểm đỏ · nối lệnh kiểm qua `\| tail`/`head`/`grep` · Python tự `.replace(` + ghi file (chặn lần đầu) · riêng Claude Bash Windows: `\\` trong heredoc/nháy đơn | `PreToolUse` (`Bash\|PowerShell`) | `PreToolUse` (`run_command`) | `workflow` › tra cứu › Git, Shell trên Windows · `lessons` |
+| sau compact | không chặn; nhắc đọc lại trọn `horcrux.md` và luật đang làm; đếm số lần compact của phiên, từ lần thứ hai thêm một câu: ở cổng ra kế tiếp đề xuất phiên mới kèm brief | `SessionStart` (`compact`), đếm ở `Library/HorcruxVerify/compact-count/` | phát hiện `CHECKPOINT` mới trong transcript → `PostInvocation` tiêm `systemMessage`; số lần là số `CHECKPOINT` | `horcrux.md` › Nạp ngữ cảnh · `workflow` › Chia phiên |
+| trước lệnh shell | `git add -A`/`-u`/`.` · `git commit -a` · commit thiếu `-- <paths>` · commit vào Horcrux khi lệnh kiểm đỏ · chạy lệnh kiểm rồi nối qua `\| tail`/`head`/`grep`, kể cả khi đường dẫn lệnh kiểm nằm trong nháy hay nó chạy qua `find -exec` (lệnh chỉ đọc file mang tên lệnh kiểm, như `grep`, `cat`, `git`, và lệnh xem trợ giúp `--help`/`-h` thì qua) · Python tự `.replace(` + ghi file (chặn lần đầu) · riêng Claude Bash Windows: `\\` trong heredoc/nháy đơn | `PreToolUse` (`Bash\|PowerShell`) | `PreToolUse` (`run_command`) | `workflow` › tra cứu › Git, Shell trên Windows · `lessons` |
 | trước sửa file | sửa mục developer-only của `horcrux.md` (cả multi-edit và `Append`) | `PreToolUse` (`Edit\|Write`) | `PreToolUse` (`edit_file\|write_file`) | `horcrux.md` › Yêu cầu của developer |
 | quanh MCP Unity | chụp `ProjectSettings/` trước/sau lệnh, báo file vừa bị ghi để trả lại | `Pre/PostToolUse` (`mcp__*unity*`) | `Pre/PostToolUse` (`call_mcp_tool` / `mcp_*unity*`) → `PostInvocation` | `editor-first` |
 | sau sửa file / shell | ghi `.cs` đã sửa; báo khi git ghi nhận ≥ 10 dòng đổi chỉ vì CR cuối dòng; trên Antigravity nhắc ưu tiên `graphify query` khi grep/quét codebase có `graphify-out/graph.json` | `PostToolUse` | `PostToolUse` ghi hàng đợi → `PostInvocation` tiêm `systemMessage` (giữ nguyên output tool) | `compile-check` · giữ kiểu xuống dòng · `AGENTS.md` › graphify |
@@ -69,7 +69,8 @@ phần lệch (mã thoát 1 khi `lệch > 0`) và cảnh báo thủ công (`cả
 Không thấy: `.cs` sửa bằng lệnh shell, vì hook chỉ ghi file sửa qua công cụ sửa/ghi file.
 
 Mỗi lần chặn hay nhắc ghi một dòng vào `Library/HorcruxVerify/hook-log.jsonl` (kèm trường `harness`); đếm bằng
-`python -X utf8 -I Assets/Horcrux/Agent/Tools~/context_audit.py hooks`. Hook Antigravity còn ghi ánh xạ phiên vào
+`python -X utf8 -I Assets/Horcrux/Agent/Tools~/context_audit.py hooks`; sửa một luật thì chạy `hooks --replay <luật>`
+trước và sau để đếm các lần đã chặn còn chặn hay thôi chặn dưới bản mới (luật có trong `REPLAY` của `agent_hooks.py`). Hook Antigravity còn ghi ánh xạ phiên vào
 `Library/HorcruxVerify/agy-sessions.json` để `context_audit.py` đọc đúng transcript dự án.
 
 File mồi và hook chỉ tới máy khác khi đi theo git. Soát bằng `git check-ignore -v .claude/settings.json .agents/hooks.json`;

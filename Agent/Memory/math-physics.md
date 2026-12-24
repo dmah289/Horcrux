@@ -29,3 +29,13 @@
 `2026-12` · vấp 1 · đã đo · đúng với mô phỏng hạt hay vật rắn cho vật nằm dưới nhường ít hơn vật nằm trên
 **Thấy:** developer chê lõi đống "nặng nề". Đo tốc độ đi thật của nửa giữa so với hai bên khi mở đáy: giữa 0,76, hai bên 1,30, đỉnh cao lên; các vòng trước chỉ đo khe nhỏ vừa bị chê nên sót. Dò ma sát, trọng lực, số vòng giải, số lượt tách: không số nào gỡ được bướu mà giữ được độ lún và chi phí. **Vì:** luật "vật dưới nhường ít" giả định vật dưới đang được đỡ; vật dưới đang rơi thì luật ấy giữ vật trên lại, cả khối nhận động lượng hướng lên.
 **Làm:** luật mượn giả định "có thứ đỡ" thì tắt dần khi vật dưới tự rơi, trừ lúc đang bị va mạnh; tắt cả lúc va thì đống lún (0,9) và không bao giờ ngủ khi đổ mọi khối cùng lúc, dù đổ ít khối vẫn đẹp. Đo mọi nơi vật thoát ra và cả tải lớn nhất, không chỉ chỗ vừa bị chê.
+
+### Đo chi phí mô phỏng gọi nghìn bước trong một khung thì mỗi bước đắt lên vài lần
+`2026-12` · vấp 1 · đã đo · đúng với job Burst chạy bằng `Run()` trong Editor Unity 6
+**Thấy:** cùng 1 nghìn vật, `ms` mỗi bước tăng dần 1,8 → 4–18 trong một khung; nhường khung sau mỗi hai bước thì đứng ở 1,8. **Vì:** mỗi `Run()` để lại việc tới hết khung mới dọn *(suy luận)*; game thật chỉ gọi vài bước mỗi khung.
+**Làm:** script đo nhường khung đều; số từ vòng lặp kín chỉ dùng so hai bản, không dùng làm chi phí thật.
+
+### Thu hẹp vòng cộng dồn cho ít phần tử hơn mà job chậm đi
+`2026-12` · vấp 1 · đã đo · đúng với Burst, vòng `a[i] += a[i - 1]` trên `NativeArray`
+**Thấy:** đếm và cộng dồn ít ô hơn mà khâu sắp xếp 0,11 → 0,30 ms; đổi sang biến tổng chạy thì 0,08 ms, kết quả trùng từng bit. **Vì:** trình biên dịch thôi giữ `a[i - 1]` trong thanh ghi, mỗi vòng chờ đọc lại ô vừa ghi *(suy luận)*.
+**Làm:** cộng dồn bằng biến cục bộ; mỗi tối ưu đo riêng từng cái, ít phép tính hơn chưa chắc nhanh hơn.

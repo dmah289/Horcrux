@@ -1,0 +1,80 @@
+[
+ {
+  "name": "lý do bỏ dòng cuối stdout",
+  "file": "mutate_check.py",
+  "old": "    parts = [out[-1].strip()] if out else []",
+  "new": "    parts = []"
+ },
+ {
+  "name": "lý do bỏ dòng cuối stderr",
+  "file": "mutate_check.py",
+  "old": "    if err:\n        parts.append(",
+  "new": "    if False:\n        parts.append("
+ },
+ {
+  "name": "dòng stderr không mang nhãn",
+  "file": "mutate_check.py",
+  "old": "('stderr: ' if out else '')",
+  "new": "''"
+ },
+ {
+  "name": "--show bị bỏ qua",
+  "file": "mutate_check.py",
+  "old": "    if show is None:\n        return last",
+  "new": "    if True:\n        return last"
+ },
+ {
+  "name": "--show chỉ đọc stdout",
+  "file": "mutate_check.py",
+  "old": "for line in out + err if show.search(line)",
+  "new": "for line in out if show.search(line)"
+ },
+ {
+  "name": "--show không khớp mà không nói",
+  "file": "mutate_check.py",
+  "old": "        return f'không dòng nào khớp --show · {last}'",
+  "new": "        return last"
+ },
+ {
+  "name": "--show quá trần không đếm phần còn lại",
+  "file": "mutate_check.py",
+  "old": "    more = len(hits) - SHOW_LIMIT",
+  "new": "    more = 0"
+ },
+ {
+  "name": "--workers không tới pool",
+  "file": "mutate_check.py",
+  "old": "ThreadPoolExecutor(max_workers=workers)",
+  "new": "ThreadPoolExecutor(max_workers=1)"
+ },
+ {
+  "name": "báo cáo theo thứ tự xong",
+  "file": "mutate_check.py",
+  "old": "            results = list(pool.map(run_case, range(1, len(cases) + 1)))",
+  "new": "            from concurrent.futures import as_completed\n            results = [done.result() for done in as_completed([pool.submit(run_case, n) for n in range(1, len(cases) + 1)])]"
+ },
+ {
+  "name": "--show của CLI không tới run_cases",
+  "file": "mutate_check.py",
+  "old": "            options['show'] = re.compile(args.show)",
+  "new": "            re.compile(args.show)"
+ },
+ {
+  "name": "--workers của CLI không tới run_cases",
+  "file": "mutate_check.py",
+  "old": "'workers': args.workers}",
+  "new": "'workers': 1}"
+ },
+ {
+  "name": "--workers dưới 1 không báo lỗi",
+  "file": "mutate_check.py",
+  "old": "    if args.workers < 1:",
+  "new": "    if False:"
+ },
+ {
+  "name": "--show regex hỏng không báo lỗi",
+  "file": "mutate_check.py",
+  "old": "        except re.error as error:",
+  "new": "        except KeyError as error:"
+ }
+]

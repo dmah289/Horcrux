@@ -32,15 +32,12 @@ import uuid
 AGENT = pathlib.Path(__file__).resolve().parent.parent
 HORCRUX = AGENT.parent
 RULES = ["workflow", "reuse-gate", "code-design", "async-presentation", "editor-first", "math-physics", "data-integrity", "docs", "lessons"]
-SKILLS = ["feel-tune", "build-size", "compile-check", "ui-reskin", "demo-compare", "merge-audit", "changelog", "weekly-report", "localize", "role-learn"]
+SKILLS = ["feel-tune", "build-size", "compile-check", "ui-reskin", "demo-compare", "merge-audit", "changelog", "weekly-report", "localize"]
 # Đầu phiên chỉ đọc horcrux.md; WORKFLOW cho mọi việc làm, WORK cộng thêm reuse-gate cho việc tạo, sửa, lên Plan.
 ALWAYS = []
 WORKFLOW = ["workflow"]
 WORK = ["workflow", "reuse-gate"]
-CEIL = {"horcrux": 19 * 1024, "rule": 14 * 1024, "skill": 8 * 1024, "memory": 9 * 1024, "knowledge": 16 * 1024,
-        "section": 4 * 1024}
-# Kho tri thức vai trò (`role-learn`): `Projects/` mang từ vựng dự án theo thiết kế — ngoại lệ duy nhất của NT8.
-KNOWLEDGE = HORCRUX / "GameKnowledge~"
+CEIL = {"horcrux": 19 * 1024, "rule": 14 * 1024, "skill": 8 * 1024, "memory": 9 * 1024, "section": 4 * 1024}
 DEV_START, DEV_END = "<!-- DEVELOPER-ONLY: START", "<!-- DEVELOPER-ONLY: END -->"
 LABEL = re.compile(
     r"^`\d{4}-\d{2}` · vấp \d+ · (đã đo|đọc tài liệu|suy luận|chuyển sang, chưa kiểm lại)( · đúng với .+)?$")
@@ -195,7 +192,18 @@ def check_definitions():
                     print("SAI DÒNG NHÃN", rel, i + 2, label[:60]); bad += 1
                 if not all(k in body for k in ("**Thấy:**", "**Vì:**", "**Làm:**")):
                     print("THIẾU THẤY/VÌ/LÀM", rel, i + 1, line[:60]); bad += 1
+    cases = json.loads(read(AGENT / "Tools~" / "evals.json"))["cases"]
+    for where in uncovered_units(cases):
+        print("THIẾU CA EVAL", where); bad += 1
     return bad
+
+
+def uncovered_units(cases):
+    """Rule, skill không ca nào của `evals.json` chạm. `agent_evals.py selftest` cũng đỏ vì điều này, nhưng cổng commit chỉ
+    chạy lệnh kiểm ở đây: skill mới vào mà không có ca thì selftest ấy đỏ sẵn cho mọi phiên sau."""
+    covered = {r for c in cases for r in c.get("rules", [])}
+    return [f"{folder}/{name}/{file}" for folder, names, file in (("Rules", RULES, "RULE.md"), ("Skills", SKILLS, "SKILL.md"))
+            for name in names if name not in covered]
 
 
 # Phần cụm ba từ của câu Làm đã có ở luật, tra cứu hay tài liệu công cụ. Đo trên đợt dọn 2026-11 (73 khối): ngưỡng 0.3
@@ -266,7 +274,7 @@ def check_sizes():
         bad += 1 if over else 0
         print(f"{size:7d} {'ĐẦU PHIÊN' if first else '         '} {'VƯỢT TRẦN' if over else ''} {rel}")
     print("đọc đầu phiên:", always)
-    return bad + check_section_sizes() + check_knowledge_sizes()
+    return bad + check_section_sizes()
 
 
 def sections(text):
@@ -292,18 +300,6 @@ def check_section_sizes():
             for name, size in sections(read(ref_file(n))):
                 if size > CEIL["section"]:
                     print(f"{size:7d}           VƯỢT TRẦN MỤC {ref_file(n).relative_to(AGENT)} › {name}"); bad += 1
-    return bad
-
-
-def check_knowledge_sizes():
-    """File vai trò trong kho tri thức: vượt trần thì tách thành thư mục `<VaiTrò>/` theo chủ đề."""
-    bad = 0
-    for f in sorted(KNOWLEDGE.rglob("*.md")) if KNOWLEDGE.exists() else []:
-        if f.name in ("README.md", "Questions.md") or f.parent.name == "Description":
-            continue
-        size = text_size(f)
-        if size > CEIL["knowledge"]:
-            print(f"{size:7d}           VƯỢT TRẦN {f.relative_to(HORCRUX).as_posix()} — tách theo chủ đề"); bad += 1
     return bad
 
 
@@ -450,8 +446,7 @@ def check_leaks():
     bad, warn = 0, collections.Counter()
     for f in sorted(HORCRUX.rglob("*")):
         rel = f.relative_to(HORCRUX)
-        if f.suffix not in LEAK_EXT or any(p.startswith(".") or p in ("Library", "__pycache__") for p in rel.parts) \
-                or (KNOWLEDGE / "Projects") in f.parents:
+        if f.suffix not in LEAK_EXT or any(p.startswith(".") or p in ("Library", "__pycache__") for p in rel.parts):
             continue
         for i, line in enumerate(f.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
             hit = next((m.group(0) for p in pats for m in [p.search(line)] if m), None)
@@ -501,11 +496,9 @@ def project_code(project, horcrux):
 
 
 def horcrux_text_files(horcrux):
-    knowledge = horcrux / "GameKnowledge~" / "Projects"
     for f in sorted(horcrux.rglob("*")):
         rel = f.relative_to(horcrux)
-        if f.suffix in LEAK_EXT and not any(p.startswith(".") or p in ("Library", "__pycache__") for p in rel.parts) \
-                and knowledge not in f.parents:
+        if f.suffix in LEAK_EXT and not any(p.startswith(".") or p in ("Library", "__pycache__") for p in rel.parts):
             yield f, rel
 
 
@@ -779,9 +772,12 @@ def selftest():
     fail += coupling
     fail += selftest_registry()
     fail += selftest_memory_and_leaks()
+    every = [{"rules": RULES}, {"rules": SKILLS[1:]}]
+    fail += [("ca eval thiếu không báo đúng skill", got) for got in [uncovered_units(every)] if got != [f"Skills/{SKILLS[0]}/SKILL.md"]]
+    fail += [("ca eval đủ mà vẫn báo", got) for got in [uncovered_units(every + [{"rules": SKILLS[:1]}])] if got]
     for kind, s in fail:
         print(kind, repr(s))
-    n = len(ok) + len(bad) + 4 + len(labels_ok) + len(labels_bad) + 8 + 3 + 5
+    n = len(ok) + len(bad) + 4 + len(labels_ok) + len(labels_bad) + 8 + 3 + 5 + 2
     print(f"selftest: {n} ca · sai {len(fail)}")
     return 1 if fail else 0
 

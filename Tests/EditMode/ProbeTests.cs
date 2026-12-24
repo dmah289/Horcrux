@@ -288,6 +288,45 @@ namespace Horcrux.Tests
         }
 
         [Test]
+        public void WindowProbe_Click_PicksTheOnlyShownButton()
+        {
+            var win = ScriptableObject.CreateInstance<DummyBenchWindow>();
+            try
+            {
+                win.ShowUtility();
+                var clicked = new List<string>();
+                Button Add(string name, string text)
+                {
+                    var button = new Button(() => clicked.Add(name)) { text = text };
+                    win.rootVisualElement.Add(button);
+                    return button;
+                }
+                Add("save", "Save");
+                Add("hidden", "Save old").style.display = DisplayStyle.None;
+                Add("row", "").Add(new Label("Row 1"));
+                Add("off", "Off").SetEnabled(false);
+                Add("a", "Tab A");
+                Add("b", "Tab B");
+                win.rootVisualElement.Add(new Toggle("Pick"));
+                Assert.AreEqual("Save\nRow 1\nOff\nTab A\nTab B\nPick", WindowProbe.Texts(win));
+
+                WindowProbe.Click(win, "Save");
+                WindowProbe.Click(win, "Row");
+
+                Assert.AreEqual("save, row", string.Join(", ", clicked));
+                Assert.Throws<InvalidOperationException>(() => WindowProbe.Click(win, "Tab"));
+                Assert.Throws<InvalidOperationException>(() => WindowProbe.Click(win, "Off"));
+                var missing = Assert.Throws<InvalidOperationException>(() => WindowProbe.Click(win, "None"));
+                StringAssert.Contains("Save | Row 1 | Off | Tab A | Tab B", missing.Message);
+                Assert.AreEqual(2, clicked.Count);
+            }
+            finally
+            {
+                win.Close();
+            }
+        }
+
+        [Test]
         public void WindowShot_PreservesExactSrgbColor()
         {
             var win = ScriptableObject.CreateInstance<DummyColorWindow>();

@@ -75,7 +75,7 @@ số là đại lượng gốc**, không phải đại lượng đã bị núm k
 ## Nghiệm thu
 
 - **Soát diff** — **NT2:** không interface/abstract một implementation cùng assembly, không tham số thiếu caller truyền khác mặc định, không lớp bọc một người gọi (`code-design` › Hình dạng) · **NT3:** mỗi phép tính mới khai được nhịp; ở nhịp mỗi frame (`Update`, `LateUpdate`, `OnGUI`, vòng lặp hot path) không cấp phát (`new` class, LINQ, closure, nối chuỗi, boxing) · **NT4, NT8:** phụ thuộc một chiều dự án → Horcrux, Horcrux không gọi type hay từ vựng dự án (`Agent/Tools~/check_agent.py all`) · **NT5:** grep `GetComponent|Find|AddComponent|Resources\.Load|Bind|Attach` (`editor-first`), mỗi dòng trúng nêu *thời điểm biết được* hoặc chuyển sang Editor.
-- **Ca khó** — dò từng nhóm, giữ nhóm hệ có chạm: *biên dữ liệu* (rỗng, một phần tử, chạm giới hạn, trùng, ngoài dải, thứ tự đảo) · *thời điểm, vòng đời* (frame đầu, object huỷ hay tắt giữa chừng, ngắt giữa tween hay `await`, đổi scene, app vào nền hay bị giết) · *chồng và lặp* (hai sự kiện cùng frame, bấm liên tiếp, gọi lại sau khi xong, tái nhập) · *dữ liệu sống lâu* (cài mới, save cũ, phiên sau, remote chưa về — `data-integrity` › Kịch bản bắt buộc) · *ngẫu nhiên* (nhiều seed, seed biên) · *dài hạn* (rò rỉ sau hàng nghìn vòng) · *nền tảng* (nhánh define khác — `compile-check`). Ca từng làm hỏng hệ này xếp đầu.
+- **Ca khó** — dò từng nhóm, giữ nhóm hệ có chạm: *biên dữ liệu* (rỗng, một phần tử, chạm giới hạn, trùng, ngoài dải, thứ tự đảo) · *thời điểm, vòng đời* (frame đầu, object huỷ hay tắt giữa chừng, ngắt giữa tween hay `await`, đổi scene, app vào nền hay bị giết) · *chồng và lặp* (hai sự kiện cùng frame, bấm liên tiếp, gọi lại sau khi xong, tái nhập) · *dữ liệu sống lâu* (cài mới, save cũ, phiên sau, remote chưa về — `data-integrity` › Kịch bản bắt buộc) · *ngẫu nhiên* (nhiều seed, seed biên) · *dài hạn* (rò rỉ sau hàng nghìn vòng) · *nền tảng* (nhánh define khác — `compile-check`) · *đường chung* (thêm một dạng, một nguồn dữ liệu vào chỗ dựng cho dạng cũ: mỗi nơi in, nhập, lọc, gộp, đọc kho từng chỉ gặp dạng cũ). Ca từng làm hỏng hệ này xếp đầu.
 - **Đối chứng:** mỗi bước của thuật toán có ít nhất một case đỏ khi bỏ bước đó, chạy đối chứng một lần; case đỏ oan dạy người đọc bỏ qua màu đỏ. Lỗi chập chờn thì đối chứng với bản chưa sửa trên cùng máy, nhiều lượt, báo tỉ lệ hỏng. **Đợt sửa:** mỗi bản sửa có ca đỏ trên code chưa sửa, chứng minh từng hàm một (`docs/Editor/MutateCheck.md` › `revert`); trả cả đợt cùng lúc thì một lỗi chữ ký che các hàm không ca nào bắt. **Ca từ chối một input** đổi đúng một trường của fixture, giữ nguyên phần còn lại để fixture lớn thêm không làm đột biến sống sót. **Đầu vào chọn ở chỗ bản sai ra khác**, không theo số tròn dễ trùng kết quả (vd `23.4 / 1.8` thay vì `300 / 1.2`). **Đột biến sống sót** là phép kiểm thiếu: trước khi dựng ca hỏi *bỏ bước này, input sai nào lọt?* Không input nào lọt là bước thừa — bỏ cả bước lẫn ca của nó.
 - **Tất định:** phép kiểm không dựa vào giờ thật, frame thật, random không seed, state sót từ lượt trước, thứ tự chạy.
 - **Số đo:** mắt developer trái số đo thì nghi chỗ đo trước.
@@ -227,6 +227,21 @@ chạy trơn, chỉ một lỗi công cụ, lượt quét vẫn ra một bài h�
 > `rm -rf` đúng danh sách qua được khi developer chọn xoá hẳn. Bị chặn lần đầu thì dừng, không thử biến thể: đưa
 > developer lệnh tự chạy (lấy lại được) hoặc hỏi xoá hẳn.
 
+> **Nền tảng** — chế độ auto của Claude Code trả "gave no verdict … without its leading cd" khi các lệnh shell gọi trong
+> cùng một lượt `cd` tới thư mục khác nhau (đo 2026-12, hai phiên): lệnh đầu dời shell, lệnh sau chưa được xét. Không
+> phải từ chối: gửi lại đúng lệnh đó một lần, một mình. Tránh bằng cách để cả lượt đứng một thư mục, repo khác thì
+> `git -C <repo>` và đường dẫn đầy đủ.
+
+## Lệnh chạy nền
+
+> **Nền tảng** — lệnh chạy nền sống theo tiến trình của phiên (app desktop Claude Code, đo 2026-12 bằng
+> `Agent/Tools~/context_audit.py background`: 6 trên 34 lệnh nền không có kết quả, 4 `killed`, 2 `stopped`): lượt kết
+> thúc mà phiên bị đóng thì lệnh nền và tiến trình chờ nó bị dừng, lượt sau mới báo `stopped`; bị dừng là chưa có kết
+> quả, chạy lại. Không kết lượt để chờ lệnh nền mà bước kế cần: chia việc thành phần dưới trần thời gian
+> một lệnh, chạy trong lượt, các phần song song bằng `&` rồi `wait` trong cùng một lệnh. Tiến trình con `&` của một
+> lệnh chạy nền chết cùng lệnh đó, để lại log rỗng: mỗi việc dài một lệnh chạy nền riêng (`run_in_background` /
+> `WaitMsBeforeAsync`).
+
 ## Shell trên Windows
 
 > **Nền tảng** — heredoc dài (vài chục dòng qua `<<'EOF'`) có lúc dừng với `unexpected EOF while looking for matching` quote và không ghi gì. Script, văn bản dài ghi bằng công cụ ghi file rồi chạy, hoặc sửa bằng công cụ sửa file. Thay chữ ở nhiều chỗ, nhiều file thì ghi spec JSON rồi chạy `text_edit.py` (`docs/Editor/TextEdit.md`), không viết script Python thay chuỗi tay: `Path.write_text` trên Windows đổi mọi LF thành CRLF; hook trước lệnh shell chặn lần đầu.
@@ -240,8 +255,7 @@ chạy trơn, chỉ một lỗi công cụ, lượt quét vẫn ra một bài h�
 > `b'\r\n'`) hoặc cảnh báo `CRLF will be replaced` của `git diff`; số 0 từ lệnh shell không chứng minh file là LF.
 
 > **Nền tảng** — mã thoát của một pipeline là của lệnh cuối: `<check> | tail -1 && git commit` vẫn commit khi check đỏ (đã đo
-> 2026-11). Check chạy riêng, đọc dòng kết quả, rồi commit ở lệnh khác. Tiến trình con `&` trong một lệnh chạy nền chết cùng
-> lệnh đó, để lại log rỗng: mỗi việc dài một lệnh chạy nền riêng (`run_in_background` / `WaitMsBeforeAsync`).
+> 2026-11). Check chạy riêng, đọc dòng kết quả, rồi commit ở lệnh khác.
 
 > **Nền tảng** — Windows PowerShell 5.1 (shell mặc định của Antigravity Windows): không hỗ trợ `&&`/`||` (dùng `;` và kiểm
 > `$LASTEXITCODE`), `bash` thường không có trên PATH và Git Bash (MSYS2) crash `0xC0000022` trong Windows sandbox → chạy
@@ -257,10 +271,15 @@ chạy trơn, chỉ một lỗi công cụ, lượt quét vẫn ra một bài h�
 > thừa hưởng stdin của vòng; lệnh nào đọc stdin (CLI, `ssh`, `ffmpeg`) nuốt các dòng còn lại, vòng chỉ chạy lượt đầu mà
 > không báo gì. Lệnh ngoài trong vòng đọc dòng nhận `< /dev/null`; đo bằng số lượt thật chạy, không bằng mã thoát.
 
+> **Nền tảng** — `grep -r` đọc cả thứ git bỏ qua: model, môi trường ảo, cache. Đo 2026-12 trên một thư mục công cụ có 142
+> file theo dõi nhưng 20.934 file, 16,6 GB trên đĩa: `grep -r` quá 120 s, `git grep` 0,1–0,2 s (lượt đầu của phiên
+> tới 41 s). Tìm trong repo dùng `git grep -n <mẫu> -- <thư mục>`; file chưa add thì thêm `--untracked`.
+
 ## Selftest và script công cụ
 
 - **Bịt đường gọi dịch vụ ngoài trong selftest và đối chứng:** selftest chạy CLI có gọi model hay dịch vụ ngoài thì bịt `PATH` của tiến trình con (chỉ giữ thư mục Python, thêm `git` khi cần) và tự đỏ nếu vẫn thấy provider — tránh lượt đối chứng xoá nhầm cổng chặn rồi gọi dịch vụ thật tốn hạn mức. Bịt theo từng lệnh, không `export` làm mất lệnh shell sau.
 - **Cây tạm dùng chung cho selftest trên Windows:** chép cả trăm file mỗi ca bị quét chống virus ở lần mở đầu; dùng chung một bản chép trọn cây (trừ cache, model — không duy trì danh sách thư mục viết tay dễ lệch khi thêm import), mỗi ca chỉ sửa rồi khôi phục đúng file chạm (đối chứng bỏ bước khôi phục phải đỏ).
 - **Ghi nguyên tử trên Windows:** `os.replace(tạm, đích)` ném `PermissionError` khi tiến trình khác (như Editor) đang mở đọc `đích` không kèm `FILE_SHARE_DELETE` — bọc vòng thử lại ngắn (vài chục lần × 50 ms), hết lượt thì xoá file tạm và ném lỗi.
-- **Khoá liên tiến trình:** dùng khoá của hệ điều hành trên file cố định (`msvcrt.locking` khoá 1 byte ở offset xa như `1 << 30` trên Windows để không chặn đọc file; `fcntl.flock` trên POSIX), không dùng file PID (`os.kill(pid, 0)` trên Windows gửi `CTRL_C_EVENT` thay vì thăm dò). Trong test Python, giữ tham chiếu biến tới context manager (`with` hoặc gán biến sống suốt tiến trình) để GC không đóng generator nhả khoá sớm.
+- **Ghi nối từ nhiều luồng, tiến trình trên Windows đè mất dòng của nhau** (`open(…, "a")`; đo 2026-12: 4 tiến trình × 300 dòng còn 970/1200, một selftest đỏ chập chờn 8% số lượt vì nó): số dòng phải đúng thì mỗi lượt ghi một file riêng rồi gom, hoặc giữ khoá liên tiến trình quanh lần ghi.
+- **Khoá liên tiến trình:** dùng khoá của hệ điều hành trên file cố định (`msvcrt.locking` khoá 1 byte ở offset xa như `1 << 30` trên Windows để không chặn đọc file; `fcntl.flock` trên POSIX), không dùng file PID (`os.kill(pid, 0)` trên Windows gửi `CTRL_C_EVENT` thay vì thăm dò). Trong test Python, giữ tham chiếu biến tới context manager (`with` hoặc gán biến sống suốt tiến trình) để GC không đóng generator nhả khoá sớm. Trên Windows, `shutil.rmtree` thư mục chứa file khoá phải chạy sau khi thoát `with` đóng handle (POSIX cho xoá file đang mở, Windows báo `PermissionError`); trong test trên `.venv` (launcher stub sinh tiến trình cháu giữ khoá), `p.kill(); p.wait()` có thể trả về trước khi tiến trình cháu nhả `msvcrt.locking` — kiểm tranh chấp khoá bằng `with` cùng tiến trình, còn khi buộc kiểm tiến trình con thì chờ đóng pipe (`p.stdout.read()`) sau `wait()`.
 - **Xoá hàm cấp module trong Python:** grep `<module>.<hàm>` và `from <module> import` trên cả cây rồi chạy trọn bộ selftest của repo, không chỉ bộ con của file vừa sửa.

@@ -210,8 +210,8 @@ started=0
 for i in $(seq 1 10); do
   out=$(evalfile "$WORK/run.cs")
   echo "$out" | grep -q "\"$TOKEN\"" && { started=1; break; }
-  # Lỗi compile thử lại không bao giờ qua: dừng ngay, in đủ lỗi.
-  echo "$out" | grep -q 'Compilation Failed' && { echo "$out"; break; }
+  # Lỗi compile, lệnh không có thì thử lại không bao giờ qua: dừng ngay, in đủ lỗi.
+  echo "$out" | grep -qE 'Compilation Failed|REMOTE_COMMAND_NOT_FOUND' && { echo "$out"; break; }
   echo "retry eval: $(echo "$out" | head -c 200)"; sleep 3; waitready
 done
 if [ $started -eq 1 ]; then

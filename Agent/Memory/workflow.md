@@ -45,7 +45,11 @@
 **Thấy:** giao mở 10–15 bài có ảnh trên diễn đàn chạy ~75 phút (>24 bước, 39 lỗi đọc file tạm) tới khi phải nhắn dừng sớm. **Vì:** mở từng trang tuần tự nặng hơn nhiều so với liệt kê metadata trước rồi chỉ kiểm các mục đã lọc.
 **Làm:** có API/JSON metadata công khai thì liệt kê bằng script trước, chỉ mở trình duyệt kiểm trang cần xem trực tiếp; buộc duyệt trình duyệt thì giới hạn lô nhỏ (5–8 mục) kèm điều kiện dừng.
 
-### Lệnh shell bị báo "no verdict … without its leading cd", kéo theo các lệnh gửi cùng lượt
-`2026-12` · vấp 1 · đã đo · đúng với Claude Code chế độ auto, công cụ Bash
-**Thấy:** nhiều lệnh `cd <thư mục> && …` gửi song song trong một lượt bị từ chối dù chỉ đọc, lệnh cạnh chúng bị từ chối theo; gặp ở 6 phiên của một dự án. **Vì:** `cd` của lệnh trước còn lại cho lệnh sau, còn bộ duyệt xét lệnh đã bỏ `cd` đầu nên không khớp nơi lệnh thật sự chạy.
-**Làm:** không `cd` trong lệnh: đứng ở gốc dự án, dùng đường dẫn từ gốc hay tuyệt đối, `git -C <repo>`. Buộc đổi thư mục thì lệnh đó đi một mình một lượt.
+### File ở scratchpad bỗng rỗng khi có subagent chạy
+`2026-12` · vấp 1 · đã đo · đúng với Claude Code
+**Thấy:** `need.txt` của agent chính mất nội dung; transcript subagent có `: > need.txt`. **Vì:** subagent dùng chung scratchpad.
+**Làm:** brief giao mỗi subagent một thư mục con riêng.
+
+### Ca đột biến đỏ vì selftest ném lỗi
+`2026-12` · vấp 1 · đã đo
+**Thấy:** bỏ một bước canh, selftest chết ở `ran[0]` (`IndexError`), sáu phép kiểm sau không chạy; đổi thành `ran[:1] == […]` thì cùng ca đỏ 7 phép kiểm. **Vì:** bước bị bỏ làm rỗng danh sách mà biểu thức kiểm lấy theo chỉ số. **Làm:** phép kiểm so lát cắt hay `any(…)`; ca đột biến báo tên lỗi thay cho số phép kiểm đỏ thì sửa phép kiểm.

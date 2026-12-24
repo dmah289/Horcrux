@@ -134,6 +134,7 @@ Bốn bất biến chuyên biệt, cùng gốc "một trạng thái = một cử
 - **Hai bản buộc khớp — thêm:** định danh số chia sẻ với asset là `enum` tường minh từ `= 1` · phía nhận chuỗi định danh trỏ
   symbol phía phát · vật kề nhau ở world và canvas neo cùng mép, cùng luật co giãn (`demo-compare` › tra cứu › Tỉ lệ màn) · kênh phản
   hồi nghe event riêng sẽ bắn cả ca đã chặn · consumer tự giữ bản cũ của giá trị là bản sao thứ hai.
+- **Cửa xoá đối xứng với cửa sinh:** khi cơ chế tự sinh bản ghi phụ ngoài danh sách con chính, cửa xoá cha gom và khoá chung cả bản ghi phụ để tránh mồ côi; cửa xoá lẻ chỉ xoá bản ghi đã đóng không còn cha sống để không lệch trạng thái cha.
 
 ## Sự kiện và bộ đếm
 

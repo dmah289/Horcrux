@@ -1,15 +1,18 @@
 """Đối chứng cho phép kiểm: bỏ từng bước của code trên bản sao, chạy lệnh kiểm, mong đỏ.
 
   python mutate_check.py run --root <thư mục> --cases <cases.json> [--timeout <giây>] [--sealed [--allow <tên>]...]
-                            -- <lệnh kiểm>...
+                            [--show <regex>] [--workers <n>] -- <lệnh kiểm>...
       Chạy lệnh trên một bản sao nguyên vẹn của <thư mục> (phải xanh), rồi mỗi ca trên một bản sao mới: thay đúng một
       đoạn `old` bằng `new` trong `file`, chạy lại lệnh. {root} trong lệnh = bản sao, {python} = Python đang chạy tool;
       lệnh chạy với thư mục hiện tại là bản sao. Thoát 0: mọi ca đỏ · 1: có ca xanh · 2: dữ liệu ca
       hỏng hoặc bản nguyên vẹn đã đỏ.
       --sealed: lệnh chạy với PATH chỉ thư mục Python (cộng thư mục của từng chương trình --allow) và proxy HTTP(S)
       trỏ vào cổng chết, để bản đột biến bỏ mất chốt chặn không gọi được dịch vụ ngoài trên máy.
+      Cột lý do: dòng cuối của stdout, kèm dòng cuối của stderr khi có. --show: thay bằng các dòng output khớp regex
+      (dòng báo lỗi của phép kiểm). --workers: số ca chạy cùng lúc, mỗi ca vẫn một bản sao riêng, thứ tự in không đổi.
   python mutate_check.py revert --root <repo> [--base HEAD] [--file <f>]... [--only <tên>]... [--emit <cases.json>]
-                               [--timeout] [--sealed [--allow <tên>]...] -- <lệnh kiểm>...
+                               [--timeout] [--sealed [--allow <tên>]...] [--show <regex>] [--workers <n>]
+                               -- <lệnh kiểm>...
       Phép kiểm đỏ-trước của một đợt sửa: mỗi hàm Python đã đổi so với --base thành một ca trả hàm đó về bản cũ;
       lệnh kiểm phải đỏ ở mọi ca. Ca xanh: bản sửa chưa có ca kiểm nào bắt, hoặc hàm chỉ đổi cách viết.
   python mutate_check.py selftest
@@ -21,14 +24,17 @@ import ast
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 CASE_KEYS = ('name', 'file', 'old', 'new')
 COPY_IGNORE = shutil.ignore_patterns('.git', '__pycache__', '*.meta')
 DEAD_PROXY = 'http://127.0.0.1:9'  # cổng discard: kết nối bị từ chối ngay, không chờ hết giờ
+SHOW_LIMIT = 5  # số dòng khớp --show in cho một ca; phần còn lại thành số đếm, để ca đỏ cả loạt không tràn báo cáo
 
 
 def sealed_env(allow=()):
@@ -99,8 +105,27 @@ def write_text(path, text):
         handle.write(text)
 
 
-def run_command(command, copy_root, timeout, env=None):
-    """Trả (đỏ?, dòng cuối của output); quá giờ tính là đỏ, có ghi rõ. Có `env` thì chương trình đầu của lệnh cũng
+def reason_of(stdout, stderr, returncode, show=None):
+    """Lý do của một lượt chạy. Mặc định: dòng cuối của stdout, kèm dòng cuối của stderr khi có. Hai luồng đọc riêng:
+    phép kiểm báo lỗi ở stdout còn chương trình nó gọi ghi cảnh báo ra stderr, nối hai luồng rồi lấy một dòng cuối thì
+    mọi ca mang cùng dòng cảnh báo đó; exception không ai bắt thì chỉ có ở stderr. `show` (regex đã compile): các dòng
+    khớp, stdout trước."""
+    out, err = stdout.strip().splitlines(), stderr.strip().splitlines()
+    parts = [out[-1].strip()] if out else []
+    if err:
+        parts.append(('stderr: ' if out else '') + err[-1].strip())
+    last = ' · '.join(parts) or f'mã thoát {returncode}'
+    if show is None:
+        return last
+    hits = [line.strip() for line in out + err if show.search(line)]
+    if not hits:
+        return f'không dòng nào khớp --show · {last}'
+    more = len(hits) - SHOW_LIMIT
+    return ' ¦ '.join(hits[:SHOW_LIMIT]) + (f' ¦ (+{more} dòng khớp)' if more > 0 else '')
+
+
+def run_command(command, copy_root, timeout, env=None, show=None):
+    """Trả (đỏ?, lý do theo `reason_of`); quá giờ tính là đỏ, có ghi rõ. Có `env` thì chương trình đầu của lệnh cũng
     tìm trên PATH của nó: Windows tìm chương trình theo PATH của tiến trình cha, không theo `env`."""
     argv = [part.replace('{root}', copy_root).replace('{python}', sys.executable) for part in command]
     if env is not None:
@@ -113,12 +138,12 @@ def run_command(command, copy_root, timeout, env=None):
                                 errors='replace', timeout=timeout, env=env)
     except subprocess.TimeoutExpired:
         return True, f'quá giờ {timeout} s'
-    lines = (result.stdout + result.stderr).strip().splitlines()
-    return result.returncode != 0, lines[-1].strip() if lines else f'mã thoát {result.returncode}'
+    return result.returncode != 0, reason_of(result.stdout, result.stderr, result.returncode, show)
 
 
-def run_cases(root, cases, command, timeout, env=None):
-    """Trả (mã thoát, các dòng báo cáo); không bao giờ sửa thư mục gốc. `env`: môi trường của lệnh kiểm (`sealed_env`)."""
+def run_cases(root, cases, command, timeout, env=None, show=None, workers=1):
+    """Trả (mã thoát, các dòng báo cáo); không bao giờ sửa thư mục gốc. `env`: môi trường của lệnh kiểm (`sealed_env`).
+    `workers` ca chạy cùng lúc, mỗi ca trên bản sao riêng; báo cáo theo thứ tự ca, không theo thứ tự xong."""
     errors = case_errors(root, cases)
     if errors:
         return 2, [f'LỖI | {error}' for error in errors]
@@ -130,17 +155,24 @@ def run_cases(root, cases, command, timeout, env=None):
             return copy_root
 
         try:
-            red, last = run_command(command, fresh_copy('intact'), timeout, env)
+            red, last = run_command(command, fresh_copy('intact'), timeout, env, show)
         except OSError as error:
             return 2, [f'LỖI | không chạy được lệnh kiểm: {error}']
         if red:
             return 2, [f'NGUYÊN VẸN ĐÃ ĐỎ | {last}']
-        report, green = [], 0
-        for number, case in enumerate(cases, 1):
+
+        def run_case(number):
+            case = cases[number - 1]
             copy_root = fresh_copy(f'case{number}')
             path = os.path.join(copy_root, case['file'])
             write_text(path, read_text(path).replace(case['old'], case['new'], 1))
-            red, last = run_command(command, copy_root, timeout, env)
+            return run_command(command, copy_root, timeout, env, show)
+
+        # luồng chỉ chờ tiến trình con của lệnh kiểm; map trả kết quả theo thứ tự ca
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            results = list(pool.map(run_case, range(1, len(cases) + 1)))
+        report, green = [], 0
+        for case, (red, last) in zip(cases, results):
             green += not red
             report.append(f'{"ĐỎ" if red else "XANH (ca này không bắt được bước bị bỏ)"} | {case["name"]} | {last}')
         report.append(f'đỏ {len(cases) - green}/{len(cases)}')
@@ -224,22 +256,29 @@ def pick_cases(cases, only):
 
 
 def command_and_env(args):
-    """Trả (lệnh, env, lỗi) chung cho run và revert."""
+    """Trả (lệnh, tham số còn lại của `run_cases`, lỗi) chung cho run và revert."""
     command = args.command[1:] if args.command[:1] == ['--'] else args.command
     if not command:
         return None, None, 'thiếu lệnh kiểm sau --'
     if args.allow and not args.sealed:
         return None, None, '--allow chỉ đi cùng --sealed'
-    env = None
+    if args.workers < 1:
+        return None, None, '--workers phải từ 1'
+    options = {'timeout': args.timeout, 'env': None, 'show': None, 'workers': args.workers}
+    if args.show:
+        try:
+            options['show'] = re.compile(args.show)
+        except re.error as error:
+            return None, None, f'--show không phải regex: {error}'
     if args.sealed:
-        env, error = sealed_env(args.allow)
+        options['env'], error = sealed_env(args.allow)
         if error:
             return None, None, error
-    return command, env, None
+    return command, options, None
 
 
 def cmd_run(args):
-    command, env, error = command_and_env(args)
+    command, options, error = command_and_env(args)
     if error:
         print(f'LỖI | {error}')
         return 2
@@ -254,7 +293,7 @@ def cmd_run(args):
     if error:
         print(f'LỖI | {error}')
         return 2
-    code, report = run_cases(os.path.abspath(args.root), cases, command, args.timeout, env)
+    code, report = run_cases(os.path.abspath(args.root), cases, command, **options)
     print('\n'.join(report))
     return code
 
@@ -278,11 +317,11 @@ def cmd_revert(args):
     if not cases:
         print(f'LỖI | không hàm nào đổi so với {args.base}')
         return 2
-    command, env, error = command_and_env(args)
+    command, options, error = command_and_env(args)
     if error:
         print(f'LỖI | {error}')
         return 2
-    code, report = run_cases(root, cases, command, args.timeout, env)
+    code, report = run_cases(root, cases, command, **options)
     print('\n'.join(report))
     return code
 
@@ -427,6 +466,108 @@ def selftest_revert(check):
         check('CLI revert base không có → thoát 2, báo lỗi git', ran.returncode == 2 and 'git diff' in ran.stdout)
 
 
+# phép kiểm báo lỗi ở stdout, còn chương trình nó gọi ghi cùng một dòng ra stderr ở mọi lượt, cả lượt xanh
+NOISY = '''import sys
+A = 1
+B = 1
+print('✓ khởi động')
+if A != 1:
+    print('✗ bước A')
+if B != 1:
+    print('✗ bước B')
+print('tổng kết')
+sys.stderr.write('cảnh báo chung\\n')
+sys.exit(0 if A == 1 and B == 1 else 1)
+'''
+
+# hai ca chỉ đỏ khi chạy cùng lúc: mỗi ca đặt một dấu ở thư mục chung rồi chờ dấu của ca kia; ca A xong sau ca B
+MEET = '''import os, sys, time
+A = 0
+B = 0
+shared, wait = sys.argv[1], float(sys.argv[2])
+name = ('A' if A else '') + ('B' if B else '')
+if not name:
+    sys.exit(0)
+mine = os.path.join(shared, name)
+open(mine, 'w').close()
+deadline = time.monotonic() + wait
+while len(os.listdir(shared)) < 2 and time.monotonic() < deadline:
+    time.sleep(0.05)
+if len(os.listdir(shared)) < 2:
+    os.remove(mine)
+    print('không gặp')
+    sys.exit(0)
+if A:
+    time.sleep(0.5)
+print('gặp ' + name)
+sys.exit(1)
+'''
+
+
+def selftest_report(check):
+    """Cột lý do (hai luồng đọc riêng, --show) và --workers (chạy cùng lúc thật, thứ tự in theo ca, bản sao riêng)."""
+    check('lý do: chỉ stdout → dòng cuối stdout', reason_of('a\nb\n', '', 1) == 'b')
+    check('lý do: chỉ stderr → dòng cuối stderr', reason_of('', 'x\ny\n', 1) == 'y')
+    check('lý do: cả hai → dòng cuối stdout rồi dòng cuối stderr có nhãn', reason_of('a\n', 'x\ny\n', 1) == 'a · stderr: y')
+    check('lý do: không output → mã thoát', reason_of('', ' \n', 3) == 'mã thoát 3')
+    mark = re.compile('^✗')
+    check('--show: các dòng khớp ở cả hai luồng, stdout trước', reason_of('✗ a\nb\n', '✗ c\n', 1, mark) == '✗ a ¦ ✗ c')
+    many = ''.join(f'✗ {n}\n' for n in range(SHOW_LIMIT + 2))
+    check('--show: quá trần thì đếm phần còn lại',
+          reason_of(many, '', 1, mark) == ' ¦ '.join(f'✗ {n}' for n in range(SHOW_LIMIT)) + ' ¦ (+2 dòng khớp)')
+    check('--show: không dòng nào khớp thì nói rõ, kèm lý do mặc định',
+          reason_of('a\n', '', 1, mark) == 'không dòng nào khớp --show · a')
+    with tempfile.TemporaryDirectory() as temp:
+        root = os.path.join(temp, 'src')
+        os.makedirs(root)
+        write_text(os.path.join(root, 'noisy.py'), NOISY)
+        write_text(os.path.join(root, 'meet.py'), MEET)
+
+        def case(name, old, new, file):
+            return {'name': name, 'file': file, 'old': old, 'new': new}
+
+        def reasons(report):
+            return [line.split(' | ', 2)[2] for line in report[:-1]]
+
+        noisy = [case('bỏ A', 'A = 1', 'A = 2', 'noisy.py'), case('bỏ B', 'B = 1', 'B = 2', 'noisy.py')]
+        command = ['{python}', '-X', 'utf8', '-I', '{root}/noisy.py']
+        code, report = run_cases(root, noisy, command, 30)
+        check('phép kiểm ghi stderr: lý do vẫn mang dòng cuối stdout',
+              code == 0 and reasons(report) == ['tổng kết · stderr: cảnh báo chung'] * 2)
+        code, report = run_cases(root, noisy, command, 30, show=mark)
+        check('--show: mỗi ca mang dòng báo lỗi của riêng nó', code == 0 and reasons(report) == ['✗ bước A', '✗ bước B'])
+
+        meet = [case('ca A', 'A = 0', 'A = 1', 'meet.py'), case('ca B', 'B = 0', 'B = 1', 'meet.py')]
+
+        def meet_run(folder, wait, workers):
+            shared = os.path.join(temp, folder)
+            os.makedirs(shared)
+            return run_cases(root, meet, ['{python}', '-X', 'utf8', '-I', '{root}/meet.py', shared, str(wait)], 60,
+                             workers=workers)
+        code, report = meet_run('seq', 1, 1)
+        check('đối chứng: --workers 1 thì hai ca không chạy cùng lúc', code == 1 and reasons(report) == ['không gặp'] * 2)
+        code, report = meet_run('par', 20, 2)
+        check('--workers 2: hai ca chạy cùng lúc, mỗi ca một bản sao, in theo thứ tự ca dù ca sau xong trước',
+              code == 0 and report == ['ĐỎ | ca A | gặp A', 'ĐỎ | ca B | gặp B', 'đỏ 2/2'])
+
+        def cli(cases, flags, command):
+            cases_path = os.path.join(temp, 'cases.json')
+            with open(cases_path, 'w', encoding='utf-8') as handle:
+                json.dump(cases, handle, ensure_ascii=False)
+            return subprocess.run([sys.executable, '-X', 'utf8', '-I', os.path.abspath(__file__), 'run', '--root', root,
+                                   '--cases', cases_path, *flags, '--', *command],
+                                  capture_output=True, text=True, encoding='utf-8')
+        ran = cli(noisy, ['--show', '^✗'], command)
+        check('CLI --show tới run_cases',
+              ran.returncode == 0 and ran.stdout.splitlines() == ['ĐỎ | bỏ A | ✗ bước A', 'ĐỎ | bỏ B | ✗ bước B', 'đỏ 2/2'])
+        shared = os.path.join(temp, 'cli')
+        os.makedirs(shared)
+        ran = cli(meet, ['--workers', '2'], ['{python}', '-X', 'utf8', '-I', '{root}/meet.py', shared, '20'])
+        check('CLI --workers tới run_cases', ran.returncode == 0 and ran.stdout.strip().endswith('đỏ 2/2'))
+        check('CLI --show không phải regex → thoát 2', cli(noisy, ['--show', '['], command).returncode == 2)
+        check('CLI --workers 0 → thoát 2', cli(noisy, ['--workers', '0'], command).returncode == 2)
+
+
 def tree_digest(root):
     digest = hashlib.sha256()
     for folder, dirs, files in sorted(os.walk(root)):
@@ -556,6 +697,7 @@ def cmd_selftest(_):
         ran = cli('--allow', 'git', '--cases', cases_path, '--', *command)
         check('CLI --allow thiếu --sealed → thoát 2', ran.returncode == 2)
 
+    selftest_report(check)
     if shutil.which('git'):
         selftest_revert(check)
     else:
@@ -585,6 +727,11 @@ def main():
                          help='PATH chỉ thư mục Python, proxy HTTP(S) chết: lệnh kiểm không gọi được dịch vụ ngoài')
         sub.add_argument('--allow', action='append', default=[], metavar='TÊN',
                          help='với --sealed: thêm thư mục của chương trình này vào PATH (vd git); lặp được')
+        sub.add_argument('--show', metavar='REGEX',
+                         help='cột lý do là các dòng output của lệnh kiểm khớp mẫu này (vd dòng báo lỗi "^HỎNG"), '
+                              'thay cho dòng cuối')
+        sub.add_argument('--workers', type=int, default=1, metavar='N',
+                         help='số ca chạy cùng lúc, mặc định 1; lệnh kiểm phải chạy song song được với chính nó')
         sub.add_argument('command', nargs=argparse.REMAINDER, help='-- rồi lệnh kiểm; {root}, {python} được thay')
     run.set_defaults(handler=cmd_run)
     revert.set_defaults(handler=cmd_revert)

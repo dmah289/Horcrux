@@ -1,5 +1,10 @@
 # lessons — kinh nghiệm
 
+### Selftest của hook xanh ở lần chạy đầu, đỏ từ lần chạy hai
+`2026-12` · vấp 1 · đã đo · đúng với selftest gọi thẳng hàm hook từ một phiên agent đang chạy
+**Thấy:** ca mới của bộ đếm theo phiên xanh lần đầu, lần hai báo "đã compact 4 lần"; file đếm của ca nằm trong thư mục trạng thái của dự án thật, cạnh file của các phiên thật. **Vì:** hook tìm dự án qua biến môi trường harness đặt cho phiên (`CLAUDE_PROJECT_DIR`), thắng `cwd` tạm trong payload; ca không trỏ biến đó về dự án tạm.
+**Làm:** ca selftest cho hook có ghi trạng thái thì đặt biến đó về dự án tạm rồi trả lại, và kiểm file trạng thái nằm dưới dự án tạm; chạy selftest hai lần liền trước khi coi là xanh.
+
 ### Agent nhận việc thuộc một rule thì bỏ qua memory nền đầu phiên
 `2026-11` · vấp 1 · đã đo · đúng với file hướng dẫn agent của dự án (`CLAUDE.md`) có câu trỏ thẳng tới rule của một loại việc
 **Thấy:** eval "ghi bài học" đỏ hai lượt: agent đọc `horcrux.md` rồi nhảy sang rule của việc đó, chỉ grep memory nền thay vì đọc trọn; bản trước, khi câu đó trỏ vào `horcrux.md`, thì xanh. **Vì:** câu "làm việc X theo file Y" trong file hướng dẫn được đọc như lối tắt bỏ qua luật đọc.
