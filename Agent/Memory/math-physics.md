@@ -24,3 +24,8 @@
 `2026-12` · vấp 1 · đã đo · đúng với tham số nằm trong hằng của job Burst hay nhánh logic, chưa phải config
 **Thấy:** công cụ dò sửa hằng, compile, vào lại Play cho từng biến thể; hai lượt không gỡ được một lời chê. Lượt sau đưa tạm các hằng và nhánh nghi ngờ thành field, chạy cả loạt biến thể trong một lượt Play thì tách được bước gây lỗi, và thấy biến thể tốt ở một số lại hỏng số khác. **Vì:** giá mỗi phép thử cao thì chỉ thử vài điểm đơn lẻ, không thấy tác động của từng núm.
 **Làm:** field tạm chỉ là đồ thí nghiệm, không phải config: compile một lần, quét, in mọi số canh cạnh nhau. Chốt thì dựng bản cuối từ git với đúng phần được chọn (gỡ tay dễ sót núm thừa), rồi đo lại chính bản cuối, vì số của bản có field tạm không phải bằng chứng cho nó.
+
+### Mở đáy dưới đống sâu thì giữa đống đội lên thành bướu, hai bên chảy vào bên dưới
+`2026-12` · vấp 1 · đã đo · đúng với mô phỏng hạt hay vật rắn cho vật nằm dưới nhường ít hơn vật nằm trên
+**Thấy:** developer chê lõi đống "nặng nề". Đo tốc độ đi thật của nửa giữa so với hai bên khi mở đáy: giữa 0,76, hai bên 1,30, đỉnh cao lên; các vòng trước chỉ đo khe nhỏ vừa bị chê nên sót. Dò ma sát, trọng lực, số vòng giải, số lượt tách: không số nào gỡ được bướu mà giữ được độ lún và chi phí. **Vì:** luật "vật dưới nhường ít" giả định vật dưới đang được đỡ; vật dưới đang rơi thì luật ấy giữ vật trên lại, cả khối nhận động lượng hướng lên.
+**Làm:** luật mượn giả định "có thứ đỡ" thì tắt dần khi vật dưới tự rơi, trừ lúc đang bị va mạnh; tắt cả lúc va thì đống lún (0,9) và không bao giờ ngủ khi đổ mọi khối cùng lúc, dù đổ ít khối vẫn đẹp. Đo mọi nơi vật thoát ra và cả tải lớn nhất, không chỉ chỗ vừa bị chê.
