@@ -31,3 +31,8 @@ cùng tỉ số trong Editor (`demo-compare` › tra cứu › Demo là video); 
 `2026-10` · vấp 1 · đã đo
 **Thấy:** tính bố cục theo `Handles.GetMainGameViewSize()` ra số của cửa sổ Game view. **Vì:** ở Free Aspect hàm trả cỡ cửa sổ đang mở, không phải độ phân giải máy đang giả lập.
 **Làm:** đặt Game view về cỡ máy cần đo trước khi đọc, hoặc đo trong Simulator; đọc cỡ hiện tại trước khi tin số (`demo-compare` › tra cứu › Game view và Simulator).
+
+### Số lệch với ảnh gốc rất nhỏ mà mắt vẫn thấy một vòng mờ trên dải màu
+`2026-12` · vấp 1 · đã đo · đúng với gradient vẽ bằng công thức (shader, code) thay cho ảnh nền mềm
+**Thấy:** vầng sáng có lõi phẳng rồi giảm đều ra mép lệch ảnh gốc trung bình 2.18 trên 255, gần bằng bản làm trơn (2.10), nhưng nhìn thấy một vòng mờ quanh lõi. **Vì:** mắt bắt chỗ độ dốc màu gãy, không bắt sai màu nhỏ trải đều; mean, p95, max không đo độ gãy.
+**Làm:** cho dải chuyển bắt đầu và kết thúc với độ dốc 0 (smoothstep). Nghiệm thu gradient so thêm độ gãy: hiệu bậc hai lớn nhất của màu dọc một tia qua tâm, cùng bước trên hai ảnh — bản có vòng 1.77, bản làm trơn và ảnh gốc 1.0 — rồi nhìn ảnh ghép. Nền phủ kín màn: `DemoCompare.FitCoverGlow` luôn làm trơn (`docs/Editor/UIReskin.md`).
