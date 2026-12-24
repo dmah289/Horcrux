@@ -315,8 +315,8 @@ cắt; `Compose` đặt ảnh 0 trên trái theo hàng; `TextDump.Active` xếp 
 
 Runner kiểm bằng chạy thật: trace quay qua `playrun.sh` khớp 0 chênh với trace cùng chữ ký quay bằng runner trước nó; một probe vào
 level, tap, chụp bốn ảnh ghép một sheet, đọc field private, in kết quả ba dòng. `--cmd` kiểm bằng chạy thật: một kịch bản quét ba cảnh ra cùng mọi số đếm với lượt vào–thoát Play bằng tay; lệnh con trả 3 thì runner trả 3.
-Trên `com.unity.pipeline` 1.0.1, đường script, `SIZES`, chọn sai máy, script lỗi compile đều chạy lại đúng; nhánh gọi `eval_file` cho bản
-cũ hơn chưa chạy lại. `ScreenBox` và `SIZES` kiểm cùng một lần chạy hai cỡ:
+Trên `com.unity.pipeline` 1.0.1, đường script, `SIZES`, chọn sai máy, script lỗi compile đều chạy lại đúng; trên 0.9.0-exp.1,
+đường script, `SIZES`, `--cmd` rơi về lệnh và cờ cũ, chạy đúng. `ScreenBox` và `SIZES` kiểm cùng một lần chạy hai cỡ:
 khung sprite và ô chữ world khớp số tự tính bằng `WorldToScreenPoint`, rect UI Overlay co theo cỡ màn, Game view về cỡ cũ, `git status`
 của dự án sạch. `SimulatorDevice` và `DEVICES` kiểm bằng một máy đo từ ảnh chụp: ảnh Simulator trùng ảnh máy theo từng dải màu ở
 mọi khối neo mép trên; tên máy sai thì runner dừng và in danh sách; tên trần chọn đúng máy mẫu; view Play về Game view sau lần chạy.
