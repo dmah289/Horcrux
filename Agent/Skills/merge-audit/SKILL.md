@@ -8,7 +8,7 @@ description: Dùng khi merge hai nhánh của project Unity — nhất là khi m
 | Câu hỏi | Công cụ |
 |---|---|
 | có commit dời thư mục không, merge mấy bậc, file mới nào phải dời tay | `merge_audit.py plan` |
-| dòng nào rơi, file nào bị ghép nhầm, file nào còn ghi field đã bỏ sau merge | `merge_audit.py lines`, `assets` |
+| dòng nào rơi, file nào bị ghép nhầm, chỗ hai bên sửa sát nhau mà git ghép không hỏi, file nào còn ghi field đã bỏ sau merge | `merge_audit.py lines`, `assets` |
 | merge người khác đã đẩy lên có sạch không | `merge_audit.py replay` |
 | ghép khối object của prefab, scene conflict | `prefab_yaml.py graft`, `check` |
 | dời commit chưa push sang nhánh khác, bản chép có mang đúng thay đổi không | `merge_audit.py move` |
