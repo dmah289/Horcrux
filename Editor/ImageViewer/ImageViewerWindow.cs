@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using Horcrux.Editor.UI;
@@ -28,7 +29,7 @@ namespace Horcrux.Editor.ImageViewer
         bool dragging;
         int dragPointerId = -1;
         Vector2 lastPointerPos;
-        bool uiBuilt;
+        [NonSerialized] bool uiBuilt; // field private sống qua domain reload, element nó nói tới thì không
 
         Label fileLabel;
         Label zoomBadge;

@@ -138,9 +138,11 @@ opening() { editor_windows | grep -q '^Opening project'; }
 
 # 0. Editor mở thì Refresh trước build: file mới từ pull, merge chỉ vào csproj khi Editor nạp chúng — build csproj cũ báo CS0246 giả.
 # Editor không focus cũng chưa thấy file sửa từ ngoài: recompile trả up_to_date trên bản cũ.
-EDITOR_READY=0
+EDITOR_READY=0; CONSOLE_FROM=""
 if [ $UNITY -eq 1 ] && wait_ready; then
   EDITOR_READY=1
+  # mốc console lấy trước Refresh: Refresh thấy file đổi là đã biên dịch và nạp lại domain
+  CONSOLE_FROM="$("$U" cmd --project-path "$W" --result-only console get --tail 1 2>/dev/null | jfield cursor)"
   "$U" cmd --project-path "$W" --result-only --timeout 300 script eval --code "UnityEditor.AssetDatabase.Refresh(); return 0;" >/dev/null 2>&1
 fi
 
@@ -204,13 +206,28 @@ for e in json.loads(sys.stdin.read() or "[]")[:40]:
   FAIL="$FAIL recompile"
 else echo "recompile: $status ($((SECONDS - step)) s)"; fi
 
+# Recompile xong còn domain reload: Pipeline ngắt vài giây, lệnh gửi lúc đó trả EDITOR_NOT_RUNNING. Đợi ready lại.
+for i in $(seq 1 30); do "$U" status --project-path "$W" 2>&1 | grep -q "ready" && break; sleep 2; done
+
+# Exception ném trong lượt nạp lại domain (OnEnable của cửa sổ đang mở, InitializeOnLoad) không làm đỏ bước nào khác. Chỉ in,
+# không tính FAIL: console là chung, có cả lỗi của tool khác.
+if [ "$status" = "completed" ] && [ -n "$CONSOLE_FROM" ]; then
+  "$U" cmd --project-path "$W" --result-only console get --level error --since "$CONSOLE_FROM" 2>/dev/null \
+    | jfield entries | python -X utf8 -I -c '
+import json, sys
+seen = {}
+for e in json.loads(sys.stdin.read() or "[]"):
+    if e.get("logType") != "Exception": continue
+    at = ((e.get("stackTrace") or "").splitlines() or [""])[0]
+    seen[(e.get("message", "").splitlines()[0], at)] = seen.get((e.get("message", "").splitlines()[0], at), 0) + 1
+if seen: print("console: %d exception lúc nạp lại domain — của file vừa sửa thì chưa xong việc" % sum(seen.values()))
+for (message, at), n in list(seen.items())[:8]: print("  ×%d %s · %s" % (n, message[:160], at[:200]))'
+fi
+
 # Không có assembly nào để chạy thì dừng trước bước chọn: đi tiếp sẽ in "không test nào bị chạm" và dời mốc tested-at qua phần
 # chưa test.
 [ $RUN_TESTS -eq 1 ] && [ -z "$TESTS" ] && { echo "tests: không có --tests, CHƯA chạy test nào; mốc chọn test giữ nguyên"; RUN_TESTS=0; }
 { [ $RUN_TESTS -eq 1 ] && [ -z "$FAIL" ]; } || finish
-
-# Recompile xong còn domain reload: Pipeline ngắt vài giây, test run gửi lúc đó trả EDITOR_NOT_RUNNING. Đợi ready lại.
-for i in $(seq 1 30); do "$U" status --project-path "$W" 2>&1 | grep -q "ready" && break; sleep 2; done
 
 # 3. Test EditMode: chỉ test bị chạm bởi file đổi từ lượt test trước (affected_tests.py), --all-tests thì cả assembly.
 # Hai kiểu lệnh test của Unity CLI. "summary" (cũ): --result-only, --mode EditMode, --filter_type; trả một object có

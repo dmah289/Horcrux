@@ -26,9 +26,7 @@ namespace Horcrux.Editor.Probe
         /// <returns>Cỡ ảnh, dạng "rộng×cao" theo pixel.</returns>
         public static string Save(EditorWindow window, string pngPath, bool settleTransitions = true)
         {
-            var view = PlayProbe.Field<object>(window, "m_Parent");
-            if (view == null || ViewProperty<EditorWindow>(view, "actualView") != window)
-                throw new InvalidOperationException($"{window.GetType().Name} is not the visible tab, call Show() or Focus() first");
+            object view = VisibleView(window);
 
             List<(VisualElement Element, StyleList<TimeValue> Saved)> savedTransitions = null;
             if (settleTransitions && window.rootVisualElement != null)
@@ -95,6 +93,15 @@ namespace Horcrux.Editor.Probe
             {
                 if (root != null) HorcruxTheme.ApplySkin(root, wasDark);
             }
+        }
+
+        /// <summary>GUIView chứa cửa sổ; cửa sổ nằm sau tab khác thì ném InvalidOperationException.</summary>
+        internal static object VisibleView(EditorWindow window)
+        {
+            var view = PlayProbe.Field<object>(window, "m_Parent");
+            if (view == null || ViewProperty<EditorWindow>(view, "actualView") != window)
+                throw new InvalidOperationException($"{window.GetType().Name} is not the visible tab, call Show() or Focus() first");
+            return view;
         }
 
         private static void SuppressTransitions(

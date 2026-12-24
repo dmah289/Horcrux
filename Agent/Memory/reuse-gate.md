@@ -11,8 +11,8 @@
 **Làm:** lệnh khảo sát để kết luận "chưa có" thì không cắt dòng (hoặc in số dòng trước khi cắt); grep đúng tên member cần (`World(`, `Capture`). Nơi giao việc nêu lệnh kèm cờ hay dùng; công cụ in bản rút gọn thì in luôn cờ lấy bản đầy đủ ngay trong output.
 
 ### Cả việc đo bằng script tự viết, cuối việc mới mở tài liệu runner đo có sẵn
-`2026-12` · vấp 1 · đã đo · đúng với phiên có skill của harness cho sẵn mẫu chạy script trong Editor
-**Thấy:** qua năm vòng chỉnh, agent viết khoảng bốn chục script tạm (probe C#, shell vào–thoát Play, ghép ảnh) ở thư mục tạm, tự `sleep` chờ Play, mất một lượt đo vì hết giờ mặc định 60 s của lệnh chạy script; bảng chọn công cụ nêu runner Play của Horcrux đã nằm trong context năm lần, tài liệu của nó không được mở lần nào. **Vì:** skill điều khiển Editor của harness đưa sẵn mẫu "viết file, chạy entry point" nên làm tiếp theo mẫu đó; phép đo tự bước mô phỏng nên không giống dòng nào trong bảng *(suy luận)*.
+`2026-12` · vấp 2 · đã đo · đúng với phiên có skill của harness cho sẵn mẫu chạy script trong Editor
+**Thấy:** qua năm vòng chỉnh, agent viết khoảng bốn chục script tạm (probe C#, shell vào–thoát Play, ghép ảnh) ở thư mục tạm, tự `sleep` chờ Play, mất một lượt đo vì hết giờ mặc định 60 s của lệnh chạy script; bảng chọn công cụ nêu runner Play của Horcrux đã nằm trong context năm lần, tài liệu của nó không được mở lần nào. **Vì:** skill điều khiển Editor của harness đưa sẵn mẫu "viết file, chạy entry point" nên làm tiếp theo mẫu đó; phép đo tự bước mô phỏng nên không giống dòng nào trong bảng *(suy luận)*. Lần hai: bảy script chụp cửa sổ Editor tự viết reflection, tự bấm nút dù có `PlayProbe.Field`, `WindowProbe.Click`.
 **Làm:** trước script đo đầu tiên, mở tài liệu công cụ mà bảng chọn công cụ chỉ và ghi nó thiếu gì cho phép đo này; thiếu thì mở rộng công cụ. Kịch bản đo đặt vào dự án ngay từ script đầu: thư mục tạm bị dọn, và số của vòng sau chỉ so được khi chạy cùng một script.
 
 ### Một việc dựng qua nhiều đợt, nhiều phiên sinh bản trùng và hai cách tính một khái niệm lệch nhau

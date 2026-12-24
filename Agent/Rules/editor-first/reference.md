@@ -202,6 +202,20 @@ component, nhận `EditorGUIUtility.isProSkin`; nạp `.uss` cửa sổ bằng `
 `inset` cho ô nhập và gợi ý rỗng. Nhãn dài đặt `overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 1`;
 nút phụ dạng icon tròn, nút nguy hiểm chỉ đỏ khi `:hover`.
 
+## UI Toolkit: vòng đời cửa sổ, danh sách, đo bố cục
+
+> **Nền tảng** — domain reload giữ mọi field private kiểu serialize được của `EditorWindow` (không cần `[SerializeField]`), còn
+> cây element thì mất, và `OnEnable` chạy **trước** `CreateGUI`. Field nói về UI đã dựng (cờ "đã dựng", giá trị vẽ lần trước để
+> khỏi vẽ lại) phải `[NonSerialized]`: cờ sống sót làm `OnEnable` đụng element null, giá trị sống sót làm nhãn mới để trống. Đo
+> Unity 6000.3: build, test xanh ở cả hai ca. Kiểm: để cửa sổ mở qua một lượt `verify.sh`, đọc dòng `console:`, nhìn lại cửa sổ.
+
+> **Nền tảng** — `flex-grow: 1` ở một dòng chữ trong **cột** nằm giữa hàng cao cố định (`align-items: center`): chữ nhận phần
+> dư của lượt đo rồi cột co về cỡ nội dung, dòng dưới bị đẩy khỏi khung cắt (đo hàng 42 px: chữ cao 27 thay vì 15, dòng dưới ở
+> y=27 trong cột cao 30; `flex-shrink` không đổi gì). `flex-grow` chỉ đặt cho chữ trong **hàng**.
+
+**Sổ tay** — ảnh thiếu chữ thì đo trước khi đoán dữ liệu rỗng: `WindowProbe.CutTexts` nêu chữ bị khung cắt, `WindowProbe.Layout`
+in khung từng phần tử. Soát một cửa sổ là soát từng trang ở từng trạng thái (rỗng, có dữ liệu, form mở), cỡ hẹp và rộng, sáng và tối.
+
 **Sổ tay** — kéo thả vào card: đăng ký `DragUpdated/Perform/Leave/ExitedEvent` trên `ScrollView`, dò đích bằng
 `card.worldBound.Contains(evt.mousePosition)` tránh nhấp nháy; sửa tên dùng `TextField { isDelayed = true }`.
 

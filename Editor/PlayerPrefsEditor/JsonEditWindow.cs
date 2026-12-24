@@ -22,7 +22,7 @@ namespace Horcrux.Editor.PlayerPrefsEditor
         private string _indentedJson = string.Empty;
         private Action<string> _onSave;
         private bool _jsonValid = true;
-        private bool _uiBuilt;
+        [NonSerialized] private bool _uiBuilt; // field private sống qua domain reload, element nó nói tới thì không
 
         private Label _keyLabel;
         private Label _statusBadge;

@@ -249,6 +249,43 @@ namespace Horcrux.Tests
         }
 
         [Test]
+        public void WindowProbe_CutTexts_FindsTheLinePushedOutOfAFixedRow()
+        {
+            var win = ScriptableObject.CreateInstance<DummyBenchWindow>();
+            try
+            {
+                win.Show();
+                win.position = new Rect(100, 100, 400, 300);
+                VisualElement Row(string name, float titleHeight)
+                {
+                    var row = new VisualElement { style = { height = 30, flexShrink = 0, overflow = Overflow.Hidden } };
+                    row.AddToClassList(name);
+                    row.Add(new Label(name + " title") { style = { height = titleHeight, flexShrink = 0 } });
+                    row.Add(new Label(name + " note") { style = { height = 14, flexShrink = 0 } });
+                    return row;
+                }
+                win.rootVisualElement.Add(Row("fits", 14));
+                win.rootVisualElement.Add(Row("pushed", 28));
+                var scroll = new ScrollView { style = { height = 40, flexShrink = 0 } };
+                scroll.Add(Row("scrolled-a", 14));
+                scroll.Add(Row("scrolled-b", 14));
+                win.rootVisualElement.Add(scroll);
+
+                StringAssert.StartsWith("\"pushed note\"", WindowProbe.CutTexts(win));
+                Assert.AreEqual(1, WindowProbe.CutTexts(win).TrimEnd('\n').Split('\n').Length);
+
+                string layout = WindowProbe.Layout(win, "pushed");
+                StringAssert.StartsWith("VisualElement .pushed 0,", layout);
+                StringAssert.Contains("×14 \"pushed note\"", layout);
+                StringAssert.DoesNotContain("fits", layout);
+            }
+            finally
+            {
+                win.Close();
+            }
+        }
+
+        [Test]
         public void WindowShot_PreservesExactSrgbColor()
         {
             var win = ScriptableObject.CreateInstance<DummyColorWindow>();

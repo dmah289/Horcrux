@@ -25,5 +25,8 @@
    "new": "return not runs"},
   {"name": "thay-chuoi-bien-gan-trong-lenh", "file": "Agent/Tools~/agent_hooks.py",
    "old": "values.get(m.group(1), m.group(0))",
-   "new": "m.group(0)"}
+   "new": "m.group(0)"},
+  {"name": "thay-chuoi-bien-moi-truong-truoc-python", "file": "Agent/Tools~/agent_hooks.py",
+   "old": "while toks and re.match(r\"\\w+=\", toks[0]):",
+   "new": "while len(toks) == 1 and re.match(r\"\\w+=\", toks[0]):"}
 ]

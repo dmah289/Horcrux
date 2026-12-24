@@ -63,4 +63,5 @@ trước) · **không giấu thứ có thật** · kiểm hợp lệ chạy **kh
 | nhập `.unitypackage`, gói art, plugin | Gói asset từ ngoài |
 | tool import, export dữ liệu; bố cục, điều kiện vẽ của tool có người dùng | Import/export và UX của tool |
 | viết `OnGUI`, nút đổi state hay mở hộp thoại, `PropertyDrawer`, cache style, tool đọc đối tượng runtime | IMGUI |
-| viết `EditorWindow` bằng UI Toolkit (`CreateGUI`), USS token Dark/Light, bo góc, kéo thả, chụp preview | UI Toolkit |
+| viết `EditorWindow` bằng UI Toolkit (`CreateGUI`), USS token Dark/Light, bo góc, chụp preview | UI Toolkit |
+| cửa sổ UI Toolkit có cờ hay cache về UI, `ListView`, kéo thả, chữ mất hay bị cắt, soát trước bàn giao | UI Toolkit: vòng đời cửa sổ, danh sách, đo bố cục |

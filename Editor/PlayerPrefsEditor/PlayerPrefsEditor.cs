@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Horcrux.Editor.UI;
 using UnityEditor;
@@ -31,13 +32,14 @@ namespace Horcrux.Editor.PlayerPrefsEditor
         private Label _modifiedBadge;
 
         // Cached status bar values — avoid string allocation when unchanged
-        private int _lastStatusTotal = -1;
-        private int _lastStatusVisible = -1;
-        private int _lastStatusModified = -1;
-        private bool _lastStatusHasSearch;
+        // field private sống qua domain reload, element nó nói tới thì không
+        [NonSerialized] private int _lastStatusTotal = -1;
+        [NonSerialized] private int _lastStatusVisible = -1;
+        [NonSerialized] private int _lastStatusModified = -1;
+        [NonSerialized] private bool _lastStatusHasSearch;
 
         private bool _isCompact;
-        private bool _uiBuilt;
+        [NonSerialized] private bool _uiBuilt;
 
         public PlayerPrefsModel Model => EnsureModel();
 

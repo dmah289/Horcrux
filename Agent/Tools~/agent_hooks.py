@@ -15,7 +15,7 @@ cảnh báo không chặn sau tool (`eol-churn`, `editor-setting`, `graphify-nud
 tiêm `systemMessage` mà giữ nguyên output gốc của tool. Hook hỏng (ngoại lệ) thì fail-open để không chặn việc.
 
 Đối chứng (`docs/Editor/MutateCheck.md`): `agent_hooks_cases.json` bỏ từng bước của `check-pipe` (xem trợ giúp, đường dẫn
-trong nháy, `find -exec`) và của `hand-replace` (biến gán trong lệnh): 9/9 đỏ (2026-12-24).
+trong nháy, `find -exec`) và của `hand-replace` (biến gán trong lệnh, biến môi trường đứng trước `python`): 10/10 đỏ (2026-12-24).
     python -X utf8 -I Editor/MutateCheck/Tools~/mutate_check.py run --root . --cases Agent/Tools~/agent_hooks_cases.json --show "^SAI" -- {python} -X utf8 -I {root}/Agent/Tools~/agent_hooks.py selftest
 """
 import hashlib
@@ -480,11 +480,10 @@ def script_python(command, cwd):
     temp = pathlib.Path(tempfile.gettempdir()).resolve()
     codes, values = [], {}  # values: biến gán ngay trong lệnh (`S=<thư mục>; python $S/x.py`)
     for toks in segments(command):
-        for tok in toks:
-            if not re.match(r"\w+=", tok):
-                break
-            var, value = tok.split("=", 1)
+        while toks and re.match(r"\w+=", toks[0]):  # `S=<thư mục>` đứng riêng, hay `PYTHONUTF8=1 python …`
+            var, value = toks[0].split("=", 1)
             values[var] = value
+            toks = toks[1:]
         if not (toks and PYTHON.search(" " + toks[0] + " ")):
             continue
         name = next((t for t in toks[1:] if t.endswith(".py")), None)
@@ -1834,7 +1833,7 @@ def selftest_hand_replace():
             (pathlib.Path(tmp) / name).write_text(code, encoding="utf-8")
             folder = pathlib.Path(tmp).as_posix()
             for cmd in (f"python -X utf8 -I {name}", f'python "{folder}/{name}" x', f'S="{folder}"; python -I $S/{name} && ls',
-                        f'S={folder}\npython "${{S}}/{name}"'):
+                        f'S={folder}\npython "${{S}}/{name}"', f'S="{folder}"; PYTHONUTF8=1 python "$S/{name}"'):
                 if bool(hand_replace(cmd, tmp)) != want:
                     bad.append(f"hand-replace {'sót' if want else 'bắt nhầm'} script tạm: {cmd[:60]!r}")
     return bad

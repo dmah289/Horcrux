@@ -40,6 +40,7 @@ dùng được làm điều kiện commit.
 | Ghi `Library/HorcruxVerify/last-ok` khi OK, hoặc khi chỉ còn fail có sẵn (dòng cuối `verify: FAIL tests chỉ là fail có sẵn (…)`, vẫn thoát mã 1); mọi lượt chạy tới cuối, kể cả FAIL, ghi `last-run` | hook Stop của Agent (`Agent/Tools~/agent_hooks.py`) so mtime file `.cs` agent sửa với mốc mới hơn trong hai mốc để chặn báo xong khi **chưa chạy** kiểm. Lượt FAIL đã cho agent kết quả để báo; chỉ tính lượt xanh thì fail ngoài task (dữ liệu asset) làm hook ép chạy lại mọi lượt dừng (đo 2026-11: 35 lần chặn trong 6 phiên). Hook chỉ tính file Unity compile: dưới `Assets/`, `Packages/`, ngoài thư mục đuôi `~`. Script probe trong `docs/` không vào assembly nào, verify không kiểm được; chạy nó bằng `playrun.sh` |
 | Lúc chạy ghi `Library/HorcruxVerify/running` (`<pid Windows> <giờ bắt đầu>`), xoá khi thoát kể cả FAIL hay bị ngắt | verify chạy nền mà agent dừng lượt để chờ thì hook Stop từng chặn vì chưa có mốc, ép agent trả lời giữa lúc chờ. Hook để qua khi tiến trình trong dấu còn sống và bắt đầu sau mọi file `.cs` bị nhắc; file sửa sau giờ bắt đầu vẫn bị chặn, kèm câu "đang chạy nền nhưng … không phủ". Bị giết kiểu `taskkill /F` thì dấu còn lại nhưng pid chết, hook bỏ qua dấu |
 | Đợi `unity status` ra `ready` (tối đa 60 s) giữa recompile và test | recompile xong còn domain reload, Pipeline ngắt vài giây; `test run` gửi lúc đó trả `EDITOR_NOT_RUNNING` |
+| Đọc exception mới trong console sau domain reload, chỉ in, không tính FAIL | `OnEnable` của cửa sổ đang mở và `InitializeOnLoad` chạy lúc reload: ném ở đó thì biên dịch và test vẫn xanh. Không tính FAIL vì console là chung, có cả lỗi của tool khác |
 | Lượt `test run` đầu chỉ chờ `--first-timeout` (150 s), hết hạn thì chạy lại một lần với `--timeout` | hết hạn thì CLI huỷ lượt, không trả `in_progress`. Lượt treo (Editor không xử lý lệnh) từng chờ đủ 600 s rồi lượt chạy lại xong trong vài chục giây (đo 2026-11: 627 s cho 49 test); cả assembly 267 test chạy 22 s |
 | `test run` trả `success: false` thì hỏi `test status`, không báo hỏng ngay | kết nối CLI rớt giữa lượt ("socket hang up") trong khi test vẫn chạy trong Editor. Editor bận (domain reload vì file đổi giữa lượt) thì chờ tới `--ready-wait`; `test status` không có kết quả thì gửi lại `test run` một lần — reload cắt lượt test. Chỉ khi không về `ready` mới báo Editor mất |
 
@@ -49,6 +50,7 @@ dùng được làm điều kiện commit.
 --project   ──► unity status: ready | bận → chờ tới --ready-wait | không Editor ──► (ready) AssetDatabase.Refresh — Editor sinh lại csproj
 --csproj a,b ──► (không Editor | --build | recompile LỖI) chọn builder (MSBUILD › dotnet › MSBuild Rider/VS) ──► build -v q -clp:ErrorsOnly
 (ready?)    ──► script recompile ──► poll recompile_status tới completed|up_to_date ──► errors[]          (không ready → FAIL unity)
+(completed)  ──► chờ ready ──► console get --since <cursor đầu lượt> ──► in exception mới (cursor lấy trước Refresh vì Refresh cũng nạp lại domain; không đổi mã thoát)
 --tests X,Y ──► affected_tests.py: file đổi từ tested-at → lớp test bị chạm theo assembly (0 lớp → bỏ bước test)
                 ──► mỗi lớp (≤ 2) một test run --filter_type testName | quá 2 lớp, --all-tests → --filter_type assembly
                 ──► lượt đầu hạn --first-timeout; hết hạn → chạy lại một lần với --timeout
@@ -129,6 +131,7 @@ build (chỉ khi không Editor hay recompile LỖI) 3 s mỗi csproj khi đã bu
 | `build X: LỖI (mã thoát n, …)` | builder hỏng mà không in lỗi biên dịch | đọc 20 dòng output in kèm |
 | `build X: ok` nhưng `recompile: LỖI` | assembly không có trong `--csproj` (asmdef mới, test) hoặc define khác | đọc `errors` in ra; csproj thiếu assembly mới thì thêm tên vào `--csproj` |
 | `recompile: không xong sau 180 s` | Editor treo ở dialog, hoặc đang import | nhìn Editor; Unity bận import asset nặng thì chạy lại |
+| `console: n exception lúc nạp lại domain` | code chạy lúc reload ném lỗi; mỗi dòng kèm khung trên cùng của stack trace. Chỉ thấy lỗi của cửa sổ **đang mở** lúc đó | file vừa sửa thì sửa tiếp; hay gặp: field private của `EditorWindow` sống qua reload còn element thì không |
 | `tests X: không đọc được kết quả` | assembly không có test, lệnh timeout, hoặc Editor đang Play | thân JSON in kèm 600 ký tự đầu |
 | `tests X: 0 test chạy` | ai đó bấm Play giữa lượt test (Console: `This cannot be used during play mode`), hoặc assembly không có test; mốc fail giữ nguyên | dừng Play, chờ người đang chơi xong rồi chạy lại |
 | `tests X: Editor ngắt giữa lượt test (…) và không về ready` | Editor đóng, crash, hoặc kẹt quá `--ready-wait` lúc test chạy | mở lại Editor rồi chạy lại; `verify: FAIL unity`, không phải lỗi test |
@@ -146,7 +149,7 @@ build (chỉ khi không Editor hay recompile LỖI) 3 s mỗi csproj khi đã bu
 | bước test im lặng chạy lại một lần rồi mới ra kết quả | Unity CLI bản mới đổi lệnh test: `--filter-type`, `--mode editor`, `--format json` in mỗi test một dòng; bản cũ dùng `--filter_type`, `--mode EditMode`, `--result-only` | không phải lỗi: `verify.sh` gọi kiểu cũ trước, gặp `no parameter --filter_type` thì cả lượt chuyển kiểu mới và đổi kết quả về cùng một hình |
 | `plan_drift: Plans/<Plan> — bản tạm đổi, Plan không đổi: <file>` và dòng cuối `… · cảnh báo: n Plan lệch bản tạm` | file mà dòng `Bản tạm:` của Plan nêu đã khác HEAD, Plan thì không; mã thoát verify không đổi | mục `plan_drift.py` |
 | `unity: Editor đang mở project, chờ ready` rồi `vẫn đang mở project sau n s` | Editor đang nạp project (cửa sổ `Opening project...`) lâu hơn `--ready-wait` | chờ cửa sổ chính hiện rồi chạy lại; nạp lâu thì tăng `--ready-wait` |
-| `unity: Editor đang mở project nhưng không trả lời CLI` kèm dòng `cửa sổ: <tiêu đề>` | có `Unity.exe` mở project nhưng `unity status` trả trống: luồng chính đang kẹt ở hộp thoại modal (vd "Missing Signature" sau khi thêm package `.tgz` không ký) | dòng `cửa sổ` không phải cửa sổ chính là hộp thoại đang chờ; developer bấm rồi chạy lại, không sửa `manifest.json` để né hộp thoại bảo mật. Danh sách lấy bằng `editor_windows.ps1` (cần PowerShell; không có thì chỉ báo `chưa mở`) |
+| `unity: Editor đang mở project nhưng không trả lời CLI` kèm dòng `cửa sổ: <tiêu đề>` | có `Unity.exe` mở project nhưng `unity status` trả trống: luồng chính đang kẹt ở hộp thoại modal (vd "Missing Signature" sau khi thêm package `.tgz` không ký) | dòng `cửa sổ` không phải cửa sổ chính là hộp thoại đang chờ; developer bấm rồi chạy lại, không sửa `manifest.json` để né hộp thoại bảo mật. Tiêu đề có `(busy for mm:ss)` (vd `Running managed callbacks (busy for 02:09)...`, gặp ngay sau merge mang file C# mới về) là Editor đang tự bận, không có gì để bấm: chờ nó xong rồi chạy lại một lần; dòng `build … LỖI` thiếu type của file vừa về in kèm lượt đó là lỗi tạm. Danh sách lấy bằng `editor_windows.ps1` (cần PowerShell; không có thì chỉ báo `chưa mở`) |
 
 ## Đã sai một lần
 
@@ -186,6 +189,9 @@ code → `hết fail`. Chỉ tìm tên hàm ở HEAD thì ca đó ra `(chưa có
 Hai lớp một assembly (đo 2026-12): chép `verify.sh` ra thư mục tạm cạnh một `affected_tests.py` giả in hai dòng `class`
 (lớp 4 test, lớp 2 test), `--record` không làm gì → `6/6`; bỏ `< /dev/null` ở lời gọi `run_filter` → `4/4` kèm dòng
 `lớp không trả kết quả nào`.
+Dòng `console:` (đo 2026-12): mở một cửa sổ UI Toolkit có cờ "đã dựng" không `[NonSerialized]`, nạp lại domain → in
+`NullReferenceException` kèm `OnEnable` của nó, trong khi biên dịch và test xanh; đặt mốc sau lỗi đó → không in gì; sửa cờ, để
+cửa sổ mở, chạy lại → không in gì.
 
 ---
 
