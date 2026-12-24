@@ -49,3 +49,8 @@
 `2026-12` · vấp 1 · đã đo · đúng với game tự chuyển màn khi đóng popup kết quả
 **Thấy:** nạp level ngay sau khi đóng popup thì kẹt. **Vì:** đóng popup đã gọi chuyển màn, hai lượt tranh nhau; popup hiện muộn hơn cờ hết level.
 **Làm:** chờ popup → đóng → chờ màn chính xong → nạp.
+
+### Một dòng kết quả đo tự chọi nhau: chi phí về 0 mà mọi vật vẫn "còn thức"
+`2026-12` · vấp 1 · đã đo · đúng với script đo chép một ngưỡng của hệ đang đo
+**Thấy:** quét ngưỡng số bước đứng yên để ngủ 20 → 12; script in chi phí 0,00 ms nhưng số vật còn thức bằng toàn bộ, agent kết luận "không bao giờ ngủ" và loại biến thể. **Vì:** script đếm vật thức bằng bản sao ngưỡng 20 viết cứng; bộ đếm của hệ dừng ở 12 nên không vật nào chạm 20.
+**Làm:** script đo đọc ngưỡng từ chính hệ (field, hằng qua reflection), không chép số; hai số trong cùng dòng chọi nhau thì nghi phép đo trước khi loại biến thể.

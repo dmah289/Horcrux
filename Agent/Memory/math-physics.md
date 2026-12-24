@@ -1,0 +1,16 @@
+# math-physics — kinh nghiệm
+
+### Vật vừa chạm đống thì đống phồng dần ra, trông như có lực đẩy
+`2026-12` · vấp 1 · đã đo · đúng với mô phỏng hạt hay vật rắn tách chồng lấn bằng dời vị trí, có nhánh cho một nhóm vật bỏ qua va chạm
+**Thấy:** developer báo đống mới đổ lúc đầu nhỏ rồi "nở ra", còn như chất lỏng. Đo độ lún của mỗi hạt vào hạt gần nhất (0 là vừa chạm) 1,2 s sau khi đổ: nửa số hạt lún 0,34 bán kính, 5% lún 0,77; bỏ nhánh "hạt đang rơi nhanh không va nhau" và hạ trần tốc độ thì còn 0,06 và 0,39. **Vì:** nhánh đó thêm ở vòng trước cho rẻ; hạt chồng lên nhau ngay trên không, bộ giải nhả chồng lấn dần sau khi chạm đống — năng lượng không có trong mô hình hiện ra thành lực lạ.
+**Làm:** hành vi "như có lực đẩy, kéo, đàn hồi" thì đo chồng lấn theo thời gian trước khi đụng núm; liệt kê mọi nhánh tắt một ràng buộc theo trạng thái (đang rơi, đang ngủ, ở xa) và thử bỏ từng nhánh trước khi thêm luật hay núm.
+
+### Hạ độ kỹ của bộ giải cho rẻ mà tổng chi phí không giảm, đống nằm yên khi còn nén
+`2026-12` · vấp 1 · đã đo · đúng với mô phỏng có cơ chế cho vật đứng yên ngủ
+**Thấy:** 8 nghìn hạt, kịch bản 25 s: số vòng giải mỗi bước 3 → 5 thì chi phí trung bình 1,13 → 0,50 ms, số hạt còn thức sau 3 s 336 → 1. Hạ bước con 3 → 2 thì chi phí 0,56 ms nhưng đống ngủ khi còn lún 0,16 / 0,58 (đủ bước: 0,05 / 0,19). **Vì:** giải kỹ hơn đắt hơn mỗi bước nhưng dập chồng lấn và rung sớm, vật ngủ sớm nên phần lớn thời gian không tính gì; giải thiếu thì vật ngủ khi chưa tách xong.
+**Làm:** so cấu hình bộ giải bằng tổng chi phí cả kịch bản, kèm số vật còn thức theo thời gian và chồng lấn lúc nghỉ; không so bằng chi phí một bước.
+
+### Sửa xong lời chê này thì developer chê điều ngược lại
+`2026-12` · vấp 1 · đã đo · đúng với chỉnh hành vi mô phỏng qua nhiều vòng chơi thử
+**Thấy:** năm vòng liền: đống dốc như vật liệu ướt → sửa thì trơn, nảy, cuộn như nước → sửa thì kẹt ở khe, đống dập dềnh → sửa thì "như có lực đẩy, quá nhiều thông số" → sửa thì phồng ra. Một biến thể thắng ở số đang tối ưu (chi phí lắng) để sót 12–46 hạt không chảy hết, phép đếm thiếu, chỉ lộ ở phép đo khác chạy sau. **Vì:** mỗi vòng chỉ đo điều vừa bị chê, lời chê cũ không thành số canh nên bản sửa sau phá lại; mỗi bản sửa thêm một luật riêng, luật ấy sinh triệu chứng của vòng kế *(suy luận)*.
+**Làm:** mỗi lời chê đổi thành một số đo trên trạng thái mô phỏng (độ dốc, chồng lấn, số vật còn thức, số vật bảo toàn), gom vào một lệnh; mỗi biến thể in đủ mọi số đó, kể cả bất biến. Bị chê lần hai thì bỏ luật, bỏ núm về mô hình tối thiểu trước khi thêm. Số canh giữ phần đo được khỏi lùi, không thay chơi thử (`workflow` › Nghiệm thu).
