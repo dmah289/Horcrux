@@ -48,6 +48,7 @@ kiểm tĩnh trước: `PrefabDump` không cần vào Play.
 | `SimulatorDevice` đổi view Play chính bằng `PlayModeView.SwapMainWindow` qua reflection | không có API công khai chọn máy; swap trong cùng ô dock, Simulator nhớ máy đã chọn qua domain reload. Tên type, method nội bộ kiểm trên Unity 6 |
 | `DEVICES` dừng lần chạy khi không chọn được máy | chạy tiếp là đo máy đang chọn từ trước mà file ra mang tên máy mới |
 | `playrun.sh` mặc định chụp PlayerPrefs trước Play và trả sau khi thoát Play | lượt đo đi trên save thật của developer: thắng level, cộng tiền, mở tính năng là đổi tiến độ của họ. Trả **sau** khi thoát Play vì game flush save lúc thoát |
+| `--cmd` hỏi `Application.isPlaying` rồi mới chạy lệnh, không tin mã thoát của lệnh vào Play | Editor còn biên dịch thì lệnh start bị bỏ qua, kịch bản sau đó đo ngoài Play mà trông như đo thật |
 | `playrun.sh` in `EXIT` từ console, ngoài `LOG` | `LOG` đóng khi script xong; lỗi lúc thoát Play (`OnDestroy`, dọn lúc thoát) chỉ còn trong console Unity |
 
 ## Luồng dữ liệu
@@ -56,7 +57,7 @@ kiểm tĩnh trước: `PrefabDump` không cần vào Play.
 script .cs của agent (chứa __OUT__ đúng một lần, dòng cuối return "playrun";)
    │  playrun.sh: thay __OUT__ bằng đường dẫn file tạm kiểu Windows → run.cs
    ▼
-Unity CLI: set_run_in_background, set_auto_tick → playmode stop → PrefsSnapshot.Take → start → script eval_file run.cs (thử lại tới 10 lần)
+Unity CLI: set_run_in_background, set_auto_tick → playmode stop → PrefsSnapshot.Take → start → script eval --file run.cs (thử lại tới 10 lần)
    │
    ▼  thân eval
 PlayProbe.Run(outPath, async (sb, ct) => { vào trạng thái; đo; sb.Append(kết quả) })
@@ -137,6 +138,14 @@ Mặc định runner chụp PlayerPrefs trước Play và trả sau khi thoát P
 save lượt chạy để lại (dựng trạng thái cho lượt sau). Cuối bản in là `EXIT:` khi console có lỗi từ lúc script xong tới khi thoát Play
 hẳn — chỗ lỗi dọn lúc thoát hiện ra; không có lỗi thì không in.
 
+`--cmd <lệnh…>` thay cho script và file ra: runner vào Play, chạy lệnh shell đó, thoát Play, trả PlayerPrefs; mã thoát là của lệnh. Dùng
+khi kịch bản đo của dự án tự gọi Unity CLI nhiều lượt trong **một** phiên Play — quét nhiều giá trị của một núm, ghép ảnh giữa các lượt.
+Không dùng cùng `SIZES`, `DEVICES`, `VARS`; không có `LOG`, chỉ có `EXIT`.
+
+```bash
+bash "Assets/Horcrux/Editor/Probe/Tools~/playrun.sh" --cmd bash <kịch bản đo của dự án>.sh <tham số>
+```
+
 `VARS="LANG=vi;LEVEL=12"` thay `__LANG__`, `__LEVEL__` trong script, cách nhau bằng `;`: một script chạy nhiều ca mà không sinh file
 mới. Tên không có chỗ trong script, hay script còn `__TÊN__` chưa có giá trị, thì dừng trước khi vào Play.
 
@@ -195,7 +204,8 @@ là inset trên. Kiểm file: chạy probe trên máy mới, ảnh chụp Simula
 
 ## Hợp đồng script
 
-Script là **thân một hàm** do `eval_file` biên dịch: không có `using`, mọi type viết đủ namespace.
+Script là **thân một hàm** do `script eval --file` (Pipeline trước 1.0: `eval_file`) biên dịch. Viết không `using`, mọi type đủ
+namespace thì chạy được trên cả hai bản.
 
 ```csharp
 var outPath = @"__OUT__";
@@ -304,7 +314,9 @@ xen đúng chỗ; chuỗi có vị trí thì ra mỗi frame một dòng (lý do 
 cắt; `Compose` đặt ảnh 0 trên trái theo hàng; `TextDump.Active` xếp theo đường dẫn, bỏ chữ tắt, object tắt, đường dẫn trong `skipPaths`; `Dump` tính bounds trong hệ toạ độ root và đánh dấu object tắt.
 
 Runner kiểm bằng chạy thật: trace quay qua `playrun.sh` khớp 0 chênh với trace cùng chữ ký quay bằng runner trước nó; một probe vào
-level, tap, chụp bốn ảnh ghép một sheet, đọc field private, in kết quả ba dòng. `ScreenBox` và `SIZES` kiểm cùng một lần chạy hai cỡ:
+level, tap, chụp bốn ảnh ghép một sheet, đọc field private, in kết quả ba dòng. `--cmd` kiểm bằng chạy thật: một kịch bản quét ba cảnh ra cùng mọi số đếm với lượt vào–thoát Play bằng tay; lệnh con trả 3 thì runner trả 3.
+Trên `com.unity.pipeline` 1.0.1, đường script, `SIZES`, chọn sai máy, script lỗi compile đều chạy lại đúng; nhánh gọi `eval_file` cho bản
+cũ hơn chưa chạy lại. `ScreenBox` và `SIZES` kiểm cùng một lần chạy hai cỡ:
 khung sprite và ô chữ world khớp số tự tính bằng `WorldToScreenPoint`, rect UI Overlay co theo cỡ màn, Game view về cỡ cũ, `git status`
 của dự án sạch. `SimulatorDevice` và `DEVICES` kiểm bằng một máy đo từ ảnh chụp: ảnh Simulator trùng ảnh máy theo từng dải màu ở
 mọi khối neo mép trên; tên máy sai thì runner dừng và in danh sách; tên trần chọn đúng máy mẫu; view Play về Game view sau lần chạy.

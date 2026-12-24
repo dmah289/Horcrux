@@ -54,3 +54,8 @@
 `2026-12` · vấp 1 · đã đo · đúng với lỗi hoà thứ tự (nhiều `SortingGroup`, renderer cùng layer, cùng order)
 **Thấy:** trả mọi order về bằng nhau để tái hiện lỗi cũ, ảnh vẫn đúng như bản đã sửa. **Vì:** hoà thứ tự ngã về phía nào tuỳ lượt chạy, lượt đó ngã đúng phía không lỗi; thêm nữa hai bounds chạm nhau có khi chỉ là viền trong suốt.
 **Làm:** liệt kê cặp hoà bằng `SortTies.Report`, đối chứng bằng `FrameSheet.CompareAsync` với order **đảo ngược**, không cho bằng nhau, ở màn có vùng chồng sâu nhất (lọc từ dữ liệu màn); nói rõ ảnh đảo là ca xấu nhất dựng ra.
+
+### Một dòng kết quả đo tự chọi nhau: chi phí về 0 mà mọi vật vẫn "còn thức"
+`2026-12` · vấp 1 · đã đo · đúng với script đo chép một ngưỡng của hệ đang đo
+**Thấy:** quét ngưỡng số bước đứng yên để ngủ 20 → 12; script in chi phí 0,00 ms nhưng số vật còn thức bằng toàn bộ, agent kết luận "không bao giờ ngủ" và loại biến thể. **Vì:** script đếm vật thức bằng bản sao ngưỡng 20 viết cứng; bộ đếm của hệ dừng ở 12 nên không vật nào chạm 20.
+**Làm:** script đo đọc ngưỡng từ chính hệ (field, hằng qua reflection), không chép số; hai số trong cùng dòng chọi nhau thì nghi phép đo trước khi loại biến thể.

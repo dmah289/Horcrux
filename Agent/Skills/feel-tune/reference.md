@@ -11,6 +11,7 @@
 | GC, batches, renderer bật mà không vẽ lúc diễn | FeelTrace | có | `FeelTrace.md` |
 | một hàm có cấp phát nhỏ | test PlayMode `Is.Not.AllocatingGCMemory`, không đọc GC theo frame (Editor có nền nhiễu) | có | `FeelTrace.md` |
 | trạng thái nội bộ sau chuỗi thao tác; kiểm kịch bản nhiều ca; tái hiện luồng sau khi sửa | `PlayProbe` qua `playrun.sh` | có | `Probe.md` |
+| một núm nên để bao nhiêu mà không hỏng hành vi đã chốt | kịch bản đo của dự án, mỗi biến thể in đủ mọi số canh, qua `playrun.sh --cmd` | có | `Probe.md` |
 | luồng dừng giữa chừng, Play còn giữ nguyên | `console_digest.py` + `PlayProbe.Field` | đang Play | `Probe.md` |
 | mất hình, lệch lớp, nháy ở một frame | `FrameSheet` | có | `Probe.md` |
 | vật này lúc đè lúc bị che bởi vật kia; cặp nào trên màn có thứ tự vẽ không cố định | `SortTies`, chốt bằng `FrameSheet.CompareAsync` | có | `Probe.md` |

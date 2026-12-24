@@ -10,6 +10,11 @@
 **Thấy:** grep bảng API của tài liệu tool tìm hàm chụp vật world, nối `head -12`, không thấy nên viết eval chụp tay (preview scene, camera, RenderTexture); hàm cần tìm nằm ở dòng thứ 14 của kết quả. **Vì:** `head` cắt sau khi lọc, kết quả rỗng và kết quả bị cắt trông như nhau.
 **Làm:** lệnh khảo sát để kết luận "chưa có" thì không cắt dòng (hoặc in số dòng trước khi cắt); grep đúng tên member cần (`World(`, `Capture`) trước khi viết tay.
 
+### Cả việc đo bằng script tự viết, cuối việc mới mở tài liệu runner đo có sẵn
+`2026-12` · vấp 1 · đã đo · đúng với phiên có skill của harness cho sẵn mẫu chạy script trong Editor
+**Thấy:** qua năm vòng chỉnh, agent viết khoảng bốn chục script tạm (probe C#, shell vào–thoát Play, ghép ảnh) ở thư mục tạm, tự `sleep` chờ Play, mất một lượt đo vì hết giờ mặc định 60 s của lệnh chạy script; bảng chọn công cụ nêu runner Play của Horcrux đã nằm trong context năm lần, tài liệu của nó không được mở lần nào. **Vì:** skill điều khiển Editor của harness đưa sẵn mẫu "viết file, chạy entry point" nên làm tiếp theo mẫu đó; phép đo tự bước mô phỏng nên không giống dòng nào trong bảng *(suy luận)*.
+**Làm:** trước script đo đầu tiên, mở tài liệu công cụ mà bảng chọn công cụ chỉ và ghi nó thiếu gì cho phép đo này; thiếu thì mở rộng công cụ. Kịch bản đo đặt vào dự án ngay từ script đầu: thư mục tạm bị dọn, và số của vòng sau chỉ so được khi chạy cùng một script.
+
 ### Một việc dựng qua nhiều đợt, nhiều phiên sinh bản trùng và hai cách tính một khái niệm lệch nhau
 `2026-12` · vấp 1 · đã đo · đúng với việc chia nhiều đợt hay phiên, mỗi đợt khảo sát phần nó chạm
 **Thấy:** bảy đợt xong, selftest xanh đủ ca; lượt soát chéo cuối ra 35 điều: vòng đọc một file sự kiện chép ở sáu file (đợt sau thêm hai bản khi bốn bản đã có), ba bản hàm giờ, hai hàm màu giống hệt, một khoá cấu hình không ai đọc; hai module tính phạm vi của một màn khác nhau (một theo phần đầu, một theo chủ đề màn); năm lỗi chỉ lộ khi đọc chéo. **Vì:** khảo sát của mỗi đợt dừng ở module nó chạm; phép kiểm và đột biến của một đợt hỏi nó có bắt khi bỏ một bước, không hỏi hai nơi có tính cùng một điều không.
