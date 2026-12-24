@@ -38,7 +38,7 @@ Khung, cỡ tối đa, padding hay scale của cha đổi thì mọi chuỗi t�
 - **Skin trên prefab có hành vi:** script, address, reference đã nối là hợp đồng với code; dựng lại là nối lại từng ô và mất
   override. Cây hình cũ **tắt** thay vì xoá để merge với prefab gốc không vỡ; **cây giữ, art cũ thì gỡ** (art khác style
   không quay lại).
-- **Nguồn hình:** màu, nhãn skin cũ gán theo ý nghĩa cũng là skin cũ; vai tham chiếu không có hình cho thì hỏi.
+- **Nguồn hình:** màu, nhãn skin cũ gán theo ý nghĩa cũng là skin cũ, nền đổi tông thì soát viền của chữ nằm trên nó; vai tham chiếu không có hình cho thì hỏi.
 - **Art cũ còn vẽ ở đâu** (theo GUID): bản sao trong tool thiết kế, preview, prefab song song — nêu từng nơi cho developer quyết.
 - **Khối dùng chung, variant:** đổi kiểu ở một chỗ thì mọi chỗ theo; thêm mục mới là *thêm*, không chép.
 - **Tắt cây skin cũ:** `GetComponentInChildren`, `GetComponentsInChildren(false)` bỏ qua object tắt, reference kéo thả thì
@@ -140,6 +140,7 @@ số dải, màu và bề dày từng dải khớp (`DemoCompare.LayerDiff`). Kh
 | Glow màu trên nền màu đậm ra trắng, hồng | blend cộng cộng cả màu nền · glow cần giữ màu dùng alpha blend; cộng chỉ cho ánh sáng trên nền tối |
 | Chữ TMP có `<sprite=0>` không hiện gì, không lỗi | sprite asset có face info bằng 0 · `TmpSpriteAssetBuilder.Create` |
 | Không chữ UniText nào được vẽ, ảnh chụp có số batches thấp bất thường | plugin GPU của UniText tách khi package cập nhật lúc Editor chạy · khởi động lại Editor trước mọi phép chụp, đo |
+| Đổi preset kiểu chữ UniText bằng `SerializedObject`, dữ liệu đúng mà hình giữ viền cũ | component đang sống không nghe thay đổi serialize từ ngoài (`OnValidate` rỗng) · đổi qua `StylePresets.Clear`, `Add` |
 | Ảnh chụp ngay sau đổi cỡ Game view vẫn bố cục cũ | layout và fitter cập nhật vài frame sau · chờ vài frame, hoặc chụp canvas ngoài Play |
 | Một phần tử đổi làm cả Canvas dựng lại | Canvas dựng lại mọi Graphic của nó khi một phần tử đổi · phần tử động (đồng hồ, thanh chạy) đặt trên sub-Canvas riêng |
 | Graphic không tương tác vẫn chặn raycast, tốn chi phí input | `Raycast Target` mặc định bật · tắt trên mọi Graphic không tương tác |

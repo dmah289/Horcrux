@@ -73,6 +73,30 @@ namespace Horcrux.Editor.Probe
             sheet.Save(pngPath, 1);
         }
 
+        /// <summary>
+        /// Dừng thời gian, chụp crop, gọi change, chụp lại cùng khung: trái là trước, phải là sau. Trả timeScale; change người gọi tự trả.
+        /// </summary>
+        public static async UniTask CompareAsync(string pngPath, RectInt crop, Action change, CancellationToken ct)
+        {
+            var timeScale = Time.timeScale;
+            Time.timeScale = 0f;
+            try
+            {
+                using var sheet = new FrameSheet(crop, 1);
+                await sheet.CaptureAsync(ct);
+                change();
+                // qua trọn một frame: thứ change bẩn (layout, order) áp ở LateUpdate
+                await UniTask.DelayFrame(2, cancellationToken: ct);
+                await sheet.CaptureAsync(ct);
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(pngPath)));
+                sheet.Save(pngPath, 2);
+            }
+            finally
+            {
+                Time.timeScale = timeScale;
+            }
+        }
+
         public void Save(string pngPath, int columns)
         {
             var sheet = Compose(_shots, columns);

@@ -1,4 +1,5 @@
 using System;
+using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -23,6 +24,8 @@ namespace Horcrux.Editor.Utilities
             return With(scenePath, scene =>
             {
                 edit(scene);
+                // Undo.RecordObject chỉ được ghi ở cuối khung: để sau lúc lưu thì scene lại bị đánh dấu chưa lưu.
+                Undo.FlushUndoRecordObjects();
                 if (!EditorSceneManager.SaveScene(scene))
                     throw new InvalidOperationException("không lưu được " + scenePath);
                 return scenePath;

@@ -6,6 +6,7 @@ using LightSide;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.UIElements;
 using Object = UnityEngine.Object;
 
@@ -132,6 +133,68 @@ namespace Horcrux.Tests
         }
 
         [Test]
+        public void SortTies_ReportsGroupsWithEqualOrder_NotSeparatedOnes()
+        {
+            var sprite = UnitSprite();
+            var upper = AddGroup("upper", 0, sprite, new Vector3(0f, 0.8f, 0f));
+            var lower = AddGroup("lower", 0, sprite, Vector3.zero);
+            var renderers = new[] { upper.GetComponentInChildren<Renderer>(), lower.GetComponentInChildren<Renderer>() };
+
+            var ties = SortTies.Find(renderers, 0.05f);
+            Assert.AreEqual(1, ties.Count);
+            CollectionAssert.AreEquivalent(new Component[] { upper, lower }, new[] { ties[0].A, ties[0].B });
+            Assert.AreEqual(1f, ties[0].Overlap.x, 1e-3f);
+            Assert.AreEqual(0.2f, ties[0].Overlap.y, 1e-3f);
+
+            Assert.IsEmpty(SortTies.Find(renderers, 0.3f), "overlap below the threshold");
+            upper.sortingOrder = -1;
+            Assert.IsEmpty(SortTies.Find(renderers, 0.05f), "different order");
+            upper.sortingOrder = 0;
+            upper.transform.position += Vector3.forward;
+            Assert.IsEmpty(SortTies.Find(renderers, 0.05f), "different depth at the root");
+        }
+
+        [Test]
+        public void SortTies_InsideOneGroup_DepthDoesNotOrder()
+        {
+            var sprite = UnitSprite();
+            var group = AddGroup("group", 0, sprite, Vector3.zero);
+            var first = group.GetComponentInChildren<SpriteRenderer>();
+            var second = AddSprite("second", sprite, group.transform, new Vector3(0.5f, 0f, -1f));
+
+            var ties = SortTies.Find(new Renderer[] { first, second }, 0.05f);
+            Assert.AreEqual(1, ties.Count, "depth does not order renderers inside a group");
+            CollectionAssert.AreEquivalent(new Component[] { first, second }, new[] { ties[0].A, ties[0].B });
+
+            second.sortingOrder = 1;
+            Assert.IsEmpty(SortTies.Find(new Renderer[] { first, second }, 0.05f));
+            second.sortingOrder = 0;
+            second.color = Color.clear;
+            Assert.IsEmpty(SortTies.Find(new Renderer[] { first, second }, 0.05f), "transparent sprite draws nothing");
+        }
+
+        private Sprite UnitSprite() =>
+            Track(Sprite.Create(Solid(100, 100, new Color32(255, 255, 255, 255)), new Rect(0, 0, 100, 100), new Vector2(0.5f, 0.5f), 100f));
+
+        private SortingGroup AddGroup(string name, int order, Sprite sprite, Vector3 position)
+        {
+            var group = Track(new GameObject(name)).AddComponent<SortingGroup>();
+            group.sortingOrder = order;
+            group.transform.position = position;
+            AddSprite(name + "_sprite", sprite, group.transform, Vector3.zero);
+            return group;
+        }
+
+        private static SpriteRenderer AddSprite(string name, Sprite sprite, Transform parent, Vector3 localPosition)
+        {
+            var renderer = new GameObject(name).AddComponent<SpriteRenderer>();
+            renderer.transform.SetParent(parent, false);
+            renderer.transform.localPosition = localPosition;
+            renderer.sprite = sprite;
+            return renderer;
+        }
+
+        [Test]
         public void SignalMeter_SummarizesEachChannelAgainstLead()
         {
             float lead = 1f, dim = 1f, late = 0f, still = 3f;
@@ -152,6 +215,21 @@ namespace Horcrux.Tests
             Assert.AreEqual("dim: nghỉ=1.000 đỉnh=0.500 nhịp=2 dài=0.60s lệch pha=0.000", lines[1]);
             Assert.AreEqual("late: nghỉ=0.000 đỉnh=10.000 nhịp=2 dài=0.60s lệch pha=0.500", lines[2]);
             Assert.AreEqual("đứng yên: still=3.000", lines[3]);
+        }
+
+        [Test]
+        public void SignalMeter_Settle_ReadsLastMoveAndCountsBackwardFrames()
+        {
+            // Đi xuống 0 → -10, vọt tới -12 rồi về -10: hai frame về là đi ngược; đứng từ mẫu 0.4 s.
+            var overshoot = new[] { (1f, 0f), (1.1f, -6f), (1.2f, -12f), (1.3f, -11f), (1.4f, -10f), (1.5f, -10f), (1.9f, -10f) };
+            Assert.AreEqual("0.0 -> -10.0, yên sau 0.40s, frame đi ngược=2", SignalMeter.Settle(overshoot, 0.5f));
+
+            // Lùi 0.3 dưới dung sai 0.5 thì không đếm.
+            var jitter = new[] { (0f, 0f), (0.1f, 5f), (0.2f, 4.7f), (0.3f, 8f) };
+            Assert.AreEqual("0.0 -> 8.0, yên sau 0.30s, frame đi ngược=0", SignalMeter.Settle(jitter, 0.5f));
+
+            var still = new[] { (0f, 3f), (0.5f, 3f) };
+            Assert.AreEqual("3.0 -> 3.0, yên sau 0.00s, frame đi ngược=0", SignalMeter.Settle(still, 0.5f));
         }
 
         [Test]

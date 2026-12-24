@@ -21,6 +21,9 @@ namespace Horcrux.Editor.Probe
         private const BindingFlags DeclaredInstance =
             BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 
+        // Ngoài dải ngón thật và chuột để không đụng dữ liệu con trỏ của chúng.
+        private const int SwipeFingerId = 90;
+
         private static string _step;
         private static float _stepSince;
 
@@ -56,6 +59,35 @@ namespace Horcrux.Editor.Probe
                 foreach (var t in Object.FindObjectsByType<Transform>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
                     if (t.name == objectName)
                         return t.gameObject;
+                await UniTask.Yield(ct);
+            }
+        }
+
+        /// <summary>Chờ tới khi có component kiểu T (hay kiểu con) đang bật trong scene; kiểm mỗi frame ở Update.</summary>
+        public static async UniTask<T> WaitForComponentAsync<T>(CancellationToken ct) where T : Component
+        {
+            Step("chờ component " + typeof(T).Name);
+            while (true)
+            {
+                var found = Object.FindFirstObjectByType<T>();
+                if (found != null)
+                    return found;
+                await UniTask.Yield(ct);
+            }
+        }
+
+        /// <summary>
+        /// Như trên, tìm MonoBehaviour theo tên kiểu không kèm namespace: cho kiểu internal của package, script đo không viết ra được.
+        /// Đọc, gọi tiếp bằng Field, Call.
+        /// </summary>
+        public static async UniTask<MonoBehaviour> WaitForComponentAsync(string typeName, CancellationToken ct)
+        {
+            Step("chờ component " + typeName);
+            while (true)
+            {
+                foreach (var component in Object.FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                    if (component.GetType().Name == typeName)
+                        return component;
                 await UniTask.Yield(ct);
             }
         }
@@ -156,6 +188,83 @@ namespace Horcrux.Editor.Probe
             if (press.pointerPress != null)
                 ExecuteEvents.Execute(press.pointerPress, press, ExecuteEvents.pointerUpHandler);
             press.pointerPress = null;
+        }
+
+        /// <summary>
+        /// Chạm rồi trượt đều từ from tới to trong seconds giây thật rồi nhấc, mỗi frame một mẫu, qua đúng đường xử lý chạm của
+        /// StandaloneInputModule: ngưỡng kéo, kéo thì huỷ click, ScrollRect giành ngón khỏi nút là hành vi thật như trên máy. Khác
+        /// Release, nhấc tại chỗ là bấm thật. Trả về ngay khi EventSystem gửi xong up, click, endDrag. Game tắt EventSystem lúc diễn
+        /// thì chờ nó bật lại rồi mới đặt ngón, như người chơi chờ màn hết khoá.
+        /// </summary>
+        public static async UniTask SwipeAsync(Vector2 from, Vector2 to, float seconds, CancellationToken ct)
+        {
+            if (await WaitForInputModuleAsync(ct) is not StandaloneInputModule module)
+                throw new InvalidOperationException(nameof(SwipeAsync) + ": input module is not StandaloneInputModule");
+
+            var start = Time.realtimeSinceStartup;
+            SendTouch(module, from, TouchPhase.Began);
+            var progress = 0f;
+            while (progress < 1f)
+            {
+                await UniTask.Yield(ct);
+                progress = seconds > 0f ? Mathf.Clamp01((Time.realtimeSinceStartup - start) / seconds) : 1f;
+                SendTouch(module, Vector2.Lerp(from, to, progress), TouchPhase.Moved);
+            }
+
+            await UniTask.Yield(ct);
+            SendTouch(module, to, TouchPhase.Ended);
+        }
+
+        /// <summary>Chạm nhanh rồi nhấc tại point như ngón tay: raycast thật, nút bị che thì không nhận.</summary>
+        public static UniTask TapAsync(Vector2 point, CancellationToken ct) => SwipeAsync(point, point, 0.05f, ct);
+
+        /// <summary>
+        /// Chờ tới khi chạm thật vào tâm target tới được nó (đang hiện, không bị che, EventSystem bật) rồi chạm một lần. Nút hiện muộn
+        /// hay đang bị lớp phủ khoá thì chờ; không bao giờ tới được thì lượt chạy dừng ở bước này.
+        /// </summary>
+        public static async UniTask TapAsync(GameObject target, CancellationToken ct)
+        {
+            Step("chờ chạm được " + target.name);
+            while (!ReceivesTap(target))
+                await UniTask.Yield(ct);
+            await TapAsync(PointerPosition(target), ct);
+        }
+
+        private static bool ReceivesTap(GameObject target)
+        {
+            var events = EventSystem.current;
+            return events != null && target.activeInHierarchy && TryRaycastTop(events, PointerPosition(target), out var top)
+                && ExecuteEvents.GetEventHandler<IPointerClickHandler>(top.gameObject) is { } handler
+                && handler == ExecuteEvents.GetEventHandler<IPointerClickHandler>(target);
+        }
+
+        // EventSystem vừa bật lại thì currentInputModule còn null tới lần Update kế của nó.
+        private static async UniTask<BaseInputModule> WaitForInputModuleAsync(CancellationToken ct)
+        {
+            var (step, since) = (_step, _stepSince);
+            while (EventSystem.current == null || EventSystem.current.currentInputModule == null)
+            {
+                _step = "chờ EventSystem bật để chạm" + (step != null ? ", trong bước " + step : "");
+                await UniTask.Yield(ct);
+            }
+            (_step, _stepSince) = (step, since);
+            return EventSystem.current.currentInputModule;
+        }
+
+        // Thân vòng lặp của StandaloneInputModule.ProcessTouchEvents với một Touch dựng tay: Input không nhận chạm giả trong Editor.
+        private static void SendTouch(StandaloneInputModule module, Vector2 point, TouchPhase phase)
+        {
+            var args = new object[] { new Touch { fingerId = SwipeFingerId, position = point, phase = phase }, false, false };
+            var pointer = (PointerEventData)Call(module, "GetTouchPointerEventData", args);
+            var released = (bool)args[2];
+            Call(module, "ProcessTouchPress", pointer, args[1], released);
+            if (released)
+            {
+                Call(module, "RemovePointerData", pointer);
+                return;
+            }
+            Call(module, "ProcessMove", pointer);
+            Call(module, "ProcessDrag", pointer);
         }
 
         private static EventSystem RequireEventSystem(string caller)

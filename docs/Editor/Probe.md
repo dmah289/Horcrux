@@ -76,13 +76,15 @@ playrun.sh: thấy .done → nhớ cursor console → playmode stop → PrefsSna
 | `PlayProbe.Run(string outPath, Func<StringBuilder, CancellationToken, UniTask> body)` | chạy nền trong đời phiên Play (`Application.exitCancellationToken`). Body ném hay thoát Play vẫn ghi file và cờ `.done`; exception vào `LOG` dạng `probe: …` |
 | `PlayProbe.DoneFlagPath(string outPath)` | `outPath + ".done"`; FeelTrace dùng chung |
 | `PlayProbe.WaitForActiveAsync(string objectName, CancellationToken ct)` | trả GameObject active đầu tiên mang đúng tên; kiểm mỗi frame ở `Update` |
+| `PlayProbe.WaitForComponentAsync<T>(CancellationToken ct)` · `WaitForComponentAsync(string typeName, CancellationToken ct)` | trả component đang bật đầu tiên của kiểu `T`, hay `MonoBehaviour` đầu tiên mang tên kiểu `typeName` (không kèm namespace). Bản theo tên cho kiểu `internal` của package, script không viết ra được: đọc, gọi tiếp bằng `Field`, `Call` |
 | `PlayProbe.WaitForSceneAsync(string sceneName, CancellationToken ct)` | trả `Scene` khi scene đúng tên đã nạp xong. Gọi service của game trước khi scene chứa nó nạp là chạy trước boot |
-| `PlayProbe.Step(string what)` | ghi bước script đang làm; body ném hay bị huỷ thì `LOG` có dòng `probe: dừng ở bước "<what>" sau <n> s` trước exception. Mọi lỗi console lúc bước đang chạy mang nhãn `(<what>)` trong `LOG`: kịch bản nhiều ca gọi `Step` đầu mỗi ca thì biết lỗi thuộc ca nào, không cần tự bắt log. Hai hàm `WaitFor…` tự ghi bước; vòng chờ tự viết (`UniTask.WaitUntil`, `while`) gọi `Step` trước vòng |
+| `PlayProbe.Step(string what)` | ghi bước script đang làm; body ném hay bị huỷ thì `LOG` có dòng `probe: dừng ở bước "<what>" sau <n> s` trước exception. Mọi lỗi console lúc bước đang chạy mang nhãn `(<what>)` trong `LOG`: kịch bản nhiều ca gọi `Step` đầu mỗi ca thì biết lỗi thuộc ca nào, không cần tự bắt log. Các hàm `WaitFor…` tự ghi bước; vòng chờ tự viết (`UniTask.WaitUntil`, `while`) gọi `Step` trước vòng |
 | `PlayProbe.Click(GameObject target)` | pointerDown, pointerUp, pointerClick vào handler gần nhất từ `target` lên cha; cần EventSystem |
 | `PlayProbe.ClickReceiver(GameObject target)` | raycast mọi raycaster tại tâm `ScreenBox.Of(target)`, trả `ok: <target> tại (x,y) trúng <hit> → <handler>` khi handler click của hit trên cùng là handler `Click(target)` tới, không thì `CHẶN: … trúng <hit> → <handler>, Click(target) tới <…>` (hay `không trúng gì`). Toạ độ gốc dưới trái như EventSystem. Không có EventSystem thì ném `InvalidOperationException` |
 | `PlayProbe.PointerPosition(GameObject target, float u = 0.5f, float v = 0.5f)` | điểm `(u, v)` trong `ScreenBox.Of(target)`, mặc định tâm, theo toạ độ EventSystem (gốc dưới trái); `u` từ trái, `v` từ dưới. Đưa vào `HitAt`, `Press`, `FrameSheet.PixelAsync`. Khung đọc lúc gọi: vật đang đổi cỡ thì gọi lại ngay trước khi chụp |
 | `PlayProbe.HitAt(Vector2 point)` | object trên cùng mà chạm thật tại `point` gặp, qua mọi raycaster; không trúng gì thì `null`. Không có EventSystem thì ném `InvalidOperationException` |
 | `PlayProbe.Press(Vector2 point, int pointerId = 0)` · `Release(PointerEventData press)` | ngón đặt xuống và nhấc lên như thật, cho kịch bản giữ, kéo ngón khác, đa chạm: `Press` raycast tại `point`, gửi pointerDown vào handler gần nhất từ hit lên cha (không có thì handler click, như EventSystem), trả `PointerEventData` mà `pointerPress` là object nhận (`null` khi không ai nhận); `pointerId` khác nhau là ngón khác nhau. `Release` gửi pointerUp tới `pointerPress`, **không gửi pointerClick** |
+| `PlayProbe.SwipeAsync(Vector2 from, Vector2 to, float seconds, CancellationToken ct)` · `TapAsync(Vector2 point, CancellationToken ct)` · `TapAsync(GameObject target, CancellationToken ct)` | chạm, trượt đều trong `seconds` giây thật rồi nhấc, mỗi frame một mẫu, qua đường xử lý chạm của `StandaloneInputModule`: ngưỡng kéo, kéo thì huỷ click, `ScrollRect` giành ngón khỏi nút đúng như trên máy. Khác `Press`/`Release`: nhấc tại chỗ là **bấm thật**. Game tắt EventSystem lúc diễn thì tự chờ nó bật lại rồi mới đặt ngón; toạ độ đã tính từ trước lúc chờ. Bấm một nút thì dùng bản nhận `target`: chờ tới khi chạm thật tới được nút (đang hiện, không bị che) rồi chạm một lần; nút không bao giờ tới được thì lượt chạy dừng ở bước `chờ chạm được <tên>`. Input module khác thì ném `InvalidOperationException`. Cửa sổ IMGUI không nhận chạm này |
 | `PrefsSnapshot.Take(string path)` · `Restore(string path)` | ngoài Play. `Take` ghi mọi key PlayerPrefs (int, float, string) ra JSON, trả `prefs: chụp N key`. `Restore` ghi lại key đã đổi hay đã mất, xoá key sinh sau lúc chụp, đọc lại để so, trả `prefs: trả N key, xoá M key mới, còn lệch K` — `K` khác 0 là có thứ ghi đè sau lệnh. Đọc registry qua `WindowsPlayerPrefsProvider` (Player Prefs Editor), nên chỉ Windows. Không lấy lại file trong `persistentDataPath` hay dữ liệu đã đẩy lên server. `playrun.sh` tự gọi; eval MCP rời vào Play thì gọi tay trước và sau |
 | `GameViewSize.Set(int width, int height)` · `Restore()` · `Current()` | chọn cỡ cố định (chưa có thì thêm vào nhóm của platform đang chọn, lưu trong preference của máy), trả `index: nhãn`; `Restore` về cỡ trước lần `Set` đầu. Trong và ngoài Play; layout UI cập nhật vài frame sau |
 | `SimulatorDevice.Set(string name)` · `Restore()` · `Current()` · `List()` | đưa Device Simulator lên làm view Play chính và chọn máy theo tên (không phân biệt hoa thường, tên trần khớp máy mẫu Unity có đuôi `" (WxH)"`), trả `index: tên rộng×cao safe x,y,w,h`; không thấy tên thì ném `ArgumentException` kèm danh sách. `Restore` về view và máy trước lần `Set` đầu; `List` mọi máy Simulator thấy. `GameViewSize` tự đưa Game view về trước khi đổi cỡ |
@@ -93,16 +95,21 @@ playrun.sh: thấy .done → nhớ cursor console → playmode stop → PrefsSna
 | `PrefabDump.Refs(GameObject root, string pathFilter = null)` | một dòng mỗi ô reference của component logic (MonoBehaviour không phải UIBehaviour): `đường dẫn:Kiểu.ô -> đích (Kiểu)`; đích trong cây in đường dẫn, ngoài cây `asset tên`, ô trống `null`. Soát wiring sau khi sửa, thay khối, ghép prefab. Graphic, Selectable không in — ô của chúng là art, `Dump` đã có |
 | `ScreenBox.Of(GameObject target)` | khung trên Game view theo pixel, gốc trên trái: `Left` `Top` `Right` `Bottom` `Width` `Height`, `ToString()` ra `y top-bottom x left-right`. RectTransform: rect của chính nó, canvas Overlay đọc thẳng, canvas Camera và World qua `worldCamera` (thiếu thì `Camera.main`), không canvas qua `Camera.main`. Còn lại: gộp bounds mọi Renderer con đang bật, chiếu tám góc qua `Camera.main`. Không có cả hai thì ném `InvalidOperationException`. Gọi trong Play, sau khi layout chạy |
 | `ScreenBox.Of(Renderer renderer)` | khung của riêng renderer đó qua `Camera.main`, không gộp con: cho sprite nền có con nhô ra ngoài. Bounds gồm viền trong suốt của art: so với pixel demo thì lấy cột từ khung này rồi đo màu bằng `DemoCompare.Runs` trên cả demo lẫn ảnh chụp |
+| `ScreenBox.Crop(int pad = 0)` | khung này thành `RectInt` cho `FrameSheet` (gốc dưới trái), nới `pad` pixel mỗi phía, kẹp trong Game view |
+| `SortTies.Report(float minOverlap = 0.05f)` | mọi cặp renderer đang bật chồng lên nhau mà thứ tự vẽ **không cố định** (bỏ sprite trong suốt, hệ hạt đang không có hạt), gộp theo tên hai bên: `<layer> <order>: <A> ~ <B> ×<số cặp> · chồng tới <rộng>×<cao> · vd <đường dẫn>`. A, B là `SortingGroup` hay renderer ở chỗ hai nhánh tách nhau: đặt order khác nhau cho chúng là hết hoà |
+| `SortTies.Find(IEnumerable<Renderer> renderers, float minOverlap)` | như trên, trả `List<Tie>` (`A`, `B`, `Overlap`) cho phép kiểm riêng |
 | `StateLog.Start(StringBuilder sb, Func<string> state, CancellationToken ct)` | mỗi frame ở `PostLateUpdate` (sau Spine, Animator, tween) đọc `state()`, ghi `  t=<giây> <chuỗi>` vào `sb` khi chuỗi đổi; lần đọc đầu ở frame kế. Trả lời *chặng nào bắt đầu lúc nào* không cần ghi mỗi frame: chuỗi chỉ gồm thứ đổi theo chặng (tên clip, cờ, số đếm), không gồm vị trí. `state` ném thì ghi một dòng rồi dừng |
 | `StateLog.Restart()` · `Note(string)` · `Elapsed` · `Dispose()` | `Restart` đặt t=0 về bây giờ và ghi lại trạng thái ở lần đọc kế — gọi trong `begin` của `FrameRecorder.RecordAsync` thì t trùng số frame ảnh ÷ 30 · `Note` ghi `  t=… * <chữ>` lên cùng dòng thời gian (thao tác script vừa gõ, vật vừa chạm) · `Dispose` dừng, gọi lại không sao |
 | `TextDump.Active(params string[] skipPaths)` | mọi UniText đang bật trong các scene đã nạp, `List<ShownText>`: `Path` từ object gốc, `Text` là chữ người chơi thấy kèm thẻ định dạng, `Label` là chính UniText đó để đo tiếp. Xếp theo đường dẫn rồi theo chữ nên hai lượt so được bằng `diff`. Bỏ chữ có đường dẫn chứa một trong `skipPaths`. Không biết chữ bị che, canvas tắt, alpha 0 |
 | `new SignalMeter(params (string name, Func<float> read)[] channels)` | đo vài đại lượng (scale, màu, alpha…) qua một lượt diễn mà không viết vòng lấy mẫu. Giá trị nghỉ đọc ngay lúc tạo: tạo **trước** khi kích hoạt. Kênh đầu dẫn lượt diễn |
 | `SignalMeter.RecordAsync(float quietSeconds, CancellationToken ct)` | chờ kênh đầu rời nghỉ, lấy mẫu mỗi frame ở `PostLateUpdate` tới khi nó nghỉ liền `quietSeconds` (`Time.time`; phải dài hơn khoảng nghỉ giữa hai nhịp) |
 | `SignalMeter.ToString()` · `Sample(float time)` | mỗi kênh có đổi một dòng `<tên>: nghỉ= đỉnh= nhịp= dài= lệch pha=`, kênh không đổi gom vào `đứng yên: <tên>=<giá trị>`. Đỉnh là giá trị xa nghỉ nhất, cả chiều xuống. Nhịp là số lần vượt nửa biên độ. Lệch pha là chênh lớn nhất với kênh đầu sau khi đưa mỗi kênh về 0 (nghỉ) tới 1 (đỉnh của chính nó), nên đổi biên độ không phải sửa script. `Sample` cho test hay vòng lặp riêng |
+| `SignalMeter.SettleAsync(Func<float> read, float tolerance, float quietSeconds, CancellationToken ct)` · `Settle(samples, tolerance)` | static; giá trị đi từ chỗ này sang chỗ khác rồi đứng (trang lướt về đích, panel trượt vào), khác lượt diễn quay về nghỉ mà `RecordAsync` đo. Gọi ngay sau khi kích hoạt; lấy mẫu mỗi frame tới khi đứng liền `quietSeconds` giây thật, trả `<đầu> -> <cuối>, yên sau <s>, frame đi ngược=<n>`. Đi ngược là frame lùi quá `tolerance` so với chiều đầu → cuối: thẻ giật lùi, hay vọt quá đích rồi về. `Settle` cho test hay mẫu tự lấy |
 | `new FrameSheet(RectInt crop, int shrink = 2)` | `crop` theo pixel Game view, gốc dưới trái, `width` 0 là cả màn; `shrink` thu nhỏ nguyên lần |
 | `FrameSheet.CaptureAsync(CancellationToken ct)` | chờ cuối frame hiện tại rồi chụp Game view (gồm UI overlay). Gọi trong `Act` của FeelTrace là chụp đúng frame đó |
 | `FrameSheet.PixelAsync(Vector2 point, CancellationToken ct)` | static; chờ cuối frame rồi trả màu Game view tại `point` (pixel, gốc dưới trái như `PointerPosition`, `WorldToScreenPoint`). Cho câu hỏi *hiệu ứng có lên hình không*: chụp lúc nghỉ và lúc diễn tại cùng điểm rồi so; property block, material đọc lại đúng chưa chứng minh được renderer vẽ ra. Ngoài màn thì ném `ArgumentOutOfRangeException` |
 | `FrameSheet.ShootAsync(string pngPath, int shrink, CancellationToken ct)` | static; một ảnh cả màn, thu nhỏ, ghi ra `pngPath`; thư mục chưa có thì tạo |
+| `FrameSheet.CompareAsync(string pngPath, RectInt crop, Action change, CancellationToken ct)` | static; dừng `timeScale`, chụp, gọi `change`, chụp lại cùng khung, ghi một PNG hai cột: trái trước, phải sau; trả `timeScale` ở mọi đường ra. Cho đối chứng một thay đổi (order, vật liệu, bật tắt) mà không lệ thuộc hai lượt chạy. Vật chạy theo thời gian không scale vẫn đi giữa hai ảnh; `change` người gọi tự trả |
 | `FrameSheet.Save(string pngPath, int columns)` · `Count` · `Dispose()` | ghép lưới: ảnh 0 trên trái, đi theo hàng, khe 4 px xám; `Dispose` huỷ texture đã chụp |
 | `FrameSheet.Shrink(...)` · `Compose(...)` | static, dùng khi ghép từ texture có sẵn; texture trả về do người gọi huỷ |
 | `WindowShot.Save(EditorWindow window, string pngPath, bool settleTransitions = true)` · `SaveDarkLight(window, darkPng, lightPng, settleTransitions = true)` | chụp một cửa sổ Editor (cả thanh tab) ra PNG, trả `rộng×cao`; không cần Play, đúng cả khi Unity bị che hay không focus. Mặc định tắt tạm `transition-duration` trên toàn `hierarchy` của UI Toolkit để không bắt màu cũ ở t=0 rồi trả lại inline style gốc. `SaveDarkLight` chụp cả hai skin `.hx-dark`/`.hx-light` của `HorcruxTheme` và trả đúng skin ban đầu trong `finally`. Cửa sổ nằm sau tab khác thì ném `InvalidOperationException`: gọi `Show()` hay `Focus()` trước |
@@ -128,7 +135,7 @@ python -X utf8 -I "Assets/Horcrux/Editor/CompileCheck/Tools~/run_bash.py" "Asset
 |---|---|---|
 | `marker` | `__OUT__` | chuỗi được thay bằng đường dẫn file ra kiểu Windows; phải xuất hiện đúng một lần, kể cả trong comment |
 | `token` | `playrun` | script trả chuỗi này ở dòng cuối; runner dựa vào nó để biết eval đã chạy tới cuối |
-| `timeout` | `240` | giây chờ cờ `.done`; hết giờ thì thoát Play, báo `timeout`, giữ thư mục tạm |
+| `timeout` | `240` | giây chờ cờ `.done`; hết giờ thì thoát Play, báo `timeout`, giữ thư mục tạm. File ra đã có mà đứng yên 30 giây không có cờ (script tự ghi file, không qua `PlayProbe.Run`) thì dừng sớm và nói rõ |
 
 Chạy từ gốc project hoặc đặt `PROJECT_PATH`; `UNITY_CLI` đổi đường dẫn `unity.exe`; `PLAY_FROM_BUILD_SCENE=1` vào Play từ scene đầu Build
 Settings qua `PlayFrom.Arm` (bỏ cờ này khi Editor đang mở scene trống `Untitled` thì script dừng ngay với thông báo thay vì vào Play treo tới timeout). Mã thoát khác 0 khi script lỗi compile (in đủ
@@ -151,7 +158,8 @@ mới. Tên không có chỗ trong script, hay script còn `__TÊN__` chưa có 
 
 `SIZES="1080x2340 1080x1920"` chạy cùng script một lần mỗi cỡ Game view, đặt cỡ trước khi vào Play. File ra thêm hậu tố cỡ trước đuôi
 (`out.txt` → `out_1080x2340.txt`), mọi `__SIZE__` trong script thành cỡ đó (đặt tên ảnh chụp), xong trả Game view về cỡ trước lần đặt
-đầu. Một cỡ hỏng thì vẫn chạy cỡ sau, mã thoát 1.
+đầu. Một cỡ hỏng thì vẫn chạy cỡ sau, mã thoát 1. Đặt cỡ, chọn máy, đặt scene khởi động mà Editor bận quá giờ (`EDITOR_TIMEOUT`, 504)
+thì thử tới 3 lần; vẫn hỏng thì dừng trước khi vào Play, không đo ở cỡ khác dưới tên cỡ được yêu cầu.
 
 ```bash
 SIZES="1080x2340 1080x2220 1080x1920" PLAY_FROM_BUILD_SCENE=1 bash "Assets/Horcrux/Editor/Probe/Tools~/playrun.sh" probe.cs out.txt
@@ -249,7 +257,7 @@ header/txt_title on p=20,-105,0 s=1,1,1 r=0 | rt a=20,8 sd=660,130 anc=0.5,0.5-0
 
 | # | Việc | Thiếu thì |
 |---|---|---|
-| 1 | Unity Editor mở project; Unity CLI và package `com.unity.pipeline` từ 1.0 đã cài (đo ở 1.0.1; bản trước chưa thử); `unity status --project-path <project>` báo `ready` | runner báo `pipeline not ready` |
+| 1 | Unity Editor mở project; Unity CLI và package `com.unity.pipeline` đã cài (đo ở 1.0.1 và 0.9.0-exp.1); `unity status --project-path <project>` báo `ready` | runner báo `pipeline not ready` |
 | 2 | Không có lỗi compile trong project | Editor vào Safe Mode, pipeline không nạp |
 | 3 | Scene khởi động của game đang mở, hoặc chạy với `PLAY_FROM_BUILD_SCENE=1`, nếu script vào level qua menu | script chờ mãi, runner báo timeout |
 | 4 | Game view giữ một độ phân giải cho mọi lần đo so với nhau, và cho mọi `crop` của `FrameSheet`: chạy với `SIZES` hay `DEVICES`, hoặc script gọi `GameViewSize.Set`, `SimulatorDevice.Set` trước khi đo | toạ độ, vùng cắt lệch |
@@ -269,17 +277,28 @@ Run In Background và auto-tick runner tự bật, và trả lại khi thoát �
   ở DontDestroyOnLoad; đóng bằng `Button.onClick` của `MaxInterstitialCloseButton`, rewarded bấm `MaxRewardButton` rồi
   `MaxRewardedCloseButton`. Có canvas `BannerBottom(Clone)` là banner đang hiện.
 
+- **Kịch bản báo game treo mà chơi tay thì không**: thao tác đặt sau một số giây cố định rơi vào lúc nút, cửa sổ chưa hiện. Chờ chính thứ sắp
+  chạm: `TapAsync(target, ct)`, `WaitForComponentAsync`. Không chạm lặp theo toạ độ cho tới khi trúng: nó che việc chạm hụt, và màn
+  vừa đóng thì cú chạm kế trúng nút của màn bên dưới. *Đã sai hai lần:* bấm Cancel trước khi store mở; bấm nút nhận thưởng lúc game còn giấu nó.
+- **Kiểm đường thanh toán hỏng của Unity IAP**: cheat mua của game thường trả thành công ngay, không đi qua đường hỏng, nên tắt cheat cho
+  ca này. Cửa sổ Fake Store trong Editor vẽ bằng IMGUI, không chạm được qua EventSystem: chờ
+  `WaitForComponentAsync("UIFakeStoreWindow", ct)` rồi `Call(store, "OnCancelClicked")`. Xếp ca này cuối kịch bản.
 - **Runner hết giờ, `LOG` chỉ có `OperationCanceledException`**: script chờ một thứ không bao giờ tới. Đọc dòng `dừng ở bước` ngay trên
   exception; script thiếu `Step` trước vòng chờ tự viết thì chỉ thấy bước trước đó. Hay gặp nhất là đường tắt vào trạng thái của dự án
   bám vào UI (nút menu) mà luồng boot đã đổi, game tự vào thẳng màn chơi. *Đã sai một lần:* ba phiên Play hết giờ mới biết probe chờ
   nút menu không còn tồn tại.
+- **`SortTies` báo cặp mà nhìn không thấy lỗi**: phần chồng đo theo `Renderer.bounds`, gồm viền trong suốt; hai vật cùng màu ở chỗ chồng
+  cũng không ai thấy. Danh sách là ứng viên: chốt bằng `FrameSheet.CompareAsync` với order **đảo ngược** (cho bằng nhau có thể ngã đúng phía
+  không lỗi). Vật chỉ chồng khi trượt tới thì gọi `Report` ở lúc nó chồng. Camera phải nhìn dọc trục z; Canvas không quét.
 - **Eval hay rớt ngay sau khi vào Play** ("domain reloading" hay chưa có kết quả): runner thử lại tới 10 lần. Script có tác dụng phụ trước
   `PlayProbe.Run` (ghi file, đổi state) thì phải chịu được chạy hai lần.
 - **Lệnh Unity CLI đổi cài đặt Editor ghi vào file của project**: override Run In Background nằm trong
   `ProjectSettings/Packages/com.unity.pipeline/EditorPipelineConfig.json`. *Đã sai một lần:* runner bật mà không trả, file hiện trong
   `git status` của dự án sau mỗi lần đo. Runner trả lại bằng `trap … EXIT`; thêm lệnh cài đặt mới thì trả lại cùng chỗ. Giá trị đã về
   như cũ mà file vẫn hiện trong `git status`: Unity ghi lại nó với xuống dòng LF. Runner chép lại bản trước khi chạy khi hai bản chỉ khác
-  xuống dòng; khác giá trị thì giữ bản Unity ghi và in một dòng báo.
+  xuống dòng; khác giá trị thì giữ bản Unity ghi và in một dòng báo. Trong lượt chạy file mang giá trị tạm: ai stage lúc đó (app git bấm
+  *Stage all*) thì index giữ giá trị tạm dù đĩa đã trả về. Cuối lượt runner báo khi file đang nằm trong index: soát `git diff --cached`, bỏ
+  stage file đó nếu là giá trị tạm.
 - **Scene đang mở có thay đổi chưa lưu**: Editor hỏi lưu khi vào Play hay khi chạy test và đứng chờ hộp thoại; CLI chỉ thấy timeout,
   `unity status` báo `unreachable`. Lưu hoặc bỏ thay đổi trước khi chạy.
 - **Đúng ở Game view, lệch trên máy thật**: Game view không có tai thỏ, thanh home. Khối neo theo vùng an toàn chỉ lộ lệch trên Simulator
@@ -309,13 +328,17 @@ cắt; `Compose` đặt ảnh 0 trên trái theo hàng; `TextDump.Active` xếp 
 
 Runner kiểm bằng chạy thật: trace quay qua `playrun.sh` khớp 0 chênh với trace cùng chữ ký quay bằng runner trước nó; một probe vào
 level, tap, chụp bốn ảnh ghép một sheet, đọc field private, in kết quả ba dòng. `--cmd` kiểm bằng chạy thật: một kịch bản quét ba cảnh ra cùng mọi số đếm với lượt vào–thoát Play bằng tay; lệnh con trả 3 thì runner trả 3.
-Trên `com.unity.pipeline` 1.0.1, đường script, `SIZES`, chọn sai máy, script lỗi compile đều chạy lại đúng; nhánh gọi `eval_file` cho bản
-cũ hơn chưa chạy lại. `ScreenBox` và `SIZES` kiểm cùng một lần chạy hai cỡ:
+Trên `com.unity.pipeline` 1.0.1, đường script, `SIZES`, chọn sai máy, script lỗi compile đều chạy lại đúng; trên 0.9.0-exp.1,
+đường script, `SIZES`, `--cmd` rơi về lệnh và cờ cũ, chạy đúng. `ScreenBox` và `SIZES` kiểm cùng một lần chạy hai cỡ:
 khung sprite và ô chữ world khớp số tự tính bằng `WorldToScreenPoint`, rect UI Overlay co theo cỡ màn, Game view về cỡ cũ, `git status`
 của dự án sạch. `SimulatorDevice` và `DEVICES` kiểm bằng một máy đo từ ảnh chụp: ảnh Simulator trùng ảnh máy theo từng dải màu ở
 mọi khối neo mép trên; tên máy sai thì runner dừng và in danh sách; tên trần chọn đúng máy mẫu; view Play về Game view sau lần chạy.
 `Press`, `Release`, `HitAt` kiểm bằng chạy thật: một probe giữ–nhả vùng phủ của popup (giữ, chạm nhanh, ngón thứ hai, tắt giữa lúc mờ,
 giữ trên nút) ra cùng object nhận, cùng hit và cùng trạng thái lúc mờ hẳn, lúc hiện lại với bản viết tay bằng `RaycastAll`, `ExecuteEvents` trước đó.
+`WaitForComponentAsync`, `SettleAsync`, `TapAsync(target)` kiểm bằng chạy thật: một kịch bản lướt trang, mua hàng, mở màn đè lên ra cùng trạng thái,
+cùng điểm đầu cuối, cùng số frame đi ngược với bản viết tay trước đó; `Settle` có test EditMode trên mẫu tính tay (vọt quá đích, rung dưới dung sai, đứng yên).
+Thử lại khi quá giờ và dòng báo stage kiểm bằng `unity` giả: 504 một lần thì đặt lại rồi vào Play; 504 mãi thì gọi 3 lần, mã thoát 1, không vào Play;
+file stage với giá trị tạm thì in dòng báo, không stage thì im; file ra không kèm cờ thì dừng sau 30 giây, file ghi dần mỗi 10 giây thì chờ tiếp tới khi có cờ.
 `PixelAsync` và nhãn bước trong `LOG` kiểm bằng chạy thật: một probe năm ca trên sprite đổi màu qua property block ra cùng số với bản viết tay bằng `CaptureScreenshotAsTexture`, `logMessageReceived` trước đó; lỗi cố ý ở ca cuối mang đúng nhãn ca cuối.
 `SignalMeter` có test EditMode trên sóng tính tay (kênh tối đi, kênh trễ, kênh đứng yên); chạy thật trên hai hiệu ứng nhịp (sprite, UI) ra cùng đỉnh, số nhịp, lệch pha với hai vòng lấy mẫu viết tay trước đó, độ dài hơn đúng một frame (vòng viết tay dò lúc bắt đầu ở `Update`, trước khi tween ghi ở `LateUpdate`).
 `WindowShot` kiểm bằng chạy thật trên Unity 6000.0, Direct3D 11: ảnh một cửa sổ IMGUI trùng từng pixel với bản chụp viết tay trước đó (lệch 0
@@ -326,6 +349,9 @@ trên 760×420; so với bản lật ngược thì lệch 75 nghìn pixel), Insp
 `TextDump`, `ShootAsync`, `VARS` kiểm bằng chạy thật: một kịch bản mở 35 màn ra cùng 585 dòng chữ với bản viết tay trước đó, chỉ lệch
 đồng hồ; màn tĩnh trùng ảnh 0,00% nên dấu `U+2060` không làm lệch bố cục; một chữ viết cứng cài thêm bị in ra. `VARS` thiếu hay sai tên:
 mã thoát 1, Editor không vào Play.
+`SortTies` có test EditMode: hai group cùng order chồng nhau ra một cặp; khác order, khác z ở ngoài cùng, chồng dưới ngưỡng, sprite trong suốt thì
+không; trong một group khác z vẫn ra cặp. `SortTies`, `CompareAsync`, `Crop` chạy thật trên một bàn có vật trượt dưới hàng trên: cho mọi hàng
+cùng order thì báo cặp hàng ~ hàng, order đúng thì không; ảnh đảo order cho cùng kết quả với bản chụp viết tay trước đó.
 `PrefsSnapshot` kiểm ngoài Play: chụp, đổi một key, thêm key int và float, trả — key đổi về giá trị cũ, key thêm bị xoá, còn lệch 0.
 Trong runner: một lượt vào Play từ scene đầu, ghi một key thử rồi thoát — `prefs: trả 10 key, xoá 1 key mới, còn lệch 0` (game boot đổi
 10 key), key thử không còn; hai `LogError` đặt ở `Application.quitting` và `exitCancellationToken` hiện ở `EXIT`, không ở `LOG`.

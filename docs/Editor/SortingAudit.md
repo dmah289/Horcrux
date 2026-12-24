@@ -28,6 +28,7 @@ Một cửa sổ, một nút Scan: mỗi dòng là một object vi phạm một 
 | Tự sửa asset | người nhìn quyết layer đúng là gì; tool chỉ chỉ chỗ |
 | Quét theo mỗi lần asset đổi | lúc đang dựng prefab thì dữ liệu luôn chưa hợp lệ |
 | Quét Canvas | mở rộng sau khi có luật cho UI |
+| Tìm hai vật chồng nhau cùng order | chỉ biết khi các instance đã đứng vào chỗ lúc chạy: `SortTies` (`Probe.md`) |
 | `LoadPrefabContents` | prefab asset đã nạp có nested instance dựng đầy đủ, R2 thấy cả override nằm trong prefab cha |
 
 **Đã sai một lần:** so sorting layer ID bằng số đọc từ YAML, kết luận layer còn sống là đã chết — YAML ghi ID có dấu, TagManager ghi
