@@ -198,6 +198,8 @@ văn trong một file mẫu**, và **file mẫu build được trong assembly s�
 python -X utf8 -I "<horcrux>/Editor/CompileCheck/Tools~/plan_check.py" --plan <Plan.md> --csproj <A.csproj> \
   [--sample <mẫu.cs> ...] [--replace <file trong csproj>=<mẫu.cs> ...] [--match <file thật> ...] [--project <gốc>] \
   [--template <khuôn.md>]
+python -X utf8 -I "<horcrux>/Editor/CompileCheck/Tools~/plan_check.py" --plan <Plan.md> --type <thư mục ra> [--csproj <A.csproj>]
+python -X utf8 -I "<horcrux>/Editor/CompileCheck/Tools~/plan_check.py" --selftest
 ```
 
 | Cờ | Nghĩa |
@@ -221,6 +223,22 @@ không trôi khỏi bản tạm, không chép tay khối nào. Văn sửa ở kh
 trích (chỗ chèn vào file có sẵn) thì viết nguyên văn trong khuôn; tool vẫn so nó như mọi khối. Khuôn sống trong một việc
 (scratchpad); việc sau sửa Plan thì dựng khuôn mới từ Plan hiện tại, thay mỗi khối trọn file bằng chỗ giữ.
 
+**Gõ thử — `--type`.** So khối chỉ chứng minh từng khối có thật, không chứng minh người gõ lần lượt ra được code đó: thiếu
+một bước xoá, neo khớp hai chỗ hay bước đặt trước chỗ nó cần đều lọt. `--type` bắt đầu từ thư mục trống, làm từng dòng lệnh
+từ trên xuống, ghi code của mỗi mốc ra một thư mục con (`03`, `03_1`), có `--csproj` thì build từng mốc. Dùng khi mọi file
+của Plan do Plan tạo ra, viết bằng năm dòng lệnh, mỗi dòng (trừ Xoá) kèm một khối ngay dưới:
+
+| Dòng lệnh | Khối | Làm |
+|---|---|---|
+| `` **Tạo** `X.cs` `` | `csharp` | file mới |
+| `` **Thêm** `X.cs` › sau `neo` `` · `` › trước `neo` `` | `csharp` | chèn cạnh dòng mở đầu bằng neo; neo dạng `hàm F`, `struct S`, `class C` thì cạnh cả member |
+| `` **Viết lại** `X.cs` › `hàm F` `` | `csharp` | thay member, kể cả comment và attribute trên nó |
+| `` **Sửa** `X.cs` `` | `diff` | mỗi đoạn (ngăn bằng `@@`) khớp đúng một chỗ, không tính thụt lề |
+| `` **Xoá** `X.cs` › `hàm F` `` | không | xoá member |
+
+Sau dòng lệnh thêm được ` — lý do`. Mốc là heading `GĐ<n>`, `Chặng <n>` và tiểu bước `### <n>.<m>`; code giống mốc trước
+thì không tính là mốc. Thư mục ra phải trống. Không đo văn xuôi. Code trong thư mục ra chép được vào dự án để chạy thật từng mốc.
+
 **Quyết định trái trực giác**
 
 | Chỗ | Vì |
@@ -240,6 +258,8 @@ trích (chỗ chèn vào file có sẵn) thì viết nguyên văn trong khuôn; 
 | `build …: --replace: csproj không có <Compile Include="…" />` | đường dẫn bên trái `--replace` không khớp dòng nào trong csproj |
 | `build … + file mẫu: LỖI` + dòng `error CS` | file mẫu không compile trong assembly đó |
 | `khuôn: @@Tên@@ không có file mẫu cùng tên` · `trùng nhiều file` | tên chỗ giữ phải trùng đúng một file mẫu không đuôi; hai file cùng tên ở hai thư mục thì đổi tên một file |
+| `gõ thử: KẸT — dòng N: … khớp k chỗ` | `k = 0`: neo hay đoạn diff không có ở mốc đó, bước trước thiếu hoặc sai thứ tự · `k > 1`: người đọc không biết chỗ nào, chọn neo dài hơn |
+| `gõ thử: KẸT — … khối code không có dòng lệnh` | người đọc không biết gõ khối đó vào đâu; khối chỉ để minh hoạ thì dùng fence không ghi `csharp` |
 | `văn xuôi: N% (trần 20%) VƯỢT TRẦN` | lý do đang nằm ở đoạn văn: dời vào comment code, bảng, khối Không làm, hoặc cắt |
 
 **Nghiệm thu** (chạy trên một Plan có một khối file mới, consumer `Assembly-CSharp`): khớp nguyên → `plan_check: OK` · sửa một
@@ -250,7 +270,8 @@ còn `PlanCheck.*.csproj` ở gốc. Văn xuôi (2026-12): Plan 23 905 ký tự 
 một khối ngắn → 81.3%, `FAIL văn xuôi`, mã 1. Khuôn (2026-12): khuôn dựng từ một Plan bốn file mới cùng bốn mẫu đổi
 namespace từ bản tạm → Plan ghi ra giống hệt từng byte Plan đã duyệt, build `com.horcrux.runtime` ok · chỗ giữ không có
 mẫu, trùng hai mẫu, khuôn không chỗ giữ, `--template` trùng `--plan` → mã 2, Plan không bị ghi · `@@Tên@@` giữa câu giữ
-nguyên.
+nguyên. Gõ thử (2026-12): tài liệu 12 chặng, 2359 dòng → 31 mốc trùng từng byte với bản đã chạy thật trong Unity, build 31/31 ok
+trong 41 s · bỏ một bước Thêm, sai neo → `KẸT` đúng dòng, mã 1 · gọi API không có → `error CS0103`, mã 1 · `--selftest` 15/15.
 
 ---
 
