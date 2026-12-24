@@ -11,18 +11,37 @@
 # VARS="LANG=vi;LEVEL=12" thay __LANG__, __LEVEL__ trong script, cách nhau bằng ;. Script không có chỗ đó, hay còn __TÊN__ chưa
 #   có giá trị, thì dừng trước khi vào Play.
 # KEEP_SAVE=1 giữ PlayerPrefs lượt chạy để lại; mặc định chụp trước Play và trả sau khi thoát Play (PrefsSnapshot).
+# --cmd <lệnh…> thay cho script và file ra: vào Play, chờ tới khi đang Play thật, chạy lệnh shell đó, thoát Play; mã thoát là của lệnh.
+#   Cho kịch bản đo của dự án tự gọi CLI nhiều lượt trong một phiên Play. Không dùng cùng SIZES, DEVICES, VARS.
 # In đường dẫn và cỡ file, phần kết quả trước LOG (tối đa 4 KB, trace thì bỏ), LOG đã bỏ stack trace và gộp dòng lặp, rồi
 # EXIT: lỗi console từ lúc script xong tới khi thoát Play hẳn (OnDestroy, dọn lúc thoát) — LOG không bắt được đoạn này.
 set -u
 # Bash đọc script dần trong lúc chạy: file bị sửa giữa lượt thì phần sau chạy lệch. Khối { … exit; } bắt đọc hết trước.
 {
-[ $# -ge 2 ] || { echo "dùng: playrun.sh <script .cs> <file ra> [marker] [token] [timeout giây]"; exit 2; }
+[ $# -ge 2 ] || { echo "dùng: playrun.sh <script .cs> <file ra> [marker] [token] [timeout giây] | --cmd <lệnh…>"; exit 2; }
+CMD=()
+if [ "$1" = "--cmd" ]; then
+  shift; CMD=("$@")
+  [ -z "${SIZES:-}${DEVICES:-}${VARS:-}" ] || { echo "--cmd không nhận SIZES, DEVICES, VARS"; exit 2; }
+  set -- "" "$PWD/playrun_cmd"
+fi
 # unity.exe: UNITY_CLI, rồi `unity` trên PATH (bản MSIX ở WindowsApps), rồi đường cài cũ.
 if [ -n "${UNITY_CLI:-}" ]; then U="$UNITY_CLI"
 elif command -v unity >/dev/null 2>&1; then U="$(command -v unity)"
 else U="/c/Users/$USERNAME/AppData/Local/Unity/bin/unity.exe"; fi
 P="$(cygpath -w "${PROJECT_PATH:-$PWD}")"
 SCRIPT="$1"; DEST="$2"; MARKER="${3:-__OUT__}"; TOKEN="${4:-playrun}"; TIMEOUT="${5:-240}"
+
+# Chạy một file .cs trong Editor. com.unity.pipeline 1.0 bỏ `script eval_file`, thay bằng `script eval --file`: thử lệnh mới,
+# chỉ khi Editor báo không nhận tham số (chưa chạy gì) mới gọi lệnh cũ.
+evalfile() {
+  local out code
+  out="$("$U" cmd --project-path "$P" --result-only script eval --file "$(cygpath -w "$1")" 2>&1)"; code=$?
+  if [ $code -ne 0 ] && echo "$out" | grep -qE 'INVALID_COMMAND_ARGS|no parameter --file'; then
+    out="$("$U" cmd --project-path "$P" --result-only script eval_file --file "$(cygpath -w "$1")" 2>&1)"; code=$?
+  fi
+  echo "$out"; return $code
+}
 
 # DEVICES: một lần Play mỗi máy trên Simulator, gọi lại chính file này với PLAYRUN_DEVICE; xong trả view Play về như cũ.
 if [ -n "${DEVICES:-}" ] && [ -z "${SIZES:-}" ]; then
@@ -38,7 +57,7 @@ if [ -n "${DEVICES:-}" ] && [ -z "${SIZES:-}" ]; then
   done
   restore="$(mktemp -d)"
   echo 'return Horcrux.Editor.Probe.SimulatorDevice.Restore();' > "$restore/restore.cs"
-  echo "play view: $("$U" cmd --project-path "$P" --result-only script eval_file --file "$(cygpath -w "$restore/restore.cs")" 2>&1 | head -c 200)"
+  echo "play view: $(evalfile "$restore/restore.cs" | head -c 200)"
   rm -rf "$restore"
   exit $status
 fi
@@ -54,7 +73,7 @@ if [ -n "${SIZES:-}" ]; then
   done
   restore="$(mktemp -d)"
   echo 'return Horcrux.Editor.Probe.GameViewSize.Restore();' > "$restore/restore.cs"
-  echo "game view: $("$U" cmd --project-path "$P" --result-only script eval_file --file "$(cygpath -w "$restore/restore.cs")" 2>&1 | head -c 200)"
+  echo "game view: $(evalfile "$restore/restore.cs" | head -c 200)"
   rm -rf "$restore"
   if [ -n "${DEVICES:-}" ]; then SIZES= bash "$0" "$@" || status=1; fi
   exit $status
@@ -68,7 +87,7 @@ fi
 
 WORK="$(mktemp -d)"
 OUT="$WORK/out.txt"
-python -X utf8 -I -c '
+[ ${#CMD[@]} -gt 0 ] || python -X utf8 -I -c '
 import io, os, re, sys
 script, out, dest, marker, size = sys.argv[1:6]
 src = io.open(script, encoding="utf8").read()
@@ -104,30 +123,35 @@ restore_pipe_config() {
   fi
   rm -f "$PIPE_SNAPSHOT"
 }
-cli editor.playmode set_run_in_background --enable true
-cli editor set_auto_tick --enable true
-trap 'cli editor.playmode set_run_in_background --enable false; cli editor set_auto_tick --enable false; restore_pipe_config' EXIT
+# Cờ --enabled từ com.unity.pipeline 1.0, bản trước là --enable. Từ 1.0 auto-tick bật sẵn: lúc trả lại thì để nguyên bật.
+if cli editor.playmode set_run_in_background --enabled true; then
+  cli editor set_auto_tick --enabled true
+  trap 'cli editor.playmode set_run_in_background --enabled false; restore_pipe_config' EXIT
+else
+  cli editor.playmode set_run_in_background --enable true; cli editor set_auto_tick --enable true
+  trap 'cli editor.playmode set_run_in_background --enable false; cli editor set_auto_tick --enable false; restore_pipe_config' EXIT
+fi
 cli editor.playmode stop
 sleep 2; waitready || exit 1
 # Đặt cỡ trước Play: game đọc cỡ màn lúc khởi động, đổi giữa Play thì layout tính theo màn cũ.
 if [ -n "$SIZE" ]; then
   echo "return Horcrux.Editor.Probe.GameViewSize.Set($SIZE_W, $SIZE_H);" > "$WORK/size.cs"
-  echo "game view: $("$U" cmd --project-path "$P" --result-only script eval_file --file "$(cygpath -w "$WORK/size.cs")" 2>&1 | head -c 200)"
+  echo "game view: $(evalfile "$WORK/size.cs" | head -c 200)"
 fi
 if [ -n "$DEVICE" ]; then
   echo "return Horcrux.Editor.Probe.SimulatorDevice.Set(\"$DEVICE\");" > "$WORK/device.cs"
   # chọn máy hỏng mà vẫn chạy thì đo nhầm máy đang chọn: dừng ở đây, in danh sách máy
-  picked="$("$U" cmd --project-path "$P" --result-only script eval_file --file "$(cygpath -w "$WORK/device.cs")" 2>&1)"
-  echo "$picked" | grep -q '"success": true' || { echo "không chọn được máy $DEVICE:"; echo "$picked" | grep -o 'Devices:[^"]*' | head -c 1500; echo; rm -rf "$WORK"; exit 1; }
-  echo "device: $(echo "$picked" | grep -o '"result": "[^"]*"' | head -c 300)"
+  picked="$(evalfile "$WORK/device.cs")"; code=$?
+  { [ $code -eq 0 ] && ! echo "$picked" | grep -q '"success": false'; } || { echo "không chọn được máy $DEVICE:"; echo "$picked" | grep -o 'Devices:[^"]*' | head -c 1500; echo; rm -rf "$WORK"; exit 1; }
+  echo "device: $(echo "$picked" | head -c 300)"
 fi
 if [ "${PLAY_FROM_BUILD_SCENE:-0}" = "1" ]; then
   echo 'return Horcrux.Editor.Probe.PlayFrom.Arm();' > "$WORK/arm.cs"
-  echo "start scene: $("$U" cmd --project-path "$P" --result-only script eval_file --file "$(cygpath -w "$WORK/arm.cs")" 2>&1 | head -c 200)"
+  echo "start scene: $(evalfile "$WORK/arm.cs" | head -c 200)"
 else
   # Editor mở scene trống (Untitled) mà không đặt PLAY_FROM_BUILD_SCENE=1 thì vào Play treo tới timeout: dừng ngay.
   echo 'var p = UnityEngine.SceneManagement.SceneManager.GetActiveScene().path; return string.IsNullOrEmpty(p) ? "UNTITLED" : p;' > "$WORK/scene.cs"
-  active_scene="$("$U" cmd --project-path "$P" --result-only script eval_file --file "$(cygpath -w "$WORK/scene.cs")" 2>&1)"
+  active_scene="$(evalfile "$WORK/scene.cs")"
   if echo "$active_scene" | grep -q '"UNTITLED"'; then
     echo "playrun: Editor đang mở scene trống (Untitled); mở scene khởi động hoặc thêm PLAY_FROM_BUILD_SCENE=1"
     rm -rf "$WORK"; exit 1
@@ -137,7 +161,7 @@ fi
 SNAP=""
 if [ "${KEEP_SAVE:-0}" != "1" ]; then
   echo "return Horcrux.Editor.Probe.PrefsSnapshot.Take(@\"$(cygpath -w "$WORK/prefs.json")\");" > "$WORK/take.cs"
-  took="$("$U" cmd --project-path "$P" --result-only script eval_file --file "$(cygpath -w "$WORK/take.cs")" 2>&1)"
+  took="$(evalfile "$WORK/take.cs")"
   if echo "$took" | grep -q 'prefs: chụp'; then SNAP="$WORK/prefs.json"; echo "$(echo "$took" | grep -o 'prefs: [^"]*')"
   else echo "không chụp được PlayerPrefs, lượt này giữ save nó để lại: $(echo "$took" | head -c 300)"; fi
 fi
@@ -146,7 +170,7 @@ restore_save() {
   [ -n "$SNAP" ] || return 0
   echo "return Horcrux.Editor.Probe.PrefsSnapshot.Restore(@\"$(cygpath -w "$SNAP")\");" > "$WORK/restore.cs"
   local restored
-  restored="$("$U" cmd --project-path "$P" --result-only script eval_file --file "$(cygpath -w "$WORK/restore.cs")" 2>&1 | grep -o 'prefs: [^"]*')"
+  restored="$(evalfile "$WORK/restore.cs" | grep -o 'prefs: [^"]*')"
   if [ -n "$restored" ]; then echo "$restored"
   else
     mkdir -p "$(dirname "$DEST")"; cp "$SNAP" "$DEST.prefs.json"
@@ -165,9 +189,26 @@ print_exit_log() {
 }
 cli editor.playmode start
 sleep 4; waitready || exit 1
+if [ ${#CMD[@]} -gt 0 ]; then
+  # Lệnh start bị từ chối khi Editor còn biên dịch mà không báo ra đây: hỏi lại tới khi đang Play thật, chưa thì start lại.
+  playing=0
+  for i in $(seq 1 15); do
+    "$U" cmd --project-path "$P" --result-only script eval --code 'return "playing=" + UnityEngine.Application.isPlaying;' 2>&1 | grep -q 'playing=True' && { playing=1; break; }
+    cli editor.playmode start; sleep 3; waitready
+  done
+  status=1
+  if [ $playing -eq 1 ]; then "${CMD[@]}"; status=$?; else echo "không vào được Play, lệnh chưa chạy"; fi
+  CURSOR="$("$U" cmd --project-path "$P" --result-only console status 2>/dev/null | grep -o '"cursor": [0-9]*' | grep -o '[0-9]*$')"
+  cli editor.playmode stop
+  sleep 2; waitready
+  restore_save
+  print_exit_log
+  rm -rf "$WORK"
+  exit $status
+fi
 started=0
 for i in $(seq 1 10); do
-  out=$("$U" cmd --project-path "$P" --result-only script eval_file --file "$(cygpath -w "$WORK/run.cs")" 2>&1)
+  out=$(evalfile "$WORK/run.cs")
   echo "$out" | grep -q "\"$TOKEN\"" && { started=1; break; }
   # Lỗi compile thử lại không bao giờ qua: dừng ngay, in đủ lỗi.
   echo "$out" | grep -q 'Compilation Failed' && { echo "$out"; break; }

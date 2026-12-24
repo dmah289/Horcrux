@@ -5,6 +5,11 @@
 **Thấy:** sau `verify.sh`, `ProjectSettings.asset` đổi một dòng define của nền không phải target đang mở; task không chạm cấu hình. **Vì:** recompile nạp lại domain; script `[InitializeOnLoad]` ghi define vào `EditorUserBuildSettings.selectedBuildTargetGroup` (nền đang chọn ở cửa sổ Build), không phải target đang build; nền vừa được chọn thì define đó chưa từng commit.
 **Làm:** commit theo pathspec, không mang file đó; báo developer script nào, nền nào, mtime khớp lượt verify. Revert vô ích vì lần nạp sau ghi lại: developer chọn commit define hay chọn lại nền.
 
+### Script bọc CLI chạy hỏng một nửa sau khi nâng package, chỉ một dòng báo lỗi
+`2026-12` · vấp 1 · đã đo · đúng với script gọi lệnh của `com.unity.pipeline`, bỏ output bằng `>/dev/null 2>&1`
+**Thấy:** runner Play vẫn vào–thoát Play bình thường; bước chụp save báo lệnh không tồn tại, còn bước giữ Editor chạy nền sai tên cờ thì không báo gì. **Vì:** bản 1.0 bỏ `script eval_file` (thay bằng `script eval --file`) và đổi `--enable` thành `--enabled`; lệnh trả mã 2 nhưng script không xem mã thoát.
+**Làm:** sau khi nâng package hay CLI, chạy tay mỗi lệnh script gọi một lần và xem mã thoát: 2 là sai tên lệnh, tên cờ, 6 là lệnh chạy mà lỗi. Cần đỡ cả hai bản thì thử lệnh mới, gặp mã 2 mới gọi lệnh cũ.
+
 ### Cần chạy test mà Editor không mở project
 `2026-10` · vấp 1 · đã đo · đúng với Editor không mở project đó
 **Thấy:** cần kết quả test PlayMode hay EditMode nhưng không có Editor nào mở project, CLI và MCP không có gì để nối. **Vì:** test runner chạy trong Editor; Editor đang mở thì khoá project (`Temp/UnityLockfile`), nên chạy batchmode song song sẽ hỏng.
