@@ -1,0 +1,10 @@
+[
+ {"name": "chữ ngoài khối bị bỏ qua", "file": "text_edit.py", "old": "            elif line.strip():\n", "new": "            elif False:\n"},
+ {"name": "khối trước mọi đường dẫn", "file": "text_edit.py", "old": "elif line == OLD and path:", "new": "elif line == OLD:"},
+ {"name": "khối không đóng bị bỏ qua", "file": "text_edit.py", "old": "    if part is not None:\n", "new": "    if False:\n"},
+ {"name": "mốc trong nội dung thành chữ", "file": "text_edit.py", "old": "        elif line in (OLD, NEW, END):\n", "new": "        elif False:\n"},
+ {"name": "nối cuối file thiếu xuống dòng", "file": "text_edit.py", "old": "[old, new if old else new + \"\\n\"]", "new": "[old, new]"},
+ {"name": "dòng trống cuối bị gọt", "file": "text_edit.py", "old": "(\"\\n\".join(p) for p in pair)", "new": "(\"\\n\".join(p).rstrip(\"\\n\") for p in pair)"},
+ {"name": "không đổi CRLF", "file": "text_edit.py", "old": "        if nl == \"\\r\\n\":\n", "new": "        if False:\n"},
+ {"name": "khớp nhiều lần vẫn thay", "file": "text_edit.py", "old": "        if n != 1:\n", "new": "        if n < 1:\n"}
+]

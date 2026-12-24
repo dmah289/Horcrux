@@ -1,9 +1,16 @@
 """Thay chuỗi chính xác trên nhiều file trong một lệnh: soát hết rồi mới ghi, giữ kiểu xuống dòng và BOM của từng file.
 
-  python text_edit.py apply <spec.json> [--root <dir>] [--dry-run]
+  python text_edit.py apply <spec> [--root <dir>] [--dry-run]
       spec: {"<đường dẫn>": [["<cũ>", "<mới>"], ...], ...}, đường dẫn tính từ --root (mặc định thư mục hiện tại).
       Các cặp của một file áp theo thứ tự; mỗi <cũ> phải xuất hiện đúng một lần trong file lúc áp cặp đó.
       <cũ> rỗng: nối <mới> vào cuối file (thêm xuống dòng trước nếu file chưa kết bằng xuống dòng).
+      Spec chữ thô (file không mở bằng `{`) cho đoạn nhiều dòng, nhiều `"` và `\\`: chữ giữa các dòng mốc lấy nguyên.
+          === <đường dẫn>
+          <<<<
+          <cũ>
+          ====
+          <mới>
+          >>>>
       Viết spec bằng "\\n"; file CRLF thì tool đổi sang CRLF. Một cặp sai ở bất kỳ file nào thì không file nào được ghi.
   python text_edit.py selftest
 """
@@ -16,6 +23,7 @@ import sys
 import tempfile
 
 BOM = b"\xef\xbb\xbf"
+FILE, OLD, NEW, END = "=== ", "<<<<", "====", ">>>>"  # dòng mốc của spec chữ thô, đứng riêng một dòng
 
 
 def newline_of(text):
@@ -60,13 +68,45 @@ def plan_file(path, pairs):
     return out, len(pairs), errors
 
 
+def parse_blocks(text):
+    """Spec chữ thô → {đường dẫn: [[cũ, mới], ...]}. Xuống dòng cuối mỗi phần không thuộc phần đó: xoá hay thêm trọn một
+    dòng thì để thêm một dòng trống. Chữ nằm ngoài khối là lỗi, không bỏ qua: mốc gõ sai làm mất cả khối mà không ai biết."""
+    spec, path, part, start = {}, None, None, 0  # part: None ngoài khối, 0 phần cũ, 1 phần mới
+    for i, line in enumerate(text.split("\n"), 1):
+        if part is None:
+            if line.startswith(FILE) and line[len(FILE):].strip():
+                path = line[len(FILE):].strip()
+                spec.setdefault(path, [])
+            elif line == OLD and path:
+                pair, part, start = ([], []), 0, i
+            elif line.strip():
+                raise ValueError(f"dòng {i} ngoài khối: {line[:70]!r}")
+        elif line == (NEW if part == 0 else END):
+            if part:
+                old, new = ("\n".join(p) for p in pair)
+                spec[path].append([old, new if old else new + "\n"])  # nối cuối file: file kết bằng xuống dòng
+            part = None if part else 1
+        elif line in (OLD, NEW, END):
+            raise ValueError(f"dòng {i}: mốc {line!r} nằm trong khối mở ở dòng {start}; nội dung có dòng này thì dùng spec JSON")
+        else:
+            pair[part].append(line)
+    if part is not None:
+        raise ValueError(f"khối mở ở dòng {start} không đóng")
+    return spec
+
+
+def read_spec(path):
+    text = open(path, encoding="utf-8-sig").read()
+    return json.loads(text) if text.lstrip().startswith(("{", "[")) else parse_blocks(text)
+
+
 def apply(spec_path, root, dry_run):
     try:
-        spec = json.load(open(spec_path, encoding="utf-8"))
+        spec = read_spec(spec_path)
     except (OSError, ValueError) as e:
         sys.exit(f"spec: {e}")
     if not isinstance(spec, dict) or not spec:
-        sys.exit("spec: cần object {đường dẫn: [[cũ, mới], ...]}")
+        sys.exit("spec: cần object {đường dẫn: [[cũ, mới], ...]}, hay khối chữ thô mở bằng `=== <đường dẫn>`")
     planned, failed = [], 0
     for rel, pairs in spec.items():
         if not isinstance(pairs, list):
@@ -107,11 +147,11 @@ def selftest():
         return open(os.path.join(tmp, name), "rb").read()
 
     def run(spec, *flags):
-        with open(os.path.join(tmp, "spec.json"), "w", encoding="utf-8") as f:
-            json.dump(spec, f, ensure_ascii=False)
-        r = subprocess.run([sys.executable, "-X", "utf8", "-I", me, "apply", os.path.join(tmp, "spec.json"),
+        with open(os.path.join(tmp, "spec"), "w", encoding="utf-8") as f:
+            f.write(spec if isinstance(spec, str) else json.dumps(spec, ensure_ascii=False))
+        r = subprocess.run([sys.executable, "-X", "utf8", "-I", me, "apply", os.path.join(tmp, "spec"),
                             "--root", tmp, *flags], capture_output=True, text=True, encoding="utf-8")
-        return r.returncode, r.stdout
+        return r.returncode, r.stdout + r.stderr
 
     def case(name, ok):
         print(("ok   " if ok else "ĐỎ   ") + name)
@@ -140,6 +180,21 @@ def selftest():
         write("bad.md", b"\xff\xfe")
         code, out = run({"bad.md": [["a", "b"]]})
         case("file không UTF-8: lỗi", code == 1 and "UTF-8" in out)
+
+        write("raw.py", b'a = "x\\n"\r\nb = 2\r\nc = 3\r\n')
+        code, out = run('=== raw.py\n<<<<\na = "x\\n"\nb = 2\n====\na = \'\\\\\'\n>>>>\n\n<<<<\nc = 3\n\n====\n>>>>\n'
+                        '=== one.md\n<<<<\n====\ncuối\n>>>>\n')
+        case("spec chữ thô: `\\\\`, nháy lấy nguyên; hai khối một file; dòng trống cuối xoá trọn dòng",
+             code == 0 and read("raw.py") == b"a = '\\\\'\r\n")
+        case("spec chữ thô: phần cũ rỗng nối cuối file, kết bằng xuống dòng", read("one.md") == "q\ncuối\n".encode())
+        for name, spec, told in (
+                ("chữ ngoài khối", "=== one.md\nq\n<<<<\nq\n====\nw\n>>>>\n", "dòng 2 ngoài khối"),
+                ("khối trước mọi `===`", "<<<<\nq\n====\nw\n>>>>\n", "dòng 1 ngoài khối"),
+                ("khối không đóng", "=== one.md\n<<<<\nq\n====\nw\n", "dòng 2 không đóng"),
+                ("mốc trong nội dung", "=== one.md\n<<<<\nq\n====\nw\n====\nv\n>>>>\n", "dòng 6: mốc '===='")):
+            code, out = run(spec)
+            case(f"spec chữ thô, {name}: lỗi nêu dòng, không ghi",
+                 code == 1 and told in out and read("one.md") == "q\ncuối\n".encode())
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print("selftest: " + ("xanh" if not fails else f"đỏ {len(fails)}"))

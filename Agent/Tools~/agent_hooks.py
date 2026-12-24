@@ -582,7 +582,8 @@ def pre_shell(data):
         tool = rel(AGENT.parent / "Editor" / "TextEdit" / "Tools~" / "text_edit.py", project_dir(ev))
         return deny(ev, "hand-replace", command[:200],
                     f"Script Python tự thay chuỗi rồi ghi file: dùng `python -X utf8 -I {tool} apply <spec.json>` — "
-                    "spec `{\"<file>\": [[\"<cũ>\", \"<mới>\"], …]}` ghi bằng file write; tool soát mọi cặp khớp đúng một lần "
+                    "spec ghi bằng file write: JSON `{\"<file>\": [[\"<cũ>\", \"<mới>\"], …]}`, hay chữ thô không phải thoát ký tự "
+                    "(`=== <file>`, rồi mỗi chỗ `<<<<` cũ `====` mới `>>>>`, mốc đứng riêng dòng); tool soát mọi cặp khớp đúng một lần "
                     "rồi mới ghi, giữ CRLF, BOM, sửa nhiều file một lệnh. Sửa vài chỗ một file thì dùng tool sửa file. Cần regex hay "
                     "logic tool không làm được thì chạy lại nguyên lệnh này: lần hai sẽ qua.")
     if "git" not in command:

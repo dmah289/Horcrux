@@ -12,7 +12,7 @@ mọi file, chỉ ghi khi tất cả đều khớp đúng một lần.
 | Mục | Chốt |
 |---|---|
 | Người dùng | agent sửa văn bản ở nhiều file một lượt: tài liệu, rule, memory, dữ liệu JSONL, comment |
-| Đầu vào | file spec JSON `{đường dẫn: [[cũ, mới], ...]}`, đường dẫn tính từ `--root`; file UTF-8, có hoặc không BOM |
+| Đầu vào | file spec, JSON `{đường dẫn: [[cũ, mới], ...]}` hoặc chữ thô (Dùng), đường dẫn tính từ `--root`; file UTF-8, có hoặc không BOM |
 | Đầu ra | một dòng mỗi file (`<đường dẫn>: n cặp`), dòng cuối `đã ghi: k file`; lỗi in `LỖI <đường dẫn>: cặp i: …`, thoát 1, không ghi gì |
 | Ranh giới | chỉ sửa file đã có; không tạo, không xoá, không dời file |
 | Chỗ đặt | `Editor/TextEdit/Tools~/`; Python 3, thư viện chuẩn, chạy được bằng `-I`; không có C# |
@@ -31,11 +31,13 @@ mọi file, chỉ ghi khi tất cả đều khớp đúng một lần.
 | Spec viết `\n`, file CRLF thì tool đổi cả chuỗi cũ và mới sang CRLF | chuỗi cũ nhiều dòng viết `\n` không khớp file CRLF, và chuỗi mới `\n` để file lẫn hai kiểu xuống dòng |
 | Các cặp của một file áp nối nhau, đếm trên văn bản đã áp các cặp trước | cặp sau sửa tiếp chỗ cặp trước vừa viết mà không phải gộp hai cặp |
 | Soát mọi file rồi mới ghi | dừng giữa chừng để repo ở trạng thái nửa cũ nửa mới, phải dò lại file nào đã sửa |
+| Hai dạng spec | JSON bắt thoát mọi `"`, `\` và xuống dòng: với code nhiều dòng, agent viết script Python để sinh spec thay vì viết spec (một phiên 2026-12: mười script như vậy). Trong 30 ngày, hook chặn script thay chữ viết tay 57 lần ở 35 phiên |
+| Dạng chữ thô: chữ ngoài khối, mốc lặp trong khối là lỗi | bỏ qua thì một mốc gõ sai làm mất cả khối, lệnh vẫn báo đã ghi |
 
 ## Dùng
 
 ```bash
-python -X utf8 -I "<horcrux>/Editor/TextEdit/Tools~/text_edit.py" apply <spec.json> [--root <dir>] [--dry-run]
+python -X utf8 -I "<horcrux>/Editor/TextEdit/Tools~/text_edit.py" apply <spec> [--root <dir>] [--dry-run]
 python -X utf8 -I "<horcrux>/Editor/TextEdit/Tools~/text_edit.py" selftest
 ```
 
@@ -46,9 +48,29 @@ python -X utf8 -I "<horcrux>/Editor/TextEdit/Tools~/text_edit.py" selftest
 }
 ```
 
+Đoạn nhiều dòng, nhiều `"` hay `\` thì viết chữ thô, không phải thoát ký tự nào:
+
+```
+=== Tools/a.py
+<<<<
+    pattern = "\\d+"
+    return None
+====
+    return parse(line)
+>>>>
+<<<<
+====
+chữ nối vào cuối file
+>>>>
+```
+
+Mốc đứng riêng một dòng, đúng bốn ký tự; nhiều khối dưới một `=== <đường dẫn>`, nhiều file trong một spec. Xuống dòng cuối
+mỗi phần không tính vào phần đó: xoá trọn một dòng thì phần cũ kết bằng một dòng trống, phần mới để rỗng. Nội dung có dòng
+trùng mốc thì dùng JSON.
+
 | Tham số | Nghĩa |
 |---|---|
-| `apply <spec.json>` | áp spec; chuỗi cũ rỗng thì nối chuỗi mới vào cuối file, thêm xuống dòng trước nếu file chưa kết bằng xuống dòng |
+| `apply <spec>` | áp spec, dạng nhận theo ký tự đầu (`{` là JSON); chuỗi cũ rỗng thì nối chuỗi mới vào cuối file, thêm xuống dòng trước nếu file chưa kết bằng xuống dòng |
 | `--root` | gốc của đường dẫn trong spec; mặc định thư mục hiện tại |
 | `--dry-run` | soát và in như khi ghi, không ghi |
 
@@ -60,4 +82,5 @@ nơi khác bản viết. File lẫn CRLF và LF thì spec áp nguyên văn, kế
 `selftest` dựng file tạm: file CRLF nhận spec `\n` và giữ CRLF, cặp sau đếm trên kết quả cặp trước; nối cuối file thêm
 xuống dòng và giữ BOM; một chuỗi vắng ở file thứ hai làm file thứ nhất không bị ghi; chuỗi khớp hai lần, file không UTF-8
 báo lỗi; `--dry-run` không ghi. Đối chứng bằng `MutateCheck.md`: bỏ đổi CRLF, bỏ soát trước khi ghi, nhận chuỗi khớp
-nhiều lần, bỏ xuống dòng khi nối, bỏ giữ BOM, `--dry-run` vẫn ghi — đỏ 6/6.
+nhiều lần, bỏ xuống dòng khi nối, bỏ giữ BOM, `--dry-run` vẫn ghi — đỏ 6/6. Dạng chữ thô: `Tools~/text_edit_cases.json`,
+đỏ 8/8; 11 spec JSON thật viết lại thành chữ thô đọc ra đúng cặp cũ (2026-12-25).
