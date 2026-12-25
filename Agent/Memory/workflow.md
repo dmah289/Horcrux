@@ -49,3 +49,8 @@
 `2026-12` · vấp 1 · đã đo · đúng với Claude Code
 **Thấy:** `need.txt` của agent chính mất nội dung; transcript subagent có `: > need.txt`. **Vì:** subagent dùng chung scratchpad.
 **Làm:** brief giao mỗi subagent một thư mục con riêng.
+
+### Ca đột biến không lọt ca nào mà danh sách phụ thuộc vẫn thiếu
+`2026-12` · vấp 1 · đã đo · đúng với danh sách "thứ này phụ thuộc gì" dùng để bỏ bớt việc: chọn test liên quan, cache, build từng phần
+**Thấy:** bộ chọn test theo vết đọc file để lọt 0 trên 1.059 ca đột biến, nhưng bốn test vẫn đọc file mà vết không ghi; sửa những file đó thì test liên quan không chạy. **Vì:** ca đột biến chỉ sửa file đã biết là được đọc, nên không hỏi tới phần danh sách thiếu.
+**Làm:** kiểm bằng phần bù: trên bản chép, phá mọi thứ danh sách nói không dùng rồi chạy, bên dùng vẫn phải xanh. Chạy lại khi đổi cách ghi vết hay cách chọn.
