@@ -100,5 +100,11 @@
   "file": "mutate_check.py",
   "old": "        except re.error as error:",
   "new": "        except KeyError as error:"
+ },
+ {
+  "name": "lệnh kiểm dùng thư mục tạm của máy",
+  "file": "mutate_check.py",
+  "old": "**dict.fromkeys(('TMP', 'TEMP', 'TMPDIR'), scratch)}",
+  "new": "}"
  }
 ]

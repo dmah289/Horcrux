@@ -133,18 +133,22 @@ def crashed(stderr):
 
 def run_command(command, copy_root, timeout, env=None, show=None):
     """Trả (đỏ?, lý do theo `reason_of`); quá giờ tính là đỏ, có ghi rõ. Có `env` thì chương trình đầu của lệnh cũng
-    tìm trên PATH của nó: Windows tìm chương trình theo PATH của tiến trình cha, không theo `env`."""
+    tìm trên PATH của nó: Windows tìm chương trình theo PATH của tiến trình cha, không theo `env`. Thư mục tạm của lệnh là
+    một thư mục riêng cạnh bản sao: bản đột biến chết giữa chừng không để rác lại máy, hai ca không thấy file tạm của nhau,
+    lệnh quét thư mục cha của thư mục tạm nó tạo không quét cả thư mục tạm của máy."""
     argv = [part.replace('{root}', copy_root).replace('{python}', sys.executable) for part in command]
     if env is not None:
         found = shutil.which(argv[0], path=env['PATH'])
         if found is None:
             raise FileNotFoundError(f'{argv[0]} không có trên PATH bịt')
         argv[0] = found
-    try:
-        result = subprocess.run(argv, cwd=copy_root, capture_output=True, text=True, encoding='utf-8',
-                                errors='replace', timeout=timeout, env=env)
-    except subprocess.TimeoutExpired:
-        return True, f'quá giờ {timeout} s'
+    with tempfile.TemporaryDirectory(prefix='tmp-', dir=os.path.dirname(copy_root), ignore_cleanup_errors=True) as scratch:
+        env = {**(os.environ if env is None else env), **dict.fromkeys(('TMP', 'TEMP', 'TMPDIR'), scratch)}
+        try:
+            result = subprocess.run(argv, cwd=copy_root, capture_output=True, text=True, encoding='utf-8',
+                                    errors='replace', timeout=timeout, env=env)
+        except subprocess.TimeoutExpired:
+            return True, f'quá giờ {timeout} s'
     red = result.returncode != 0
     crash = CRASHED if red and crashed(result.stderr) else ''
     return red, crash + reason_of(result.stdout, result.stderr, result.returncode, show)
@@ -662,6 +666,15 @@ def cmd_selftest(_):
         check('quá giờ → đỏ có ghi', code == 0 and 'quá giờ' in report[0])
 
         check('gốc không đổi sau các lần chạy', tree_digest(root) == before)
+
+        write_text(os.path.join(root, 'litter.py'), 'import os, tempfile\nhere = tempfile.gettempdir()\n'
+                   'print(here, len(os.listdir(here)))\ntempfile.mkdtemp()\n')
+        code, report = run_cases(root, [case('một', 'return a + b', 'return a'), case('hai', 'return a + b', 'return b')],
+                                 ['{python}', '-X', 'utf8', '-I', '{root}/litter.py'], 30)
+        spots = [line.rsplit(' | ', 1)[1].rsplit(' ', 1) for line in report[:2]]
+        check('mỗi ca một thư mục tạm riêng, trống lúc bắt đầu, mất cùng lượt chạy',
+              [count for _, count in spots] == ['0', '0'] and spots[0][0] != spots[1][0]
+              and not any(os.path.exists(spot) for spot, _ in spots))
 
         bad = [
             ('old không có', [case('a', 'không có', 'x')]),
