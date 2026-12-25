@@ -15,7 +15,7 @@ cảnh báo không chặn sau tool (`eol-churn`, `editor-setting`, `graphify-nud
 tiêm `systemMessage` mà giữ nguyên output gốc của tool. Hook hỏng (ngoại lệ) thì fail-open để không chặn việc.
 
 Đối chứng (`docs/Editor/MutateCheck.md` › Bộ ca của `Agent/`): `agent_hooks_cases.json` bỏ từng bước của `check-pipe`, luật git,
-chọn lệnh kiểm theo pathspec, mốc dừng lượt.
+chọn lệnh kiểm theo pathspec, mốc dừng lượt, chặn sửa file khi chưa đọc lại nền sau compact.
 """
 import hashlib
 import importlib.util
@@ -118,9 +118,9 @@ def normalize_event(raw):
     cwd = raw.get("cwd") or os.getcwd()
     return {
         "_norm": True, "harness": "claude", "event": raw.get("hook_event_name") or "",
-        "session_id": raw.get("session_id") or "unknown", "root_session_id": "", "is_subagent": False,
+        "session_id": raw.get("session_id") or "unknown", "root_session_id": "", "is_subagent": bool(raw.get("agent_id")),
         "cwd": cwd, "workspace_paths": [],
-        "transcript_path": "", "source": raw.get("source") or "",
+        "transcript_path": raw.get("transcript_path") or "", "source": raw.get("source") or "",
         "stop_active": bool(raw.get("stop_hook_active")), "termination_reason": "",
         "tool_kind": tool_kind, "raw_tool": raw_tool, "mcp_label": raw_tool, "tool_id": raw.get("tool_use_id") or "",
         "shell_command": ti.get("command") or "", "file_path": _resolve_hook_path(ti.get("file_path"), cwd),
@@ -231,14 +231,20 @@ def emit_post_notice(ev, rule, detail, reason):
     return True
 
 
+def transcript_file(ev):
+    """Transcript để đọc sự kiện của phiên; Antigravity đưa bản `_full`, bản thường cùng thư mục nhẹ hơn mà đủ sự kiện."""
+    tp = pathlib.Path(ev["transcript_path"])
+    if tp.name == "transcript_full.jsonl" and tp.with_name("transcript.jsonl").is_file():
+        return tp.with_name("transcript.jsonl")
+    return tp
+
+
 def check_agy_compact(ev):
     """Antigravity không phát SessionStart khi compact mà ghi bước `CHECKPOINT` vào transcript. Phát hiện `CHECKPOINT`
     mới để xếp lời nhắc đọc lại luật vào hàng đợi `PostInvocation`, đồng bộ hành vi với Claude `SessionStart(compact)`."""
     if ev.get("harness") != "antigravity" or ev.get("is_subagent") or not ev.get("transcript_path"):
         return
-    tp = pathlib.Path(ev["transcript_path"])
-    if tp.name == "transcript_full.jsonl" and tp.with_name("transcript.jsonl").is_file():
-        tp = tp.with_name("transcript.jsonl")
+    tp = transcript_file(ev)
     try:
         st = tp.stat()
     except OSError:
@@ -276,6 +282,7 @@ def check_agy_compact(ev):
         pass
     if checkpoints > prev_cp:
         log_event(ev, "compact-reread", f"checkpoint {prev_cp}->{checkpoints}")
+        mark_reread_pending(ev)
         _queue_agy_notice(ev, compact_notice(project_dir(ev), checkpoints))
 
 
@@ -652,6 +659,57 @@ def pre_shell(data):
 def is_horcrux_md(path):
     p = pathlib.Path(path)
     return p.name == "horcrux.md" and p.parent.name == "Agent" and (p.parent / "Rules").is_dir()
+
+
+# Quá số lần chặn này thì cho qua: transcript đổi định dạng làm hook không thấy lần đọc thì agent không bị khoá sửa file.
+REREAD_DENY_MAX = 5
+
+
+def reread_pending_file(ev):
+    return state_dir(ev) / "reread-pending" / (re.sub(r"[^\w.-]", "_", ev.get("session_id") or "unknown") + ".txt")
+
+
+def mark_reread_pending(ev):
+    """Phiên vừa compact: nợ một lần đọc lại `horcrux.md`. File giữ số lần đã chặn vì khoản nợ này."""
+    f = reread_pending_file(ev)
+    try:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("0", encoding="utf-8")
+    except OSError:
+        pass
+
+
+def horcrux_reread(ev):
+    """`horcrux.md` đã được đọc trọn sau lần compact cuối trong transcript chưa; None khi transcript không cho biết. Dùng
+    chung bộ phân tích với số đo của `context_audit.py sessions` để máy canh và số đo không nói khác nhau."""
+    if not ev["transcript_path"] or not transcript_file(ev).is_file():
+        return None
+    spec = importlib.util.spec_from_file_location("context_audit", TOOLS / "context_audit.py")
+    audit = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(audit)
+    events = audit.parse_any(transcript_file(ev))["events"]
+    last = max((i for i, e in enumerate(events) if e[0] == "compact"), default=None)
+    if last is None:
+        return None
+    # e[2] là số byte kết quả: 0 khi lần đọc nằm cùng lượt với lệnh sửa, agent chưa thấy nội dung lúc viết lệnh sửa.
+    return any(e[0] == "read" and e[1] == "horcrux.md" and e[3] and e[2] for e in events[last + 1:])
+
+
+def pre_reread(ev):
+    """Chặn sửa file khi phiên đã compact mà chưa đọc lại trọn `horcrux.md`. Đo 2026-12 trên 48 chặng sau compact có sửa
+    file: 4 chặng sửa trước khi đọc dù lời nhắc đã tiêm ngay sau compact. Subagent có context riêng nên không nợ."""
+    pending = reread_pending_file(ev)
+    if ev["is_subagent"] or not pending.is_file():
+        return False
+    denied = int(pending.read_text(encoding="utf-8") or 0)
+    if horcrux_reread(ev) is not False or denied >= REREAD_DENY_MAX:
+        pending.unlink()
+        return False
+    pending.write_text(str(denied + 1), encoding="utf-8")
+    return deny(ev, "compact-unread", ev["file_path"],
+                f"Phiên đã compact mà chưa đọc lại trọn `{agent_rel(project_dir(ev))}/horcrux.md`: nội dung luật trong context "
+                "chỉ còn bản tóm tắt. Đọc trọn file đó (không offset, limit) và rule, skill, memory hàng bảng chỉ dẫn của "
+                "việc đang làm, rồi ở lượt sau chạy lại lệnh sửa này.")
 
 
 def pre_edit(data):
@@ -1320,6 +1378,7 @@ def session_start(data):
     if ev["harness"] == "claude" and ev["source"] == "compact":
         # Luật đọc bằng Read chỉ còn bản tóm tắt sau compact; CLAUDE.md thì được nạp lại nguyên văn.
         count = bump_compact_count(ev)
+        mark_reread_pending(ev)
         log_event(ev, "compact-reread", f"lần {count}")
         return emit_session_start(ev, compact_notice(project, count), show_user=False)
     acts, advisories = plan(project)
@@ -1398,6 +1457,7 @@ def selftest():
         bad += selftest_antigravity_pre_shell(project) + selftest_antigravity_dev_only(top, project)
         bad += selftest_antigravity_post_queue(project) + selftest_antigravity_compact(project) + selftest_antigravity_stop(project)
         bad += selftest_claude_compact(project)
+        bad += selftest_claude_reread(project) + selftest_antigravity_reread(project)
         bad += selftest_antigravity_graphify_nudge(tmp)
         bad += selftest_dual_install_and_advisories(tmp)
     finally:
@@ -1660,6 +1720,90 @@ def selftest_claude_compact(project):
         bad.append(f"claude compact lần 3: số lần không tăng: {third[-160:]}")
     if "Chia phiên" in other:
         bad.append(f"claude compact: phiên khác bị đếm chung: {other[-160:]}")
+    return bad
+
+
+def _denied(payload):
+    out = json.loads(_run_hook(payload) or "{}")
+    return out.get("decision") == "deny" or out.get("hookSpecificOutput", {}).get("permissionDecision") == "deny"
+
+
+def selftest_claude_reread(project):
+    """Sau compact: sửa file bị chặn tới khi transcript có lần đọc trọn `horcrux.md` kèm kết quả, đứng sau lần compact cuối."""
+    bad, tpath = [], project / "reread_transcript.jsonl"
+    base = {"session_id": "rr-a", "cwd": str(project), "transcript_path": str(tpath)}
+    edit = {**base, "hook_event_name": "PreToolUse", "tool_name": "Write",
+            "tool_input": {"file_path": str(project / "a.md"), "content": "x"}}
+    start = {**base, "hook_event_name": "SessionStart", "source": "compact"}
+    pending = project / "Library" / "HorcruxVerify" / "reread-pending" / "rr-a.txt"
+
+    def add(*lines):
+        with tpath.open("a", encoding="utf-8") as f:
+            f.writelines(json.dumps(x) + "\n" for x in lines)
+
+    def use(cid, **extra):
+        return {"type": "assistant", "message": {"id": cid, "content": [
+            {"type": "tool_use", "id": cid, "name": "Read", "input": {"file_path": str(AGENT / "horcrux.md"), **extra}}]}}
+
+    def result(cid):
+        return {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": cid, "content": "# horcrux"}]}}
+
+    def expect(want, label, payload=edit):
+        if _denied(payload) != want:
+            bad.append(f"claude đọc lại nền: {label}: phải {'chặn' if want else 'qua'}")
+
+    boundary = {"type": "system", "subtype": "compact_boundary"}
+    old_env = os.environ.get("CLAUDE_PROJECT_DIR")
+    os.environ["CLAUDE_PROJECT_DIR"] = str(project)
+    try:
+        add(use("r0"), result("r0"))
+        expect(False, "phiên chưa compact")
+        add(boundary)
+        _run_hook(start)
+        expect(True, "chỉ đọc trước compact")
+        expect(False, "subagent của phiên đang nợ", {**edit, "agent_id": "sub-1"})
+        expect(False, "phiên khác", {**edit, "session_id": "rr-b"})
+        add(use("r1", limit=20), result("r1"))
+        expect(True, "mới đọc một đoạn")
+        add(use("r2"))
+        expect(True, "lần đọc chưa có kết quả")
+        add(result("r2"))
+        expect(False, "đã đọc trọn")
+        if pending.exists():
+            bad.append("claude đọc lại nền: đọc rồi mà còn ghi nợ, mỗi lần sửa lại phân tích transcript")
+        add(boundary)
+        _run_hook(start)
+        for i in range(REREAD_DENY_MAX):
+            expect(True, f"compact lần hai, lần sửa {i + 1}")
+        expect(False, "quá số lần chặn")
+        _run_hook(start)
+        expect(False, "không có transcript", {**edit, "transcript_path": str(project / "khong-co.jsonl")})
+    finally:
+        if old_env is None:
+            os.environ.pop("CLAUDE_PROJECT_DIR", None)
+        else:
+            os.environ["CLAUDE_PROJECT_DIR"] = old_env
+    return bad
+
+
+def selftest_antigravity_reread(project):
+    """Antigravity: bước `CHECKPOINT` trong transcript mở khoản nợ, lần `read_file` trọn sau đó trả nợ."""
+    bad, tpath = [], project / "agy_reread.jsonl"
+    edit = {"conversationId": "agy-rr", "cwd": str(project), "workspacePaths": [str(project)], "transcriptPath": str(tpath),
+            "hookEventName": "PreToolUse",
+            "toolCall": {"id": "e1", "name": "write_file", "args": {"Path": str(project / "a.md"), "Content": "x"}}}
+    steps = [{"step_index": 0, "type": "USER_INPUT", "content": "hi"}]
+    for want, label, more in (
+            (False, "chưa có CHECKPOINT", []),
+            (True, "sau CHECKPOINT", [{"step_index": 1, "source": "SYSTEM", "type": "CHECKPOINT", "content": "# c"}]),
+            (False, "đã đọc trọn", [
+                {"step_index": 2, "type": "PLANNER_RESPONSE",
+                 "tool_calls": [{"name": "read_file", "args": {"Path": str(AGENT / "horcrux.md")}}]},
+                {"step_index": 3, "type": "GENERIC", "content": "# horcrux"}])):
+        steps += more
+        tpath.write_text("".join(json.dumps(s) + "\n" for s in steps), encoding="utf-8")
+        if _denied(edit) != want:
+            bad.append(f"agy đọc lại nền: {label}: phải {'chặn' if want else 'qua'}")
     return bad
 
 
@@ -2038,7 +2182,7 @@ def handle_event(raw):
     if event == "PreToolUse" and kind == "shell":
         emitted = bool(pre_shell(ev))
     elif event == "PreToolUse" and kind in ("edit", "write"):
-        emitted = bool(pre_edit(ev))
+        emitted = bool(pre_reread(ev)) or bool(pre_edit(ev))
     elif event == "PostToolUse" and kind in ("edit", "write"):
         post_edit(ev)
         emitted = bool(post_eol(ev))

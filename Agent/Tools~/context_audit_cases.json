@@ -45,5 +45,13 @@
  {"name": "commit-goi-sau-gio-commit-cung-tinh", "file": "Tools~/context_audit.py", "old": "\"commit\" in command and when <= at", "new": "\"commit\" in command"},
  {"name": "commit-ket-qua-truoc-gio-commit-cung-tinh", "file": "Tools~/context_audit.py", "old": "named is not None and when >= at and", "new": "named is not None and"},
  {"name": "commit-khong-can-hash-hay-tieu-de", "file": "Tools~/context_audit.py", "old": "when >= at and (named or rev[:7] in line)", "new": "when >= at"},
- {"name": "commit-moi-lenh-deu-tinh", "file": "Tools~/context_audit.py", "old": "c.get(\"id\") and \"commit\" in command and", "new": "c.get(\"id\") and"}
+ {"name": "commit-moi-lenh-deu-tinh", "file": "Tools~/context_audit.py", "old": "c.get(\"id\") and \"commit\" in command and", "new": "c.get(\"id\") and"},
+ {"name": "nen-doc-muon-van-tinh", "file": "Tools~/context_audit.py", "old": "for e in span[:edit] if", "new": "for e in span if"},
+ {"name": "nen-chang-truoc-tinh-cho-chang-sau", "file": "Tools~/context_audit.py", "old": "compacts[1:] + [len(info[\"events\"])]", "new": "[len(info[\"events\"])] * len(compacts)"},
+ {"name": "nen-chang-khong-sua-cung-tinh", "file": "Tools~/context_audit.py", "old": "        if edit is None:\n            continue\n        edited += 1", "new": "        edited += 1"},
+ {"name": "shell-khong-theo-cd", "file": "Tools~/context_audit.py", "old": "            here = to if re.match(r\"/|[A-Za-z]:\", to) else f\"{here}/{to}\"\n", "new": ""},
+ {"name": "shell-bo-cwd-cua-phien", "file": "Tools~/context_audit.py", "old": "here, out = cwd.replace(\"\\\\\", \"/\"), []", "new": "here, out = \"\", []"},
+ {"name": "shell-doc-doan-tinh-tron", "file": "Tools~/context_audit.py", "old": "m.group(1) not in SHELL_PARTIAL", "new": "True"},
+ {"name": "shell-cau-grep-cung-tinh", "file": "Tools~/context_audit.py", "old": "m = SHELL_READ.match(stmt)", "new": "m = SHELL_READ.match(stmt) or SHELL_READ.match(\"cat\")"},
+ {"name": "shell-byte-khong-chan-tren", "file": "Tools~/context_audit.py", "old": "min(n, size(key_path(key, project_dir())) or n)", "new": "n"}
 ]

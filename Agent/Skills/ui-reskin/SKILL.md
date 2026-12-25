@@ -39,7 +39,6 @@ dependency dù không dùng. Thiếu atlas không lộ qua ảnh chụp — soá
 
 | Chạm | Mục |
 |---|---|
-
 | tắt cây skin cũ, khối dùng chung, variant, override, nhiễu layout | Dựng prefab |
 | vùng chữ co, thanh co giãn, khung nổi, 9-slice, neo theo màn, đổi số đo demo ra đơn vị UI | Bố cục co giãn |
 | nhìn cây trước khi sửa, chụp ngoài Play hay trong Play, hình lệch giữa Prefab Mode và Play | Soát prefab |

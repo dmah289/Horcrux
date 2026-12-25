@@ -117,7 +117,6 @@ Bốn bất biến chuyên biệt, cùng gốc "một trạng thái = một cử
 - **Cấu trúc theo bảo đảm:** thứ tự từ cấu hình ngoài thiếu thì rơi về thấp nhất, hoà phá bằng định danh ổn định · mặc định
   viết `=> Mode.Normal`, không dựa phần tử đầu enum · nguồn ngẫu nhiên nhận `Func<int, int> nextIndex` từ caller: dự án
   truyền `UnityEngine.Random.Range`, test truyền `System.Random(seed)`.
-
 - **Hai bản buộc khớp — thêm:** định danh số chia sẻ với asset là `enum` tường minh từ `= 1` · phía nhận chuỗi định danh trỏ
   symbol phía phát · vật kề nhau ở world và canvas neo cùng mép, cùng luật co giãn (`demo-compare` › tra cứu › Tỉ lệ màn) · kênh phản
   hồi nghe event riêng sẽ bắn cả ca đã chặn · consumer tự giữ bản cũ của giá trị là bản sao thứ hai.

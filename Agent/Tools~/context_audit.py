@@ -66,6 +66,7 @@ import importlib.util
 import json
 import os
 import pathlib
+import posixpath
 import re
 import statistics
 import subprocess
@@ -85,6 +86,7 @@ AGENT_FILE = re.compile(re.escape(AGENT.parent.name)
                         + r"/Agent/((?:horcrux|SETUP)\.md|(?:Rules|Skills)/[\w-]+/[\w-]+\.md|Memory/[\w-]+\.md)$")
 PROJECT_MEMORY = re.compile(r"/docs/agent-memory/([\w-]+)\.md$")
 SHELL_READ = re.compile(r"^\s*(cat|head|tail|sed|less|more|type|Get-Content|gc)\b")
+SHELL_PARTIAL = {"head", "tail", "sed"}  # đọc một đoạn, không tính là đọc trọn
 SHELL_PATH = re.compile(r"((?:Agent/)(?:horcrux\.md|(?:Rules|Skills)/[\w-]+/[\w-]+\.md|Memory/[\w-]+\.md)"
                         r"|docs/agent-memory/[\w-]+\.md)")
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit", "edit_file", "write_file"}
@@ -130,8 +132,39 @@ def key_of(path):
     return f"proj:Memory/{m.group(1)}.md" if m else None
 
 
+def shell_reads(command, cwd=""):
+    """[(khoá, trọn?)] cho mỗi file luật mà lệnh đọc, xét từng câu lệnh: `cd` ở trước (hay `cwd` của phiên) giải đường dẫn
+    tương đối, tên file nằm trong câu không phải lệnh đọc (`grep x a.md`) thì không tính."""
+    here, out = cwd.replace("\\", "/"), []
+    for stmt in re.split(r"[;&|\n]+", command):
+        toks = [t.strip("\"'") for t in stmt.split()]
+        if len(toks) > 1 and toks[0] in ("cd", "Set-Location", "pushd"):
+            to = toks[-1].replace("\\", "/")
+            here = to if re.match(r"/|[A-Za-z]:", to) else f"{here}/{to}"
+            continue
+        m = SHELL_READ.match(stmt)
+        for tok in toks[1:] if m else ():
+            named = SHELL_PATH.search(tok.replace("\\", "/"))
+            if named:
+                p = named.group(1)
+                k = key_of(f"/{AGENT.parent.name}/{p}" if p.startswith("Agent/") else "/" + p)
+            else:
+                k = key_of(posixpath.normpath(f"{here}/{tok}"))
+            if k and (k.startswith("proj:") or (AGENT / k).exists()):
+                out.append((k, m.group(1) not in SHELL_PARTIAL))
+    return out
+
+
 def key_path(key, project):
     return project / "docs" / "agent-memory" / key[12:] if key.startswith("proj:") else AGENT / key
+
+
+def read_events(what, k, whole, n):
+    """Sự kiện đọc của một lời gọi có `n` byte kết quả. Lệnh shell trả chung một output cho mọi câu trong lệnh: phần của
+    mỗi file luật chặn trên bằng cỡ file đó."""
+    if what != "shell":
+        return [("read", k, n, whole)] if k else []
+    return [("read", key, min(n, size(key_path(key, project_dir())) or n), all_of_it) for key, all_of_it in k]
 
 
 def file_key(f, project):
@@ -521,12 +554,10 @@ def parse(path):
                         whole = "offset" not in ti and "limit" not in ti
                         pending[c["id"]] = ("read", k, whole, ti.get("file_path", ""))
                         order.append(("tool", c["id"]))
-                    elif name in ("Bash", "PowerShell") and SHELL_READ.search(ti.get("command", "")):
-                        keys = [k for k in (key_of(f"/{AGENT.parent.name}/{p}" if p.startswith("Agent/") else "/" + p)
-                                            for p in SHELL_PATH.findall(ti.get("command", "")))
-                                if k and (k.startswith("proj:") or (AGENT / k).exists())]
+                    elif name in ("Bash", "PowerShell"):
+                        keys = shell_reads(ti.get("command", ""), d.get("cwd") or "")
                         if keys:
-                            pending[c["id"]] = ("shell", keys, True, "")
+                            pending[c["id"]] = ("shell", keys, None, "")
                             order.append(("tool", c["id"]))
                     elif name in EDIT_TOOLS:
                         order.append(("edit", None))
@@ -539,10 +570,7 @@ def parse(path):
             events.append((kind,))
             continue
         what, k, whole, _ = pending[tid]
-        n = results.get(tid, 0)
-        for key in (k if what == "shell" else [k]):
-            if key:
-                events.append(("read", key, n // (len(k) if what == "shell" else 1), whole))
+        events += read_events(what, k, whole, results.get(tid, 0))
     samples = []
     for a, b in zip(msgs, msgs[1:]):
         tus = [c for c in a["content"] if c.get("type") == "tool_use"]
@@ -607,14 +635,11 @@ def parse_agy(path):
                         pending_meta[cid] = ("read", k, whole, fp)
                         order.append(("tool", cid))
                     elif name == "run_command":
-                        cmd = str(cargs.get("CommandLine") or cargs.get("command") or "")
-                        if SHELL_READ.search(cmd):
-                            keys = [k for k in (key_of(f"/{AGENT.parent.name}/{p}" if p.startswith("Agent/") else "/" + p)
-                                                for p in SHELL_PATH.findall(cmd))
-                                    if k and (k.startswith("proj:") or (AGENT / k).exists())]
-                            if keys:
-                                pending_meta[cid] = ("shell", keys, True, "")
-                                order.append(("tool", cid))
+                        keys = shell_reads(str(cargs.get("CommandLine") or cargs.get("command") or ""),
+                                           str(cargs.get("Cwd") or ""))
+                        if keys:
+                            pending_meta[cid] = ("shell", keys, None, "")
+                            order.append(("tool", cid))
                     elif name in EDIT_TOOLS:
                         order.append(("edit", None))
                 turns.append({"ctx": in_tok, "out": out_tok, "calls": turn_calls})
@@ -632,10 +657,7 @@ def parse_agy(path):
             events.append((kind,))
             continue
         what, k, whole, _ = pending_meta[tid]
-        n = results.get(tid, 0)
-        for key in (k if what == "shell" else [k]):
-            if key:
-                events.append(("read", key, n // (len(k) if what == "shell" else 1), whole))
+        events += read_events(what, k, whole, results.get(tid, 0))
     samples = []
     for a, b in zip(turns, turns[1:]):
         if len(a["calls"]) != 1 or a["calls"][0][1] != "read_file" or not a["ctx"] or not b["ctx"]:
@@ -696,13 +718,18 @@ def audit(info, base_keys):
     first_edit = next((i for i, e in enumerate(info["events"]) if e[0] == "edit"), len(info["events"]))
     before = {e[1] for e in info["events"][:first_edit] if e[0] == "read" and e[3]}
     compacts = [i for i, e in enumerate(info["events"]) if e[0] == "compact"]
-    reread = 0
-    for i in compacts:
-        after = {e[1] for e in info["events"][i + 1:] if e[0] == "read" and e[3]}
-        reread += base_keys <= after
+    # Đọc lại sau khi đã sửa file là đọc muộn: chỉ tính lần đọc đứng trước lần sửa đầu của chặng tới compact kế.
+    edited = reread = 0
+    for i, j in zip(compacts, compacts[1:] + [len(info["events"])]):
+        span = info["events"][i + 1:j]
+        edit = next((k for k, e in enumerate(span) if e[0] == "edit"), None)
+        if edit is None:
+            continue
+        edited += 1
+        reread += base_keys <= {e[1] for e in span[:edit] if e[0] == "read" and e[3]}
     return {"bytes": sum(e[2] for e in reads), "files": {e[1] for e in reads},
             "missing": sorted(base_keys - before) if first_edit < len(info["events"]) else None,
-            "compacts": len(compacts), "reread": reread}
+            "compacts": len(compacts), "edited": edited, "reread": reread}
 
 
 def cmd_sessions(args):
@@ -733,7 +760,8 @@ def cmd_sessions(args):
             base = ("nền đủ" if not a["missing"] else "chưa đọc nền" if len(a["missing"]) == len(base_keys)
                     else "thiếu " + ", ".join(a["missing"]))
             base += " trước lần sửa đầu"
-        comp = f" · compact {a['compacts']}, đọc lại nền {a['reread']}" if a["compacts"] else ""
+        comp = (f" · compact {a['compacts']}, {a['edited']} lần có sửa file sau đó, đọc lại nền trước khi sửa {a['reread']}"
+                if a["compacts"] else "")
         subs = f" · subagent tự đọc {kb(sub)}" if sub else ""
         print(f"{info['date']}  {title:40}  {kb(a['bytes']):>9} ≈{tok(a['bytes'], ratio)}{share} "
               f"({len(a['files'])} file) · {base}{comp}{subs}")
@@ -1707,6 +1735,31 @@ def cmd_selftest(args):
     def check(cond, msg):
         if not cond:
             fails.append(msg)
+
+    read, edit, compact = ("read", "horcrux.md", 1, True), ("edit",), ("compact",)
+    for label, events, want in (("đọc rồi mới sửa", [compact, read, edit], (1, 1)),
+                                ("sửa rồi mới đọc là đọc muộn", [compact, edit, read], (1, 0)),
+                                ("lần đọc của chặng trước không tính cho chặng sau", [compact, read, compact, edit], (1, 0)),
+                                ("chặng không sửa file không tính", [compact, read], (0, 0))):
+        got = audit({"events": events}, {"horcrux.md"})
+        check((got["edited"], got["reread"]) == want, f"đọc lại nền sau compact — {label}: {got['edited']}, {got['reread']}")
+
+    here = AGENT.as_posix()
+    whole, part, rule = ("horcrux.md", True), ("horcrux.md", False), ("Rules/workflow/RULE.md", True)
+    for label, command, cwd, want in (
+            ("đọc sau cd", f"cd {here}; cat horcrux.md", "", [whole]),
+            ("theo cwd của phiên", "cat horcrux.md", here, [whole]),
+            ("cd tương đối", "cd Agent && cat horcrux.md", AGENT.parent.as_posix(), [whole]),
+            ("đọc một đoạn", f"head -20 {here}/horcrux.md", "", [part]),
+            ("hai câu đọc, hai file", f"cat {here}/horcrux.md; cat {here}/Rules/workflow/RULE.md", "", [whole, rule]),
+            ("tên file ở câu grep", f"cat x.txt; grep NT2 {here}/horcrux.md", "", [])):
+        got = shell_reads(command, cwd)
+        check(got == want, f"lệnh shell đọc file luật — {label}: {got}")
+
+    law = size(AGENT / "horcrux.md")
+    for label, n, want in (("output lớn hơn file", law + 9000, law), ("output bị cắt", 100, 100)):
+        got = read_events("shell", [("horcrux.md", True)], None, n)[0][2]
+        check(got == want, f"byte của file luật trong output chung — {label}: {got}")
 
     with tempfile.TemporaryDirectory() as td:
         root = pathlib.Path(td)

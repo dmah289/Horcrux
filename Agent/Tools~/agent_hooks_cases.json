@@ -19,5 +19,14 @@
  {"name": "luôn kiểm trọn", "file": "Tools~/agent_hooks.py", "old": "\"leaks\", *map(str, full)]", "new": "\"all\", *map(str, full)]"},
  {"name": "dừng lượt bỏ qua last-run", "file": "Tools~/agent_hooks.py", "old": "for name in (\"last-ok\", \"last-run\")]", "new": "for name in (\"last-ok\",)]"},
  {"name": "verify đang chạy phủ mọi file", "file": "Tools~/agent_hooks.py", "old": "if os.path.getmtime(p) >= started]", "new": "if False]"},
- {"name": "dấu running quá 3 giờ vẫn tin", "file": "Tools~/agent_hooks.py", "old": "if time.time() - started < 3 * 3600 and alive(pid)", "new": "if alive(pid)"}
+ {"name": "dấu running quá 3 giờ vẫn tin", "file": "Tools~/agent_hooks.py", "old": "if time.time() - started < 3 * 3600 and alive(pid)", "new": "if alive(pid)"},
+ {"name": "doc-lai-khong-ghi-no-claude", "file": "Tools~/agent_hooks.py", "old": "        count = bump_compact_count(ev)\n        mark_reread_pending(ev)", "new": "        count = bump_compact_count(ev)"},
+ {"name": "doc-lai-khong-ghi-no-agy", "file": "Tools~/agent_hooks.py", "old": "{prev_cp}->{checkpoints}\")\n        mark_reread_pending(ev)", "new": "{prev_cp}->{checkpoints}\")"},
+ {"name": "doc-lai-subagent-bi-chan", "file": "Tools~/agent_hooks.py", "old": "\"is_subagent\": bool(raw.get(\"agent_id\")),", "new": "\"is_subagent\": False,"},
+ {"name": "doc-lai-tinh-lan-doc-truoc-compact", "file": "Tools~/agent_hooks.py", "old": "and e[3] and e[2] for e in events[last + 1:])", "new": "and e[3] and e[2] for e in events)"},
+ {"name": "doc-lai-mot-doan-cung-qua", "file": "Tools~/agent_hooks.py", "old": "and e[3] and e[2] for e in events[last + 1:])", "new": "and e[2] for e in events[last + 1:])"},
+ {"name": "doc-lai-chua-co-ket-qua-cung-qua", "file": "Tools~/agent_hooks.py", "old": "and e[3] and e[2] for e in events[last + 1:])", "new": "and e[3] for e in events[last + 1:])"},
+ {"name": "doc-lai-khong-tra-no", "file": "Tools~/agent_hooks.py", "old": "        pending.unlink()\n        return False", "new": "        return False"},
+ {"name": "doc-lai-chan-mai", "file": "Tools~/agent_hooks.py", "old": "if horcrux_reread(ev) is not False or denied >= REREAD_DENY_MAX:", "new": "if horcrux_reread(ev) is not False:"},
+ {"name": "doc-lai-khong-transcript-van-chan", "file": "Tools~/agent_hooks.py", "old": "transcript_file(ev).is_file():\n        return None", "new": "transcript_file(ev).is_file():\n        return False"}
 ]

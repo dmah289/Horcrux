@@ -34,6 +34,7 @@ from concurrent.futures import ThreadPoolExecutor
 CASE_KEYS = ('name', 'file', 'old', 'new')
 COPY_IGNORE = shutil.ignore_patterns('.git', '__pycache__', '*.meta')
 DEAD_PROXY = 'http://127.0.0.1:9'  # cổng discard: kết nối bị từ chối ngay, không chờ hết giờ
+INTACT_TAIL = 40  # số dòng cuối mỗi luồng in ra khi bản nguyên vẹn đỏ: lượt đỏ chập chờn chạy lại có thể xanh, mất bằng chứng
 SHOW_LIMIT = 5  # số dòng khớp --show in cho một ca; phần còn lại thành số đếm, để ca đỏ cả loạt không tràn báo cáo
 
 
@@ -124,7 +125,7 @@ def reason_of(stdout, stderr, returncode, show=None):
     return ' ¦ '.join(hits[:SHOW_LIMIT]) + (f' ¦ (+{more} dòng khớp)' if more > 0 else '')
 
 
-def run_command(command, copy_root, timeout, env=None, show=None):
+def run_command(command, copy_root, timeout, env=None, show=None, tail=0):
     """Trả (đỏ?, lý do theo `reason_of`); quá giờ tính là đỏ, có ghi rõ. Có `env` thì chương trình đầu của lệnh cũng
     tìm trên PATH của nó: Windows tìm chương trình theo PATH của tiến trình cha, không theo `env`."""
     argv = [part.replace('{root}', copy_root).replace('{python}', sys.executable) for part in command]
@@ -138,7 +139,11 @@ def run_command(command, copy_root, timeout, env=None, show=None):
                                 errors='replace', timeout=timeout, env=env)
     except subprocess.TimeoutExpired:
         return True, f'quá giờ {timeout} s'
-    return result.returncode != 0, reason_of(result.stdout, result.stderr, result.returncode, show)
+    reason = reason_of(result.stdout, result.stderr, result.returncode, show)
+    if tail and result.returncode:
+        for stream in (result.stdout, result.stderr):
+            reason += ''.join(f'\n    {line}' for line in stream.strip().splitlines()[-tail:])
+    return result.returncode != 0, reason
 
 
 def run_cases(root, cases, command, timeout, env=None, show=None, workers=1):
@@ -156,7 +161,7 @@ def run_cases(root, cases, command, timeout, env=None, show=None, workers=1):
             return copy_root
 
         try:
-            red, last = run_command(command, fresh_copy('intact'), timeout, env, show)
+            red, last = run_command(command, fresh_copy('intact'), timeout, env, show, INTACT_TAIL)
         except OSError as error:
             return 2, [f'LỖI | không chạy được lệnh kiểm: {error}']
         if red:
@@ -647,6 +652,9 @@ def cmd_selftest(_):
         write_text(os.path.join(root, 'calc.py'), SAMPLE.replace('return a + b', 'return a - b'))
         code, report = run_cases(root, [case('bỏ trừ', 'return a - b', 'return a')], command, 30)
         check('bản nguyên vẹn đã đỏ → thoát 2', code == 2 and report[0].startswith('NGUYÊN VẸN ĐÃ ĐỎ'))
+        noisy = ['{python}', '-c', "print('FAIL mid'); print('ok 2'); print('last'); raise SystemExit(1)"]
+        code, report = run_cases(root, [case('bỏ trừ', 'return a - b', 'return a')], noisy, 30)
+        check('bản nguyên vẹn đã đỏ → in cả dòng FAIL nằm giữa output', code == 2 and '\n    FAIL mid\n' in report[0])
         write_text(os.path.join(root, 'calc.py'), SAMPLE)
 
         cases_path = os.path.join(temp, 'cases.json')

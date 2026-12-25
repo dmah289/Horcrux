@@ -1,5 +1,11 @@
 [
  {
+  "name": "nguyên vẹn đỏ mà không in output",
+  "file": "mutate_check.py",
+  "old": "timeout, env, show, INTACT_TAIL)",
+  "new": "timeout, env, show)"
+ },
+ {
   "name": "lý do bỏ dòng cuối stdout",
   "file": "mutate_check.py",
   "old": "    parts = [out[-1].strip()] if out else []",

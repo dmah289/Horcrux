@@ -173,6 +173,18 @@ build (chỉ khi không Editor hay recompile LỖI) 3 s mỗi csproj khi đã bu
 
 ## Nghiệm thu
 
+**Mã thoát, mốc `last-ok`, dòng cuối** kiểm không cần Editor: `verify_test.py` chạy `verify.sh` thật với một Unity CLI giả
+trên năm project tạm — mọi test pass, chỉ còn fail có sẵn (mã 0, có mốc), fail mới, fail có sẵn lẫn fail mới, biên dịch lỗi
+(mã 1, không mốc); khoảng 7 giây. Sửa `verify.sh` thì chạy nó và sáu ca bỏ bước ở `Tools~/verify_cases.json` (6/6 đỏ,
+2026-12-25), từ gốc Horcrux:
+
+```bash
+python -X utf8 -I Editor/CompileCheck/Tools~/verify_test.py
+python -X utf8 -I Editor/MutateCheck/Tools~/mutate_check.py run --root Editor/CompileCheck/Tools~ --cases Editor/CompileCheck/Tools~/verify_cases.json --workers 2 --show "^FAIL" -- {python} -X utf8 -I {root}/verify_test.py
+```
+
+CLI giả chỉ trả trạng thái `ready` và kết quả có sẵn: Editor bận, kết nối rớt, `test run` hết hạn vẫn phải kiểm trên Editor thật.
+
 Chạy trên project có lỗi cố ý ở một file: `build` in đúng một dòng lỗi, `recompile: LỖI` in cùng lỗi, mã thoát 1. Sửa lỗi, chạy lại:
 mọi bước ok, `verify: OK`, mã thoát 0. Chạy `--no-unity` khi Editor đóng: chỉ có dòng build, mã thoát theo build. Máy không builder (hoặc `MSBUILD` trỏ sai): `verify: FAIL build`,
 mã thoát 1. `MSBUILD` trỏ lệnh thoát 1 không in gì (`/usr/bin/false`): `build X: LỖI (mã thoát 1, …)`.

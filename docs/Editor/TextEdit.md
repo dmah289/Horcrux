@@ -12,7 +12,7 @@ mọi file, chỉ ghi khi tất cả đều khớp đúng một lần.
 | Mục | Chốt |
 |---|---|
 | Người dùng | agent sửa văn bản ở nhiều file một lượt: tài liệu, rule, memory, dữ liệu JSONL, comment |
-| Đầu vào | file spec JSON `{đường dẫn: [[cũ, mới], ...]}`, đường dẫn tính từ `--root`; file UTF-8, có hoặc không BOM |
+| Đầu vào | file spec, đường dẫn trong đó tính từ `--root`: JSON `{đường dẫn: [[cũ, mới], ...]}`, hoặc bản vá chữ gồm các khối `@@@ ` (không mở đầu bằng `{`); file được sửa là UTF-8, có hoặc không BOM |
 | Đầu ra | một dòng mỗi file (`<đường dẫn>: n cặp`), dòng cuối `đã ghi: k file`; lỗi in `LỖI <đường dẫn>: cặp i: …`, thoát 1, không ghi gì |
 | Ranh giới | chỉ sửa file đã có; không tạo, không xoá, không dời file |
 | Chỗ đặt | `Editor/TextEdit/Tools~/`; Python 3, thư viện chuẩn, chạy được bằng `-I`; không có C# |
@@ -30,6 +30,8 @@ mọi file, chỉ ghi khi tất cả đều khớp đúng một lần.
 |---|---|
 | Spec viết `\n`, file CRLF thì tool đổi cả chuỗi cũ và mới sang CRLF | chuỗi cũ nhiều dòng viết `\n` không khớp file CRLF, và chuỗi mới `\n` để file lẫn hai kiểu xuống dòng |
 | Các cặp của một file áp nối nhau, đếm trên văn bản đã áp các cặp trước | cặp sau sửa tiếp chỗ cặp trước vừa viết mà không phải gộp hai cặp |
+| Có bản vá chữ cạnh JSON | JSON buộc escape xuống dòng, nháy, gạch ngược của từng đoạn, nên sửa đoạn nhiều dòng là phải viết thêm script sinh JSON (đo 2026-12: một phiên năm script như vậy) |
+| Thay cả đoạn theo dòng mở và dòng kế, không chép đoạn cũ | đoạn cũ dài thì chép lại tốn chữ và dễ sai một ký tự; dòng mở khớp đúng một dòng đã đủ chỉ chỗ |
 | Soát mọi file rồi mới ghi | dừng giữa chừng để repo ở trạng thái nửa cũ nửa mới, phải dò lại file nào đã sửa |
 
 ## Dùng
@@ -46,9 +48,30 @@ python -X utf8 -I "<horcrux>/Editor/TextEdit/Tools~/text_edit.py" selftest
 }
 ```
 
+Bản vá chữ, viết nguyên văn, không escape:
+
+```
+@@@ docs/a.md
+chữ cũ, một hay nhiều dòng
+===
+chữ mới
+@@@ docs/a.md :: ## Mục cần thay :: ## Mục kế
+## Mục cần thay
+
+Nội dung mới của cả mục.
+@@@ tools/b.py ::     def _old( ::     def _next(
+```
+
+| Khối | Nghĩa |
+|---|---|
+| `@@@ <file>` | một cặp: chữ cũ, dòng `===`, chữ mới. Chữ cũ trống thì nối vào cuối file; chữ mới trống thì xoá trọn các dòng cũ |
+| `@@@ <file> :: <đầu dòng mở> :: <đầu dòng kế>` | thay đoạn từ dòng mở (kể cả) tới dòng kế (không kể); thân trống thì xoá đoạn. Dòng mở phải khớp đúng một dòng, so cả thụt lề; dòng kế là dòng khớp đầu tiên sau nó, `END` là hết file. Dòng trống ngăn hai đoạn được giữ |
+
+Dòng trống ở đầu và cuối mỗi phần bị bỏ. Chữ cần sửa có dòng mở đầu bằng `@@@ `, hoặc cặp có dòng đúng bằng `===`, thì dùng JSON.
+
 | Tham số | Nghĩa |
 |---|---|
-| `apply <spec.json>` | áp spec; chuỗi cũ rỗng thì nối chuỗi mới vào cuối file, thêm xuống dòng trước nếu file chưa kết bằng xuống dòng |
+| `apply <spec>` | áp spec; trong JSON, chuỗi cũ rỗng thì nối chuỗi mới vào cuối file, thêm xuống dòng trước nếu file chưa kết bằng xuống dòng |
 | `--root` | gốc của đường dẫn trong spec; mặc định thư mục hiện tại |
 | `--dry-run` | soát và in như khi ghi, không ghi |
 
@@ -61,3 +84,9 @@ nơi khác bản viết. File lẫn CRLF và LF thì spec áp nguyên văn, kế
 xuống dòng và giữ BOM; một chuỗi vắng ở file thứ hai làm file thứ nhất không bị ghi; chuỗi khớp hai lần, file không UTF-8
 báo lỗi; `--dry-run` không ghi. Đối chứng bằng `MutateCheck.md`: bỏ đổi CRLF, bỏ soát trước khi ghi, nhận chuỗi khớp
 nhiều lần, bỏ xuống dòng khi nối, bỏ giữ BOM, `--dry-run` vẫn ghi — đỏ 6/6.
+Bản vá chữ: thay, xoá, nối trên file CRLF; dòng mở khớp hai dòng hay lệch thụt lề, dòng kế đứng trước, thiếu `===`, đầu khối
+thiếu phần, chữ trước khối đầu đều dừng mà không ghi. Mười ca bỏ bước ở `Tools~/text_edit_cases.json`: 10/10 đỏ (2026-12-25). Từ gốc Horcrux:
+
+```bash
+python -X utf8 -I Editor/MutateCheck/Tools~/mutate_check.py run --root Editor/TextEdit/Tools~ --cases Editor/TextEdit/Tools~/text_edit_cases.json --workers 3 --show "^ĐỎ" -- {python} -X utf8 -I {root}/text_edit.py selftest
+```

@@ -1,9 +1,9 @@
 # lessons — kinh nghiệm
 
-### Selftest của hook xanh ở lần chạy đầu, đỏ từ lần chạy hai
-`2026-12` · vấp 1 · đã đo · đúng với selftest gọi thẳng hàm hook từ một phiên agent đang chạy
-**Thấy:** ca mới của bộ đếm theo phiên xanh lần đầu, lần hai báo "đã compact 4 lần"; file đếm của ca nằm trong thư mục trạng thái của dự án thật, cạnh file của các phiên thật. **Vì:** hook tìm dự án qua biến môi trường harness đặt cho phiên (`CLAUDE_PROJECT_DIR`), thắng `cwd` tạm trong payload; ca không trỏ biến đó về dự án tạm.
-**Làm:** ca selftest cho hook có ghi trạng thái thì đặt biến đó về dự án tạm rồi trả lại, và kiểm file trạng thái nằm dưới dự án tạm; chạy selftest hai lần liền trước khi coi là xanh.
+### Số đo hành vi agent lấy từ transcript lệch với điều thấy khi đọc từng chặng
+`2026-12` · vấp 1 · đã đo · đúng với phép đo dò lời gọi công cụ bằng mẫu chữ trong transcript
+**Thấy:** `context_audit.py sessions` lúc đầu báo phiên đọc lại nền sau compact đủ 9/9 vì tính cả lần đọc sau khi đã sửa file; sửa xong lại báo 6 chặng vi phạm trên 25 phiên, trong đó 2 là giả vì lệnh `cd …; cat horcrux.md` không khớp mẫu "lệnh bắt đầu bằng `cat`". **Vì:** ca kiểm của phép đo dựng theo cách gọi người viết nghĩ tới, không theo cách agent thật gọi.
+**Làm:** trước khi lấy số làm lý do cho luật hay máy canh, in chuỗi hành động của từng chặng bị đếm và đọc hết; dạng gọi thật bị sót thành ca kiểm. Phép đo việc phải làm *trước* một bước thì so thứ tự với bước đó. Máy canh cùng câu hỏi thì gọi chung bộ phân tích của phép đo.
 
 ### Agent nhận việc thuộc một rule thì bỏ qua memory nền đầu phiên
 `2026-11` · vấp 1 · đã đo · đúng với file hướng dẫn agent của dự án (`CLAUDE.md`) có câu trỏ thẳng tới rule của một loại việc

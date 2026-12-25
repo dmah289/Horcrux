@@ -1,0 +1,8 @@
+[
+ {"name": "fail có sẵn cũng làm đỏ", "file": "verify.sh", "old": "if [ $rc -eq 1 ]; then FAIL=\"$FAIL tests\"", "new": "if [ $rc -ne 0 ]; then FAIL=\"$FAIL tests\""},
+ {"name": "fail mới được coi là có sẵn", "file": "verify.sh", "old": "sys.exit(1 if new else", "new": "sys.exit(2 if new else"},
+ {"name": "đếm sai số fail có sẵn", "file": "verify.sh", "old": "KNOWN_COUNT + $(tail -n +2", "new": "KNOWN_COUNT + $(tail -n +1"},
+ {"name": "còn fail có sẵn thì không ghi last-ok", "file": "verify.sh", "old": "  echo \"$(date +%s)${1:-}\" >", "new": "  [ -z \"$KNOWN_FAIL\" ] && echo \"$(date +%s)${1:-}\" >"},
+ {"name": "FAIL vẫn ghi last-ok", "file": "verify.sh", "old": "[ -n \"$FAIL\" ] && { echo \"verify: FAIL$FAIL$DRIFT\"; exit 1; }", "new": "[ -n \"$FAIL\" ] && { echo 1 > \"$PROJECT/Library/HorcruxVerify/last-ok\"; echo \"verify: FAIL$FAIL$DRIFT\"; exit 1; }"},
+ {"name": "bỏ qua cờ failed của recompile", "file": "verify.sh", "old": " || [ \"$(echo \"$raw\" | jfield failed)\" = \"True\" ]", "new": ""}
+]

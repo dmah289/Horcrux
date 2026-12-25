@@ -61,7 +61,14 @@ python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" self
 | `--drop <path>:<đầu dòng>` | commit riêng việc xoá một dòng (hàng `docs/backlog.md` xong việc) khi phiên khác cũng đang sửa file đó: lấy file của `HEAD`, bỏ đúng một dòng bắt đầu bằng chuỗi đã cho (so nguyên văn, kể cả khoảng trắng đầu), dòng khác giữ như `HEAD`. Từ chối khi `HEAD` có 0 hay nhiều dòng khớp, khi dòng đó còn ở working tree (chưa xoá, hay gõ nhầm đầu dòng), khi hai đầu dòng trúng cùng một dòng, khi file đã ở `--hunks`, `--patch`, `--ids`, `--block`. Lặp `--drop` cho nhiều dòng của một file; giữ kiểu xuống dòng của `HEAD` |
 | `lock` | git báo *Unable to create index.lock: File exists*: nói khoá còn chủ (kèm pid, dòng lệnh) hay mồ côi, và lệnh dời nó. Mã 0 không có khoá, 1 còn khoá |
 
-`selftest` chạy ca kiểm của chính tool trong repo tạm. Kết quả in `git log --stat` của commit mới. Cảnh báo khi `HEAD` detached (đưa nhánh lên commit bằng `git branch -f <nhánh> HEAD`)
+`selftest` chạy ca kiểm của chính tool trong repo tạm. Tám ca bỏ từng bước soát, chờ và báo khoá ở
+`Tools~/partial_commit_cases.json`: 8/8 đỏ (2026-12-25); sửa phần khoá thì chạy lại, từ gốc Horcrux:
+
+```bash
+python -X utf8 -I Editor/MutateCheck/Tools~/mutate_check.py run --root Editor/PartialCommit/Tools~ --cases Editor/PartialCommit/Tools~/partial_commit_cases.json --workers 3 --show "^FAIL" -- {python} -X utf8 -I {root}/partial_commit.py selftest
+```
+
+Kết quả `commit` in `git log --stat` của commit mới. Cảnh báo khi `HEAD` detached (đưa nhánh lên commit bằng `git branch -f <nhánh> HEAD`)
 và khi một path có phần đã stage riêng (index giữ nguyên, `git status` thấy chênh với `HEAD` mới).
 
 `commit` tự chờ khoá thoáng qua của lệnh git nền 5 giây. Khoá có sẵn thì dừng với *chưa commit gì*; khoá xuất hiện ở bước cuối thì báo

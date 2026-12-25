@@ -34,6 +34,7 @@ bản cũ.
 | Quá giờ tính là đỏ, ghi nhãn `quá giờ` | bước bị bỏ đã đổi hành vi quan sát được; nhãn để người đọc phán treo có đúng là cú bắt họ muốn không |
 | `--sealed` bịt bằng PATH và proxy, không bằng sandbox mạng | bản đột biến hay bỏ đúng chốt đứng giữa phép kiểm và dịch vụ ngoài: chốt mất thì lệnh kiểm đi tiếp tới lời gọi thật, tốn hạn mức. Lời gọi đó là một CLI trên PATH hay một client HTTP; hai biến môi trường chặn cả hai mà không cần quyền hệ thống. Socket thô và chương trình gọi bằng đường dẫn tuyệt đối vẫn đi qua |
 | Lý do đọc stdout và stderr riêng, không lấy dòng cuối của hai luồng nối lại | lệnh kiểm in cùng một cảnh báo ra stderr ở mọi lượt thì dòng cuối nối lại giống nhau ở mọi ca, phải chạy lại từng ca trên bản sao tay mới biết ca đỏ vì đâu (đã đo: bốn ca, bốn lý do trùng nhau). Dòng cuối stderr vẫn in kèm vì traceback không bắt chỉ nằm ở đó |
+| Bản nguyên vẹn đỏ thì in output của lệnh kiểm, không chỉ dòng lý do | lệnh kiểm đỏ chập chờn chạy lại thường xanh; chỉ có dòng cuối thì không biết phép nào đã đỏ |
 | `--workers` mặc định 1 | lệnh kiểm dùng chung thứ ngoài `{root}` (cổng, file tạm tên cố định, khoá) thì chạy cùng lúc cho kết quả sai; người gọi biết lệnh của mình mới bật |
 | Chương trình đầu của lệnh cũng tìm theo PATH bịt | Windows tìm chương trình theo PATH của tiến trình cha, không theo môi trường truyền xuống; không tìm lại thì `git …` vẫn chạy dù PATH bịt không có nó |
 
@@ -42,7 +43,7 @@ bản cũ.
 ```
 revert: git diff --name-only <base> ─► mỗi file: cây cú pháp hàm cũ ≠ mới ─► ca {old: hàm mới, new: hàm ở base}
 cases.json ──► case_errors (sai một chỗ là bỏ cả file, thoát 2)
-root ──copy──► bản nguyên vẹn ──chạy lệnh──► đỏ? → thoát 2 "NGUYÊN VẸN ĐÃ ĐỎ"
+root ──copy──► bản nguyên vẹn ──chạy lệnh──► đỏ? → thoát 2 "NGUYÊN VẸN ĐÃ ĐỎ" + 40 dòng cuối mỗi luồng của lệnh kiểm
        └─copy mỗi ca──► thay old→new một lần ──chạy lệnh──► dòng ĐỎ | XANH ──► đỏ k/n, thoát 0 | 1
           (--workers n: n ca cùng lúc, mỗi ca một bản sao; in theo thứ tự ca sau khi mọi ca xong)
 ```
@@ -125,7 +126,7 @@ python -X utf8 -I "<horcrux>/Editor/MutateCheck/Tools~/mutate_check.py" revert -
 
 `selftest` 54 phép kiểm: bản sao mang tên thư mục được chép · bước có phủ thì đỏ · bước không phủ thì xanh, thoát 1 · ca không thấy đột biến của ca trước · `old`
 nhiều dòng khớp file CRLF · treo thì đỏ và có nhãn · thư mục được đưa vào không đổi · mười một kiểu dữ liệu ca hỏng thoát 2
-(đường dẫn tuyệt đối và `..`, file không phải UTF-8 trong số đó) · lệnh không khởi động được và bản nguyên vẹn đã đỏ thoát 2 ·
+(đường dẫn tuyệt đối và `..`, file không phải UTF-8 trong số đó) · lệnh không khởi động được và bản nguyên vẹn đã đỏ thoát 2, bản sau in cả dòng báo lỗi nằm giữa output ·
 qua CLI: file ca có BOM, thiếu lệnh, file ca không đọc được · `--sealed`: một chương trình giả trên PATH máy gọi được khi
 không bịt (đối chứng), không gọi được khi bịt, proxy https là cổng chết, `--allow` mở đúng thư mục chương trình và
 báo chương trình không có, lệnh kiểm có trên PATH máy mà ngoài PATH bịt thoát 2, `--allow` thiếu `--sealed` thoát 2 · `revert` trên một repo git tạm: hàm sửa có ca kiểm thì đỏ (kể cả method và decorator thêm
@@ -136,9 +137,9 @@ chỉ stderr, cả hai, không in gì; một lệnh kiểm in cùng cảnh báo 
 hai ca chỉ đỏ khi thật sự chạy cùng lúc (đối chứng: một worker thì cả hai xanh), báo cáo theo thứ tự ca dù ca sau xong
 trước, `--workers 0` thoát 2.
 Đối chứng: tool chạy trên chính nó với 23 ca, mỗi ca một bước: 23/23 đỏ; tám ca bỏ từng bước của `--sealed`: 8/8 đỏ; mười một
-ca bỏ từng bước của `revert` và `--only` (`Tools~/revert_cases.json`): 11/11 đỏ (2026-12-09). Mười ba ca bỏ từng bước
-của cột lý do, `--show` và `--workers` (`Tools~/report_cases.json`): 13/13 đỏ, và `revert_cases.json` chạy lại 11/11 đỏ
-(2026-12-23). Chạy lại, từ gốc Horcrux (bốn worker: 13 ca hết khoảng 2 phút):
+ca bỏ từng bước của `revert` và `--only` (`Tools~/revert_cases.json`): 11/11 đỏ (2026-12-09). Mười bốn ca bỏ từng bước
+của cột lý do, output bản nguyên vẹn, `--show` và `--workers` (`Tools~/report_cases.json`): 14/14 đỏ (2026-12-25);
+`revert_cases.json` 11/11 đỏ (2026-12-25). Chạy lại, từ gốc Horcrux (bốn worker: 14 ca hết khoảng 2 phút):
 
 ```bash
 python -X utf8 -I Editor/MutateCheck/Tools~/mutate_check.py run --root Editor/MutateCheck/Tools~ --cases Editor/MutateCheck/Tools~/report_cases.json --workers 4 --show "^HỎNG" -- {python} -X utf8 -I {root}/mutate_check.py selftest

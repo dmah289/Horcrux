@@ -1,0 +1,10 @@
+[
+ {"name": "không kiểm khoá trước", "file": "partial_commit.py", "old": "        if report:\n            sys.exit(f\"chưa commit gì", "new": "        if False:\n            sys.exit(f\"chưa commit gì"},
+ {"name": "không chờ khoá thoáng qua", "file": "partial_commit.py", "old": "if result.returncode == 0 or not wait_lock(lock):", "new": "if True:"},
+ {"name": "hỏng bước cuối không báo", "file": "partial_commit.py", "old": "        if result.returncode != 0:\n            left", "new": "        if False:\n            left"},
+ {"name": "bỏ so giờ khởi động", "file": "partial_commit.py", "old": "if p[1] <= stamp + 2]", "new": "]"},
+ {"name": "bỏ soát khoá đổi giữa lượt", "file": "partial_commit.py", "old": "    if written() != stamp:", "new": "    if False:"},
+ {"name": "không liệt kê được thì coi rỗng", "file": "partial_commit.py", "old": "    if running is None:", "new": "    running = running or []\n    if False:"},
+ {"name": "bỏ thử mở độc quyền", "file": "partial_commit.py", "old": "        os.rename(lock, lock)", "new": "        pass"},
+ {"name": "sai đơn vị giờ", "file": "partial_commit.py", "old": "int(m.group(2)) / 1000", "new": "int(m.group(2))"}
+]

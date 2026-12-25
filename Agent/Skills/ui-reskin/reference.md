@@ -1,6 +1,5 @@
 # ui-reskin — tra cứu
 
-
 ## Đổi khung chữ
 
 Khung, cỡ tối đa, padding hay scale của cha đổi thì mọi chuỗi từng được chỉnh theo khung cũ đều phải xét lại, cả khi khung rộng ra.
