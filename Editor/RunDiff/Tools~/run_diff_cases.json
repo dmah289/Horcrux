@@ -1,0 +1,19 @@
+[
+ {"name": "khoa-trung-lay-hang-dau", "file": "run_diff.py", "old": "    if clash:\n", "new": "    if False:\n"},
+ {"name": "khoa-trung-cung-so-cung-tu-choi", "file": "run_diff.py", "old": "if key in held and any(value(held[key], f) != value(row, f) for f in fields):", "new": "if key in held:"},
+ {"name": "duong-go-sai-thanh-khong-doi", "file": "run_diff.py", "old": "if all(at(r, path) is MISSING for r in rows):", "new": "if False:"},
+ {"name": "nan-thanh-so", "file": "run_diff.py", "old": "found is MISSING or isinstance(found, float) and math.isnan(found)", "new": "found is MISSING"},
+ {"name": "ghep-theo-thu-tu", "file": "run_diff.py", "old": "pairs = [(k, before[k], now[k]) for k in before if k in now]", "new": "pairs = [(k, a, b) for (k, a), b in zip(before.items(), now.values())]"},
+ {"name": "hang-mot-luot-co-khong-tinh", "file": "run_diff.py", "old": "changed = bool(gone or extra)", "new": "changed = False"},
+ {"name": "khong-ghep-duoc-van-xanh", "file": "run_diff.py", "old": "    if not pairs:\n", "new": "    if False:\n"},
+ {"name": "mat-so-khong-tinh-la-doi", "file": "run_diff.py", "old": "return bool(moved or lost or back), lines", "new": "return bool(moved), lines"},
+ {"name": "bo-muc-nhieu", "file": "run_diff.py", "old": "if gap(r) > noise), key=gap", "new": "if gap(r) > 0), key=gap"},
+ {"name": "chu-khac-theo-muc-nhieu", "file": "run_diff.py", "old": "else math.inf * (r[1] != r[2])", "new": "else 1 * (r[1] != r[2])"},
+ {"name": "sai-so-hai-luot-cung-dap-an-cu", "file": "run_diff.py", "old": "[abs(b - t) for _, b, _, t in held]", "new": "[abs(a - t) for a, _, _, t in held]"},
+ {"name": "dap-an-tu-doi-im-lang", "file": "run_diff.py", "old": "            if shifted:\n", "new": "            if False:\n"},
+ {"name": "doi-nhieu-khong-in-truoc", "file": "run_diff.py", "old": "key=gap, reverse=True)", "new": "key=gap)"},
+ {"name": "phan-con-lai-khong-dem", "file": "run_diff.py", "old": "if show and len(rows) > show else []", "new": "if False else []"},
+ {"name": "nhom-bo-qua", "file": "run_diff.py", "old": "groups[' '.join(str(value(pair[1], b)) for b in by)].append(pair)", "new": "groups[''].append(pair)"},
+ {"name": "jsonl-dong-trong", "file": "run_diff.py", "old": "for line in f if line.strip()]", "new": "for line in f]"},
+ {"name": "object-khong-rows", "file": "run_diff.py", "old": "if not isinstance(data, list) or not data or not all(isinstance(r, dict) for r in data):", "new": "if False:"}
+]

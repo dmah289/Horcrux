@@ -8,6 +8,7 @@ không theo ngôn ngữ hay miền của việc: công cụ trả lời có th�
 |---|---|
 | code vừa sửa còn compile, test EditMode còn xanh không; sau khi nâng Unity CLI hay gói điều khiển Editor, script nào gọi lệnh, cờ đã bỏ | `CompileCheck.md` |
 | phép kiểm vừa viết có đỏ khi bỏ từng bước không; mỗi bản sửa của một đợt có ca kiểm đỏ trên code chưa sửa không; chạy đối chứng mà không gọi được dịch vụ ngoài | `MutateCheck.md` |
+| hai lượt đo của cùng một tập, trước và sau khi sửa: giá trị nào đổi, mất, có lại; có đáp án thì lượt nào gần hơn | `RunDiff.md` |
 | commit đúng phần của mình khi cây có sửa dở của người khác | `PartialCommit.md` |
 | sửa vài chục chỗ chữ trên nhiều file một lượt, không dừng giữa chừng khi một chỗ không khớp | `TextEdit.md` |
 | merge, pull, dời commit sang nhánh khác mà không mất dòng, không gãy GUID | `MergeAudit.md` |

@@ -101,7 +101,21 @@ số là đại lượng gốc**, không phải đại lượng đã bị núm k
 - **Đối chứng:** mỗi bước của thuật toán có ít nhất một case đỏ khi bỏ bước đó, chạy đối chứng một lần; case đỏ oan dạy người đọc bỏ qua màu đỏ. Lỗi chập chờn thì đối chứng với bản chưa sửa trên cùng máy, nhiều lượt, báo tỉ lệ hỏng. **Đợt sửa:** mỗi bản sửa có ca đỏ trên code chưa sửa, chứng minh từng hàm một (`docs/Editor/MutateCheck.md` › `revert`); trả cả đợt cùng lúc thì một lỗi chữ ký che các hàm không ca nào bắt. **Ca từ chối một input** đổi đúng một trường của fixture, giữ nguyên phần còn lại để fixture lớn thêm không làm đột biến sống sót, và so dòng nêu lý do từ chối: chỉ hỏi mã thoát hay "không chạy gì" thì một lỗi khác cũng cho xanh (đã đo). **Đầu vào chọn ở chỗ bản sai ra khác**, không theo số tròn dễ trùng kết quả (vd `23.4 / 1.8` thay vì `300 / 1.2`); phép tính chỉ đọc một vùng thì thử trên dữ liệu nhiễu, nền phẳng che lỗi cắt thiếu lề (đã đo). **Đột biến sống sót** là phép kiểm thiếu: trước khi dựng ca hỏi *bỏ bước này, input sai nào lọt?* Không input nào lọt là bước thừa — bỏ cả bước lẫn ca của nó.
 - **Tất định:** phép kiểm không dựa vào giờ thật, frame thật, random không seed, state sót từ lượt trước, thứ tự chạy.
 - **Số đo:** mắt developer trái số đo thì nghi chỗ đo trước.
-- **Đổi cách tính của một phép đo:** chạy lại xanh chỉ nói bước còn chạy, không nói số giữ nguyên. Lưu kết quả của code cũ trước khi sửa, sau sửa so từng giá trị; nối hai lượt theo nội dung của hàng, không theo số thứ tự sinh lúc chạy, và đếm khoá trùng trước khi nối (đo 2026-12: 40 bộ chạy lại đều xanh mà 21 kết luận đã chốt mang số khác; không có lượt cũ để so thì chỉ nêu được 38/125 số đổi; khoá trùng sinh 82 báo đổi giả).
+
+## Đo trước–sau
+
+- **Đổi cách tính của một phép đo:** chạy lại xanh chỉ nói bước còn chạy, không nói số giữ nguyên. Lưu kết quả của code cũ
+  trước khi sửa, sau sửa so từng giá trị; nối hai lượt theo nội dung của hàng, không theo số thứ tự sinh lúc chạy, bằng
+  `docs/Editor/RunDiff.md` (đo 2026-12: 40 bộ chạy lại đều xanh mà 21 kết luận đã chốt mang số khác; không có lượt cũ để
+  so thì chỉ nêu được 38/125 số đổi; nối tay thì khoá trùng sinh 82 báo đổi giả).
+- **Thêm một bước vào phép đo cũng là đổi cách tính:** đo lại độ chính xác đã ghi trong tài liệu ngay lúc thêm; bước mới làm
+  nó kém đi thì phép kiểm vẫn xanh (đo 2026-12: một bước thêm sau đưa sai số từ 0,025 lên 0,033, tài liệu vẫn ghi số cũ).
+- **Sai số hai lượt so trên cùng những hàng cả hai có số**, số hàng mất và có lại nêu riêng: tính riêng từng lượt thì phép đo
+  từ chối ca khó cũng thành "đúng hơn" (đo 2026-12: tính riêng 0,033 → 0,027, trên cùng hàng 0,032 → 0,028). Đáp án không
+  dựng bằng chính bước đang sửa, vì nó dời theo.
+- **Kết luận đã duyệt dựa trên số vừa đổi:** so mọi số nó giữ, kể cả số không nằm trong câu chữ; viết lại qua đúng cổng đã
+  duyệt nó; vế hết số dẫn thì bỏ, không tìm số khác cho khớp (đo 2026-12: bốn kết luận đổi số, danh sách kê nhanh thiếu số
+  của hai cái, và một vế phải bỏ).
 
 ## Heuristic, vét cạn
 
@@ -292,6 +306,11 @@ chạy trơn, chỉ một lỗi công cụ, lượt quét vẫn ra một bài h�
 > một lệnh, chạy trong lượt, các phần song song bằng `&` rồi `wait` trong cùng một lệnh. Tiến trình con `&` của một
 > lệnh chạy nền chết cùng lệnh đó, để lại log rỗng: mỗi việc dài một lệnh chạy nền riêng (`run_in_background` /
 > `WaitMsBeforeAsync`).
+
+- **Chọn phạm vi trước khi chạy một lượt kiểm dài:** đối chiếu danh sách ca với diff, chạy ca có bước bị chạm, ca còn lại
+  nêu tên ở *Chưa kiểm*. Mỗi lượt gọi chỉ để hỏi đã xong chưa gửi lại trọn context: bước kế không cần kết quả thì chạy nền
+  một lần rồi làm việc khác (đo 2026-12: chạy trọn 84 ca bị sót, 28 ca sai nhóm nên mỗi ca 4–5 phút, sáu lượt gọi chỉ để
+  chờ).
 
 ## Shell trên Windows
 

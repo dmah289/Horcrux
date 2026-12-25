@@ -113,6 +113,7 @@ vào Horcrux, lưu tool, script tái dùng được vào Horcrux. Đồng ý th�
 | đổi đơn vị, trục, công thức của số trong asset, bảng cấu hình, remote config | Config nháp |
 | soát diff, chọn ca khó, viết test, đối chứng | Nghiệm thu |
 | chọn cách đo, ngưỡng, phạm vi của một bước soát; vét cạn | Heuristic, vét cạn |
+| sửa cách tính của một phép đo; so số trước và sau; số đã ghi, đã duyệt dựa trên phép đo vừa đổi | Đo trước–sau |
 | hướng dẫn developer tự làm, Play qua công cụ, cheat để kiểm, wire format, test trên asset nội dung | Kiểm trên dữ liệu thật |
 | giao việc cho subagent, chạy Plan bằng subagent, soát chéo | Subagent |
 | chia việc sang phiên mới, phiên đã dài, viết brief | Phiên mới |
