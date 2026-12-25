@@ -15,12 +15,6 @@ biên, đọc vị trí content bằng `SignalMeter.SettleAsync`; chỉ thử l�
 (số trang − 1)*, còn một trang là 0/0. **Làm:** để component tắt sẵn trong prefab, chỉ bật khi có từ hai trang; còn một trang thì tự đặt vị trí
 content và khoá kéo.
 
-### Tracking ghi nhầm màn sau khi đóng màn mở đè lên
-`2026-12` · vấp 1 · suy luận
-**Thấy:** màn A bán hàng, từ A mở B cũng bán hàng, đóng B rồi mua ở A thì sự kiện mua thiếu hay mang tên B. **Vì:** "màn đang mở" giữ trong một biến
-static: B ghi đè lúc mở, xoá lúc đóng, A không còn được nhớ. **Làm:** màn nào chồng được lên nhau thì giữ danh sách, mở thì thêm, đóng thì
-bỏ đúng phần tử của mình, đọc phần tử cuối. Thêm một màn vào hệ có sẵn thì hỏi trước: nó có thể nằm dưới màn khác không?
-
 ### Git báo index.lock tồn tại, không thấy lệnh git nào đang chạy
 `2026-12` · vấp 2 · đã đo · đúng với Windows
 **Thấy:** commit dừng ở *Unable to create index.lock: File exists*, chờ vẫn còn; khoá rỗng hoặc là bản index ghi dở, nhỏ hơn `.git/index`. **Vì:**
@@ -35,11 +29,6 @@ chờ nó; không có, và mở khoá ở chế độ độc quyền được, l
 **Thấy:** một lượt đo ảnh mất hơn hai phút, chiếm tới 18 GB; nghi cache ảnh của script. Đo theo từng chặng thì bộ nhớ riêng của tiến trình nhảy từ 1,6 lên 14,6 GB ngay ở lần gọi model đầu tiên, trên card 12 GB. **Vì:** vùng nhớ CUDA của `onnxruntime` mặc định không có trần và nở gấp đôi mỗi lần thiếu, vượt VRAM thì chiếm bộ nhớ của máy.
 **Làm:** đo bộ nhớ và thời gian theo chặng (nạp model, lần gọi đầu, phần tính của script) trước khi nghi cache. Vùng nhớ nở quá card thì đặt `gpu_mem_limit` cho phiên: thử vài trần, lấy mức trên trần thấp nhất còn chạy, so đầu ra từng pixel với bản khác trần. Script đo tự dừng khi bộ nhớ còn trống của máy xuống dưới vài GB; không đo lại cấu hình không trần, không chuyển sang CPU để so (cùng model chiếm hơn 17 GB). Phần tính còn lại đo theo hàm: hay gặp là tính cả bộ số trên cả ảnh rồi chỉ dùng một số.
 
-### Phép đếm hình trên ảnh đúng gần hết ở ảnh đã chỉnh, sang bản quay khác thì sót
-`2026-12` · vấp 1 · đã đo · đúng với phép đo khớp hình mẫu hay màu trên khung video, ảnh chụp
-**Thấy:** chỉnh trên 17 ảnh, đa số loại dấu lệch 0–1; chạy lần đầu trên ảnh chưa từng xem thì một loại đọc 6 trên 11, một loại khác 5 trên 14, dù điểm khớp hình của các dấu bị bỏ vẫn cao: vật nhỏ hơn, nền quanh dấu nhạt hơn mọi ảnh đã chỉnh. **Vì:** ảnh chỉnh chung vài bản quay nên thiếu dạng hiếm; ngưỡng phụ đặt theo dạng đã gặp *(suy luận)*.
-**Làm:** trước khi chỉnh, để riêng vài ảnh từ bản quay khác, ghi số đếm bằng mắt rồi mới chạy phép đo một lần, báo số lần chạy đó; ảnh đã dùng để sửa thì không còn là ảnh chưa thấy. Ảnh đáp án: `workflow` › tra cứu › Kiểm trên dữ liệu thật.
-
 ### Bản ghi mang giá trị hay nguyên nhân không nguồn nào cho biết, việc sau đọc như đã đo
 `2026-12` · vấp 1 · đã đo · đúng với script tự ghi bản ghi làm bằng chứng cho việc sau: nhật ký, số đo, kết quả nhập liệu
 **Thấy:** bản ghi mới tự lấy số phiên bản của bản ghi trước, nên phép so hai lần đo báo "cùng phiên bản" khi chưa ai xác nhận; một số đo tụt được ghi luôn là "do máy khác", trong khi dữ liệu chỉ cho thấy nó tụt. Mọi phép kiểm xanh vì chúng canh đúng cách điền ấy. **Vì:** ô trống trông như thiếu sót, giá trị gần nhất trông như mặc định hợp lý; ghi xong thì không còn dấu nào phân biệt đo được với điền hộ.
@@ -49,3 +38,8 @@ chờ nó; không có, và mở khoá ở chế độ độc quyền được, l
 `2026-12` · vấp 2 · đã đo · đúng với dữ liệu đi qua ranh giới hai ngôn ngữ hay hai tiến trình (giao diện C# ghi JSON, script Python đọc; harness ghi transcript, script đọc), nơi không trình biên dịch nào so hai đầu
 **Thấy:** giao diện ghi ghi chú là một chuỗi, test của bên đọc dựng tay ô đó thành danh sách; bên đọc lặp qua chuỗi nên mỗi ký tự thành một nguồn riêng, không lỗi nào báo, test vẫn xanh. Vấp 2: lệnh dò việc làm trong transcript có selftest xanh, 42 ca đột biến đều đỏ, mà trên bốn ca thật không ra ca nào: phiên giả gõ thẳng lệnh và in kết quả, phiên thật chạy qua script và im lặng. **Vì:** người viết test dựng dữ liệu theo điều bên đọc mong, nên test chỉ chứng minh bên đọc khớp với chính nó; ngôn ngữ kiểu động lặp chuỗi và danh sách như nhau.
 **Làm:** dữ liệu thử của bên đọc lấy từ đầu ra thật của bên ghi, hoặc mở khai báo kiểu ở bên ghi đối chiếu từng ô (chuỗi hay danh sách, trống là `""`, `[]` hay thiếu ô). Thấy một ô lệch thì grep tên ô đó ở mọi test khác của cùng dữ liệu. Phép kiểm so trọn giá trị nhận được, không chỉ có hay không. Chạy trên vài ca thật đã biết đáp án **trước** khi viết ca đột biến: ca đột biến chứng minh phép kiểm bắt được lỗi, không chứng minh dữ liệu thử giống thật. Miền: `workflow` › Nghiệm thu, memory đó sát trần nên chờ ở đây. Đề xuất nâng ③, vào gạch *Đáp án độc lập* của mục đó: "dữ liệu thử lấy từ đầu ra thật của bên ghi; bên đọc chạy trên ca thật trước khi coi selftest xanh là bằng chứng".
+
+### Mục vừa tạo đã mang lịch sử, trạng thái của một mục cũ đã xoá
+`2026-12` · vấp 1 · đã đo · đúng với tên hay id do code sinh, vừa đặt tên thư mục, file vừa làm khoá trong sổ ghi nối, save hay hệ ngoài
+**Thấy:** việc mới nhận lại tên của một việc đã xong mà thư mục đã xoá; bước sau tra tên trong sổ ra "đã xong", lấy danh sách chưa ai duyệt của chính việc mới làm kết quả cũ; không lỗi nào báo. Đo trên 96 mục thật: 64 mục sẽ nhận lại tên cũ. **Vì:** hàm đặt tên chỉ tránh thứ đang có; thư mục xoá được, dòng sổ thì ở lại.
+**Làm:** tên mới tránh cả mọi tên sổ còn giữ; bên đọc sổ soát dấu hoàn tất trên chính mục đó, không tin riêng chuyện trùng tên. Ca kiểm: tạo, xong, xoá, tạo lại. Miền: `data-integrity`, memory đó sát trần nên chờ ở đây.

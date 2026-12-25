@@ -36,3 +36,8 @@ cùng tỉ số trong Editor (`demo-compare` › tra cứu › Demo là video); 
 `2026-12` · vấp 1 · đã đo · đúng với gradient vẽ bằng công thức (shader, code) thay cho ảnh nền mềm
 **Thấy:** vầng sáng có lõi phẳng rồi giảm đều ra mép lệch ảnh gốc trung bình 2.18 trên 255, gần bằng bản làm trơn (2.10), nhưng nhìn thấy một vòng mờ quanh lõi. **Vì:** mắt bắt chỗ độ dốc màu gãy, không bắt sai màu nhỏ trải đều; mean, p95, max không đo độ gãy.
 **Làm:** cho dải chuyển bắt đầu và kết thúc với độ dốc 0 (smoothstep). Nghiệm thu gradient so thêm độ gãy: hiệu bậc hai lớn nhất của màu dọc một tia qua tâm, cùng bước trên hai ảnh — bản có vòng 1.77, bản làm trơn và ảnh gốc 1.0 — rồi nhìn ảnh ghép. Nền phủ kín màn: `DemoCompare.FitCoverGlow` luôn làm trơn (`docs/Editor/UIReskin.md`).
+
+### Phép đếm hình trên ảnh đúng gần hết ở ảnh đã chỉnh, sang bản quay khác thì sót
+`2026-12` · vấp 1 · đã đo · đúng với phép đo khớp hình mẫu hay màu trên khung video, ảnh chụp
+**Thấy:** chỉnh trên 17 ảnh, đa số loại dấu lệch 0–1; chạy lần đầu trên ảnh chưa từng xem thì một loại đọc 6 trên 11, một loại khác 5 trên 14, dù điểm khớp hình của các dấu bị bỏ vẫn cao: vật nhỏ hơn, nền quanh dấu nhạt hơn mọi ảnh đã chỉnh. **Vì:** ảnh chỉnh chung vài bản quay nên thiếu dạng hiếm; ngưỡng phụ đặt theo dạng đã gặp *(suy luận)*.
+**Làm:** trước khi chỉnh, để riêng vài ảnh từ bản quay khác, ghi số đếm bằng mắt rồi mới chạy phép đo một lần, báo số lần chạy đó; ảnh đã dùng để sửa thì không còn là ảnh chưa thấy. Ảnh đáp án: `workflow` › tra cứu › Kiểm trên dữ liệu thật.

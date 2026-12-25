@@ -8,7 +8,7 @@
 ### Event mang ngữ cảnh (nơi mở, nguồn) của lần trước hoặc mặc định của màn đích
 `2026-12` · vấp 2 · đã đo · đúng với ngữ cảnh event giữ ở biến static do nơi mở màn đặt
 **Thấy:** event gửi placement, nguồn mở của lần mở trước; mở cùng màn từ lối mới thì mang giá trị cũ; một property "hiện tại" lọt làm tham số ở event không đặt nó. **Vì:** ngữ cảnh là state sống do *một số* lối vào đặt, không lối nào xoá, event đọc lúc gửi thay vì chụp ở lối vào; màn đích show muộn (chờ anim) mà tự đặt mặc định thì đè giá trị lối mở; snapshot bằng reflection đọc cả property static.
-**Làm:** grep mọi lối mở màn (nút, popup, HUD, luồng tự mở): mỗi lối đặt *yêu cầu*, show dùng một lần rồi xoá, mặc định chỉ khi không có yêu cầu; event sau show chụp ngữ cảnh từ show; snapshot chỉ đọc `Public | Instance`, test kiểm vế *không có khoá*. Trên máy: mở cùng màn từ hai lối liền nhau, so tham số bằng DeviceProbe `timeline`. Đang nâng ① sửa gốc: `Plans/Horcrux_Analytics_Plan.md` › GĐ7 (`OpenContext<T>`); dự án chuyển sang bản gõ xong thì xoá khối.
+**Làm:** grep mọi lối mở màn (nút, popup, HUD, luồng tự mở): mỗi lối đặt *yêu cầu*, show dùng một lần rồi xoá, mặc định chỉ khi không có yêu cầu; event sau show chụp ngữ cảnh từ show; màn chồng được lên nhau thì "màn đang mở" là danh sách, đóng thì bỏ đúng phần tử của mình, đọc phần tử cuối; snapshot chỉ đọc `Public | Instance`, test kiểm vế *không có khoá*. Trên máy: mở cùng màn từ hai lối liền nhau, so tham số bằng DeviceProbe `timeline`. Đang nâng ① sửa gốc: `Plans/Horcrux_Analytics_Plan.md` › GĐ7 (`OpenContext<T>`); dự án chuyển sang bản gõ xong thì xoá khối.
 
 ### Cùng một khoá định danh mang hai giá trị ở hai event
 `2026-12` · vấp 1 · đã đo · đúng với khoá có ở nhiều event (product_id, SKU, id level)
