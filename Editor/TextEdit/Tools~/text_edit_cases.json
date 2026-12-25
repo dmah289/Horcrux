@@ -6,5 +6,13 @@
  {"name": "nối cuối file thiếu xuống dòng", "file": "text_edit.py", "old": "[old, new if old else new + \"\\n\"]", "new": "[old, new]"},
  {"name": "dòng trống cuối bị gọt", "file": "text_edit.py", "old": "(\"\\n\".join(p) for p in pair)", "new": "(\"\\n\".join(p).rstrip(\"\\n\") for p in pair)"},
  {"name": "không đổi CRLF", "file": "text_edit.py", "old": "        if nl == \"\\r\\n\":\n", "new": "        if False:\n"},
- {"name": "khớp nhiều lần vẫn thay", "file": "text_edit.py", "old": "        if n != 1:\n", "new": "        if n < 1:\n"}
+ {"name": "khớp nhiều lần vẫn thay", "file": "text_edit.py", "old": "        if n != 1:\n", "new": "        if n < 1:\n"},
+ {"name": "mốc đầu khớp hai chỗ vẫn thay", "file": "text_edit.py", "old": "    if n != 1:\n        return None, f\"mốc đầu", "new": "    if n < 1:\n        return None, f\"mốc đầu"},
+ {"name": "mốc cuối tìm từ đầu file", "file": "text_edit.py", "old": "text.find(tail, start + len(head))", "new": "text.find(tail)"},
+ {"name": "mốc cuối khớp giữa dòng", "file": "text_edit.py", "old": "[head, \"\\n\" + tail]", "new": "[head, tail]"},
+ {"name": "mốc cuối ở lại sau đoạn mới", "file": "text_edit.py", "old": "return (start, stop + len(tail)), None", "new": "return (start, stop), None"},
+ {"name": "mốc rỗng được nhận", "file": "text_edit.py", "old": "all(s.strip() for s in ends)", "new": "True"},
+ {"name": "`....` thiếu một phía được nhận", "file": "text_edit.py", "old": " or not head.strip() or not tail.strip()", "new": ""},
+ {"name": "hai `....` được nhận", "file": "text_edit.py", "old": "GAP in pair[0][k + 1:] or ", "new": ""},
+ {"name": "không in đoạn đã bỏ", "file": "text_edit.py", "old": "            print(\"  \" + note)\n", "new": "            pass\n"}
 ]

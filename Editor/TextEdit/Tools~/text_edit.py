@@ -11,6 +11,8 @@
           ====
           <mới>
           >>>>
+      Thay cả một đoạn dài mà không chép nó: phần <cũ> ghi dòng đầu, một dòng `....`, dòng cuối (JSON: ["<đầu>", "<cuối>"]);
+      cả đoạn, kể cả hai mốc, thành <mới>. Mốc đầu phải xuất hiện đúng một lần, mốc cuối là chỗ gần nhất sau nó.
       Viết spec bằng "\\n"; file CRLF thì tool đổi sang CRLF. Một cặp sai ở bất kỳ file nào thì không file nào được ghi.
   python text_edit.py selftest
 """
@@ -24,6 +26,7 @@ import tempfile
 
 BOM = b"\xef\xbb\xbf"
 FILE, OLD, NEW, END = "=== ", "<<<<", "====", ">>>>"  # dòng mốc của spec chữ thô, đứng riêng một dòng
+GAP = "...."  # trong phần cũ: mọi dòng giữa mốc đầu và mốc cuối
 
 
 def newline_of(text):
@@ -34,26 +37,52 @@ def newline_of(text):
     return "\r\n" if crlf else "\n"
 
 
+def find_range(text, head, tail):
+    """(đầu, cuối) của đoạn từ mốc đầu tới hết mốc cuối gần nhất sau nó; lỗi thì (None, câu lỗi)."""
+    n = text.count(head)
+    if n != 1:
+        return None, f"mốc đầu xuất hiện {n} lần (cần 1): {head[:70]!r}"
+    start = text.index(head)
+    stop = text.find(tail, start + len(head))
+    if stop < 0:
+        return None, f"không thấy mốc cuối sau mốc đầu: {tail[:70]!r}"
+    return (start, stop + len(tail)), None
+
+
 def plan_file(path, pairs):
-    """Trả (bytes mới, số cặp, lỗi[]) mà không ghi gì."""
+    """Trả (bytes mới, số cặp, lỗi[], ghi chú[]) mà không ghi gì."""
     try:
         raw = open(path, "rb").read()
     except OSError as e:
-        return None, 0, [f"không đọc được: {e.strerror}"]
+        return None, 0, [f"không đọc được: {e.strerror}"], []
     bom = raw.startswith(BOM)
     try:
         text = raw[len(BOM) if bom else 0:].decode("utf-8")
     except UnicodeDecodeError as e:
-        return None, 0, [f"không phải UTF-8 (byte {e.start})"]
+        return None, 0, [f"không phải UTF-8 (byte {e.start})"], []
     nl = newline_of(text)
-    errors = []
+    errors, notes = [], []
     for i, pair in enumerate(pairs, 1):
-        if not (isinstance(pair, list) and len(pair) == 2 and all(isinstance(s, str) for s in pair)):
-            errors.append(f"cặp {i}: cần [\"cũ\", \"mới\"]")
+        ends = pair[0] if isinstance(pair, list) and len(pair) == 2 and isinstance(pair[0], list) else None
+        parts = [*ends, pair[1]] if ends else pair
+        if not (isinstance(parts, list) and len(parts) == (3 if ends else 2) and all(isinstance(s, str) for s in parts)
+                and (not ends or all(s.strip() for s in ends))):
+            errors.append(f"cặp {i}: cần [\"cũ\", \"mới\"] hay [[\"mốc đầu\", \"mốc cuối\"], \"mới\"]")
             continue
-        old, new = (s.replace("\r\n", "\n") for s in pair)
+        parts = [s.replace("\r\n", "\n") for s in parts]
         if nl == "\r\n":
-            old, new = old.replace("\n", "\r\n"), new.replace("\n", "\r\n")
+            parts = [s.replace("\n", "\r\n") for s in parts]
+        if ends:
+            head, tail, new = parts
+            span, error = find_range(text, head, tail)
+            if error:
+                errors.append(f"cặp {i}: {error}")
+                continue
+            gone = text[span[0]:span[1]].splitlines()
+            notes.append(f"cặp {i}: thay {len(gone)} dòng, từ {gone[0][:60]!r} tới {gone[-1][:60]!r}")
+            text = text[:span[0]] + new + text[span[1]:]
+            continue
+        old, new = parts
         if old == "":
             if text and not text.endswith("\n"):
                 text += nl or "\n"
@@ -65,7 +94,7 @@ def plan_file(path, pairs):
             continue
         text = text.replace(old, new, 1)
     out = (BOM if bom else b"") + text.encode("utf-8")
-    return out, len(pairs), errors
+    return out, len(pairs), errors, notes
 
 
 def parse_blocks(text):
@@ -84,6 +113,12 @@ def parse_blocks(text):
         elif line == (NEW if part == 0 else END):
             if part:
                 old, new = ("\n".join(p) for p in pair)
+                if GAP in pair[0]:
+                    k = pair[0].index(GAP)
+                    head, tail = "\n".join(pair[0][:k]), "\n".join(pair[0][k + 1:])
+                    if GAP in pair[0][k + 1:] or not head.strip() or not tail.strip():
+                        raise ValueError(f"khối ở dòng {start}: `{GAP}` cần đúng một lần, có chữ ở cả hai phía")
+                    old = [head, "\n" + tail]  # phần bỏ là trọn dòng: mốc cuối bắt đầu ở đầu dòng
                 spec[path].append([old, new if old else new + "\n"])  # nối cuối file: file kết bằng xuống dòng
             part = None if part else 1
         elif line in (OLD, NEW, END):
@@ -114,22 +149,24 @@ def apply(spec_path, root, dry_run):
             failed += 1
             continue
         path = os.path.join(root, rel)
-        out, n, errors = plan_file(path, pairs)
+        out, n, errors, notes = plan_file(path, pairs)
         for e in errors:
             print(f"LỖI {rel}: {e}")
         if errors:
             failed += 1
             continue
         mixed = out is not None and newline_of(out.decode("utf-8", "replace")) is None
-        planned.append((rel, path, out, n, mixed))
+        planned.append((rel, path, out, n, mixed, notes))
     if failed:
         print(f"không ghi file nào: {failed} file lỗi")
         return 1
-    for rel, path, out, n, mixed in planned:
+    for rel, path, out, n, mixed, notes in planned:
         if not dry_run:
             with open(path, "wb") as f:
                 f.write(out)
         print(f"{rel}: {n} cặp" + (" (file lẫn CRLF và LF, spec áp nguyên)" if mixed else ""))
+        for note in notes:
+            print("  " + note)
     print(("chạy thử, chưa ghi: " if dry_run else "đã ghi: ") + f"{len(planned)} file")
     return 0
 
@@ -187,6 +224,21 @@ def selftest():
         case("spec chữ thô: `\\\\`, nháy lấy nguyên; hai khối một file; dòng trống cuối xoá trọn dòng",
              code == 0 and read("raw.py") == b"a = '\\\\'\r\n")
         case("spec chữ thô: phần cũ rỗng nối cuối file, kết bằng xuống dòng", read("one.md") == "q\ncuối\n".encode())
+        page = "# A\r\nmở\r\n## B\r\nmột\r\nhai ## C\r\n## C\r\nba\r\n## C\r\nbốn\r\n"
+        write("range.md", page.encode())
+        code, out = run("=== range.md\n<<<<\n## B\n....\n## C\n====\n## B\nmới\n## C\n>>>>\n")
+        case("đoạn giữa hai mốc: thay tới mốc cuối gần nhất đứng đầu dòng, giữ CRLF, in số dòng bỏ",
+             code == 0 and read("range.md") == "# A\r\nmở\r\n## B\r\nmới\r\n## C\r\nba\r\n## C\r\nbốn\r\n".encode()
+             and "thay 4 dòng, từ '## B' tới '## C'" in out)
+        before = read("range.md")
+        for name, spec, told in (
+                ("mốc đầu khớp hai chỗ", {"range.md": [[["## C", "bốn"], "x"]]}, "mốc đầu xuất hiện 2 lần"),
+                ("mốc cuối chỉ có trước mốc đầu", {"range.md": [[["ba", "# A"], "x"]]}, "không thấy mốc cuối"),
+                ("mốc rỗng", {"range.md": [[["ba", ""], "x"]]}, "cần ["),
+                ("`....` ở cuối phần cũ", "=== range.md\n<<<<\nba\n....\n====\nx\n>>>>\n", "cả hai phía"),
+                ("hai `....`", "=== range.md\n<<<<\n# A\n....\nba\n....\nbốn\n====\nx\n>>>>\n", "đúng một lần")):
+            code, out = run(spec)
+            case(f"đoạn giữa hai mốc, {name}: lỗi, không ghi", code == 1 and told in out and read("range.md") == before)
         for name, spec, told in (
                 ("chữ ngoài khối", "=== one.md\nq\n<<<<\nq\n====\nw\n>>>>\n", "dòng 2 ngoài khối"),
                 ("khối trước mọi `===`", "<<<<\nq\n====\nw\n>>>>\n", "dòng 1 ngoài khối"),

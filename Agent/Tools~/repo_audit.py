@@ -1,5 +1,5 @@
 """Kiểm kê file của repo git và thư mục ngoài git: ai đọc nó, commit cuối, từ vựng cấm, đoạn viết hai nơi, trang
-`.html` lệch bản `.md` — cho một đợt dọn repo.
+`.html` lệch bản `.md`, lệnh tài liệu nêu mà script không có — cho một đợt dọn repo.
 
     python -X utf8 -I repo_audit.py inventory --words <words.json> --repo <dir> [--repo <dir> ...]
                                     [--outside <dir> ...] [--cite <đường dẫn>=<regex> ...] [--out <file.tsv>]
@@ -8,11 +8,15 @@
                                     [--extra <file.jsonl>:<trường>[,<trường>]] [--threshold 0.5]
     python -X utf8 -I repo_audit.py dupes --py --repo <dir> [--repo <dir> ...] [--skip <glob>] [--min-shingles 25]
     python -X utf8 -I repo_audit.py pages <trang.html | thư mục> ...
+    python -X utf8 -I repo_audit.py commands --repo <dir> [--repo <dir> ...] [--skip <glob>]
     python -X utf8 -I repo_audit.py selftest
 
 `pages` so mỗi trang `.html` với file `.md` cùng tên cạnh nó: chuỗi trong `<code>` không có trong `.md`, mục lục
 (`href="#…"`) trỏ `id` không tồn tại, `<section id>` không có trong mục lục, và ký tự vô hình nằm thẳng trong hai file.
 Mã thoát 1 khi có lỗi, dòng cuối `trang: n · lỗi: k`.
+
+`commands` tìm trong `.md`, `.html` mọi chỗ gọi `<script>.py <lệnh>` viết như code và báo chỗ nêu lệnh con mà argparse của
+script đó không khai. Mã thoát 1 khi có lỗi, dòng cuối `script: n · chỗ gọi: m · lỗi: k`.
 
 `dupes` cắt file Markdown trong git thành đơn vị (đoạn văn, mục danh sách, hàng bảng; bỏ khối code) và in cặp đơn vị
 có tỉ lệ bộ ba từ chung trên đơn vị ngắn hơn ≥ ngưỡng — ứng viên "một điều viết hai nơi" để người dọn phân xử. `--extra`
@@ -640,6 +644,101 @@ def cmd_pages(args):
     return 1 if count or not pages else 0
 
 
+# Chỗ gọi viết như code: mở bằng `, <code> hay `python …`; từ sau tên script là lệnh khi nó đứng riêng (`x.py a.json` thì không)
+COMMAND_CALL = re.compile(r'(?:`|<code>|\bpython\b[^`<|\n]*?\s)"?(?:[\w~.<>-]+/)*([\w-]+\.py)"? ([a-z][a-z0-9-]*)(?![\w./-])')
+
+
+def _calls(node):
+    return {getattr(c.func, "attr", getattr(c.func, "id", "")) for c in ast.walk(node) if isinstance(c, ast.Call)}
+
+
+def script_commands(sources):
+    """{tên file .py: chữ có thể là tên lệnh con} của mỗi script khai lệnh bằng argparse; `sources` {đường dẫn: mã}.
+    Lệnh có khi khai qua vòng lặp hay hàm chung (`step_commands(sub, build=…)`), nên nhận mọi chuỗi và tên đối số trong hàm
+    khai lệnh, cùng hàm khai lệnh mà nó gọi: thà sót một lệnh sai còn hơn báo nhầm lệnh đúng."""
+    declared, makers, plain = {}, {}, set()  # declared {tên file: [(hàm khai lệnh, tên các hàm nó gọi)]}
+    for path, source in sources.items():
+        name = os.path.basename(path)
+        if "add_parser" not in source and "add_subparsers" not in source:
+            plain.add(name)
+            continue
+        try:
+            body = ast.parse(source).body
+        except (SyntaxError, ValueError, RecursionError):
+            continue
+        for node in body:
+            if isinstance(node, (ast.FunctionDef, ast.If)):
+                calls = _calls(node)
+                if calls & {"add_parser", "add_subparsers"}:
+                    declared.setdefault(name, []).append((node, calls))
+                    if isinstance(node, ast.FunctionDef):
+                        makers.setdefault(node.name, []).append(node)
+
+    def words(node):
+        out = {n.value for n in ast.walk(node) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
+        return out | {n.arg.replace("_", "-") for n in ast.walk(node) if isinstance(n, ast.keyword) and n.arg}
+
+    found = {}
+    for name, own in declared.items():
+        if name not in plain:  # trùng tên với script không có lệnh con thì không rõ tài liệu nói bản nào
+            called = [m for _, calls in own for c in calls for m in makers.get(c, [])]
+            found[name] = set().union(*(words(n) for n in [n for n, _ in own] + called))
+    return found
+
+
+def command_errors(sources, docs):
+    """([(đường dẫn, dòng, script, lệnh)], số script, số chỗ gọi) — `docs` {đường dẫn: chữ}."""
+    known, errors, calls = script_commands(sources), [], 0
+    for path, text in docs.items():
+        for n, line in enumerate(text.splitlines(), 1):
+            for script, cmd in COMMAND_CALL.findall(line):
+                if script in known:
+                    calls += 1
+                    if cmd not in known[script]:
+                        errors.append((path, n, script, cmd))
+    return errors, len(known), calls
+
+
+def cmd_commands(args):
+    sources, docs = {}, {}
+    for repo in args.repo:
+        for rel in tracked(repo):
+            kind = sources if rel.endswith(".py") else docs if rel.endswith((".md", ".html")) else None
+            if kind is None or match_glob(rel, args.skip):
+                continue
+            text = read_text(os.path.join(repo, rel))
+            if text is not None:
+                kind[f"{os.path.basename(os.path.abspath(repo))}/{rel}"] = text
+    errors, scripts, calls = command_errors(sources, docs)
+    for path, n, script, cmd in errors:
+        print(f"{path}:{n}: `{script} {cmd}`: script không có lệnh này")
+    print(f"script: {scripts} · chỗ gọi: {calls} · lỗi: {len(errors)}")
+    return 1 if errors else 0
+
+
+def selftest_commands():
+    """Lệnh khai thẳng, qua vòng lặp, qua hàm chung ở file khác; chỗ gọi đúng, sai, và chữ không phải lệnh."""
+    sources = {
+        "t/a.py": "def main():\n    sub = p.add_subparsers()\n    sub.add_parser('open')\n"
+                  "    for name in ('list', 'show'):\n        sub.add_parser(name)\n    common.steps(sub, dry_run=f)\n",
+        "t/common.py": "def steps(sub, **handlers):\n    for name in handlers:\n        sub.add_parser(name)\n    sub.add_parser('selftest')\n",
+        "t/plain.py": "import sys\nprint(sys.argv)\n",
+        "t/two.py": "def main():\n    p.add_subparsers().add_parser('go')\n", "u/two.py": "print(1)\n",
+        "t/broken.py": "def main(:\n    sub.add_parser('go')\n",
+    }
+    good = ("`a.py open`, `t/a.py list`, `a.py show`, `a.py dry-run`, `a.py selftest`\npython -X utf8 -I \"<root>/t/a.py\" open --job x\n"
+            "`a.py lock.json` `a.py <job>` `a.py --all` a.py locks the file\n`plain.py lock` `two.py lock` `broken.py lock` `gone.py lock`\n")
+    bad = "x\n| `t/a.py lock` | <code>a.py file</code> |\npython -X utf8 t/a.py close --job x\n"
+    out = []
+    clean = command_errors(sources, {"d.md": good})
+    if clean[0] or clean[2] != 6:
+        out.append(f"commands: tài liệu đúng phải sạch, 6 chỗ gọi: {clean}")
+    found = [(n, script, cmd) for _, n, script, cmd in command_errors(sources, {"d.md": bad})[0]]
+    if found != [(2, "a.py", "lock"), (2, "a.py", "file"), (3, "a.py", "close")]:
+        out.append(f"commands: ba lệnh không có phải ra đúng dòng: {found}")
+    return out
+
+
 def selftest_pages():
     """Trang khớp thì sạch; mỗi kiểu lệch ra đúng một lỗi của kiểu đó."""
     source = "Gọi `List<int>\nGet()` rồi đọc `Value`.\n"  # tên ngắt dòng giữa chừng trong .md
@@ -870,6 +969,7 @@ def selftest():
         bad += selftest_dupes(tmp)
         bad += selftest_dupes_py(tmp)
         bad += selftest_pages()
+        bad += selftest_commands()
         for b in bad:
             print("ĐỎ", b)
         print("selftest: " + ("đỏ" if bad else "xanh"))
@@ -906,12 +1006,17 @@ def main():
     p.add_argument("--standalone", action="store_true",
                    help="cho phép trang .html không có .md cùng tên (soát href, mục lục, ký tự vô hình, Mermaid)")
     p.add_argument("path", nargs="+", help="trang .html, hay thư mục quét mọi .html trong đó")
+    p = sub.add_parser("commands")
+    p.add_argument("--repo", action="append", required=True)
+    p.add_argument("--skip", action="append", default=[], help="glob file không soát (kế hoạch, tài liệu ghi lại một thời điểm)")
     sub.add_parser("selftest")
     args = ap.parse_args()
     if args.cmd == "selftest":
         return selftest()
     if args.cmd == "pages":
         return cmd_pages(args)
+    if args.cmd == "commands":
+        return cmd_commands(args)
     if args.cmd == "dupes":
         if args.py and args.extra:
             ap.error("--extra là hàng văn xuôi, không đi với --py")

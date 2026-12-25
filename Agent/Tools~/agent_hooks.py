@@ -583,7 +583,8 @@ def pre_shell(data):
         return deny(ev, "hand-replace", command[:200],
                     f"Script Python tự thay chuỗi rồi ghi file: dùng `python -X utf8 -I {tool} apply <spec.json>` — "
                     "spec ghi bằng file write: JSON `{\"<file>\": [[\"<cũ>\", \"<mới>\"], …]}`, hay chữ thô không phải thoát ký tự "
-                    "(`=== <file>`, rồi mỗi chỗ `<<<<` cũ `====` mới `>>>>`, mốc đứng riêng dòng); tool soát mọi cặp khớp đúng một lần "
+                    "(`=== <file>`, rồi mỗi chỗ `<<<<` cũ `====` mới `>>>>`, mốc đứng riêng dòng; thay cả đoạn dài thì phần cũ là dòng "
+                    "đầu, `....`, dòng cuối); tool soát mọi cặp khớp đúng một lần "
                     "rồi mới ghi, giữ CRLF, BOM, sửa nhiều file một lệnh. Sửa vài chỗ một file thì dùng tool sửa file. Cần regex hay "
                     "logic tool không làm được thì chạy lại nguyên lệnh này: lần hai sẽ qua.")
     if "git" not in command:
@@ -1343,7 +1344,7 @@ def selftest():
             "    size = len(f.read_bytes()); over = size > 9 * 1024; bad += over\n"
             "    print(f\"{size:7d}           {'VƯỢT TRẦN' if over else ''} Memory/{f.name}\")\n"
             "print('lỗi:', bad)\nsys.exit(1 if bad else 0)\n", "utf-8")
-        big = "# workflow — kinh nghiệm\n\n`workflow` › Mục không có\n" + "x" * 9500 + "\n"
+        big = "# workflow — kinh nghiệm\n\n`workflow` › Mục không có\n" + "x" * (check_agent.CEIL["memory"] + 300) + "\n"
         (ext / "Memory" / "workflow.md").write_text(big, "utf-8")
         own = top / "Agent" / "Memory" / "workflow.md"
         own.write_text("# workflow — kinh nghiệm\n", "utf-8")

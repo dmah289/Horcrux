@@ -21,6 +21,7 @@ mọi file, chỉ ghi khi tất cả đều khớp đúng một lần.
 
 | Không làm | Vì |
 |---|---|
+| Đoạn giữa hai mốc lấy mốc cuối xa nhất, hay nhận mốc đầu khớp nhiều chỗ | cắt lố mất chữ chưa đọc; mốc cuối gần nhất cắt thiếu thì còn thấy ngay trong file, và lệnh in số dòng cùng dòng đầu, dòng cuối của đoạn bỏ |
 | Regex, thay mọi chỗ khớp | thay hàng loạt theo mẫu là đổi tên — `RenameAudit.md` chứng minh nó chỉ đổi tên; tool này thay từng chỗ đã đọc, khớp hai chỗ là dấu hiệu chuỗi cũ chưa đủ dài |
 | Tạo file mới | công cụ Write đã làm; gộp vào thì spec có hai nghĩa |
 
@@ -32,6 +33,7 @@ mọi file, chỉ ghi khi tất cả đều khớp đúng một lần.
 | Các cặp của một file áp nối nhau, đếm trên văn bản đã áp các cặp trước | cặp sau sửa tiếp chỗ cặp trước vừa viết mà không phải gộp hai cặp |
 | Soát mọi file rồi mới ghi | dừng giữa chừng để repo ở trạng thái nửa cũ nửa mới, phải dò lại file nào đã sửa |
 | Hai dạng spec | JSON bắt thoát mọi `"`, `\` và xuống dòng: với code nhiều dòng, agent viết script Python để sinh spec thay vì viết spec (một phiên 2026-12: mười script như vậy). Trong 30 ngày, hook chặn script thay chữ viết tay 57 lần ở 35 phiên |
+| `....` thay cho đoạn giữa hai mốc | viết lại một mục hay bỏ một bảng dài thì cặp cũ–mới bắt chép nguyên đoạn sắp bỏ vào spec, nên agent quay về script `s[:i] + mới + s[j:]`: 65 script ở 21 phiên và subagent trong 30 ngày, chưa tính script chỉ chèn thêm (đo 2026-12-25) |
 | Dạng chữ thô: chữ ngoài khối, mốc lặp trong khối là lỗi | bỏ qua thì một mốc gõ sai làm mất cả khối, lệnh vẫn báo đã ghi |
 
 ## Dùng
@@ -64,6 +66,27 @@ chữ nối vào cuối file
 >>>>
 ```
 
+Bỏ hay viết lại cả một đoạn dài thì không chép nó: phần cũ ghi dòng mở, một dòng `....`, dòng kết. Cả đoạn, kể cả hai mốc,
+thành phần mới; giữ mốc nào thì viết lại nó ở phần mới:
+
+```
+=== docs/a.md
+<<<<
+## Mục viết lại
+....
+## Mục kế
+====
+## Mục viết lại
+Nội dung mới.
+
+## Mục kế
+>>>>
+```
+
+Mốc đầu phải khớp đúng một chỗ; mốc cuối là chỗ gần nhất sau nó, ở đầu dòng. Mỗi mốc có thể chỉ là phần đầu của dòng: phần
+còn lại của dòng mốc cuối ở lại sau chữ mới. JSON viết `[["mốc đầu", "mốc cuối"], "mới"]`, mốc cuối khớp cả giữa dòng. Chạy
+`--dry-run` trước: mỗi đoạn in `thay n dòng, từ … tới …`.
+
 Mốc đứng riêng một dòng, đúng bốn ký tự; nhiều khối dưới một `=== <đường dẫn>`, nhiều file trong một spec. Xuống dòng cuối
 mỗi phần không tính vào phần đó: xoá trọn một dòng thì phần cũ kết bằng một dòng trống, phần mới để rỗng. Nội dung có dòng
 trùng mốc thì dùng JSON.
@@ -83,4 +106,4 @@ nơi khác bản viết. File lẫn CRLF và LF thì spec áp nguyên văn, kế
 xuống dòng và giữ BOM; một chuỗi vắng ở file thứ hai làm file thứ nhất không bị ghi; chuỗi khớp hai lần, file không UTF-8
 báo lỗi; `--dry-run` không ghi. Đối chứng bằng `MutateCheck.md`: bỏ đổi CRLF, bỏ soát trước khi ghi, nhận chuỗi khớp
 nhiều lần, bỏ xuống dòng khi nối, bỏ giữ BOM, `--dry-run` vẫn ghi — đỏ 6/6. Dạng chữ thô: `Tools~/text_edit_cases.json`,
-đỏ 8/8; 11 spec JSON thật viết lại thành chữ thô đọc ra đúng cặp cũ (2026-12-25).
+đỏ 16/16; 11 spec JSON thật viết lại thành chữ thô đọc ra đúng cặp cũ (2026-12-25).
