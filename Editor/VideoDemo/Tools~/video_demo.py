@@ -7,8 +7,9 @@
   video_demo.py track   <video> --roi R --ref t [--bg t] [--from s] [--to s] [--csv <file>]
   video_demo.py compare <a> <b> [--roi R] [--out <png>] [--count N] [--max-lag s] [--tempo k]
   video_demo.py layers  <a> [<b>] --layer tên:R:màu [--layer …] [--a-from s] [--a-zero s] [--b-from s] [--b-zero s]
+  video_demo.py pulse   <video> --roi R --colour màu [--from s] [--to s] [--rise v]
   video_demo.py images  <ảnh | thư mục> [...] --out <png> [--prefix a,b] [--pair] [--per N] [--cols C] [--cell W] [--roi R]
-  video_demo.py selftest
+  video_demo.py selftest [nhóm]
 
 R là vùng x,y,w,h gốc trên trái: số nguyên là pixel của video, cả bốn số <= 1 là phần của khung (dùng chung cho hai video khác cỡ).
 Cần opencv-python-headless và numpy.
@@ -122,12 +123,15 @@ def crop(frame, roi):
     return frame[y:y + h, x:x + w]
 
 
-def small_gray(frame, roi):
-    g = cv2.cvtColor(crop(frame, roi), cv2.COLOR_BGR2GRAY)
-    scale = ANALYSIS_WIDTH / g.shape[1]
+def shrink(img):
+    scale = ANALYSIS_WIDTH / img.shape[1]
     if scale < 1:
-        g = cv2.resize(g, (ANALYSIS_WIDTH, max(1, int(round(g.shape[0] * scale)))), interpolation=cv2.INTER_AREA)
-    return g.astype(np.float32)
+        img = cv2.resize(img, (ANALYSIS_WIDTH, max(1, int(round(img.shape[0] * scale)))), interpolation=cv2.INTER_AREA)
+    return img
+
+
+def small_gray(frame, roi):
+    return shrink(cv2.cvtColor(crop(frame, roi), cv2.COLOR_BGR2GRAY)).astype(np.float32)
 
 
 # ---------------------------------------------------------------- ảnh lưới
@@ -1229,8 +1233,9 @@ def parse_layer(text):
     return parts[0], parts[1], parse_color(parts[2])
 
 
-def layer_coverage(v, a, b, layers):
-    """Phần trăm pixel của vùng mỗi lớp lọt bộ lọc màu, mỗi frame trong [a, b]: mảng (lớp, frame)."""
+def layer_coverage(v, a, b, layers, also=None):
+    """Phần trăm pixel của vùng mỗi lớp lọt bộ lọc màu, mỗi frame trong [a, b]: mảng (lớp, frame).
+    also(frame): phép đo khác trên cùng frame, để khỏi giải mã video lần nữa."""
     rois = [parse_roi(roi, v.w, v.h) for _, roi, _ in layers]
     base = {}
     rows = []
@@ -1243,6 +1248,8 @@ def layer_coverage(v, a, b, layers):
                 base[k] = px
             row.append(100.0 * float(mask(px, base[k]).mean()))
         rows.append(row)
+        if also:
+            also(frame)
 
     v.scan(a, b, fn)
     return np.array(rows, np.float32).T, rois
@@ -1309,6 +1316,248 @@ def cmd_layers(args):
         if len(gaps) == 2:
             line += ' · lệch %+.2fs' % (gaps[1] - gaps[0])
         print(line)
+
+
+# ---------------------------------------------------------------- nhịp nháy
+
+ON_LEVEL, OFF_LEVEL = 0.75, 0.25   # một nhịp: độ phủ lên quá 75% biên độ rồi xuống dưới 25%; rung quanh nửa biên độ không tách nhịp
+REST_RATIO = 1.5                   # quãng sáng tới sáng dài hơn mức này lần quãng ngắn (tứ phân vị dưới): có nghỉ, không tính vào chu kỳ
+STILL_RATIO = 0.25                 # trong một lần đổi, cả khung đổi dưới mức này lần bước trung bình là frame lặp; đo cả khung vì trong vùng hẹp, nén lại làm frame lặp vẫn đổi
+CUT_PAD = 0.1                      # giây bỏ hai bên một cắt cảnh: cảnh cũ thường dừng, đổi trạng thái vài frame trước khi khung đổi
+
+
+def find_beats(cov, rise_min):
+    """[(sáng, tắt)] theo frame lẻ, mốc ở nửa biên độ của độ phủ; None ở mốc nằm ngoài đoạn."""
+    lo, hi = float(cov.min()), float(cov.max())
+    if hi - lo < rise_min:
+        return []
+    u = (cov - lo) / (hi - lo)
+
+    def half(k):
+        """Lần qua nửa biên độ gần nhất, tính lùi từ frame k."""
+        side = u[k] >= 0.5
+        while (u[k - 1] >= 0.5) == side:
+            k -= 1
+        return k - 1 + float((0.5 - u[k - 1]) / (u[k] - u[k - 1]))
+
+    lit = u[0] >= 0.5
+    beats, on = [], None
+    for k in range(1, len(u)):
+        if not lit and u[k] >= ON_LEVEL:
+            lit, on = True, half(k)
+        elif lit and u[k] <= OFF_LEVEL:
+            beats.append((on, half(k)))
+            lit = False
+    return beats + [(on, None)] if lit else beats
+
+
+def lit_progress(small, cov):
+    """Mỗi frame đã đi bao xa từ ảnh lúc tắt tới ảnh lúc sáng: hình chiếu lên hiệu của hai ảnh đó, tuyến tính theo alpha.
+    Độ phủ không cho được thời lượng đổi: cả lớp mờ dần cùng lúc thì mọi pixel qua ngưỡng màu trong một, hai frame."""
+    u = (cov - cov.min()) / (cov.max() - cov.min())
+    rest = small[u <= 0.1].mean(axis=0).ravel()
+    way = small[u >= 0.9].mean(axis=0).ravel() - rest
+    return np.array([float((s.ravel() - rest) @ way) for s in small]) / float(way @ way)
+
+
+def change_span(p, start, edge, end):
+    """(từ, tới) theo frame lẻ của quãng 10–90% một lần p tăng quanh frame edge; 0% là đáy của p trước edge, 100% là đỉnh sau nó.
+    None: p không tăng qua edge, tức màu vào vùng bằng cách khác (vật đi qua), không phải ảnh lúc tắt đổi thành ảnh lúc sáng."""
+    k = int(round(edge))
+    lo, hi = p[start:k + 1].min(), p[k:end + 1].max()
+    if hi <= lo:
+        return None
+    q = (p - lo) / (hi - lo)
+    at = lambda level, n: n - 1 + float((level - q[n - 1]) / (q[n] - q[n - 1]))
+    j = k
+    while q[j] < 0.9:
+        j += 1
+    i = j
+    while q[i] > 0.1:
+        i -= 1
+    j = i + 1  # p có thể tới 90% trước cả edge
+    while q[j] < 0.9:
+        j += 1
+    return at(0.1, i + 1), at(0.9, j)
+
+
+def stretch_pulse(small, cov, rise_min):
+    """Nhịp của một đoạn liền cảnh: [(sáng, tắt)] và {mốc: quãng 10–90% của lần đổi ở mốc đó}, theo frame lẻ."""
+    beats = find_beats(cov, rise_min)
+    if not beats:
+        return [], {}
+    p = lit_progress(small, cov)
+    flips = [(k, 1 - 2 * n) for beat in beats for n, k in enumerate(beat) if k is not None]
+    marks = [0] + [int(k) for k, _ in flips] + [len(cov) - 1]
+    # Đầu đoạn, quãng nghỉ dài có thể có thứ khác đổi trong vùng: phần tối của một lần đổi chỉ tìm trong một quãng tối thường gặp.
+    dark = [on - off for (_, off), (on, _) in zip(beats, beats[1:])]
+    reach = int(math.ceil(np.median(dark))) if dark else len(cov)
+    spans = {}
+    for n, (k, sign) in enumerate(flips):
+        start, end = (max(marks[n], int(k) - reach), marks[n + 2]) if sign > 0 else (marks[n], min(marks[n + 2], int(k) + 1 + reach))
+        spans[k] = change_span(p * sign, start, k, end)
+    return beats, {k: span for k, span in spans.items() if span}
+
+
+def measure_pulse(v, roi_text, color, t_from=None, t_to=None, rise_min=1.0):
+    """Mọi lần một màu sáng lên rồi tắt trong vùng, theo giây của video. Cắt cảnh dò trên cả khung và chia đoạn; nhịp chạm mép
+    đoạn thiếu một mốc (None) và không tính vào thời gian sáng. repeat: phần frame lặp lại frame trước trong các quãng đổi."""
+    a, b = v.range(t_from, t_to)
+    roi = parse_roi(roi_text, v.w, v.h)
+    small, grays, e = [], [], [0.0]
+
+    def also(frame):
+        small.append(shrink(crop(frame, roi)))
+        grays.append(small_gray(frame, (0, 0, v.w, v.h)))
+        if len(grays) == 2:
+            e.append(float(np.mean(np.abs(grays[1] - grays.pop(0)))))
+
+    cov = layer_coverage(v, a, b, [('', roi_text, color)], also)[0][0]
+    small, e = np.array(small), np.array(e)
+    cuts = find_cuts(e)
+    beats, gaps, still = [], [], []
+    pad = int(round(CUT_PAD * v.fps))
+    for s, t in zip([0] + [k + pad for k in cuts], [k - pad for k in cuts] + [len(cov)]):
+        if t - s < 2:
+            continue
+        found, spans = stretch_pulse(small[s:t], cov[s:t], rise_min)
+        sec = lambda k: None if k is None else (a + s + k) / v.fps
+        # Đổi nhanh hơn một frame thì phép nội suy ra số nhỏ hơn thứ video cho thấy được.
+        took = lambda k: max(1.0, spans[k][1] - spans[k][0]) / v.fps if k in spans else None
+        for on, off in found:
+            if beats and on is not None and beats[-1]['stretch'] == s and beats[-1]['on'] is not None:
+                gaps.append((len(beats), sec(on) - beats[-1]['on']))
+            beats.append(dict(on=sec(on), off=sec(off), rise=took(on), fall=took(off), stretch=s))
+        for i, j in spans.values():
+            moved = e[s + int(i) + 1:s + int(math.ceil(j)) + 1]
+            still += list(moved < STILL_RATIO * moved.mean())
+    short = sorted(g for _, g in gaps)[(len(gaps) - 1) // 4] if gaps else 0.0
+    return dict(beats=beats, cuts=[(a + k) / v.fps for k in cuts], cover=(float(cov.min()), float(cov.max())),
+                steps=[g for _, g in gaps if g <= REST_RATIO * short], rests=[(n, g) for n, g in gaps if g > REST_RATIO * short],
+                lits=[x['off'] - x['on'] for x in beats if None not in (x['on'], x['off'])],
+                changes=[x[key] for x in beats for key in ('rise', 'fall') if x[key] is not None],
+                repeat=float(np.mean(still)) if still else 0.0)
+
+
+def spread(values, unit):
+    if not values:
+        return '—'
+    return '%.2fs (%.2f–%.2f, %d %s)' % (float(np.median(values)), min(values), max(values), len(values), unit)
+
+
+def cmd_pulse(args):
+    v = Video(args.video)
+    color = parse_color(args.colour)
+    a, b = v.range(args.t_from, args.t_to)
+    m = measure_pulse(v, args.roi, color, args.t_from, args.t_to, args.rise)
+    print(v.header())
+    print('vùng %s · %s · %.2f–%.2fs · độ phủ %.1f–%.1f%%' % ((args.roi, color[0], a / v.fps, b / v.fps) + m['cover']))
+    for t in m['cuts']:
+        print('cắt cảnh: %.2fs' % t)
+    if not m['beats']:
+        print('nhịp: không có (độ phủ đổi dưới %.2f điểm %%)' % args.rise)
+        return
+    print('nhịp    sáng     tắt     dài  đổi lên  đổi xuống  (giây; — là mốc nằm ngoài đoạn, hay lần đổi không đọc được)')
+    for n, x in enumerate(m['beats'], 1):
+        lit = None if None in (x['on'], x['off']) else x['off'] - x['on']
+        print('%4d  %s  %s  %s   %s     %s' % (n, fmt_s(x['on']), fmt_s(x['off']), fmt_s(lit), fmt_s(x['rise']), fmt_s(x['fall'])))
+    print('chu kỳ (sáng tới sáng) %s' % spread(m['steps'], 'quãng'))
+    for n, g in m['rests']:
+        print('nghỉ sau nhịp %d: %.2fs tới lần sáng kế' % (n, g))
+    print('thời gian sáng %s' % spread(m['lits'], 'nhịp'))
+    print('một lần đổi 10–90%% %s' % spread(m['changes'], 'lần'))
+    if m['repeat'] > 0.05:
+        print('trùng %.0f%% → ~%.0f hình/s trong các quãng đổi' % (100 * m['repeat'], v.fps * (1 - m['repeat'])))
+
+
+def test_pulse():
+    """Viền ở một ô nháy theo mốc đã biết, 60 fps: lên đều 0.2 s, giữ 0.1 s, xuống đều 0.3 s.
+    Màu nghỉ (80,30,40) cách màu sáng (244,28,76) 167.9; sai số màu 60 nên viền lọt màu từ alpha 1 − 60/167.9 = 0.643:
+    sáng ở 0.129 s sau lúc bắt đầu lên, tắt ở 0.107 s sau lúc bắt đầu xuống, dài 0.279 s. 10–90% của đường thẳng là 0.8 lần cả quãng."""
+    import tempfile
+    root = tempfile.mkdtemp(prefix='video_demo_pulse_')
+    w, h = 200, 300
+    rest, lit = np.array((40, 30, 80), float), np.array((76, 28, 244), float)
+    roi, color = '60,120,80,80', parse_color('#f41c4c')
+    fails = []
+
+    def check(cond, msg):
+        print('  %s %s' % ('ok  ' if cond else 'SAI ', msg))
+        if not cond:
+            fails.append(msg)
+
+    def video(name, fps, seconds, alpha, back=lambda t: 60, slot=lambda t: rest):
+        path = os.path.join(root, name)
+        out = cv2.VideoWriter(path, cv2.VideoWriter_fourcc(*'mp4v'), fps, (w, h))
+        for i in range(int(round(seconds * fps))):
+            t = i / fps
+            f = np.full((h, w, 3), back(t), np.uint8)
+            cv2.rectangle(f, (60, 120), (139, 199), [float(x) for x in slot(t)], -1)
+            a = alpha(t)
+            if a > 0:
+                cv2.rectangle(f, (66, 126), (133, 193), [float(x) for x in rest + (lit - rest) * a], 8)
+            out.write(f)
+        out.release()
+        return path
+
+    def fade(t):
+        if 5.30 <= t < 5.35:  # tắt phụt ba frame trước cắt cảnh ở 5.35 s
+            return 0.0
+        for start in (1.0, 1.8, 2.6, 4.2, 5.0, 6.0, 6.8):
+            if start <= t < start + 0.6:
+                return min(1.0, (t - start) / 0.2, (start + 0.6 - t) / 0.3)
+        return 0.0
+
+    back = lambda t: 60 if t < 5.35 else 190
+    slot = lambda t: (0, 0, 0) if t < 0.5 else rest  # nửa giây đầu ô còn trông khác: không được kéo dài lần sáng đầu
+    faded = Video(video('fade.mp4', 60, 7.05, fade, back, slot))
+    m = measure_pulse(faded, roi, color)
+    near = lambda got, want, slack: len(got) == len(want) and all(abs(x - y) <= slack for x, y in zip(got, want))
+    two = lambda values: ' '.join(fmt_s(x) for x in values)
+    beats, frame_s = m['beats'], 1 / 60 + 1e-6
+    check(near([x['on'] for x in beats], [1.129, 1.929, 2.729, 4.329, 5.129, 6.129, 6.929], frame_s),
+          'pulse: bảy lần sáng đúng mốc ± 1 frame (%s)' % two(x['on'] for x in beats))
+    check(near([x['off'] for x in beats if x['off'] is not None], [1.407, 2.207, 3.007, 4.607, 6.407], frame_s),
+          'pulse: năm lần tắt đúng mốc ± 1 frame (%s)' % two(x['off'] for x in beats))
+    check([x['off'] is None for x in beats] == [False, False, False, False, True, False, True],
+          'pulse: nhịp bị cắt cảnh, bị hết video thì không có mốc tắt')
+    check(near(m['cuts'], [5.35], frame_s), 'pulse: thấy cắt cảnh 5.35s (%s)' % two(m['cuts']))
+    check(near(m['steps'], [0.8] * 4, 0.01), 'pulse: bốn quãng chu kỳ 0.80s, không quãng nào qua cắt cảnh (%s)' % two(m['steps']))
+    check([n for n, _ in m['rests']] == [3] and near([g for _, g in m['rests']], [1.6], 0.01),
+          'pulse: nghỉ sau nhịp 3, 1.60s (%s)' % m['rests'])
+    check(near(m['lits'], [0.279] * 5, frame_s), 'pulse: sáng 0.28s ở năm nhịp trọn (%s)' % two(m['lits']))
+    check(near([x['rise'] for x in beats], [0.16] * 7, 0.012), 'pulse: lên 10–90%% trong 0.16s (%s)' % two(x['rise'] for x in beats))
+    check(near([x['fall'] for x in beats if x['off'] is not None], [0.24] * 5, 0.012), 'pulse: xuống 10–90%% trong 0.24s (%s)' % two(x['fall'] for x in beats))
+    check(near(m['changes'], [0.16, 0.24] * 4 + [0.16, 0.16, 0.24, 0.16], 0.012), 'pulse: gộp đủ mười hai lần đổi (%s)' % two(m['changes']))
+    check(m['repeat'] < 0.05, 'pulse: video đủ hình thì không báo trùng (%.0f%%)' % (100 * m['repeat']))
+    m = measure_pulse(faded, roi, color, 4.0, 6.7)
+    check(near([x['on'] for x in m['beats']], [4.329, 5.129, 6.129], frame_s) and near(m['cuts'], [5.35], frame_s),
+          'pulse: --from giữ giây của video (%s · %s)' % (two(x['on'] for x in m['beats']), two(m['cuts'])))
+    # Ba nhịp đầu, mỗi hình quay hai lần; từ 3.7 s ô trông khác: không được kéo dài lần tắt cuối.
+    twice = video('twice.mp4', 60, 4.0, lambda t: fade(math.floor(t * 30 + 1e-6) / 30), slot=lambda t: (0, 0, 0) if t >= 3.7 else rest)
+    m = measure_pulse(Video(twice), roi, color)
+    check(abs(m['repeat'] - 0.5) < 0.1, 'pulse: mỗi hình quay hai lần thì trùng khoảng một nửa (%.0f%%)' % (100 * m['repeat']))
+    check(near([x['fall'] for x in m['beats']], [0.24] * 3, 0.04), 'pulse: thứ đổi sau nhịp cuối không kéo dài lần tắt (%s)' % two(x['fall'] for x in m['beats']))
+
+    blink = Video(video('blink.mp4', 30, 3.0, lambda t: float((t + 1e-6) % 0.5 >= 0.25)))
+    m = measure_pulse(blink, '64,124,72,72', color)
+    check(m['cuts'] == [] and near(m['steps'], [0.5] * 5, 0.01) and near(m['changes'], [1 / 30] * 11, 1e-6),
+          'pulse: vùng đổi màu phụt không thành cắt cảnh, mỗi lần đổi là một frame (%s · %s)' % (m['cuts'], two(m['changes'])))
+    check(measure_pulse(blink, roi, parse_color('#1ea0e6'))['beats'] == [], 'pulse: màu không có trong vùng thì không có nhịp')
+
+    rows = lambda *u: [(round(on, 1), off and round(off, 1)) for on, off in find_beats(np.array(u, np.float32), 1.0)]
+    check(rows(0, 0, 10, 10, 6, 4, 6, 10, 0, 0) == [(1.5, 7.5)], 'pulse: tụt qua nửa biên độ rồi lên lại vẫn là một nhịp')
+    check(rows(0, 0, 4, 6, 4, 0, 0, 10, 0) == [(6.5, 7.5)], 'pulse: lên chưa tới mức sáng thì chưa là nhịp')
+    check(rows(0, 0, 0.9, 0.9, 0) == [], 'pulse: độ phủ đổi dưới --rise thì không có nhịp')
+    check(find_beats(np.array([10, 10, 0, 0, 10], np.float32), 1.0) == [(None, 1.5), (3.5, None)], 'pulse: mốc nằm ngoài đoạn là None')
+    span = lambda edge, *p: change_span(np.array(p, float), 0, edge, len(p) - 1)
+    ends = lambda got, want: got is not None and near(got, want, 1e-6)
+    check(ends(span(1.5, 0, 0, 0, 0, 0.5, 1, 1), (3.2, 4.8)) and ends(span(5.5, 0, 0, 0.5, 1, 1, 1, 1), (1.2, 2.8)),
+          'pulse: quãng 10–90%% nằm sau hay trước mốc màu vẫn đọc đúng (%s · %s)' % (span(1.5, 0, 0, 0, 0, 0.5, 1, 1), span(5.5, 0, 0, 0.5, 1, 1, 1, 1)))
+    check(span(2.5, 1, 1, 1, 1, 1, 0.5) is None, 'pulse: ảnh không đổi theo màu thì không có thời lượng đổi')
+    if fails:
+        sys.exit('pulse: %d phép kiểm sai' % len(fails))
+    print('pulse: mọi phép kiểm khớp đáp án dựng sẵn')
 
 
 def test_layers():
@@ -1495,8 +1744,17 @@ def main():
                         help='giây làm mốc 0 của %s (mặc định là đầu đoạn đo)' % side.upper())
     sp.set_defaults(fn=cmd_layers)
 
+    sp = sub.add_parser('pulse', help='mọi nhịp nháy của một màu trong vùng: mốc sáng, tắt, chu kỳ, quãng nghỉ, thời lượng một lần đổi')
+    sp.add_argument('video')
+    window(sp)
+    sp.add_argument('--colour', required=True, help='màu lúc sáng, viết như màu của layers --layer')
+    sp.add_argument('--rise', type=float, default=1.0, help='độ phủ đổi dưới mức này (điểm %%) coi là không có nhịp')
+    sp.set_defaults(fn=cmd_pulse)
+
     sp = sub.add_parser('selftest', help='đối chiếu bảng ease với PrimeTween, rồi đo video tổng hợp đã biết đáp án')
-    sp.set_defaults(fn=lambda a: (test_eases(), test_video(), test_layers(), test_extent(), test_images()))
+    tests = {'eases': test_eases, 'video': test_video, 'layers': test_layers, 'pulse': test_pulse, 'extent': test_extent, 'images': test_images}
+    sp.add_argument('group', nargs='?', choices=list(tests), help='chỉ chạy nhóm này; bỏ trống là chạy hết')
+    sp.set_defaults(fn=lambda a: [tests[name]() for name in ([a.group] if a.group else tests)])
 
     args = p.parse_args()
     args.fn(args)

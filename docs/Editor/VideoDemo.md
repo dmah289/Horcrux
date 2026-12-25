@@ -5,8 +5,9 @@ Code: `Editor/VideoDemo/Tools~/video_demo.py`
 Lệnh `images` ghép ảnh có sẵn thành lưới có nhãn, không cần video.
 
 Biến một video demo (mp4 quay màn hay xuất từ tool dựng) thành thứ agent đọc rẻ: ảnh lưới khung hình có nhãn giây, bảng
-đoạn động và chu kỳ lặp, đường vị trí, scale, alpha của một vật kèm ease PrimeTween gần nhất, mốc xuất hiện của từng lớp, và độ
-lệch nhịp giữa demo với bản quay Unity. Dùng để dựng và chỉnh animation, hiệu ứng theo demo; nghiệm thu cảm giác vẫn là developer chơi thử.
+đoạn động và chu kỳ lặp, đường vị trí, scale, alpha của một vật kèm ease PrimeTween gần nhất, mốc xuất hiện của từng lớp, nhịp của
+một thứ nháy màu (giây sáng, tắt của từng nhịp, chu kỳ, thời lượng một lần đổi), và độ lệch nhịp giữa demo với bản quay Unity. Dùng
+để dựng và chỉnh animation, hiệu ứng theo demo; nghiệm thu cảm giác vẫn là developer chơi thử.
 
 ## Ngữ cảnh đã chốt
 
@@ -36,6 +37,8 @@ lệch nhịp giữa demo với bản quay Unity. Dùng để dựng và chỉnh
 | `compare` canh bằng tương quan cả đường độ động, dò cả nhịp lẫn trễ | canh theo lần động đầu hỏng khi hai bản nhiễu khác nhau; canh một độ trễ cố định trôi dần khi bản Unity chậm vài phần trăm |
 | `layers` đo độ phủ theo màu trong vùng, không đo độ động | hạt, ánh sáng nền động suốt đoạn làm độ động không có mốc rõ; một lớp có màu riêng (chữ vàng, viền xanh) thì phần trăm pixel đúng màu đổi từ 0 lên đúng frame lớp hiện |
 | Ngưỡng bắt đầu của `layers` là số tuyệt đối (`--rise`), không là phần của đỉnh | lớp phóng to từ cỡ nhỏ vượt ngưỡng tỉ lệ muộn vài frame, lớp to hơn trễ nhiều hơn, hiệu số giữa hai lớp sai theo cỡ |
+| `pulse` lấy giây sáng, tắt từ độ phủ theo màu, nhưng lấy thời lượng một lần đổi từ độ giống khung sáng | độ phủ có ngưỡng màu nên nhảy hết trong một hai frame dù màu đổi dần cả chục frame |
+| `pulse` cắt đoạn ở mốc cắt cảnh dò trên cả khung, không chỉ trong vùng | cảnh đổi làm vùng đổi màu một lần, trông như một nhịp |
 | Độ động chia cho phân vị 99 của chính video trước khi so | bản quay Unity và demo khác độ sáng, khác nhiễu nén; so hình dạng đường, không so độ lớn |
 | `motion` đo cả khung thì nhịp nhỏ chìm | độ động là trung bình trên vùng; vật nhún 5% trong khung lớn dưới ngưỡng. Đo nhịp nhỏ thì `--roi` quanh vật |
 
@@ -52,8 +55,10 @@ video ──► đọc tuần tự (OpenCV) ──┬─► sheet   : khung ở 
                                  │             (tới --ref mà không ở roi: bám lại từ --ref ra hai phía)
                                  │             → pha từng kênh → ease PrimeTween gần nhất | dao động (chu kỳ, ease mỗi nửa)
                                  ├─► compare : đường độ động A, B chuẩn hoá → dò tB = k·tA + c → cặp sự kiện, nhịp, lưới A trên B dưới
-                                 └─► layers  : mỗi lớp = vùng + bộ lọc màu → % pixel lọt lọc mỗi frame → tăng so với frame đầu
-                                               → bắt đầu, đỉnh, tắt; hai video thì hiệu số từng lớp và khoảng cách giữa các lớp
+                                 ├─► layers  : mỗi lớp = vùng + bộ lọc màu → % pixel lọt lọc mỗi frame → tăng so với frame đầu
+                                 │             → bắt đầu, đỉnh, tắt; hai video thì hiệu số từng lớp và khoảng cách giữa các lớp
+                                 └─► pulse   : cắt cảnh chia đoạn → % pixel đúng màu sáng qua nửa mức → sáng, tắt của từng nhịp
+                                               → chu kỳ, thời gian sáng, quãng nghỉ; độ giống khung sáng → 10–90% của từng lần đổi
 ```
 
 ## Cài đặt
@@ -78,6 +83,7 @@ python -X utf8 -P "$T" motion  <video> [--from s] [--to s] [--roi R] [--bin 0.1]
 python -X utf8 -P "$T" track   <video> --roi R --ref t [--bg t] [--from s] [--to s] [--csv <file>] [--min-score 0.7]
 python -X utf8 -P "$T" compare <a> <b> [--roi R] [--a-from s] [--a-to s] [--b-from s] [--b-to s] [--out <png>] [--count 8] [--max-lag 5] [--tempo 1.25] [--pair-window 0.4]
 python -X utf8 -P "$T" layers  <a> [<b>] --layer tên:R:màu [--layer …] [--a-from s] [--a-to s] [--a-zero s] [--b-from s] [--b-to s] [--b-zero s] [--rise 0.1]
+python -X utf8 -P "$T" pulse   <video> --roi R --colour màu [--from s] [--to s] [--rise 1]
 ```
 
 | Cờ | Nghĩa |
@@ -106,9 +112,14 @@ python -X utf8 -P "$T" layers  <a> [<b>] --layer tên:R:màu [--layer …] [--a-
 | màu của `--layer` | `#rrggbb[/sai số]` khoảng cách RGB tới màu đó, mặc định 60 · `white[/mức]` cả ba kênh từ mức, mặc định 235 · `sat[/độ đậm]` kênh lớn trừ kênh nhỏ từ mức, mặc định 150 (confetti, hạt màu) · `diff[/mức]` khác frame đầu đoạn từ mức, mặc định 40 (lớp không có màu riêng) |
 | `layers --a-zero`, `--b-zero` | giây làm mốc 0 của từng video, mặc định là đầu đoạn đo: đặt vào sự kiện kích hoạt (vật cuối rời đi) để đọc giây tính từ đó |
 | `layers --rise` | độ phủ phải tăng thêm bấy nhiêu điểm phần trăm so với frame đầu mới tính là lớp đã hiện; vùng có nền đổi màu thì nâng |
+| `pulse --roi`, `--colour` | vùng ôm chỗ đổi màu, và màu **lúc sáng**, viết như màu của `--layer`: đọc từ khung lúc sáng nhất (`frame`) |
+| `pulse --rise` | độ phủ giữa lúc tối và lúc sáng chênh dưới bấy nhiêu điểm phần trăm thì coi là không có nhịp |
 
 Thời gian: `motion`, `sheet`, `frame` vài giây cho video 15 s; `track` ~10 s cho 100 frame cỡ 440×940; `compare` vài giây;
-`layers` vài giây cho 75 frame 1080×2400 với bốn lớp.
+`layers` vài giây cho 75 frame 1080×2400 với bốn lớp; `pulse` 4–6 s cho 11 s video 1080×2400, 60 fps. Mọi lệnh đọc tuần tự từ
+đầu file, nên đoạn ở phút thứ ba của một bản quay dài mất cả phút: cắt đoạn bằng ffmpeg trước. Bản quay điện thoại có nhịp frame
+không đều mà tool tính giây bằng số thứ tự frame, nên lúc cắt ép về một nhịp và nén không mất dữ liệu (nén thường làm frame lặp khác
+nhau đi, `trùng` đọc ra thấp): `ffmpeg -ss <đầu> -to <cuối> -i <video> -an -c:v libx264 -crf 0 -r <fps> <đoạn.mp4>`.
 
 ## Quy trình dựng anim theo demo
 
@@ -116,7 +127,7 @@ Thời gian: `motion`, `sheet`, `frame` vài giây cho video 15 s; `track` ~10 s
 2. `motion` cả video → đoạn động, cắt cảnh, frame trùng (nhịp thật của bản quay). Chọn một lượt chơi.
 3. `sheet --step 0.0334 --from … --to …` quanh mỗi mốc bắt đầu → thứ tự xuất hiện của từng lớp, dáng của vật ở mỗi chặng.
 4. `track` từng vật, mỗi chặng một mẫu (vật đổi dáng giữa chặng thì mẫu chặng sau không khớp chặng trước) → thời lượng, quãng,
-   ease, độ vượt → tham số PrimeTween. `motion --roi` quanh vật đang lặp → chu kỳ idle.
+   ease, độ vượt → tham số PrimeTween. `motion --roi` quanh vật đang lặp → chu kỳ idle. Viền, đèn, nút nháy màu tại chỗ → `pulse`.
 5. Dựng trong Unity. Quay Game view bằng Unity Recorder (mục Quay bản Unity), cùng tỉ lệ khung với demo.
 6. `compare demo.mp4 unity.mp4 --roi <phần khung> --out cmp.png` → nhịp, trễ, sự kiện lệch; mở `cmp.png` xem cùng mốc.
    Ít hơn ba cặp sự kiện (mục Giới hạn đo) thì so nhịp bằng `layers demo.mp4 <unity>/f_%04d.png --layer …`, mỗi lớp một màu
@@ -158,6 +169,10 @@ vì anim chạy theo `Time.deltaTime`; anim chạy unscaled thì không dùng đ
 | `viền A +0.67s · B +0.63s · lệch -0.04s` | lớp đó hiện sớm hơn demo 0.04 s so với lớp mốc | lệch dưới một frame (0.033 s ở 30 fps) là khớp; trên thì chỉnh delay của lớp đó |
 | `độ phủ 12.0 → 12.4%` hay `không thấy` | bộ lọc màu bắt cả nền, hoặc lớp không có màu đó | `frame` lấy khung lúc lớp hiện, đọc màu thật, siết sai số; vùng chỉ ôm lớp |
 | `tắt` ngay sau `đỉnh` ở lớp hạt | độ phủ hạt dao động quanh ngưỡng | với hạt chỉ tin `bắt đầu`; `tắt` dùng cho lớp đặc (chữ, logo) |
+| `chu kỳ … 0.60s (0.58–0.62, 5 quãng)` | trung vị (nhỏ nhất–lớn nhất, số lần đo) từ lúc sáng tới lúc sáng kế; quãng dài hơn 1.5 lần quãng thường nằm ở dòng `nghỉ sau nhịp n` | hai số trong ngoặc cách xa nhau thì nhịp không đều: đọc bảng từng nhịp |
+| `—` ở một ô của bảng nhịp | mốc nằm ngoài đoạn hay ở mép cắt cảnh, hoặc màu không đổi đủ rõ để đọc 10–90% | nới `--from`, `--to`; nhịp thiếu một mốc không tính vào thời gian sáng |
+| `nhịp: không có` | màu sáng không có trong vùng, hoặc có suốt đoạn | đọc lại màu bằng `frame`, soát vùng |
+| `một lần đổi` bằng đúng một frame | màu đổi ngay, hay nhanh hơn thứ video cho thấy | ghi là đổi tức thì, không ghi thành thời lượng tween |
 
 ## Toán
 
@@ -189,6 +204,11 @@ trị, vì đỉnh phẳng và giá trị đo theo bước rời rạc làm fram
 tụt về gần nhiễu ở $L = $ chu kỳ; hạt trôi thì $d$ tăng đều. Tỉ lệ là $d(L^*)/\max_{L \le L^*} d(L)$, nhận khi dưới 0.35; đáy
 được nội suy parabol để có phần lẻ frame.
 
+**Nhịp nháy (`pulse`).** $c_i$ là phần pixel của vùng đúng màu sáng ở frame $i$. Nhịp bật khi $c$ lên quá 75% quãng tối–sáng và tắt khi
+xuống dưới 25%, hai mức để nhiễu quanh giữa không đẻ thêm nhịp; giây in ra là lúc $c$ qua mức 50%, nội suy giữa hai frame. Thời lượng
+đổi lấy từ tiến độ sáng $p_i$: chiếu khung thu nhỏ của vùng lên đoạn thẳng nối khung tối với khung sáng, rồi đo từ lúc qua 10% tới lúc
+qua 90% của chính lần đổi đó. Một đường thẳng dài $T$ cho $0.8\,T$.
+
 **Canh nhịp (`compare`).** Tìm $k, c$ cho tương quan Pearson lớn nhất giữa $A(t)$ và $B(k\,t + c)$. $k$ dò bước 1% trong
 $[1/\text{tempo}, \text{tempo}]$, $c$ dò bước $1/60$ s. Sau đó ghép các cặp sự kiện quanh $k\,t_A + c$ rồi fit thẳng
 $t_B = k\,t_A + c$ để in nhịp.
@@ -205,6 +225,10 @@ $t_B = k\,t_A + c$ để in nhịp.
   trùng có thể kéo `k` lệch 10% trong khi mốc từng lớp vẫn khớp. Khi đó so bằng `layers`.
 - `layers` chính xác tới một frame: mốc là frame đầu độ phủ vượt ngưỡng. Lớp phóng to từ cỡ rất nhỏ vượt ngưỡng sau frame đầu nó có
   mặt, như nhau ở hai bản nên hiệu số không đổi. Hai lớp cùng màu trong cùng vùng thì không tách được; chia vùng hoặc chọn màu khác.
+- Thời gian sáng của `pulse` là lúc màu còn trong sai số quanh màu sáng, nên ngắn hơn quãng tính từ nửa đường đổi: lên 0.2 s, giữ
+  0.1 s, xuống 0.3 s thì nửa đường tới nửa đường là 0.35 s, với màu cách nhau 168 và sai số 60 đọc ra 0.28 s. So hai bản thì dùng cùng một màu
+  và cùng sai số.
+- `pulse` đo một thứ đổi màu tại chỗ. Vật bay vào, bay ra khỏi vùng cũng làm độ phủ đổi: xem `sheet` trước, đo vật bay bằng `track`.
 
 ## Đã sai một lần
 
@@ -251,6 +275,16 @@ $t_B = k\,t_A + c$ để in nhịp.
 - mốc bắt đầu đúng tới một frame;
 - khoảng cách giữa hai lớp lệch +0.10 s;
 - lớp vàng không tắt.
+
+**`pulse`:** viền ở một ô nháy theo mốc đã biết, 60 fps, lên 0.2 s, giữ 0.1 s, xuống 0.3 s; đáp án tính tay từ sai số màu. Phải đọc ra
+giây sáng, tắt của từng nhịp, chu kỳ, thời gian sáng, 10–90% của lần lên và lần xuống, quãng nghỉ tách khỏi chu kỳ, cắt cảnh chia đoạn,
+nhịp bị mép đoạn cắt, frame trùng, đổi tức thì, và không có nhịp nào khi màu không có trong vùng. `selftest pulse` chạy riêng nhóm này
+(cũng chạy riêng được `eases`, `video`, `layers`, `extent`, `images`). Mỗi bước của phép đo có một ca bỏ bước trong
+`Editor/VideoDemo/Tools~/pulse_cases.json`, 22/22 đỏ:
+
+```bash
+python -X utf8 -P "<horcrux>/Editor/MutateCheck/Tools~/mutate_check.py" run --root "<horcrux>/Editor/VideoDemo/Tools~" --cases "<horcrux>/Editor/VideoDemo/Tools~/pulse_cases.json" --workers 4 --show "SAI" -- '{python}' -X utf8 -P '{root}/video_demo.py' selftest pulse
+```
 
 **Bảng ease:** khớp mốc biên và các giá trị giữa tính từ `StandardEasing.cs` của PrimeTween. Khi PrimeTween đổi công thức,
 sửa `EASES` rồi chạy lại.
