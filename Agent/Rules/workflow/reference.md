@@ -296,6 +296,9 @@ chạy trơn, chỉ một lỗi công cụ, lượt quét vẫn ra một bài h�
 > thành một câu hỏi thường và tốn một lượt hạn mức. Gõ `MSYS_NO_PATHCONV=1` trước lệnh; script gọi qua `subprocess`
 > không bị đổi.
 
+> **Nền tảng** — Python trên Windows in xuống dòng CRLF khi ra pipe hay file; `while read -r`, `mapfile` giữ `\r` ở cuối, tên
+> đưa sang lệnh kế sai một ký tự không nhìn thấy (đo 2026-12: "không có ca" cho tên ca có thật). Lọc `tr -d '\r'` trước vòng đọc.
+
 > **Nền tảng** — trong vòng `while read … done <<< "$list"` (hay `< file`, `cmd | while read`), lệnh ngoài trong thân vòng
 > thừa hưởng stdin của vòng; lệnh nào đọc stdin (CLI, `ssh`, `ffmpeg`) nuốt các dòng còn lại, vòng chỉ chạy lượt đầu mà
 > không báo gì. Lệnh ngoài trong vòng đọc dòng nhận `< /dev/null`; đo bằng số lượt thật chạy, không bằng mã thoát.
