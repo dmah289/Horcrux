@@ -10,7 +10,8 @@
   lại thì máy khác, nhánh khác, phiên agent sau đọc bản cũ, và `git status` luôn bẩn che thay đổi thật. Submodule hay đứng ở
   detached HEAD: commit xong thì đưa nhánh lên commit đó, không để commit không nhánh nào giữ.
 - **File trùng với sửa dở của developer** thì tách theo hunk qua một index tạm; soát `git show --stat` sau mỗi commit.
-  Commit theo pathspec lấy nội dung working tree, bỏ qua phần đã tách vào index. Công cụ: `docs/Editor/PartialCommit.md`.
+  Commit theo pathspec lấy nội dung working tree, bỏ qua phần đã tách vào index. Công cụ: `docs/Editor/PartialCommit.md`
+  (số hunk trôi vì họ sửa tiếp: `save`, `locate`).
   Merge khi index có file đã stage: `merge-audit`.
 - **Developer thao tác git song song** (app GUI pull, push, trả stash, commit hay stage giữa lượt): sau một lượt chờ dài,
   trước bước ghi ra ngoài đọc lại `status`, `reflog`, nhánh remote. Commit, stage của người khác chụp cả file agent đang sửa dở: trước báo cáo cuối
@@ -108,6 +109,7 @@ số là đại lượng gốc**, không phải đại lượng đã bị núm k
   nó dưới ngưỡng, mục ấy không ra khỏi bước nên người soát không bao giờ đọc (đo 2026-12 trên sáu lỗi thật: chỉ đọc mục
   sắp đưa ra bắt 3, đọc mọi chỗ vừa xếp bắt 5, số chỗ phải đọc gấp đôi). Thứ bị bỏ sót hẳn, không nằm trong danh sách
   nào, thì cả hai phạm vi đều không thấy: ghi vào *Chưa kiểm*.
+- **Đầu vào đã cắt hay nén lại, lệnh đo mới viết xong:** Kiểm trên dữ liệu thật.
 - **Đo thời gian thì chạy một mình**, không cạnh bộ test hay việc nặng khác: một phép 1–2 s ra 75–112 s khi đo cùng lệnh
   với sáu lượt test (đo 2026-12).
 - **Vét cạn** khi có đáp án xác định được và một dấu hiệu: *sức* (không gian đầu vào lớn) · *thiên kiến* (ca biên khó nghĩ
@@ -123,6 +125,13 @@ số là đại lượng gốc**, không phải đại lượng đã bị núm k
 - **Wire format** kiểm qua đúng cửa đọc–ghi hệ dùng, không gọi serializer trực tiếp — setting của serializer là một phần
   của format. **State đầu** (cài mới, save cũ) dựng qua đúng đường hệ tạo ra nó, không `new` trong test.
 - **Case khẳng định "luôn"** chọn input mà bảo đảm có hiệu lực — input ngẫu nhiên rơi vào ca biên được phép thì đỏ oan.
+- **Đầu vào của phép đo giữ không nén mất:** cắt, lưu lại, đổi cỡ trước khi đo có thể xoá đúng dấu hiệu cần đo mà số ra vẫn
+  trông hợp lý. Bước chuẩn bị ghi không mất dữ liệu; buộc phải nén thì đo một ca trên cả bản gốc lẫn bản đã chuẩn bị (đo
+  2026-12: cắt video bằng nén thường, bản dựng có 46% frame lặp đọc còn 22%; lưu lại ảnh JPEG chất lượng 88, phép đếm mất
+  một phần ba số dấu nhỏ).
+- **Lệnh đo mới chạy thử cả ở chỗ nó không được viết cho:** quét lưới vùng × tham số trên vài bản ghi thật khác nhau, chỉ
+  tìm thứ không cần đáp án — ném lỗi, cảnh báo chia cho 0 hay trung bình rỗng, kết quả "có" ở chỗ không có (đo 2026-12:
+  selftest xanh, một lượt quét ba bản quay ra hai lỗi như vậy).
 - **Chỗ nhiều vật chồng nhau trên ảnh** thì định vị vật bằng toạ độ runtime của nó ở frame đó rồi mới lấy mẫu.
 - **Điều kiện đo** (chế độ render, đơn vị, quality): số trong tài liệu mang theo đơn vị và điều kiện nó được đo; công cụ
   kiểm đổi điều kiện (chụp ở chế độ render khác) không chứng minh gì cho điều kiện kia.

@@ -1,0 +1,22 @@
+[
+ {"name": "save: lưu mọi hunk, không chỉ hunk đã chọn", "file": "partial_commit.py",
+  "old": "for n, h in enumerate(hunks, 1) if n in picks] for path", "new": "for n, h in enumerate(hunks, 1)] for path"},
+ {"name": "save: danh sách in lại không đánh dấu hunk đã lưu", "file": "partial_commit.py",
+  "old": "        print_hunks(path, hunks, picks)", "new": "        print_hunks(path, hunks)"},
+ {"name": "save, locate: giữ header nên số dòng trôi là không nhận ra", "file": "partial_commit.py",
+  "old": "\"surrogateescape\").split(\"\\n\")[1:]", "new": "\"surrogateescape\").split(\"\\n\")"},
+ {"name": "save, locate: byte không phải UTF-8 bị thay", "file": "partial_commit.py",
+  "old": "    return hunk.decode(\"utf-8\", \"surrogateescape\")", "new": "    return hunk.decode(\"utf-8\")"},
+ {"name": "locate: chỉ hỏi có hay không, không đếm", "file": "partial_commit.py",
+  "old": "if now.count(body) != wanted.count(body)]", "new": "if body not in now]"},
+ {"name": "locate: đòi đúng một, không theo số lúc lưu", "file": "partial_commit.py",
+  "old": "if now.count(body) != wanted.count(body)]", "new": "if now.count(body) != 1]"},
+ {"name": "locate: hunk đã mất mà vẫn in số như đủ", "file": "partial_commit.py",
+  "old": "    if lost:\n", "new": "    if False:\n"},
+ {"name": "locate: phần còn tìm thấy kể cả hunk không rõ của ai", "file": "partial_commit.py",
+  "old": "if body in wanted and body not in gone]", "new": "if body in wanted]"},
+ {"name": "save, commit: nhận một file ở hai --hunks", "file": "partial_commit.py",
+  "old": "    if repeated:  # cùng lý do", "new": "    if False:  # cùng lý do"},
+ {"name": "save, commit: bỏ qua số hunk không có", "file": "partial_commit.py",
+  "old": "        if missing:\n", "new": "        if False:\n"}
+]

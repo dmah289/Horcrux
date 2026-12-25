@@ -2,6 +2,11 @@
 
   python partial_commit.py list <path>...
       In các hunk (diff -U0 của working tree so với HEAD), đánh số từ 1 theo từng file.
+  python partial_commit.py save <file> --hunks <path>:<n,n-m>...
+      Ghi nội dung các hunk đã chọn ra file, in lại danh sách có dấu * ở hunk đã lưu.
+  python partial_commit.py locate <file>
+      In tham số --hunks với số hiện tại của các hunk đã lưu, dùng khi phiên khác sửa hay commit cùng file làm số trôi.
+      Hunk đã đổi, dính hunk liền cạnh hay đã commit thì từ chối.
   python partial_commit.py commit -m <message|@file> [--hunks <path>:<n,n-m>]... [--whole <path>]... [--patch <file>]...
                                    [--ids <path>:<id,id,...>]... [--block <path>:<đầu tiêu đề>]...
                                    [--drop <path>:<đầu dòng>]...
@@ -223,6 +228,11 @@ def drop_lines(path, head_text, work_text, prefixes):
     return newline.join(out) + tail
 
 
+def hunk_body(hunk):
+    """Các dòng của hunk, bỏ header: số dòng và tên hàm ở header đổi theo sửa của người khác trong cùng file."""
+    return hunk.decode("utf-8", "surrogateescape").split("\n")[1:]
+
+
 def parse_picks(spec):
     picks = set()
     for part in spec.split(","):
@@ -234,14 +244,63 @@ def parse_picks(spec):
     return picks
 
 
+def chosen_hunks(root, specs):
+    """[(path, header, mọi hunk, số đã chọn)] của các `--hunks <path>:<n,n-m>`."""
+    parts = [spec.rsplit(":", 1) for spec in specs]
+    paths = [path for path, _ in parts]
+    repeated = sorted({p for p in paths if paths.count(p) > 1})
+    if repeated:  # cùng lý do với --patch trong cmd_commit: hunk -U0 áp chồng thì số dòng trôi
+        sys.exit(f"{repeated}: lặp ở nhiều --hunks; gom số hunk của một file vào một --hunks")
+    out = []
+    for path, numbers in parts:
+        header, hunks = split_hunks(root, path)
+        picks = parse_picks(numbers)
+        missing = sorted(n for n in picks if not 1 <= n <= len(hunks))
+        if missing:
+            sys.exit(f"{path}: không có hunk {missing} (có {len(hunks)})")
+        out.append((path, header, hunks, picks))
+    return out
+
+
+def print_hunks(path, hunks, marked=()):
+    print(f"== {path}: {len(hunks)} hunk")
+    for i, hunk in enumerate(hunks, 1):
+        lines = hunk.splitlines()
+        changed = [l.decode("utf-8", "replace")[:110] for l in lines[1:] if l[:1] in (b"+", b"-")][:2]
+        span = lines[0].decode("utf-8", "replace").split("@@")[1].strip()
+        print(f"{'*' if i in marked else ' '} {i:>3} {span:<18} {' | '.join(changed)}")
+
+
 def cmd_list(root, paths):
     for path in paths:
-        _, hunks = split_hunks(root, path)
-        print(f"== {path}: {len(hunks)} hunk")
-        for i, hunk in enumerate(hunks, 1):
-            lines = hunk.splitlines()
-            changed = [l.decode("utf-8", "replace")[:110] for l in lines[1:] if l[:1] in (b"+", b"-")][:2]
-            print(f"  {i:>3} {lines[0].decode('utf-8', 'replace').split('@@')[1].strip():<18} {' | '.join(changed)}")
+        print_hunks(path, split_hunks(root, path)[1])
+
+
+def cmd_save(root, target, hunk_specs):
+    chosen = chosen_hunks(root, hunk_specs)
+    saved = {path: [hunk_body(h) for n, h in enumerate(hunks, 1) if n in picks] for path, _, hunks, picks in chosen}
+    with open(target, "w", encoding="utf-8", errors="surrogateescape", newline="\n") as f:
+        json.dump(saved, f, ensure_ascii=False, indent=1)
+    for path, _, hunks, picks in chosen:
+        print_hunks(path, hunks, picks)
+
+
+def cmd_locate(root, source):
+    with open(source, encoding="utf-8", errors="surrogateescape") as f:
+        saved = json.load(f)
+    flags, lost = [], []
+    for path, wanted in saved.items():
+        now = [hunk_body(h) for h in split_hunks(root, path)[1]]
+        # So số lần, không chỉ có hay không: phiên khác thêm một hunk giống hệt thì không biết hunk nào là của ai.
+        gone = [body for body in wanted if now.count(body) != wanted.count(body)]
+        lost += [f"{path}: hunk `{body[0][:80]}` lúc lưu có {wanted.count(body)}, nay có {now.count(body)}" for body in gone]
+        found = [str(n) for n, body in enumerate(now, 1) if body in wanted and body not in gone]
+        if found:
+            flags.append(f'--hunks "{path}:{",".join(found)}"')
+    if lost:
+        sys.exit("\n".join(dict.fromkeys(lost)) + "\nđã sửa, đã commit, hay dính hunk liền cạnh: `list` file đó, thêm số mới "
+                 "của nó vào phần còn tìm thấy rồi `save` lại\ncòn tìm thấy, CHƯA ĐỦ để commit: " + (" ".join(flags) or "không hunk nào"))
+    print(" ".join(flags))
 
 
 def changed_paths(root, excludes=()):
@@ -287,17 +346,7 @@ def cmd_commit(root, message, hunk_specs, wholes, patches, id_specs=(), block_sp
     touched = []
     try:
         git(["read-tree", head], root, env=env)
-        hunk_paths = [spec.rsplit(":", 1)[0] for spec in hunk_specs]
-        repeated = sorted({p for p in hunk_paths if hunk_paths.count(p) > 1})
-        if repeated:  # cùng lý do với --patch bên dưới: hunk -U0 áp chồng thì số dòng trôi
-            sys.exit(f"{repeated}: lặp ở nhiều --hunks; gom số hunk của một file vào một --hunks")
-        for spec in hunk_specs:
-            path, numbers = spec.rsplit(":", 1)
-            header, hunks = split_hunks(root, path)
-            picks = parse_picks(numbers)
-            missing = sorted(n for n in picks if not 1 <= n <= len(hunks))
-            if missing:
-                sys.exit(f"{path}: không có hunk {missing} (có {len(hunks)})")
+        for path, header, hunks, picks in chosen_hunks(root, hunk_specs):
             patch = header + b"".join(renumber([h for i, h in enumerate(hunks, 1) if i in picks]))
             git(["apply", "--cached", "--unidiff-zero", "-"], root, env=env, data=patch)
             touched.append(path)
@@ -547,6 +596,66 @@ def cmd_selftest():
         commit(patches=[os.path.join(root, "one.patch")])
         check(show("text.txt") == "1\nX\n3\n", "--patch có header: áp đúng hunk đã chọn")
 
+        def printed(call):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                call()
+            return out.getvalue()
+
+        store = os.path.join(root, "mine.json")
+        base = [f"d{i}\n" for i in range(1, 13)]
+
+        def shared(edits):
+            """File dùng chung = base với dòng thứ n (từ 1) thay bằng edits[n]."""
+            write("shared.txt", "".join(edits.get(i, line) for i, line in enumerate(base, 1)))
+
+        write("shared.txt", "".join(base))
+        run("add", "shared.txt")
+        run("commit", "-q", "-m", "shared")
+        mine = {5: "tôi 5\n", 9: "d9\ntôi thêm\n"}
+        shared({**mine, 7: "phiên khác 7\n"})
+        said = printed(lambda: cmd_save(root, store, ["shared.txt:1,3"]))
+        check([line[:5] for line in said.splitlines()[1:]] == ["*   1", "    2", "*   3"], "save: dấu * đúng ở hunk đã lưu")
+        shared({**mine, 7: "phiên khác 7\n", 2: "d2\nphiên khác thêm\n"})
+        check(printed(lambda: cmd_locate(root, store)) == '--hunks "shared.txt:2,4"\n',
+              "locate: phiên khác thêm hunk phía trên thì ra số mới của đúng hunk đã lưu")
+        commit(hunks=["shared.txt:1,3"])
+        check(printed(lambda: cmd_locate(root, store)) == '--hunks "shared.txt:1,2"\n',
+              "locate: phiên khác commit hunk của họ thì hunk đã lưu vẫn tìm ra")
+        head_now = show("shared.txt").splitlines(keepends=True)
+        commit(hunks=[printed(lambda: cmd_locate(root, store)).split('"')[1]])
+        check(show("shared.txt") == "".join(head_now).replace("d5\n", "tôi 5\n").replace("d9\n", "d9\ntôi thêm\n"),
+              "locate: số in ra đưa vào commit --hunks thì commit đúng hunk đã lưu")
+        check("nay có 0" in refused(lambda: cmd_locate(root, store)), "locate: hunk đã commit bị từ chối")
+
+        write("shared.txt", "".join(base))
+        run("add", "shared.txt")
+        run("commit", "-q", "-m", "shared again")
+        shared(mine)
+        printed(lambda: cmd_save(root, store, ["shared.txt:1-2"]))
+        shared({**mine, 5: "tôi 5 sửa thêm\n"})
+        said = refused(lambda: cmd_locate(root, store))
+        check("`-d5` lúc lưu có 1, nay có 0" in said, "locate: hunk đã sửa sau khi lưu bị từ chối")
+        check(said.endswith('CHƯA ĐỦ để commit: --hunks "shared.txt:2"'), "locate: lời từ chối kèm số của hunk còn tìm thấy")
+        shared({**mine, 6: "phiên khác 6\n"})
+        check("nay có 0" in refused(lambda: cmd_locate(root, store)), "locate: hunk dính sửa liền cạnh của phiên khác bị từ chối")
+        shared({**mine, 11: "d11\ntôi thêm\n"})
+        said = refused(lambda: cmd_locate(root, store))
+        check("lúc lưu có 1, nay có 2" in said and said.endswith('--hunks "shared.txt:1"'),
+              "locate: phiên khác thêm hunk giống hệt thì từ chối, không chọn cả hai")
+        shared({3: "d3\ntôi thêm\n", 9: "d9\ntôi thêm\n"})
+        printed(lambda: cmd_save(root, store, ["shared.txt:1,2"]))
+        check(printed(lambda: cmd_locate(root, store)) == '--hunks "shared.txt:1,2"\n', "locate: hai hunk giống nhau cùng của tôi thì ra cả hai")
+        check("không có hunk [9]" in refused(lambda: cmd_save(root, store, ["shared.txt:9"]))
+              and printed(lambda: cmd_locate(root, store)) == '--hunks "shared.txt:1,2"\n',
+              "save: số hunk không có bị từ chối, file đã lưu giữ nguyên")
+        check("lặp ở nhiều --hunks" in refused(lambda: cmd_save(root, store, ["shared.txt:1", "shared.txt:2"])),
+              "save: một file ở hai --hunks bị từ chối")
+        with open(os.path.join(root, "shared.txt"), "wb") as f:
+            f.write("".join(base).encode().replace(b"d4\n", b"\xff\xfe l\xe1\r\n"))
+        printed(lambda: cmd_save(root, store, ["shared.txt:1"]))
+        check(printed(lambda: cmd_locate(root, store)) == '--hunks "shared.txt:1"\n', "save, locate: byte không phải UTF-8 và CR giữ nguyên")
+
     with tempfile.TemporaryDirectory() as root:
         def run2(*args):
             return git(list(args), root)
@@ -587,13 +696,24 @@ def cmd_selftest():
 
 
 def main(argv):
-    if len(argv) < 2 or argv[1] not in ("list", "commit", "changed", "selftest"):
+    if len(argv) < 2 or argv[1] not in ("list", "save", "locate", "commit", "changed", "selftest"):
         sys.exit(__doc__)
     if argv[1] == "selftest":
         sys.exit(cmd_selftest())
     root = git(["rev-parse", "--show-toplevel"], os.getcwd()).strip().decode()
     if argv[1] == "list":
         cmd_list(root, argv[2:])
+        return
+    if argv[1] == "save":
+        rest = argv[3:]
+        if len(rest) < 2 or len(rest) % 2 or any(flag != "--hunks" for flag in rest[::2]):
+            sys.exit(__doc__)
+        cmd_save(root, argv[2], rest[1::2])
+        return
+    if argv[1] == "locate":
+        if len(argv) != 3:
+            sys.exit(__doc__)
+        cmd_locate(root, argv[2])
         return
     if argv[1] == "changed":
         rest = argv[2:]
