@@ -26,6 +26,8 @@ split     tách phiên có đáng không, trên N phiên gần nhất: tổng to
           trung vị; rồi phát lại mỗi phiên như thể mở phiên trắng khi context vượt ngưỡng (về sàn + phần nạp lại, cộng
           vài lượt đọc lại) — số trong `workflow` › tra cứu › Phiên mới đo bằng lệnh này. Phát lại giữ nguyên phần
           context mỗi lượt thêm vào, bỏ cú tụt do compact: cận dưới của giá tách, vì phiên mới còn phải khảo sát lại.
+          Dòng `sau compact`: context lượt đầu sau mỗi lần compact và số lượt giữa hai lần; gần bằng sàn + phần nạp lại
+          thì compact đã làm việc của tách, mở phiên mới không bớt token.
 hooks     số lần hook chặn theo luật, từ `Library/HorcruxVerify/hook-log.jsonl` (`agent_hooks.py` ghi). `--replay <luật>`
           đưa `detail` của mỗi lần luật đó đã chặn qua bản luật hiện tại: còn chặn bao nhiêu, thôi chặn bao nhiêu, gộp
           theo lệnh — chạy trước và sau khi sửa luật để thấy bản sửa thả đúng ca chặn nhầm mà không thả ca chặn đúng.
@@ -785,6 +787,16 @@ SPLIT_AT = (130_000, 150_000, 180_000, 220_000)  # ngưỡng context mở phiên
 RELOAD = ((25_000, 5), (50_000, 10))  # (token nạp lại: luật, brief, code; số lượt context đó trả thêm khi đọc lại)
 
 
+def compact_stats(sessions):
+    """(context lượt đầu sau mỗi lần compact, số lượt giữa hai lần) của các chuỗi context; compact là cú tụt trên 30%."""
+    after, turns = [], []
+    for ctx in sessions:
+        drops = [i for i in range(1, len(ctx)) if ctx[i] < 0.7 * ctx[i - 1]]
+        after += [ctx[i] for i in drops]
+        turns += [b - a for a, b in zip([0] + drops, drops)]
+    return after, turns
+
+
 def cmd_split(args):
     project = project_dir()
     harness = getattr(args, "harness", "all")
@@ -805,6 +817,10 @@ def cmd_split(args):
     high = sum(x for c in sessions for x in c if x > 150_000)
     print(f"{len(sessions)} phiên · {sum(map(len, sessions))} lượt · {real / 1e6:.0f}M token context · "
           f"{100 * high / real:.0f}% ở lượt trên 150k · sàn trung vị {floor / 1000:.0f}k")
+    after, turns = compact_stats(sessions)
+    if after:
+        print(f"sau compact: {len(after)} lần · context lượt đầu trung vị {statistics.median(after) / 1000:.0f}k "
+              f"({min(after) / 1000:.0f}–{max(after) / 1000:.0f}k) · {statistics.median(turns):.0f} lượt giữa hai lần")
     for at in SPLIT_AT:
         for reload, turns in RELOAD:
             total = splits = 0
@@ -2018,6 +2034,9 @@ def cmd_selftest(args):
             json.dumps({agy_conv: {"transcript": str(a_path), "root": "", "updated": "2026-12-20T13:02:03"}}),
             encoding="utf-8",
         )
+
+        got = compact_stats([[90, 180, 260, 130, 150, 250, 120], [90, 100, 80], [90]])
+        check(got == ([130, 120], [3, 3]), f"compact_stats sai: {got}")
 
         # Kiểm API mới tồn tại
         check(callable(globals().get("detect_format")), "thiếu detect_format()")

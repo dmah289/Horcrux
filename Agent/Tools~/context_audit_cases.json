@@ -205,5 +205,15 @@
    "new": "json.dumps(inp, ensure_ascii=False))"},
   {"name": "show-full-van-cat", "file": "Agent/Tools~/context_audit.py",
    "old": "0 if getattr(args, \"full\", False) else len(body) - SHOW_CHARS",
-   "new": "len(body) - SHOW_CHARS"}
+   "new": "len(body) - SHOW_CHARS"},
+ {
+  "name": "split-tut-nhe-cung-la-compact",
+  "file": "Agent/Tools~/context_audit.py",
+  "old": "ctx[i] < 0.7 * ctx[i - 1]",
+  "new": "ctx[i] < ctx[i - 1]"},
+ {
+  "name": "split-luot-tinh-tu-dau-phien",
+  "file": "Agent/Tools~/context_audit.py",
+  "old": "turns += [b - a for a, b in zip([0] + drops, drops)]",
+  "new": "turns += drops"}
 ]

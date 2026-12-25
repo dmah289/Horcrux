@@ -205,11 +205,12 @@ chạm, tiêu chí nghiệm thu; thiếu thì báo về, không tự đi đọc 
 > Phiên *fork* mang nguyên hội thoại, sàn của nó là context lúc fork — không giảm gì; chỉ phiên trắng kèm brief mới giảm.
 > Compact giữ context dưới trần nhưng làm rơi chi tiết và buộc đọc lại nền.
 
-Đo phiên đang chạy: `Agent/Tools~/context_audit.py sessions --last 1` (sàn, context lượt cuối, đỉnh). Số đo 25 phiên
-Claude Code (2026-12, `context_audit.py split --last 25`): sàn ~84k token · 87% token context nằm ở lượt trên 150k · mô
-phỏng tách khi vượt 150–180k giảm ~26% nếu nạp lại ~25k, hoà vốn nếu ~50k · tách máy móc theo ngưỡng khi nạp lại đắt thì
-phiên mới vượt ngưỡng ngay, tốn gấp nhiều lần. Nên tiêu chí là brief ngắn, không phải ngưỡng. Harness, sàn hay cách làm
-đổi thì đo lại bằng lệnh đó trước khi sửa mục này.
+Đo phiên đang chạy: `Agent/Tools~/context_audit.py sessions --last 1` (sàn, context lượt cuối, đỉnh). **Tách để giữ chất
+lượng và chạy song song, không phải để bớt token:** 14 phiên Claude Code dài (2026-12-25, `context_audit.py split --last
+14`): sàn ~91k token · ngay sau compact ~131k, bằng sàn cộng phần phiên mới phải nạp lại · 19 lượt giữa hai lần compact ·
+mô phỏng tách ở 180k không bớt gì khi nạp lại ~25k, gấp đôi khi ~50k. Thứ bớt token là lượng mỗi lượt thêm vào (trung vị
+~7k): đọc đúng đoạn cần, gộp phép đo vào một lệnh. Nên tiêu chí là brief ngắn, không phải ngưỡng. Harness, sàn hay cách
+làm đổi thì đo lại bằng lệnh đó trước khi sửa mục này.
 
 - **Dấu hiệu phiên đã dài:** đã compact · context lượt cuối từ khoảng gấp đôi sàn · phần lớn context là log, số đo, file của
   phần đã xong.

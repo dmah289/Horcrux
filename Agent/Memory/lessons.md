@@ -5,6 +5,11 @@
 **Thấy:** ca mới của bộ đếm theo phiên xanh lần đầu, lần hai báo "đã compact 4 lần"; file đếm của ca nằm trong thư mục trạng thái của dự án thật, cạnh file của các phiên thật. **Vì:** hook tìm dự án qua biến môi trường harness đặt cho phiên (`CLAUDE_PROJECT_DIR`), thắng `cwd` tạm trong payload; ca không trỏ biến đó về dự án tạm.
 **Làm:** ca selftest cho hook có ghi trạng thái thì đặt biến đó về dự án tạm rồi trả lại, và kiểm file trạng thái nằm dưới dự án tạm; chạy selftest hai lần liền trước khi coi là xanh.
 
+### Script tự đọc transcript ra số lời gọi, số ký tự gấp rưỡi tới gấp đôi công cụ có sẵn
+`2026-12` · vấp 1 · đã đo · đúng với transcript `.jsonl` của Claude Code
+**Thấy:** script đếm mọi dòng có `message` ra 348 lời gọi, thật là 198; agent suy ra `context_audit.py` đếm trùng và đã viết bản vá, chạy bản vá thì số không đổi. **Vì:** ngoài hội thoại, file còn giữ log của harness: dòng `api-request-blob` chép lại nguyên các message đã gửi, `attachment` loại `prompt_snapshot` chép prompt; đếm theo khoá `message` thì gộp cả bản chép.
+**Làm:** đo bằng `context_audit.py` trước; buộc tự đọc thì chỉ lấy dòng `type` là `user`, `assistant`, và đếm theo id. Số tự đo chọi số của công cụ thì xem vài dòng gây lệch trước khi sửa công cụ.
+
 ### Agent nhận việc thuộc một rule thì bỏ qua memory nền đầu phiên
 `2026-11` · vấp 1 · đã đo · đúng với file hướng dẫn agent của dự án (`CLAUDE.md`) có câu trỏ thẳng tới rule của một loại việc
 **Thấy:** eval "ghi bài học" đỏ hai lượt: agent đọc `horcrux.md` rồi nhảy sang rule của việc đó, chỉ grep memory nền thay vì đọc trọn; bản trước, khi câu đó trỏ vào `horcrux.md`, thì xanh. **Vì:** câu "làm việc X theo file Y" trong file hướng dẫn được đọc như lối tắt bỏ qua luật đọc.
