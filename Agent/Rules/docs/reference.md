@@ -46,6 +46,10 @@ liệu thì grep **tham chiếu chết** trong comment, file hướng dẫn agen
 
 > **Nền tảng — Mermaid `htmlLabels: true`:** trình duyệt giải `&lt;name&gt;` trong `<pre class="mermaid">` thành `<name>` và nuốt mất nó như thẻ HTML lạ mà không báo lỗi. Dùng `{name}` hoặc `&amp;lt;name&amp;gt;` cho placeholder; `repo_audit.py pages` canh lỗi này.
 
+> **Nền tảng — Mermaid đo chữ một lần, lúc vẽ** (đo trên 11.4.1, `htmlLabels: true`): font web nạp xong sau lúc vẽ thì chữ rộng hơn ô đã đo và bị cắt đuôi, không báo lỗi. Đặt `startOnLoad: false`, chờ `document.fonts.load` đủ độ đậm đang dùng, kèm chữ mẫu có dấu và hạn chờ, rồi mới `mermaid.run`.
+
+> **Nền tảng — tên `subgraph` của Mermaid** (đo trên 11.4.1) xuống dòng ở 200 px, mà khối chỉ chừa chỗ cho một dòng: dòng sau bị ô bên trong đè. `wrappingWidth` chỉ nới nhãn ô, không nới tên khối. Rút tên còn một dòng; buộc dài thì chừa chỗ bằng `flowchart.subGraphTitleMargin.bottom`, khoảng 24 px cho mỗi dòng thêm.
+
 **Sổ tay** — bốn dạng demo, chọn rẻ nhất: Canvas theo con trỏ · quá trình nhiều bước (DOM) · input → kết quả (slider) · đồ
 thị tĩnh. Trang: header → mục lục trỏ `id` → `<main>` → footer ghi hệ, namespace.
 
