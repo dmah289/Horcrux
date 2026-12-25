@@ -34,6 +34,7 @@ mọi file, chỉ ghi khi tất cả đều khớp đúng một lần.
 | Soát mọi file rồi mới ghi | dừng giữa chừng để repo ở trạng thái nửa cũ nửa mới, phải dò lại file nào đã sửa |
 | Hai dạng spec | JSON bắt thoát mọi `"`, `\` và xuống dòng: với code nhiều dòng, agent viết script Python để sinh spec thay vì viết spec (một phiên 2026-12: mười script như vậy). Trong 30 ngày, hook chặn script thay chữ viết tay 57 lần ở 35 phiên |
 | `....` thay cho đoạn giữa hai mốc | viết lại một mục hay bỏ một bảng dài thì cặp cũ–mới bắt chép nguyên đoạn sắp bỏ vào spec, nên agent quay về script `s[:i] + mới + s[j:]`: 65 script ở 21 phiên và subagent trong 30 ngày, chưa tính script chỉ chèn thêm (đo 2026-12-25) |
+| Ghi hỏng thì thử lại chừng 2 s, hết lượt mới báo và nói đã ghi mấy file | trên Windows, tiến trình khác đang ánh xạ file vào bộ nhớ thì mở để ghi ném `OSError 22` dù quyền và đường dẫn đúng, nội dung cũ còn nguyên (dựng lại được, 2026-12-25); bên giữ thường nhả ngay. Lỗi thật (ổ đầy, file chỉ đọc) chậm thêm 2 s |
 | Dạng chữ thô: chữ ngoài khối, mốc lặp trong khối là lỗi | bỏ qua thì một mốc gõ sai làm mất cả khối, lệnh vẫn báo đã ghi |
 
 ## Dùng
@@ -106,4 +107,5 @@ nơi khác bản viết. File lẫn CRLF và LF thì spec áp nguyên văn, kế
 xuống dòng và giữ BOM; một chuỗi vắng ở file thứ hai làm file thứ nhất không bị ghi; chuỗi khớp hai lần, file không UTF-8
 báo lỗi; `--dry-run` không ghi. Đối chứng bằng `MutateCheck.md`: bỏ đổi CRLF, bỏ soát trước khi ghi, nhận chuỗi khớp
 nhiều lần, bỏ xuống dòng khi nối, bỏ giữ BOM, `--dry-run` vẫn ghi — đỏ 6/6. Dạng chữ thô: `Tools~/text_edit_cases.json`,
-đỏ 16/16; 11 spec JSON thật viết lại thành chữ thô đọc ra đúng cặp cũ (2026-12-25).
+đỏ 18/18; 11 spec JSON thật viết lại thành chữ thô đọc ra đúng cặp cũ (2026-12-25). Hai ca file bị giữ chỉ chạy trên
+Windows: một tiến trình ánh xạ file 0,6 s thì ghi được sau khi nó nhả, giữ quá 2 s thì thoát 1.

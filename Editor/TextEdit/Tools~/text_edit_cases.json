@@ -14,5 +14,7 @@
  {"name": "mốc rỗng được nhận", "file": "text_edit.py", "old": "all(s.strip() for s in ends)", "new": "True"},
  {"name": "`....` thiếu một phía được nhận", "file": "text_edit.py", "old": " or not head.strip() or not tail.strip()", "new": ""},
  {"name": "hai `....` được nhận", "file": "text_edit.py", "old": "GAP in pair[0][k + 1:] or ", "new": ""},
- {"name": "không in đoạn đã bỏ", "file": "text_edit.py", "old": "            print(\"  \" + note)\n", "new": "            pass\n"}
+ {"name": "không in đoạn đã bỏ", "file": "text_edit.py", "old": "            print(\"  \" + note)\n", "new": "            pass\n"},
+ {"name": "không thử ghi lại khi file bị giữ", "file": "text_edit.py", "old": "range(40, -1, -1)", "new": "range(0, -1, -1)"},
+ {"name": "không nói đã ghi tới đâu khi dừng giữa chừng", "file": "text_edit.py", "old": "đã ghi {done} file đầu", "new": "đã ghi một phần"}
 ]

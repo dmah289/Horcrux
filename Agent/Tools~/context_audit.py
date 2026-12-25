@@ -10,6 +10,7 @@
     python -X utf8 -I context_audit.py hook-ask <file.jsonl> [--settings .claude/settings.json]
     python -X utf8 -I context_audit.py digest   [--session <id | file.jsonl>] [--harness claude|agy|all] [--width 160] [--show <#,#> [--full]] [--with-subagents]
     python -X utf8 -I context_audit.py grep     <regex> [--session <id | file.jsonl>] [--last 20] [--width 160] [--transcripts <dir>]
+    python -X utf8 -I context_audit.py rule     <script.py>:<hàm> [--match <regex>] [--last 20] [--width 160] [--transcripts <dir>]
     python -X utf8 -I context_audit.py commit   <hash> [--repo <dir>] [--harness claude|agy|all] [--transcripts <dir>]
     python -X utf8 -I context_audit.py selftest
 
@@ -61,6 +62,12 @@ grep      lời gọi công cụ và lời nói nào có chữ khớp mẫu (reg
           đoạn quanh chỗ khớp đầu; `#` là số của `digest --session <phiên> --show <#>`. Soát mọi ô của lời gọi, kể cả
           đường dẫn file; không soát kết quả công cụ, lời harness chèn, transcript Antigravity. Lời subagent nằm ở file
           riêng: `--session <phiên>/subagents/agent-<id>.jsonl`. Không mục nào khớp → mã 1; mẫu hỏng → mã 2.
+rule      một luật hook đọc lệnh shell sẽ trúng những lệnh thật nào: gọi `<hàm>(lệnh)` của script trên mọi lệnh Bash,
+          PowerShell khác nhau trong N phiên Claude Code gần nhất và subagent của chúng, không chạy lệnh nào. Dòng cuối: số
+          lệnh, số trúng, tỉ lệ; mỗi lệnh trúng một dòng, kèm giá trị hàm trả khi nó không phải `True`. `hooks --replay`
+          chỉ thấy lệnh luật đã chặn; lệnh này thấy cả ca luật mới sẽ chặn nhầm, và phần lệnh một luật bỏ qua phủ tới
+          đâu. `--match` chỉ in lệnh trúng có chữ khớp mẫu: đáp án độc lập với luật (luật nói "chỉ đọc" mà lệnh có `rm`).
+          Script hay hàm không có, mẫu hỏng → mã 2; hàm ném lỗi ở lệnh nào thì in lệnh ấy, mã 1.
 commit    phiên nào trên máy này đã làm ra một commit của `--repo` (mặc định dự án này), để hỏi hay `digest` đúng phiên. Tính
           mỗi file của commit mà công cụ ghi của phiên (kể cả subagent) đã ghi sau lần commit trước của chính file đó và
           trước giờ commit; phiên chạy chính lệnh commit đó thì đứng đầu: giờ commit nằm giữa lúc gọi và lúc có kết quả
@@ -75,7 +82,7 @@ Transcript: `~/.claude/projects/<đường dẫn dự án, ký tự ngoài chữ
 `<phiên>/subagents/`. Gốc dự án: `CLAUDE_PROJECT_DIR`, không có thì tính từ chỗ đặt Agent/.
 
 Đối chứng (`docs/Editor/MutateCheck.md`): `context_audit_cases.json` bỏ từng bước của `background`, `hooks --replay`,
-`hook-time`, `hook-ask`, `digest`, `grep`, `commit`: 65/65 đỏ (2026-12-25). Gốc chép là gốc Horcrux vì selftest neo vào bố cục `<gốc>/Agent/`:
+`hook-time`, `hook-ask`, `digest`, `grep`, `rule`, `commit`: 73/73 đỏ (2026-12-25). Gốc chép là gốc Horcrux vì selftest neo vào bố cục `<gốc>/Agent/`:
     python -X utf8 -I Editor/MutateCheck/Tools~/mutate_check.py run --root . --cases Agent/Tools~/context_audit_cases.json --workers 4 --show "^FAIL|^SAI" -- {python} -X utf8 -I {root}/Agent/Tools~/context_audit.py selftest
 """
 import argparse
@@ -1519,6 +1526,42 @@ def cmd_grep(args):
     return 0 if hits else 1
 
 
+def cmd_rule(args):
+    script, _, name = args.rule.rpartition(":")
+    try:
+        match = re.compile(args.match)
+        spec = importlib.util.spec_from_file_location("rule_script", script)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        rule = getattr(module, name)
+    except (re.error, OSError, AttributeError) as ex:  # đường không phải .py thì spec là None
+        print(f"cần <script.py>:<hàm> và mẫu đúng: {ex}")
+        return 2
+    main = transcript_files(args.transcripts, project_dir(), args.last, "claude")
+    files = [f for m in main for f in (m, *sorted((m.parent / m.stem / "subagents").glob("*.jsonl")))]
+    seen, hits, shown, broken = set(), 0, 0, 0
+    for path in filter(_can_read_file, files):
+        for idx, c, _msg, _o in claude_blocks(path):
+            command = (c.get("input") or {}).get("command") if c and c.get("type") == "tool_use" and c.get("name") in SHELL_TOOLS else None
+            if not isinstance(command, str) or command in seen:
+                continue
+            seen.add(command)
+            line = f"{path.stem} #{idx} " + " ".join(command.split())[:args.width]
+            try:
+                got = rule(command)
+            except Exception as ex:
+                broken += 1
+                print(f"LỖI {type(ex).__name__}: {ex} | {line}")
+                continue
+            hits += bool(got)
+            if got and match.search(command):
+                shown += 1
+                print(line + ("" if got is True else f" → {str(got)[:args.width]}"))
+    print(f"{name}: trúng {hits}/{len(seen)} lệnh khác nhau ({hits / max(1, len(seen)):.1%}) ở {len(main)} phiên, "
+          f"{len(files) - len(main)} subagent" + (f" · khớp --match {shown}" if args.match else "") + (f" · ném lỗi {broken}" if broken else ""))
+    return 1 if broken else 0
+
+
 def _print_digest(label, compacts, users, errors, scripts, shown, args, subagents=None, peers=()):
     if shown is not None:
         for i, kind, name, body in shown:
@@ -2193,6 +2236,28 @@ def cmd_selftest(args):
                 check(code == 0 and "1 mục ở 1/1 phiên" in gout, f"grep --session soát cả phiên khác: {gout}")
                 check(out_of(cmd_grep, pattern="không-có", session=None)[0] == 1 and out_of(cmd_grep, pattern="(", session=None)[0] == 2,
                       "grep: không khớp phải thoát 1, mẫu hỏng thoát 2")
+
+                # rule: gọi hàm trên mỗi lệnh shell khác nhau, cả của subagent; không đụng công cụ khác
+                r_dir = root / "rule"
+                (r_dir / "phien-r" / "subagents").mkdir(parents=True)
+                (r_dir / "luat.py").write_text(
+                    "def bat(c):\n    return 'có rm' if 'rm ' in c else c.startswith('ls')\ndef hong(c):\n    return 1 / ('ls' not in c)\n",
+                    encoding="utf-8")
+                for r_path, calls in (("phien-r.jsonl", [("Bash", "ls a"), ("Bash", "ls a"), ("Bash", "echo x"), ("Write", "ls w")]),
+                                      ("phien-r/subagents/agent-s.jsonl", [("PowerShell", "rm b"), ("Bash", "ls a")])):
+                    (r_dir / r_path).write_text("\n".join(json.dumps({"type": "assistant", "message": {"role": "assistant", "content": [
+                        {"type": "tool_use", "id": f"{r_path}{i}", "name": tool, "input": {"command": text}}]}})
+                        for i, (tool, text) in enumerate(calls)), encoding="utf-8")
+                run_rule = lambda name, match="": out_of(cmd_rule, rule=f"{r_dir / 'luat.py'}:{name}", match=match, transcripts=str(r_dir))
+                code, rout = run_rule("bat")
+                check((code, rout) == (0, "phien-r #1 ls a\nagent-s #1 rm b → có rm\n"
+                                       "bat: trúng 2/3 lệnh khác nhau (66.7%) ở 1 phiên, 1 subagent\n"), f"rule: sai lệnh trúng: {code} {rout}")
+                code, rout = run_rule("bat", "^rm")
+                check(code == 0 and "ls a" not in rout and rout.endswith("trúng 2/3 lệnh khác nhau (66.7%) ở 1 phiên, 1 subagent · khớp --match 1\n"),
+                      f"rule --match: phải lọc dòng in, không đổi số trúng: {rout}")
+                code, rout = run_rule("hong")
+                check(code == 1 and "LỖI ZeroDivisionError" in rout and "trúng 2/3" in rout and "ném lỗi 1" in rout, f"rule: hàm ném lỗi: {code} {rout}")
+                check([run_rule("khong_co")[0], run_rule("bat", "(")[0]] == [2, 2], "rule: hàm không có, mẫu hỏng phải thoát 2")
                 _, cut = out_of(cmd_digest, session="phien-mot", show="2", full=False)
                 _, whole = out_of(cmd_digest, session="phien-mot", show="2", full=True)
                 check("cuối-mục" not in cut and f"còn {len(long) - SHOW_CHARS} ký tự" in cut, f"--show cắt mục dài mà không nói: {cut[-80:]}")
@@ -2421,6 +2486,12 @@ def main():
     p.add_argument("--last", type=int, default=20)
     p.add_argument("--width", type=int, default=160)
     p.add_argument("--transcripts")
+    p = sub.add_parser("rule")
+    p.add_argument("rule", metavar="script.py:hàm")
+    p.add_argument("--match", default="", metavar="regex", help="chỉ in lệnh trúng có chữ khớp mẫu")
+    p.add_argument("--last", type=int, default=20)
+    p.add_argument("--width", type=int, default=160)
+    p.add_argument("--transcripts")
     p = sub.add_parser("commit")
     p.add_argument("rev", metavar="hash")
     p.add_argument("--repo", help="thư mục git chứa commit; mặc định dự án này")
@@ -2430,7 +2501,7 @@ def main():
     args = ap.parse_args()
     return {"plan": cmd_plan, "sessions": cmd_sessions, "files": cmd_files, "split": cmd_split, "hooks": cmd_hooks,
             "background": cmd_background, "hook-time": cmd_hook_time, "hook-ask": cmd_hook_ask, "digest": cmd_digest,
-            "grep": cmd_grep, "commit": cmd_commit,
+            "grep": cmd_grep, "rule": cmd_rule, "commit": cmd_commit,
             "selftest": cmd_selftest}[args.cmd](args)
 
 

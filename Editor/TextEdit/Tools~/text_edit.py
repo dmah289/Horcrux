@@ -23,6 +23,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 BOM = b"\xef\xbb\xbf"
 FILE, OLD, NEW, END = "=== ", "<<<<", "====", ">>>>"  # dòng mốc của spec chữ thô, đứng riêng một dòng
@@ -135,6 +136,20 @@ def read_spec(path):
     return json.loads(text) if text.lstrip().startswith(("{", "[")) else parse_blocks(text)
 
 
+def write_file(path, data):
+    """Ghi `data`, thử lại chừng hai giây. Tiến trình khác đang ánh xạ file vào bộ nhớ thì Windows từ chối mở để ghi
+    (`OSError 22`, đo 2026-12-25), nội dung cũ còn nguyên; bên giữ thường nhả ngay."""
+    for left in range(40, -1, -1):
+        try:
+            with open(path, "wb") as f:
+                f.write(data)
+            return
+        except OSError:
+            if not left:
+                raise
+            time.sleep(0.05)
+
+
 def apply(spec_path, root, dry_run):
     try:
         spec = read_spec(spec_path)
@@ -160,10 +175,14 @@ def apply(spec_path, root, dry_run):
     if failed:
         print(f"không ghi file nào: {failed} file lỗi")
         return 1
-    for rel, path, out, n, mixed, notes in planned:
+    for done, (rel, path, out, n, mixed, notes) in enumerate(planned):
         if not dry_run:
-            with open(path, "wb") as f:
-                f.write(out)
+            try:
+                write_file(path, out)
+            except OSError as e:
+                print(f"LỖI {rel}: không ghi được: {e.strerror}\ndừng giữa chừng: đã ghi {done} file đầu, còn "
+                      f"{len(planned) - done} file chưa ghi; bỏ các file đã ghi khỏi spec rồi chạy lại")
+                return 1
         print(f"{rel}: {n} cặp" + (" (file lẫn CRLF và LF, spec áp nguyên)" if mixed else ""))
         for note in notes:
             print("  " + note)
@@ -217,6 +236,22 @@ def selftest():
         write("bad.md", b"\xff\xfe")
         code, out = run({"bad.md": [["a", "b"]]})
         case("file không UTF-8: lỗi", code == 1 and "UTF-8" in out)
+
+        if os.name == "nt":
+            hold = ("import mmap, sys, time\nf = open(sys.argv[1], 'rb')\nm = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)\n"
+                    "print('giữ', flush=True)\ntime.sleep(float(sys.argv[2]))\n")
+            for held, want, told in ((0.6, (0, b"R\n", b"P\n"), "đã ghi: 2 file"),
+                                     (30, (1, b"R\n", b"p\n"), "đã ghi 1 file đầu, còn 1 file chưa ghi")):
+                write("free.md", b"r\n")
+                write("held.md", b"p\n")
+                holder = subprocess.Popen([sys.executable, "-X", "utf8", "-I", "-c", hold, os.path.join(tmp, "held.md"), str(held)],
+                                          stdout=subprocess.PIPE)
+                holder.stdout.readline()
+                code, out = run({"free.md": [["r", "R"]], "held.md": [["p", "P"]]})
+                got = (code, read("free.md"), read("held.md"))
+                holder.kill()
+                holder.communicate()
+                case(f"file bị tiến trình khác ánh xạ {held} s: {told}", got == want and told in out)
 
         write("raw.py", b'a = "x\\n"\r\nb = 2\r\nc = 3\r\n')
         code, out = run('=== raw.py\n<<<<\na = "x\\n"\nb = 2\n====\na = \'\\\\\'\n>>>>\n\n<<<<\nc = 3\n\n====\n>>>>\n'

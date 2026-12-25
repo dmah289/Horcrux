@@ -215,5 +215,11 @@
   "name": "split-luot-tinh-tu-dau-phien",
   "file": "Agent/Tools~/context_audit.py",
   "old": "turns += [b - a for a, b in zip([0] + drops, drops)]",
-  "new": "turns += drops"}
+  "new": "turns += drops"},
+ {"name": "rule-dem-lap", "file": "Agent/Tools~/context_audit.py", "old": "or command in seen:", "new": "or False:"},
+ {"name": "rule-bo-subagent", "file": "Agent/Tools~/context_audit.py", "old": "sorted((m.parent / m.stem / \"subagents\").glob(\"*.jsonl\"))", "new": "()"},
+ {"name": "rule-ca-cong-cu-khac", "file": "Agent/Tools~/context_audit.py", "old": "and c.get(\"name\") in SHELL_TOOLS else None", "new": "else None"},
+ {"name": "rule-match-khong-loc", "file": "Agent/Tools~/context_audit.py", "old": "if got and match.search(command):", "new": "if got:"},
+ {"name": "rule-khong-in-gia-tri", "file": "Agent/Tools~/context_audit.py", "old": "\"\" if got is True else f\" → {str(got)[:args.width]}\"", "new": "\"\""},
+ {"name": "rule-loi-ma-thoat-0", "file": "Agent/Tools~/context_audit.py", "old": "return 1 if broken else 0", "new": "return 0"}
 ]

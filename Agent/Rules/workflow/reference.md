@@ -256,7 +256,8 @@ chạy trơn, chỉ một lỗi công cụ, lượt quét vẫn ra một bài h�
 
 > **Nền tảng** — các lời gọi công cụ trong cùng một lượt không chờ nhau thành công: ghi file (`Write`/`write_file`) bị từ chối (file chưa đọc, đã đổi từ
 > lần đọc) hay lệnh sửa bị hook chặn thì lệnh cạnh nó, kể cả lệnh chạy nền, vẫn chạy, trên file cũ hoặc file không có (2026-12: một spec sửa file bản cũ được áp vào code;
-> bốn lệnh khác hỏng vì file chưa ghi). Lệnh dùng file vừa ghi thì gửi ở lượt sau, hoặc ghi ra tên file mới.
+> bốn lệnh khác hỏng vì file chưa ghi; 41/59 lần hook chặn, lời gọi sau vẫn chạy). Lệnh dùng file vừa ghi, hay chỉ đúng khi
+> lệnh trước đã qua (commit, ghi "đã xong"), thì gửi ở lượt sau, hoặc ghi ra tên file mới.
 
 > **Nền tảng** — terminal sandbox của harness trên Windows (Antigravity): chỉ tách chạy ngoài sandbox đúng **một** lệnh
 > thật sự cần — lệnh chạm Unity CLI/Pipeline (port local), `adb`, script `.sh` qua Git Bash (`run_bash.py`, vì MSYS2

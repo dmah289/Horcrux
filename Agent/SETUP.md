@@ -71,6 +71,7 @@ Không thấy: `.cs` sửa bằng lệnh shell, vì hook chỉ ghi file sửa qu
 Mỗi lần chặn hay nhắc ghi một dòng vào `Library/HorcruxVerify/hook-log.jsonl` (kèm trường `harness`); đếm bằng
 `python -X utf8 -I Assets/Horcrux/Agent/Tools~/context_audit.py hooks`; sửa một luật thì chạy `hooks --replay <luật>`
 trước và sau để đếm các lần đã chặn còn chặn hay thôi chặn dưới bản mới (luật có trong `REPLAY` của `agent_hooks.py`).
+Luật mới, hay luật bỏ qua một phần lệnh: `context_audit.py rule <script.py>:<hàm>` chạy nó trên mọi lệnh shell thật đã gõ.
 Hỏi hook thật của dự án sẽ chặn hay cho qua một lời gọi mà không chạy nó: `context_audit.py hook-ask <file.jsonl>`. Hook Antigravity còn ghi ánh xạ phiên vào
 `Library/HorcruxVerify/agy-sessions.json` để `context_audit.py` đọc đúng transcript dự án.
 
