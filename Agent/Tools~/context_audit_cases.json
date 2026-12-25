@@ -53,5 +53,15 @@
  {"name": "shell-bo-cwd-cua-phien", "file": "Tools~/context_audit.py", "old": "here, out = cwd.replace(\"\\\\\", \"/\"), []", "new": "here, out = \"\", []"},
  {"name": "shell-doc-doan-tinh-tron", "file": "Tools~/context_audit.py", "old": "m.group(1) not in SHELL_PARTIAL", "new": "True"},
  {"name": "shell-cau-grep-cung-tinh", "file": "Tools~/context_audit.py", "old": "m = SHELL_READ.match(stmt)", "new": "m = SHELL_READ.match(stmt) or SHELL_READ.match(\"cat\")"},
- {"name": "shell-byte-khong-chan-tren", "file": "Tools~/context_audit.py", "old": "min(n, size(key_path(key, project_dir())) or n)", "new": "n"}
+ {"name": "shell-byte-khong-chan-tren", "file": "Tools~/context_audit.py", "old": "min(n, size(key_path(key, project_dir())) or n)", "new": "n"},
+ {"name": "timeline-cong-chong-gio", "file": "Tools~/context_audit.py", "old": "a, b = max(a, at), min(b, end)", "new": "a, b = max(a, start), min(b, end)"},
+ {"name": "timeline-theo-thu-tu-dong", "file": "Tools~/context_audit.py", "old": "for when, _, o in sorted(events, key=lambda e: e[:2]):", "new": "for when, _, o in events:"},
+ {"name": "timeline-ket-qua-chep-lai", "file": "Tools~/context_audit.py", "old": "done.setdefault(c.get(\"tool_use_id\"), when)", "new": "done.__setitem__(c.get(\"tool_use_id\"), when)"},
+ {"name": "timeline-bo-qua-lenh-nen", "file": "Tools~/context_audit.py", "old": "max((b for a, b in running if a <= start < b), default=start)", "new": "start"},
+ {"name": "timeline-nen-xong-van-tinh-cho", "file": "Tools~/context_audit.py", "old": "free = min(when, max(", "new": "free = max(when, max("},
+ {"name": "timeline-bao-xong-khong-doc-enqueue", "file": "Tools~/context_audit.py", "old": "elif kind == \"queue-operation\" and o.get(\"operation\") == \"enqueue\":", "new": "elif False:"},
+ {"name": "timeline-hop-hoi-la-lenh", "file": "Tools~/context_audit.py", "old": "ASK_TOOLS = (\"AskUserQuestion\", \"ExitPlanMode\")", "new": "ASK_TOOLS = (\"ExitPlanMode\",)"},
+ {"name": "timeline-loi-giua-luot-mo-chang", "file": "Tools~/context_audit.py", "old": "                if typed_mid_turn:\n", "new": "                if False:\n"},
+ {"name": "timeline-loi-may-chen-la-dang-lam", "file": "Tools~/context_audit.py", "old": "if kind != \"queue-operation\" and not o.get(\"isMeta\"):", "new": "if kind != \"queue-operation\":"},
+ {"name": "timeline-bo-chon-chang", "file": "Tools~/context_audit.py", "old": "if int(first) <= r[0] <= int(final or first)]", "new": "if True]"}
 ]

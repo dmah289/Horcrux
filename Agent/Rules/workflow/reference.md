@@ -190,6 +190,8 @@ chạy trơn, chỉ một lỗi công cụ, lượt quét vẫn ra một bài h�
 
 - **Nguồn:** `Agent/Tools~/context_audit.py digest` của phiên này và từng phiên nó mở (`--session <id>`); mục *lỗi công
   cụ* là chỗ vấp, mục *script tạm* là ứng viên công cụ. Phiên con đã archive thì đọc file bàn giao nó ghi trong repo.
+- **Task lâu hơn cỡ của nó** thì chạy `context_audit.py timeline --rows <a-b>` trước khi nêu nguyên nhân: nó tách model,
+  lệnh, chờ lệnh nền, chờ developer (đã đo: task 175 phút thì 102 phút là chờ developer trả lời).
 - **Mỗi điều qua cổng ghi `lessons`**, khái quát trước: cơ chế lên tầng chung, từ vựng dự án ở `docs/agent-memory/`.
 - **Mỗi script tạm qua `reuse-gate`:** phần cơ chế (khung đo, giả lập input, đọc trạng thái) thành API của công cụ Horcrux
   đang có — mở rộng, không thêm file cạnh — kèm tài liệu tool; phần đưa game tới trạng thái cần đo thành kịch bản ở dự án
@@ -229,10 +231,10 @@ chạy trơn, chỉ một lỗi công cụ, lượt quét vẫn ra một bài h�
 > `rm -rf` đúng danh sách qua được khi developer chọn xoá hẳn. Bị chặn lần đầu thì dừng, không thử biến thể: đưa
 > developer lệnh tự chạy (lấy lại được) hoặc hỏi xoá hẳn.
 
-> **Nền tảng** — chế độ auto của Claude Code trả "gave no verdict … without its leading cd" khi các lệnh shell gọi trong
-> cùng một lượt `cd` tới thư mục khác nhau (đo 2026-12, hai phiên): lệnh đầu dời shell, lệnh sau chưa được xét. Không
-> phải từ chối: gửi lại đúng lệnh đó một lần, một mình. Tránh bằng cách để cả lượt đứng một thư mục, repo khác thì
-> `git -C <repo>` và đường dẫn đầy đủ.
+> **Nền tảng** — chế độ auto của Claude Code trả "gave no verdict … without its leading cd" khi một lệnh shell trong lượt
+> `cd` tới thư mục khác (đo 2026-12, hai phiên): lệnh đó dời shell, lời gọi sau nó trong lượt chưa được xét, kể cả lệnh
+> không có `cd` và lời gọi MCP. Không phải từ chối: gửi lại đúng lệnh đó một lần, một mình, mở bằng `cd <gốc> &&`. Tránh
+> bằng cách để cả lượt đứng một thư mục, repo khác thì `git -C <repo>` và đường dẫn đầy đủ.
 
 ## Lệnh chạy nền
 
