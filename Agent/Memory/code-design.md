@@ -49,3 +49,8 @@
 `2026-12` · vấp 1 · đã đo · đúng với Mono của Unity 6000.0
 **Thấy:** `char.GetUnicodeCategory` trả `DashPunctuation` cho U+00AD, nên phép lọc `Format` bỏ sót; U+200B thì đúng. **Vì:** `char` dùng bảng Latin-1 riêng, lệch Unicode.
 **Làm:** gọi `CharUnicodeInfo.GetUnicodeCategory` (trả `Format`), và cho U+00AD một ca test.
+
+### Quà ở một mốc hụt hoặc mất khi người chơi đã có sẵn món đó từ nguồn khác
+`2026-12` · vấp 1 · đọc tài liệu · đúng với quà mốc (mở khoá, lên cấp, quà đầu) cộng vào kho mà nguồn khác (mua, thưởng) cũng cộng
+**Thấy:** người mua gói trước mốc không được tặng gì lúc tới mốc, người không mua vẫn được; không lỗi nào báo. **Vì:** code bù kho lên mức tối thiểu (`max(0, mức − đang có)`); số dư không nói món đến từ đâu, nên đồ đã trả tiền bị tính là quà đã nhận.
+**Làm:** quà là phép cộng, chống tặng lặp bằng cờ của mốc, không bằng số dư. Chỉ bù khi thiết kế nói rõ "bảo đảm tối thiểu". Kịch bản mốc luôn có ca *đã có sẵn từ nguồn khác*.
