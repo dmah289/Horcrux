@@ -35,6 +35,15 @@
 **Thấy:** gán câu rồi đọc cỡ chữ: 553 nhãn tắt đo được với chữ thử, tới câu thật thì `Buffers` null; fixture của test cũng dùng chữ thử nên vẫn xanh khi bỏ bước bật nhãn. **Vì:** nhãn chưa từng bật thì chưa dựng dữ liệu dàn chữ, mà gán lại đúng câu đang ghi trong prefab là UniText không làm gì.
 **Làm:** bật nhãn và các cha của nó trước khi đo rồi tắt lại ngay. Fixture của phép đo phải có một nhãn tắt ghi sẵn đúng câu sắp gán.
 
+### Một từ gần vừa khít khung bị rớt chữ cuối xuống dòng, từ dài hơn thì co lại bình thường
+`2026-12` · vấp 1 · đã đo · đúng với UniText tự co chữ (`TextProcessor.CacheEpsilon` = 0,001)
+**Thấy:** trong vài trăm tên, chỉ hai tên cần cỡ khoảng 99,8–99,99% cỡ lớn nhất bị bẻ giữa từ. **Vì:** kết quả ngắt dòng được nhớ theo cỡ chữ, lệch dưới 0,001 coi là cùng cỡ, nên cỡ vừa co dùng lại chỗ ngắt của cỡ lớn nhất.
+**Làm:** so chữ của từng dòng với ranh từ (`PrefabAudit.SplitsWord`), không chỉ nhìn tỉ lệ co. Đẩy từ ra khỏi khoảng đó bằng U+00A0 + U+2060 ở cuối; dấu cách mảnh U+200A thì font thường không có.
+
+### Phép kiểm chữ của một ngôn ngữ xanh hay đỏ mà không liên quan tới chữ thật
+`2026-12` · vấp 1 · đã đo · đúng với bộ font chỉ nạp font của các ngôn ngữ có trong bảng đang kiểm
+**Thấy:** test đặt chữ Nhật vào cột ngôn ngữ khác để đo: ca phải đỏ lại xanh. **Vì:** bảng không có cột của ngôn ngữ đó nên font của nó không nạp, chữ đo bằng ô trống. **Làm:** chữ thử nằm đúng cột ngôn ngữ của nó; fixture đòi không ký tự nào thiếu trước khi tin số đo.
+
 ### Shader vẽ hình theo UV của sprite ra méo hay lệch
 `2026-12` · vấp 1 · đọc tài liệu · đúng với sprite nằm trong Sprite Atlas
 **Thấy:** shader glow bo góc tính hình từ UV quad. **Vì:** sprite trong atlas mang UV của vùng nó trong texture atlas, không chạy 0..1. **Làm:** sprite cho shader kiểu đó đặt ở thư mục ngoài mọi atlas, Mesh Type Full Rect; in `sprite.uv` để kiểm.

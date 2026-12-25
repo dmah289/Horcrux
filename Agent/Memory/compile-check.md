@@ -28,7 +28,7 @@
 ### Test chạy ngay sau một lần recompile lỗi vẫn xanh hoặc đỏ như code cũ
 `2026-12` · vấp 1 · đã đo · đúng với gọi `script recompile` rồi `test run` bằng tay, không qua `verify.sh`
 **Thấy:** recompile báo lỗi biên dịch ở assembly test, `test run` kế tiếp vẫn chạy và trả kết quả: thiếu test vừa thêm, đỏ ở luật vừa sửa. **Vì:** biên dịch hỏng thì Editor giữ assembly cũ đang nạp, Test Runner chạy trên đó, không báo gì.
-**Làm:** chỉ chạy test khi recompile trả `failed: false`, rồi so số test với lượt trước. Lượt đối chứng (cố ý làm hỏng code) càng phải soát: đỏ vì không biên dịch hay xanh vì assembly cũ đều không chứng minh gì.
+**Làm:** chỉ chạy test khi recompile trả `failed: false`, rồi so số test với lượt trước. Lệnh trả hết giờ thì chưa biết gì: Editor còn biên dịch, đợi `EditorApplication.isCompiling` tắt và DLL trong `Library/ScriptAssemblies` mới hơn lần sửa cuối. Lượt đối chứng (cố ý làm hỏng code) càng phải soát: đỏ vì không biên dịch hay xanh vì assembly cũ đều không chứng minh gì.
 
 ### Cài package công cụ cho agent xong, Editor báo đang chờ nạp mãi, lệnh nào cũng không tới
 `2026-12` · vấp 1 · đã đo · đúng với `unity pipeline install` lấy bản mới nhất; gặp ở `com.unity.pipeline` 1.2.0 trên 6000.3.10f1

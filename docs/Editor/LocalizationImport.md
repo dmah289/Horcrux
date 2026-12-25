@@ -59,7 +59,7 @@ Câu trống không được ghi. Ngôn ngữ có cột mà chưa dịch câu n�
 | tab, ký tự điều khiển; câu mà `TryRead` của dự án không đọc được | chặn |
 | `{0}` hay thẻ khác câu gốc; `{` `}` lẻ | chặn |
 | hai key ra cùng hằng số, hoặc trùng tên class | chặn |
-| thừa khoảng trắng đầu cuối; ký tự không nhìn thấy | cảnh báo |
+| thừa khoảng trắng đầu cuối; ký tự không nhìn thấy, trừ U+2060 (giữ một từ trên một dòng) | cảnh báo |
 | câu chưa dịch (gộp theo ngôn ngữ) | cảnh báo |
 | ký tự mà font chính lẫn font của ngôn ngữ đó đều không có, so với file font đầy đủ | chặn |
 | không thấy bộ font của game; không mở được file font đầy đủ của ngôn ngữ đang có câu | chặn |
@@ -69,7 +69,7 @@ Câu trống không được ghi. Ngôn ngữ có cột mà chưa dịch câu n�
 | key hay câu đang có trong file chữ mà bảng không còn | cảnh báo "nhập là mất" |
 | bảng thiếu dòng của `ExpectedTexts`, hoặc câu gốc khác game | cảnh báo |
 | cột không phải mã ngôn ngữ; ngôn ngữ chưa khai; ngôn ngữ đã khai mà không có cột | cảnh báo |
-| `LocalizationSheetChecks.CheckDistinct`, dự án gọi cho nhóm key phải khác nhau | trùng (bỏ hoa thường, dấu gạch kèm xuống dòng, khoảng trắng): chặn; chỉ khác dấu: cảnh báo |
+| `LocalizationSheetChecks.CheckDistinct`, dự án gọi cho nhóm key phải khác nhau | trùng (bỏ hoa thường, dấu gạch kèm xuống dòng, khoảng trắng, U+2060): chặn; chỉ khác dấu: cảnh báo |
 
 **Tham số khác câu gốc:** `context` nhắc tới `{1}` thì bản dịch được dùng `{1}` thay `{0}`; số lượng tham số vẫn phải bằng câu gốc.
 

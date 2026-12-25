@@ -337,13 +337,14 @@ namespace Horcrux.Editor.UIReskin
             // làm tròn nó lên số nguyên, chữ đặt trong world chỉ rộng một hai đơn vị thì chuỗi nào cũng thành tràn.
             var scale = text.CurrentFontSize / (text.AutoSize ? text.MaxFontSize : text.FontSize);
             var lines = ReadLines(text.Buffers);
+            var splitsWord = SplitsWord(text.Buffers);
             var missing = MissingGlyphs(text);
             var width = LineWidth(text.Buffers, text.CurrentFontSize) + text.Padding.x + text.Padding.z;
 
             var rect = text.rectTransform.rect;
             var height = text.MeasureText(new TextMeasureOptions { maxWidth = rect.width, maxHeight = rect.height }).y;
             return new TextFitSample(text.Text, scale, lines,
-                width > rect.width + FitTolerance || height > rect.height + FitTolerance, missing);
+                width > rect.width + FitTolerance || height > rect.height + FitTolerance, missing, splitsWord);
         }
 
         private static float LineWidth(UniTextBuffers buffers, float fontSize)
@@ -367,6 +368,19 @@ namespace Horcrux.Editor.UIReskin
             }
             return lines;
         }
+
+        private static bool SplitsWord(UniTextBuffers buffers)
+        {
+            for (var i = 0; i < buffers.lines.count - 1; i++)
+            {
+                var end = buffers.lines[i].range.End;
+                if (IsLetter(buffers.codepoints[end - 1]) && IsLetter(buffers.codepoints[end]))
+                    return true;
+            }
+            return false;
+        }
+
+        private static bool IsLetter(int codepoint) => char.IsLetterOrDigit(char.ConvertFromUtf32(codepoint), 0);
 
         // font hệ điều hành vẽ thay thì máy người chơi ra hình khác hay ô trống, nên tính là thiếu; U+FFFC là chỗ của icon
         private static string MissingGlyphs(UniTextBase text)
@@ -571,13 +585,17 @@ namespace Horcrux.Editor.UIReskin
         /// <summary>Ký tự không font nào trong font stack có; rỗng là đủ.</summary>
         public readonly string Missing;
 
-        public TextFitSample(string text, float scale, string[] lines, bool overflows, string missing)
+        /// <summary>Có dòng hết giữa hai chữ cái, không dấu gạch, không khoảng trắng: người đọc thấy một từ bị xé đôi.</summary>
+        public readonly bool SplitsWord;
+
+        public TextFitSample(string text, float scale, string[] lines, bool overflows, string missing, bool splitsWord = false)
         {
             Text = text;
             Scale = scale;
             Lines = lines;
             Overflows = overflows;
             Missing = missing;
+            SplitsWord = splitsWord;
         }
     }
 }

@@ -32,6 +32,10 @@ người không thấy câu gốc hiểu ra đúng việc phải làm**, không 
 - **Chốt thuật ngữ và giọng trước câu đầu tiên:** một khái niệm một từ, một lối xưng hô cho cả ngôn ngữ.
 - **Câu có chỗ chèn phải đúng với mọi giá trị chèn vào**, ở dạng gốc của nó: viết câu né giống, cách, trợ từ.
 - **Biết khung rộng bao nhiêu trước khi dịch**, thành ngân sách chữ cho từ dài nhất và số dòng; dịch xong mới đo thì phải dịch lại.
+- **Hiểu ngay trước, to sau.** Người ta nhận ra một từ bằng hình của cả từ: từ liền nhỏ hơn mà còn đọc được thì hơn từ to bị chẻ đôi. Chỉ ngắt
+  ở chỗ mỗi nửa tự nó là từ quen và ghép lại vẫn ra đúng vật; không có chỗ đó thì để chữ co tới sàn đọc được, dưới sàn mới đổi từ hay ngắt gượng.
+- **Cỡ chữ tính ở nơi người chơi đọc lần đầu;** nơi nhắc lại chỉ cần đủ nhận ra. Sàn đọc được do người chơi thử trên máy chốt. Nới sàn thì xét lại
+  cả những tên từng phải chịu một từ kém rõ vì sàn cũ.
 
 ### Mỗi vòng kiểm bắt một loại lỗi
 
@@ -46,13 +50,15 @@ người không thấy câu gốc hiểu ra đúng việc phải làm**, không 
 - **Sửa rồi thì đo lại cỡ, kiểm mù lại**, với người mới, kèm các tên dễ lẫn với tên vừa sửa: sửa một tên có thể làm tên khác sai.
 - **So việc người chơi sẽ làm, không so chữ.** Câu đúng ngữ pháp mà người kiểm hiểu ra việc khác là câu trượt; sửa câu, không
   giải thích cho người kiểm.
+- **Đọc lại như một người chơi bình thường:** ảnh đúng cỡ trên máy, liếc một lần. Phải ghép mảnh, đọc lại hay nghĩ tới từ khác trước là trượt, dù
+  mọi số đo đều đạt.
 - **Người kiểm nêu, người dịch phân xử:** ghi chú sở thích thì bác được, kèm lý do. Nhiều ngôn ngữ cùng nhầm một hình thì lỗi ở
   hình: báo developer, không đổi tên để vá.
 - **Dừng khi lượt kiểm mù mới không còn lỗi làm người chơi hiểu sai**, không phải khi hết ghi chú.
 
 ### Thứ không đạt được thì ghi ra
 
-Không có cách nói vừa đúng vừa đủ chỗ thì giữ bản đúng, ghi ngoại lệ kèm số đo và phương án thứ hai; không cắt cụt từ, không viết
+Không có cách nói vừa đúng vừa đủ chỗ, hay buộc phải ngắt giữa một từ, thì giữ bản đúng, ghi ngoại lệ kèm số đo và phương án thứ hai; không cắt cụt từ, không viết
 tắt thứ người ta không viết tắt. Các vòng này không chắc bắt được từ đúng nghĩa mà lạ tai theo vùng: nói rõ điều đó khi báo đủ điều
 kiện phát hành. Bật phát hành một ngôn ngữ là việc của developer.
 

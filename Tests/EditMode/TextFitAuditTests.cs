@@ -127,6 +127,11 @@ namespace Horcrux.Tests
             Assert.AreEqual(5, tooTall.Lines.Length);
             Assert.IsTrue(tooTall.Overflows);
 
+            Assert.IsTrue(PrefabAudit.FitTexts(prefab, "fixed", new[] { "mmmmmmmmmm" })[0].SplitsWord, "từ rộng hơn khung, cỡ cố định");
+            Assert.IsFalse(tooTall.SplitsWord, "ngắt ở dấu cách");
+            foreach (var sample in PrefabAudit.FitTexts(prefab, "auto", new[] { "mmmm-mmmm", "mmmm\nmmmm", "mmmm\u00ADmmmm", "mmmmmmmmmm" }))
+                Assert.IsFalse(sample.SplitsWord, sample.Text);
+
             // U+E123 thuộc vùng dùng riêng, font chữ thường không có
             Assert.AreEqual("", auto[3].Missing, "ngắt mềm không phải ký tự thiếu");
             Assert.AreEqual("\uE123", PrefabAudit.FitTexts(prefab, "auto", new[] { "m\uE123m\uE123" })[0].Missing);
