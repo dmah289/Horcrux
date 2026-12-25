@@ -54,6 +54,14 @@
   nêu một dòng.
 - **Đổi vai của một khái niệm là đổi mô hình:** soát mọi thứ sinh ra từ vai cũ (cờ, khoá, tên field, nhánh riêng) rồi đề
   xuất trên mô hình mới; đổi tên mà giữ cơ chế cũ là chưa đổi.
+- **Thêm dạng, thêm ô hay đổi nghĩa một bản ghi nhiều nơi đọc:** trước khi sửa nơi đầu, grep tên ô và hàm đọc kho ra đủ
+  danh sách nơi in, nhập, brief, gộp, xoá; sửa hết trong một việc, cách in đổi thì qua một hàm chung. Sửa từng nơi lần ra
+  thì mỗi lượt đều xanh và đều báo xong: một ca đo 2026-12 mất bốn commit, ba lần xin duyệt, lượt grep cuối vẫn ra năm nơi,
+  rồi thêm một nơi nấp sau hàm bọc — hàm nào trả về ô ấy thì grep tiếp nơi gọi hàm. Báo "đã sửa hết" chỉ sau lượt grep cuối.
+  Đưa một mục thật qua từng nơi rồi đọc đầu ra; phép kiểm của dạng mới chỉ hỏi phần nó thêm. Hai giả định grep ra được:
+  lấy phần tử theo vị trí (`[0]`, `First`); một cờ mang hai nghĩa mà dạng cũ luôn đi đôi — tách cờ, không thêm ngoại lệ
+  theo tên dạng. Ô nhập nào cũng chỉ ra được nơi đọc; bước mọi dạng cũ đều có mà dạng mới thiếu thì hỏi cố ý hay sót, cố ý
+  thì khai thành dữ liệu cạnh khai báo của dạng.
 - Số đọc từ hai file YAML chỉ so được khi quy về một kiểu, hoặc đọc qua API engine.
 - Code có nhánh `#if` thì nhánh đang chạy đọc trên assembly đã compile, không suy từ source: define toàn cục và define theo
   phiên bản package chồng nhau chọn nhánh khác điều source gợi ý.

@@ -58,7 +58,7 @@ Với **mỗi phát hiện đổi quyết định đang bàn**: **thấy gì** (
 
 ## Triển khai
 
-Thay đổi không truy về dòng kịch bản nào là phạm vi mới — dừng hỏi. **Số config là nháp** tới khi developer chốt: đổi đơn vị, trục, công thức thì giữ hành vi thuật toán, không tự ánh xạ số cũ (tra cứu › Config nháp). Commit đúng phần việc theo pathspec; xong việc đề xuất gộp commit dự án và submodule (tra cứu › Git).
+Thay đổi không truy về dòng kịch bản nào là phạm vi mới — dừng hỏi. **Đổi thứ nhiều nơi cùng đọc** (thêm dạng, thêm ô, đổi nghĩa một bản ghi) thì liệt kê đủ nơi đọc trước khi sửa nơi đầu, sửa hết trong một việc (tra cứu › Đối chiếu). **Số config là nháp** tới khi developer chốt: đổi đơn vị, trục, công thức thì giữ hành vi thuật toán, không tự ánh xạ số cũ (tra cứu › Config nháp). Commit đúng phần việc theo pathspec; xong việc đề xuất gộp commit dự án và submodule (tra cứu › Git).
 
 ## Nghiệm thu
 
@@ -108,7 +108,7 @@ vào Horcrux, lưu tool, script tái dùng được vào Horcrux. Đồng ý th�
 |---|---|
 | commit, working tree có sửa dở, submodule, file đổi giữa phiên, developer thao tác git song song | Git |
 | file nhiễu, worktree | File nhiễu, worktree |
-| phỏng vấn, đọc code, asset, cấu hình để đối chiếu | Đối chiếu |
+| phỏng vấn, đọc code, asset, cấu hình để đối chiếu; thêm dạng, thêm ô, đổi nghĩa bản ghi nhiều nơi đọc | Đối chiếu |
 | viết đề xuất, mở đầu tài liệu, Plan; đề xuất công cụ | Thiết kế |
 | đổi đơn vị, trục, công thức của số trong asset, bảng cấu hình, remote config | Config nháp |
 | soát diff, chọn ca khó, viết test, đối chứng | Nghiệm thu |
