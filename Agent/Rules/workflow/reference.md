@@ -84,6 +84,7 @@ số là đại lượng gốc**, không phải đại lượng đã bị núm k
 - **Đối chứng:** mỗi bước của thuật toán có ít nhất một case đỏ khi bỏ bước đó, chạy đối chứng một lần; case đỏ oan dạy người đọc bỏ qua màu đỏ. Lỗi chập chờn thì đối chứng với bản chưa sửa trên cùng máy, nhiều lượt, báo tỉ lệ hỏng. **Đợt sửa:** mỗi bản sửa có ca đỏ trên code chưa sửa, chứng minh từng hàm một (`docs/Editor/MutateCheck.md` › `revert`); trả cả đợt cùng lúc thì một lỗi chữ ký che các hàm không ca nào bắt. **Ca từ chối một input** đổi đúng một trường của fixture, giữ nguyên phần còn lại để fixture lớn thêm không làm đột biến sống sót, và so dòng nêu lý do từ chối: chỉ hỏi mã thoát hay "không chạy gì" thì một lỗi khác cũng cho xanh (đã đo). **Đầu vào chọn ở chỗ bản sai ra khác**, không theo số tròn dễ trùng kết quả (vd `23.4 / 1.8` thay vì `300 / 1.2`). **Đột biến sống sót** là phép kiểm thiếu: trước khi dựng ca hỏi *bỏ bước này, input sai nào lọt?* Không input nào lọt là bước thừa — bỏ cả bước lẫn ca của nó.
 - **Tất định:** phép kiểm không dựa vào giờ thật, frame thật, random không seed, state sót từ lượt trước, thứ tự chạy.
 - **Số đo:** mắt developer trái số đo thì nghi chỗ đo trước.
+- **Đổi cách tính của một phép đo:** chạy lại xanh chỉ nói bước còn chạy, không nói số giữ nguyên. Lưu kết quả của code cũ trước khi sửa, sau sửa so từng giá trị; nối hai lượt theo nội dung của hàng, không theo số thứ tự sinh lúc chạy, và đếm khoá trùng trước khi nối (đo 2026-12: 40 bộ chạy lại đều xanh mà 21 kết luận đã chốt mang số khác; không có lượt cũ để so thì chỉ nêu được 38/125 số đổi; khoá trùng sinh 82 báo đổi giả).
 
 ## Heuristic, vét cạn
 
@@ -99,6 +100,10 @@ số là đại lượng gốc**, không phải đại lượng đã bị núm k
   commit cũ hay trong transcript (`Agent/Tools~/context_audit.py grep`); phép dựng đúng khi không trả lỗi nào về thì ra
   trùng khít bản đã nộp. Bước có gọi model thì lưu từng câu trả lời theo dấu của đầu vào: đổi phạm vi hay cách tính thì
   chấm lại trên câu đã lưu, không gọi lại.
+- **Phép đo trên ảnh chưa ai có đáp án thì dựng đáp án:** dán vật thật đã biết mặt nạ lên nền thật, số đo của riêng vật
+  ấy là đáp án; đổi cỡ, kiểu, vị trí qua cả hai phía ngưỡng dùng. Kiểm lần hai không dựa vào đáp án dựng: cặp ảnh thật
+  chụp cùng một vật trên hai nền khác nhau, hai số phải khớp (đo 2026-12: 900 ca dán, sai số 0,039 còn 0,013; 67 cặp
+  thật, lệch 0,058 còn 0,015).
 - **Phạm vi của một bước soát tính theo thứ vừa đổi, không theo thứ sắp đưa ra:** lỗi xếp nhầm có thể giữ chính mục của
   nó dưới ngưỡng, mục ấy không ra khỏi bước nên người soát không bao giờ đọc (đo 2026-12 trên sáu lỗi thật: chỉ đọc mục
   sắp đưa ra bắt 3, đọc mọi chỗ vừa xếp bắt 5, số chỗ phải đọc gấp đôi). Thứ bị bỏ sót hẳn, không nằm trong danh sách
