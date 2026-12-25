@@ -700,8 +700,53 @@ def project_repos(project):
     return [r for r in repos if (r / ".git").exists()]
 
 
+# Lệnh không ghi được file nào, dù với cờ gì. Lệnh vừa đọc vừa ghi (`sed`, `find`, `sort`, `git`) xét cờ ở `writes_nothing`.
+NO_WRITE = {"cd", "pwd", "ls", "cat", "head", "tail", "grep", "egrep", "fgrep", "wc", "echo", "printf", "true", "cut", "tr", "diff",
+            "stat", "which", "date", "basename", "dirname", "sleep", "du", "nproc", "findstr", "select-string", "get-content",
+            "get-childitem"}
+GIT_NO_WRITE = {"status", "log", "diff", "show", "rev-parse", "ls-files", "ls-tree", "blame", "grep", "cat-file", "describe",
+                "merge-base", "shortlog", "rev-list"}
+HARMLESS_REDIRECT = re.compile(r"\d?>&\d|&?\d?>>?\s*(?:/dev/null|\$null)\b")
+SED_PRINT = re.compile(r"[\d,$;p\s]+")
+
+
+def writes_nothing(command):
+    """Chắc chắn mọi câu của lệnh shell chỉ đọc. Lệnh lạ, trình thông dịch, heredoc, thay thế lệnh, chuyển hướng ra file
+    đều là không chắc: trả False."""
+    if re.search(r"<<|`|\$\(|[<>]\(", command):
+        return False
+    clean = HARMLESS_REDIRECT.sub(" ", command)
+    if ">" in QUOTED.sub('""', clean):
+        return False
+    for words in segments(clean):
+        while words and re.match(r"\w+=", words[0]):
+            words = words[1:]
+        if not words:
+            continue
+        name, args = words[0].lower().removesuffix(".exe"), words[1:]
+        if name == "git":
+            while args[:1] == ["-C"]:
+                args = args[2:]
+            if not args or args[0] not in GIT_NO_WRITE or any(a.startswith("--output") for a in args):
+                return False
+        elif name == "sed":
+            if args[:1] != ["-n"] or len(args) < 2 or not SED_PRINT.fullmatch(args[1]) or any(a[:1] == "-" for a in args[2:]):
+                return False
+        elif name == "find":
+            if any(re.match(r"-(?:exec|ok|delete|fprint|fls)", a) for a in args):
+                return False
+        elif name == "sort":
+            if any(re.match(r"-\w*o|--o", a) for a in args):
+                return False
+        elif name not in NO_WRITE:
+            return False
+    return True
+
+
 def post_eol(data):
     ev = _ensure_ev(data)
+    if ev["tool_kind"] == "shell" and writes_nothing(ev["shell_command"]):
+        return False  # không file nào đổi: khỏi chạy git trên từng repo
     if ev["tool_kind"] in ("edit", "write"):
         path = pathlib.Path(ev["file_path"])
         top = git(path.parent, "rev-parse", "--show-toplevel") if path.parent.is_dir() else None
@@ -1365,7 +1410,7 @@ def selftest():
         if not any("TÊN DỰ ÁN TRONG HORCRUX" in e for e in agent_errors(top, [leak_doc], check)):
             bad.append("commit file ngoài Agent/ chứa tên dự án không bị chặn")
         leak_doc.unlink()
-        bad += selftest_hand_replace() + selftest_check_pipe(project) + selftest_editor_setting(project) + selftest_stop(project)
+        bad += selftest_hand_replace() + selftest_writes_nothing(project) + selftest_check_pipe(project) + selftest_editor_setting(project) + selftest_stop(project)
         bad += selftest_git_dir(top)
         bad += selftest_antigravity_pre_shell(project) + selftest_antigravity_dev_only(top, project)
         bad += selftest_antigravity_post_queue(project) + selftest_antigravity_compact(project) + selftest_antigravity_stop(project)
@@ -1839,6 +1884,31 @@ def selftest_hand_replace():
                 if bool(hand_replace(cmd, tmp)) != want:
                     bad.append(f"hand-replace {'sót' if want else 'bắt nhầm'} script tạm: {cmd[:60]!r}")
     return bad
+
+
+def selftest_writes_nothing(project):
+    """`post_eol` bỏ qua đúng lệnh chỉ đọc: bỏ nhầm một lệnh ghi là mất cảnh báo đổi kiểu xuống dòng của lệnh ấy."""
+    cases = [  # (lệnh, chắc chắn không ghi)
+        ('cd /d/x && grep -rn "a > b" src | head -5; git -C sub status --short', True),
+        ("S=/c/x; sed -n '1,40p' $S/a.md; git log --oneline -3 2>/dev/null", True),
+        ("find . -name '*.md' | sort | uniq -c", False),  # `uniq` nhận file ra ở đối số thứ hai
+        ("find . -name '*.md' | sort -u | wc -l 2>&1", True),
+        ("ls > files.txt", False), ("cat a >> b", False), ("grep x a &> log", False), ("cat a | tee b", False),
+        ("sed -i 's/a/b/' f", False), ("sed -n 's/a/b/w out' f", False), ("sed -n 1p f -i", False),
+        ("find . -name '*.tmp' -delete", False), ("find . -exec dos2unix {} +", False), ("sort -o f f", False),
+        ("git checkout -- f", False), ("git diff --output=f", False), ("git -c core.pager=cat commit -m x", False),
+        ("python build.py", False), ("./run.sh", False), ("echo $(make)", False), ("cat <<'E' > f\nx\nE", False),
+        ("for f in *; do unix2dos $f; done", False), ("grep x a && npm run fmt", False),
+    ]
+    bad = [f"chỉ đọc {'sót' if want else 'nhầm lệnh ghi'}: {cmd[:60]!r}" for cmd, want in cases if writes_nothing(cmd) != want]
+    asked, real = [], project_repos
+    globals()["project_repos"] = lambda where: asked.append(where) or []
+    try:
+        for cmd in ("git status", "python build.py"):
+            post_eol({"hook_event_name": "PostToolUse", "tool_name": "Bash", "cwd": str(project), "tool_input": {"command": cmd}})
+    finally:
+        globals()["project_repos"] = real
+    return bad + ([] if len(asked) == 1 else [f"post_eol hỏi git {len(asked)} lần cho một lệnh đọc và một lệnh ghi"])
 
 
 def selftest_git_dir(top):
