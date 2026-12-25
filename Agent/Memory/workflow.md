@@ -50,6 +50,16 @@
 **Thấy:** `need.txt` của agent chính mất nội dung; transcript subagent có `: > need.txt`. **Vì:** subagent dùng chung scratchpad.
 **Làm:** brief giao mỗi subagent một thư mục con riêng.
 
+### Bước gọi model bị phép kiểm phía sau trả về nhiều lượt liền, lượt nào cũng sai y như nhau
+`2026-12` · vấp 1 · đã đo · đúng với quy trình có script chấm đầu ra của một bước gọi model
+**Thấy:** bốn lượt làm lại cho cùng một bản sai, mỗi lượt tốn trọn một lần gọi. Hai luật chỉ nằm trong phép kiểm, đầu vào của bước không nêu; lượt làm lại cũng không nhận lý do đỏ. Nêu hai luật ở đầu vào rồi chạy lại hai lần: cả hai giữ đủ ngay lượt đầu. **Vì:** model chỉ biết thứ đầu vào nói.
+**Làm:** luật nào phép kiểm sau canh thì đầu vào của bước nêu, lấy từ cùng một nguồn; lượt làm lại mang nguyên văn dòng đỏ. Hai lượt đỏ cùng một lý do thì dừng, soát đầu vào trước khi gọi thêm.
+
+### Selftest xanh trên bản chụp ở thư mục tạm, chạy ngay trong repo thì chết
+`2026-12` · vấp 1 · đã đo · đúng với Windows, repo và thư mục tạm ở hai ổ đĩa, cổng commit chạy ca trên bản chép
+**Thấy:** ca mới đưa đường dẫn tuyệt đối của thư mục tạm vào code gọi `os.path.relpath` với gốc repo; cổng commit xanh, ca đột biến đỏ đủ, commit xong chạy tại repo thì `ValueError`. **Vì:** bản chép và thư mục tạm chung một ổ nên lỗi khác ổ không thể hiện ra.
+**Làm:** hàm nhận gốc làm tham số, ca dùng gốc giả và đường dẫn tương đối. Ca có đường dẫn thì chạy thêm một lượt ngay trong repo trước khi commit.
+
 ### Ca đột biến không lọt ca nào mà danh sách phụ thuộc vẫn thiếu
 `2026-12` · vấp 1 · đã đo · đúng với danh sách "thứ này phụ thuộc gì" dùng để bỏ bớt việc: chọn test liên quan, cache, build từng phần
 **Thấy:** bộ chọn test theo vết đọc file để lọt 0 trên 1.059 ca đột biến, nhưng bốn test vẫn đọc file mà vết không ghi; sửa những file đó thì test liên quan không chạy. **Vì:** ca đột biến chỉ sửa file đã biết là được đọc, nên không hỏi tới phần danh sách thiếu.

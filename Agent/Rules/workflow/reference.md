@@ -148,6 +148,10 @@ số là đại lượng gốc**, không phải đại lượng đã bị núm k
 - **Lệnh đo mới chạy thử cả ở chỗ nó không được viết cho:** quét lưới vùng × tham số trên vài bản ghi thật khác nhau, chỉ
   tìm thứ không cần đáp án — ném lỗi, cảnh báo chia cho 0 hay trung bình rỗng, kết quả "có" ở chỗ không có (đo 2026-12:
   selftest xanh, một lượt quét ba bản quay ra hai lỗi như vậy).
+- **Thu hẹp một phép kiểm để một ca thật hết đỏ oan:** làm hỏng chính ca ấy theo từng kiểu phép kiểm phải bắt (với tông màu:
+  tối đi, mất màu, quá bão hoà) rồi chạy lại, phải đỏ hết; ca thật từng đỏ đúng cũng vẫn đỏ. Vùng đo đổi thì mẫu đem so đổi
+  theo cho cùng loại (đo 2026-12: đo riêng khung popup mà vẫn so với ảnh cả màn thì đỏ oan tiếp; so với ảnh cắt khung thì ca
+  thật xanh, ba bản làm hỏng đều đỏ).
 - **Chỗ nhiều vật chồng nhau trên ảnh** thì định vị vật bằng toạ độ runtime của nó ở frame đó rồi mới lấy mẫu.
 - **Điều kiện đo** (chế độ render, đơn vị, quality): số trong tài liệu mang theo đơn vị và điều kiện nó được đo; công cụ
   kiểm đổi điều kiện (chụp ở chế độ render khác) không chứng minh gì cho điều kiện kia.
