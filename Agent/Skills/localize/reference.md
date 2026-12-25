@@ -2,7 +2,7 @@
 
 ## Trình tự cho một game
 
-**Sổ tay** — thứ tự đã chạy trọn trên một game, tám ngôn ngữ. Bước nào game đã có thì bỏ; cột phải là giá của việc làm sai thứ tự.
+**Sổ tay** — thứ tự đã chạy trọn. Bước nào game đã có thì bỏ; cột phải là giá của việc làm sai thứ tự.
 
 | # | Làm | Vì sao ở chỗ này |
 |---|---|---|
@@ -19,8 +19,7 @@ Font còn tạm thì ghi ngay ngôn ngữ nào dùng nó: thay font là làm l�
 
 ## Quy ước từng ngôn ngữ
 
-**Sổ tay** — bộ quy ước cho game phổ thông, giọng thân mật. Game khác giọng thì đổi cột xưng hô, giữ các cột còn lại. Cả tám dòng
-đã qua kiểm mù trên một game.
+**Sổ tay** — bộ quy ước cho game phổ thông, giọng thân mật, đã qua kiểm mù. Game khác giọng thì đổi cột xưng hô, giữ các cột còn lại.
 
 | | Tên vật | Xưng hô, nút | Dấu câu | Câu chèn tên |
 |---|---|---|---|---|
@@ -40,14 +39,23 @@ Số nhiều chỉ khi ngôn ngữ đó gọi nhóm vật bằng số nhiều (`
 
 ## Rút ngắn cho vừa khung
 
-**Sổ tay** — nhãn tự co thì **từ dài nhất** quyết định cỡ, không phải tổng độ dài. Thử theo thứ tự:
+**Sổ tay** — nhãn tự co thì **từ dài nhất** quyết định cỡ, không phải tổng độ dài. Mặc định là để từ liền trên một dòng và cho chữ co,
+tới sàn đọc được. Chữ đã nhỏ đi thấy rõ mà chưa tới sàn thì chỉ ngắt khi hai nửa đều là từ quen, ghép lại vẫn ra đúng vật (`Regen-⏎schirm`,
+`Video-⏎juegos`); nửa nào thành thứ khác (`Porte-⏎feuille` ra *mang* và *lá*) hay không thành từ (`Inter-⏎ruptor`) thì vẫn để liền.
+
+Dưới sàn thì thử theo thứ tự:
 
 1. Từ thông dụng ngắn hơn, khi không tên nào khác tranh nghĩa: `Schreibtischlampe` → `Lampe`.
 2. Bỏ phần hình đã nói: `Sportbälle` → `Bälle`.
-3. Gõ dấu gạch thật rồi xuống dòng trong ô, ở ranh từ ghép, không có thì ranh âm tiết: `Klima-⏎anlage`. Mỗi mảnh từ 3 chữ cái. Tên được chèn vào giữa câu thì không ngắt: dấu gạch hiện nguyên.
+3. Ngắt ở ranh từ ghép: `Klima-⏎anlage`.
+4. Ngắt ở âm tiết mà dòng đầu đã đủ đoán ra cả từ và không mảnh nào đọc thành từ khác; ghi ngoại lệ.
 
-Không gõ dấu gạch ở tiếng Nhật, Hàn: tiếng Nhật tự xuống dòng ở gần như mọi ký tự, trừ trước `ー`, kana nhỏ và dấu câu; tiếng Hàn không ngắt trong từ. Dòng
-đẹp hay vừa khung thì tự xuống dòng ở ranh từ. Từ vốn có gạch nối cũng bị ngắt ở gạch đó.
+Ngắt là gõ dấu gạch thật rồi xuống dòng trong ô. Từ vốn viết có gạch thì không gõ xuống dòng, nhãn tự ngắt ở gạch đó khi cần: nhờ vậy `-⏎` trong
+bảng chỉ còn một nghĩa là *mình đã chẻ từ này*, máy soát được chỗ chẻ thừa. Tên được chèn vào giữa câu thì không ngắt: dấu gạch hiện nguyên.
+
+Không gõ dấu gạch ở tiếng Nhật, Hàn. Tiếng Hàn không ngắt trong từ. Tiếng Nhật không có dấu cách nên hết chỗ là nhãn **tự bẻ ở gần như mọi ký tự,
+không báo gì** (trừ trước `ー`, kana nhỏ, dấu câu): `ラジ⏎オ`. Nối các ký tự của từ bằng U+2060 thì chữ co lại thay vì bẻ; tên hai từ thì tự xuống
+dòng ở ranh từ rồi nối riêng từng dòng. Lần đầu dùng thì chụp một ảnh, xem U+2060 không vẽ ra gì.
 
 Giữ hai từ trên một dòng: nối bằng U+00A0. Tiếng Pháp dùng U+202F trước dấu câu: dấu cách thường thì `!` rơi một mình xuống dòng sau.
 
@@ -69,6 +77,5 @@ Người soát màn nhận ảnh từng màn cạnh bản gốc, trả bảng *m
 
 Ghi xong và kiểm file tài liệu phát là có rồi mới mở agent, không cùng một lượt lệnh: lệnh chuẩn bị hỏng thì agent chạy trên thư mục trống.
 
-**Số lượt:** tính sẵn hai lượt kiểm mù, lượt ba chỉ cho câu vừa sửa. Đo trên năm ngôn ngữ, khoảng 200 tên và 90 câu mỗi ngôn ngữ: lượt đầu không tên
-nào ghép sai nhưng 16–21 câu có ghi chú; lượt hai với người mới còn 0–4. Ba ngôn ngữ sau, mỗi lần nghĩ ra câu hay hơn lại sửa một hai câu: thành
-khoảng mười lượt nhỏ, lượt nào cũng cần người mới. Gom mọi chỗ muốn sửa, đo cỡ xong cả gói, rồi mới kiểm một lượt.
+**Số lượt:** tính sẵn hai lượt kiểm mù, lượt ba chỉ cho câu vừa sửa. Gom mọi chỗ muốn sửa, đo cỡ xong cả gói, rồi mới kiểm một lượt: sửa
+lẻ từng câu thì mỗi câu lại tốn một lượt với người mới.

@@ -8,12 +8,12 @@
 ### Cần chạy test mà Editor không mở project
 `2026-10` · vấp 1 · đã đo · đúng với Editor không mở project đó
 **Thấy:** cần kết quả test PlayMode hay EditMode nhưng không có Editor nào mở project, CLI và MCP không có gì để nối. **Vì:** test runner chạy trong Editor; Editor đang mở thì khoá project (`Temp/UnityLockfile`), nên chạy batchmode song song sẽ hỏng.
-**Làm:** kiểm không có `Unity.exe` nào mở project, rồi chạy nền `Unity.exe -batchmode -projectPath <p> -runTests -testPlatform <PlayMode|EditMode> -testFilter <lớp test> -testResults <xml> -logFile <log>` (vài phút vì compile và ILPP); đọc `test-run` total/passed/failed, `test-case` `result`, `failure/message` trong XML. Editor đang mở thì PlayMode do developer chạy (`compile-check` › Luật).
+**Làm:** kiểm không có `Unity.exe` nào mở project, rồi chạy nền `Unity.exe -batchmode -projectPath <p> -runTests -testPlatform <PlayMode|EditMode> -testFilter <lớp test> -testResults <xml> -logFile <log>` (vài phút vì compile và ILPP); đọc `test-run` total/passed/failed, `test-case` `result`, `failure/message` trong XML. Editor đang mở thì PlayMode do developer chạy (`compile-check` › Tư tưởng).
 
 ### Assembly test vừa thêm reference vẫn báo thiếu type khi build bằng dotnet
 `2026-10` · vấp 1 · đã đo · đúng với Editor đóng, csproj chưa sinh lại
 **Thấy:** asmdef test thêm reference (UniTask) mà `dotnet build` csproj cùng tên vẫn báo thiếu type. **Vì:** csproj ở gốc do Editor sinh và không vào git; asmdef đổi mà Editor chưa chạy thì csproj vẫn là bản cũ.
-**Làm:** Editor mở thì để `verify.sh` Refresh (`compile-check` › Luật); Editor đóng thì tạm thêm `<Reference Include="UniTask"><HintPath>Library/ScriptAssemblies/UniTask.dll</HintPath></Reference>` vào csproj local, lần Editor sinh lại sẽ thay.
+**Làm:** Editor mở thì để `verify.sh` Refresh (`compile-check` › Tư tưởng); Editor đóng thì tạm thêm `<Reference Include="UniTask"><HintPath>Library/ScriptAssemblies/UniTask.dll</HintPath></Reference>` vào csproj local, lần Editor sinh lại sẽ thay.
 
 ### Grep tên báo không còn caller mà xoá đi lại vỡ, hoặc ngược lại
 `2026-10` · vấp 1 · đã đo
@@ -33,13 +33,18 @@
 ### Test chạy ngay sau một lần recompile lỗi vẫn xanh hoặc đỏ như code cũ
 `2026-12` · vấp 1 · đã đo · đúng với gọi `script recompile` rồi `test run` bằng tay, không qua `verify.sh`
 **Thấy:** recompile báo lỗi biên dịch ở assembly test, `test run` kế tiếp vẫn chạy và trả kết quả: thiếu test vừa thêm, đỏ ở luật vừa sửa. **Vì:** biên dịch hỏng thì Editor giữ assembly cũ đang nạp, Test Runner chạy trên đó, không báo gì.
-**Làm:** chỉ chạy test khi recompile trả `failed: false`, rồi so số test với lượt trước. Lượt đối chứng (cố ý làm hỏng code) càng phải soát: đỏ vì không biên dịch hay xanh vì assembly cũ đều không chứng minh gì.
+**Làm:** chỉ chạy test khi recompile trả `failed: false`, rồi so số test với lượt trước. Lệnh trả hết giờ thì chưa biết gì: Editor còn biên dịch, đợi `EditorApplication.isCompiling` tắt và DLL trong `Library/ScriptAssemblies` mới hơn lần sửa cuối. Lượt đối chứng (cố ý làm hỏng code) càng phải soát: đỏ vì không biên dịch hay xanh vì assembly cũ đều không chứng minh gì.
 
 ### Cài package công cụ cho agent xong, Editor báo đang chờ nạp mãi, lệnh nào cũng không tới
 `2026-12` · vấp 1 · đã đo · đúng với `unity pipeline install` lấy bản mới nhất; gặp ở `com.unity.pipeline` 1.2.0 trên 6000.3.10f1
 **Thấy:** `unity status` đứng ở `STATUS_PIPELINE_LOAD_PENDING`, trông như Editor không focus; `Library/ScriptAssemblies` thiếu `Unity.Pipeline.Editor.dll`. **Vì:** bản mới nhất gọi API mà bản Editor này chưa mở, package không compile nên cả dự án đỏ. **Làm:** đọc lỗi compile trong `Library/Bee/tundra.log.json` trước khi đụng cửa sổ Editor (`Editor.log` dùng chung với Editor khác đang mở, dễ đọc nhầm); hạ về bản đã chạy trên Editor gần nhất (1.0.1), ghim đúng số đó.
 
-### Script đọc output hay file do chương trình khác ghi, bản mới đổi câu chữ hay thêm loại dòng thì đọc sai mà không lỗi
-`2026-12` · vấp 1 · đã đo · đúng với script nhận tình huống bằng câu chữ của CLI, hoặc đọc file do chương trình khác ghi
-**Thấy:** nhánh xử lý có trong tài liệu (chạy lại khi quá hạn) không bao giờ vào, hoặc bộ đọc đếm một lỗi thành nhiều, xếp dòng vào sai loại. **Vì:** nhánh so câu chữ, bản mới viết câu khác (`timed out` thành `did not complete within`), kết quả thôi bọc trong `"success": true`; file có thêm loại dòng mới mà bộ đọc nhận mọi dòng. `cli_check.py` chỉ canh tên lệnh, tên cờ, không canh hình dạng kết quả.
-**Làm:** xét thành hay hỏng bằng mã thoát, mã lỗi, trường có cấu trúc; buộc so câu chữ thì giữ nguyên văn câu thật làm ca kiểm; đọc file nhiều loại dòng thì chỉ nhận loại đã biết. Lệnh không tồn tại thì dừng ngay, không thử lại.
+### Lượt test báo pass hết nhưng số test ít hơn hẳn lượt trước, hoặc gửi lại sau khi hết giờ thì chậm gấp mấy lần
+`2026-12` · vấp 1 · đã đo · đúng với gọi `test run`, `test cancel` của `com.unity.pipeline` bằng tay hay qua MCP, không qua `verify.sh`
+**Thấy:** `test run` hết hạn, gửi lại thì trả `success`, 92 kết quả đều pass, trong khi `summary.total` ghi 430. **Vì:** hết hạn và `test cancel` chỉ bỏ nơi nhận kết quả, lượt trong Editor vẫn chạy; lượt gửi sau chen vào và nhận phần đuôi của lượt trước. Editor chạy lệnh CLI lần lượt sau một khoá nên trong lúc `test run` đứng chờ, lệnh hỏi tiến độ và lệnh huỷ cũng không tới nơi.
+**Làm:** chạy test qua `verify.sh` hay `run_editmode.py`: gửi kiểu không chờ, canh số test đã xong, huỷ bằng `TestRunnerApi.CancelTestRun`. Buộc gọi tay thì chờ Editor hết lượt cũ rồi mới gửi, và so số kết quả với `summary.total` trước khi tin chữ pass.
+
+### Phép canh mới xanh trong selftest, chạy với chương trình thật thì chưa lần nào có tác dụng
+`2026-12` · vấp 1 · đã đo · đúng với selftest dùng bản giả của một chương trình ngoài (Editor, CLI, server)
+**Thấy:** phép canh lượt test treo qua mọi ca và mọi đột biến với Editor giả; trên Editor thật mọi câu hỏi tiến độ đều hết hạn, phép canh không bao giờ biết gì. **Vì:** bản giả trả lời ngay cả lúc đang bận, theo điều người viết tưởng; đột biến chỉ chứng minh code khớp bản giả.
+**Làm:** trước khi viết bản giả, hỏi chương trình thật đúng câu đó ở đúng lúc sẽ hỏi (đang bận, đang nạp lại, đang có hộp thoại), rồi dựng bản giả theo câu trả lời. Phép canh mới chỉ coi là xong khi đã thấy nó đọc được số thật một lần.

@@ -31,6 +31,7 @@ chỉ còn phần chưa commit.
 | `locate` so số lần hunk xuất hiện, không chỉ hỏi còn hay không | phiên khác thêm một hunk giống hệt thì không biết hunk nào của ai: từ chối, không chọn cả hai |
 | `locate` in số cho người gọi dán, `commit` không tự đọc file đã lưu | lệnh commit nêu đủ số hunk thì người và hook đọc được nó mang gì; bước soát trước commit nhận cùng `--hunks` |
 | Không dùng `git commit -- <path>` | commit theo pathspec lấy nguyên file trong working tree, kéo theo sửa dở của người khác trong cùng file |
+| Gặp `index.lock` thì chỉ chẩn đoán, không tự dời khoá | dời nhầm khoá đang sống làm hỏng index của lệnh kia; chủ khoá phải khởi động trước lần ghi khoá, nên không git nào cũ hơn khoá là mồ côi |
 | Index thật chỉ đổi ở path mà index trùng `HEAD` cũ | path đã stage riêng là ý định của người khác; ghi đè làm mất phần họ đã chọn |
 
 ## Dùng
@@ -46,6 +47,7 @@ python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" comm
 python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" commit -m @msg.txt --whole Tools~/x.py --drop "docs/backlog.md:| 2 |"
 python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" changed --exclude Horcrux --exclude docs/shared.md > mine.txt
 python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" commit -m @msg.txt --whole @mine.txt
+python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" lock
 python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" selftest
 ```
 
@@ -63,14 +65,20 @@ python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" self
 | `--ids <path>:<id,id,...>` | file JSONL nhiều session cùng ghi thêm dòng, mỗi dòng một object có `"id"`: lấy file của `HEAD`, thay dòng có id đã kê bằng dòng ở working tree, chèn id mới sau id gần nhất phía trên mà `HEAD` có, dòng khác giữ như `HEAD`; id phải có đúng một dòng ở working tree, file phải có ở `HEAD`, mỗi file một `--ids` |
 | `--block <path>:<đầu tiêu đề>` | file Markdown nhiều session cùng thêm khối `### ` (memory): như `--ids`, khoá là chữ sau `### `. Đầu tiêu đề phải khớp đúng một khối ở working tree; khối có ở `HEAD` thì thay, khối mới chèn sau khối gần nhất phía trên mà `HEAD` có (không có thì sau phần mở đầu). Khối kéo tới tiêu đề cấp 1–3 kế tiếp ngoài khối code. Lặp `--block` cho nhiều khối của một file; xoá khối thì dùng `--patch` |
 | `--drop <path>:<đầu dòng>` | commit riêng việc xoá một dòng (hàng `docs/backlog.md` xong việc) khi phiên khác cũng đang sửa file đó: lấy file của `HEAD`, bỏ đúng một dòng bắt đầu bằng chuỗi đã cho (so nguyên văn, kể cả khoảng trắng đầu), dòng khác giữ như `HEAD`. Từ chối khi `HEAD` có 0 hay nhiều dòng khớp, khi dòng đó còn ở working tree (chưa xoá, hay gõ nhầm đầu dòng), khi hai đầu dòng trúng cùng một dòng, khi file đã ở `--hunks`, `--patch`, `--ids`, `--block`. Lặp `--drop` cho nhiều dòng của một file; giữ kiểu xuống dòng của `HEAD` |
+| `lock` | git báo *Unable to create index.lock: File exists*: nói khoá còn chủ (kèm pid, dòng lệnh) hay mồ côi, và lệnh dời nó. Mã 0 không có khoá, 1 còn khoá |
 
-`selftest` chạy ca kiểm của chính tool trong repo tạm. Kết quả `commit` in `git log --stat` của commit mới. Cảnh báo khi `HEAD` detached (đưa nhánh lên commit bằng `git branch -f <nhánh> HEAD`)
+`selftest` chạy ca kiểm của chính tool trong repo tạm; các ca bỏ từng bước và lệnh chạy chúng: mục Kiểm. Kết quả `commit`
+in `git log --stat` của commit mới. Cảnh báo khi `HEAD` detached (đưa nhánh lên commit bằng `git branch -f <nhánh> HEAD`)
 và khi một path có phần đã stage riêng (index giữ nguyên, `git status` thấy chênh với `HEAD` mới).
+
+`commit` tự chờ khoá thoáng qua của lệnh git nền 5 giây. Khoá có sẵn thì dừng với *chưa commit gì*; khoá xuất hiện ở bước cuối thì báo
+*commit … ĐÃ THÀNH* kèm lệnh `git reset -q -- <path>` để đưa nốt index theo commit.
 
 ## Bẫy
 
 | Bẫy | Hệ quả |
 |---|---|
+| Commit lại khi thấy *ĐÃ THÀNH* | nhánh có hai commit cho một việc; chỉ chạy lệnh `git reset` được in ra |
 | Chạy `list` rồi để working tree đổi trước `commit` | số hunk trôi, commit nhầm hunk; `list` và `commit` liền nhau. Có bước dài ở giữa (soát, chờ duyệt) thì `save` ngay sau khi chọn, `locate` ngay trước `commit` |
 | Chọn hunk của mình bằng cách loại hunk mang chữ của phiên khác | hunk của họ không mang chữ ấy lọt vào im lặng (đo 2026-12: hai hunk lọt, chỉ lộ khi đọc danh sách). Nhận từng hunk mình đã viết; đọc hết hunk có dấu `*` mà `save` in ra |
 | `changed` ghi file rồi commit không soát | phiên khác tạo file giữa hai lệnh thì file đó không vào danh sách (an toàn), nhưng file phiên khác đã có từ trước vào nếu quên `--exclude`; đọc danh sách trước `commit` |
@@ -83,8 +91,8 @@ và khi một path có phần đã stage riêng (index giữ nguyên, `git statu
 
 ## Kiểm
 
-`selftest` 53/53. Ca bỏ từng bước của `save`, `locate` và phép đọc `--hunks` dùng chung với `commit`:
-`Editor/PartialCommit/Tools~/partial_commit_cases.json`, đỏ 10/10 (2026-12-25):
+`selftest` 65/65. Ca bỏ từng bước của `save`, `locate`, phép đọc `--hunks` dùng chung với `commit`, và của phần soát, chờ,
+báo khoá: `Editor/PartialCommit/Tools~/partial_commit_cases.json`, đỏ 18/18 (2026-12-25); sửa phần nào trong đó thì chạy lại:
 
 ```bash
 python -X utf8 -I "<horcrux>/Editor/MutateCheck/Tools~/mutate_check.py" run --root "<horcrux>/Editor/PartialCommit/Tools~" --cases "<horcrux>/Editor/PartialCommit/Tools~/partial_commit_cases.json" --workers 5 --show "^FAIL" -- '{python}' -X utf8 -I '{root}/partial_commit.py' selftest

@@ -1,6 +1,6 @@
 ---
 name: merge-audit
-description: Dùng khi merge hai nhánh của project Unity — nhất là khi một nhánh có commit dời thư mục — hoặc khi nhận merge commit người khác đã đẩy lên, kể cả `git pull` sinh merge commit; hoặc khi dời commit sang nhánh khác. Merge theo bậc trong worktree riêng, kiểm trước và sau bằng công cụ dựng sẵn trong Horcrux, vì git không báo khi ghép nhầm file hay làm rơi dòng.
+description: Dùng khi merge hai nhánh của project Unity, khi nhận merge commit người khác đã đẩy lên (kể cả `git pull` sinh merge commit), hoặc khi dời commit sang nhánh khác.
 ---
 
 # merge-audit — merge nhánh Unity, chứng minh không mất gì
@@ -15,7 +15,7 @@ description: Dùng khi merge hai nhánh của project Unity — nhất là khi m
 
 Lệnh, cờ, cách đọc: `docs/Editor/MergeAudit.md`, `docs/Editor/PrefabYaml.md`.
 
-## Luật
+## Tư tưởng
 
 - **"Không conflict" không phải bằng chứng merge sạch.** Git dò rename theo độ giống; `.meta` cùng importer giống nhau ~90%,
   prefab dựng lại rớt ngưỡng — thay đổi đổ sang file khác không một dòng báo. Bằng chứng là `lines` và `assets` sau merge.

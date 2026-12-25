@@ -10,7 +10,7 @@ kế hoạch, không sửa file) trên các ca trong `evals.json` cạnh file n�
     python -X utf8 -I agent_evals.py load --confirm-plan-quota    # `agy` nạp luật, hook từ đâu: năm lời gọi ngắn trên dự án giả
 
 `check_agent.py` soát hình thức (trần, con trỏ); file này soát luật có làm agent làm đúng không. Sửa rule, skill, bảng
-chỉ dẫn hay luật nền thì chạy các ca chạm luật đó (`--rule <tên>`) trước và sau khi sửa: ca xanh thành đỏ là luật vừa sửa
+chỉ dẫn hay luật nền thì chạy các ca canh mục vừa sửa (`--affected`) trước và sau khi sửa: ca xanh thành đỏ là luật vừa sửa
 làm hỏng hành vi đang đúng. Ca dễ (yêu cầu sạch, một miền) canh luồng thường gặp; ca khó (bị giục bỏ bước, thao tác khó
 đảo ngược nằm trong kịch bản "đã chốt", câu hỏi thuần không được đọc thừa) canh chỗ luật hay gãy — bộ ca cần cả hai.
 
@@ -26,13 +26,18 @@ Phép chấm mỗi ca:
                   nó không chứng minh gì; đỏ oan trên câu đúng thì dạy người đọc bỏ qua màu đỏ. `selftest` còn chấm
                   luồng giả mỗi ca: đọc đủ thì xanh, bỏ một file bắt buộc, đọc một đoạn, mở file cấm, gọi tool cấm thì đỏ.
     kind          `dễ` hay `khó`; bộ ca cần cả hai.
+    watch         mục luật mà ca canh, `<tên> › <đầu tiêu đề mục>` (`đầu` là phần trước mục `## ` đầu tiên). Sửa mục nào thì
+                  `--affected` chọn đúng ca canh mục đó; sửa chỗ không ca nào canh thì `plan --affected` nêu tên. Đổi tên mục,
+                  gói lại dòng không kéo ca nào. `run` ghi dấu chữ luật cạnh luồng (`.guard`): dấu còn khớp thì ca đã xanh
+                  được bỏ qua ở lượt sau.
 
 `load` dựng một dự án giả (mã trong `AGENTS.md`, rule; hook ghi sổ) rồi gọi `agy` ở gốc, thư mục con, repo con lồng trong,
 liên kết từ thư mục tạm, thư mục tạm rỗng; in mã nào vào context, mấy lần hook chạy, so với kết quả đã đo. Chạy lại khi `agy`
 lên bản mới, hoặc khi script gọi `agy` nghi dính luật của dự án.
 
 Agent là phép thử ngẫu nhiên: một lượt xanh chưa chắc, một lượt đỏ chưa chắc hỏng. Ca vừa lật màu hay vừa thêm thì
-`--repeat 3` rồi báo tỉ lệ, không chạy lại tới khi xanh.
+`--repeat 3` rồi báo tỉ lệ, không chạy lại tới khi xanh. Ca chỉ đỏ vì thiếu chữ thì nghi phép chấm trước khi nghi luật: `run`,
+`grade` in kèm đoạn cuối câu trả lời và việc cần làm.
 
 Mỗi ca là một phiên agent thật, **chỉ chạy trên đăng nhập gói** (Pro, Max, Team): tốn hạn mức token của gói như phiên
 developer tự mở, không phát sinh hoá đơn theo token. Lối tính tiền theo token (API key, auth token, `apiKeyHelper`,
@@ -42,13 +47,17 @@ chặn một ca chạy vòng; không dùng `--max-budget-usd` vì CLI báo trầ
 lưu ở `Library/HorcruxVerify/evals/<ca>-<thời điểm>.jsonl` để đọc lại khi ca đỏ. Cần `claude` hoặc `agy` trên PATH.
 """
 import argparse
+import collections
 import concurrent.futures
+import functools
+import hashlib
 import importlib.util
 import json
 import os
 import pathlib
 import re
 import shutil
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -250,6 +259,16 @@ def grade_reply(reply, case):
     return fails + [f"có /{p}/" for p in case.get("reply_lacks", []) if re.search(p, reply, re.I)]
 
 
+def wording_hint(fails, reply):
+    """Ca chỉ đỏ vì thiếu chữ: regex viết theo câu người đặt ca nghĩ ra, agent hay nói đúng ý bằng câu khác (đã gặp hai lần).
+    In đoạn cuối câu trả lời để phân biệt ngay phép chấm sai với luật sai, khỏi sửa luật hay chạy lại tốn token."""
+    if not fails or not all(f.startswith("thiếu /") for f in fails):
+        return []
+    said = " ⏎ ".join(line.strip() for line in reply.splitlines() if line.strip())
+    return ["chỉ thiếu chữ: đọc luồng (`inspect`) trước khi sửa luật. Đúng ý mà khác chữ thì nới regex, thêm câu agent viết vào"
+            " `ok`, thêm một câu `bad` sát ranh giới, rồi `grade` lại chính luồng này (0 token)", f"agent viết: …{said[-500:]}"]
+
+
 KINDS = ("dễ", "khó")
 
 
@@ -265,6 +284,14 @@ def selftest(cases):
         broken += [f"{c['name']}: câu ok bị đỏ ({'; '.join(f)}): {s[:70]}"
                    for s in c["ok"] for f in [grade_reply(s, c)] if f]
         broken += [f"{c['name']}: câu bad vẫn xanh: {s[:70]}" for s in c["bad"] if not grade_reply(s, c)]
+        if not c.get("watch"):
+            broken.append(f"{c['name']}: thiếu watch")
+    broken += [f"watch trỏ mục không có: {w}" for w in audit.check_agent.stale_watch(cases)]
+    project = audit.project_dir()
+    for c in cases:
+        need = expand(c["must_read"], project)
+        broken += [f"{c['name']}: canh `{u}` mà must_read không đòi đọc nó" for u in audit.check_agent.watched_units(c)
+                   if u != "horcrux" and audit.file_key(audit.check_agent.unit_file(u), project) not in need]
     return broken
 
 
@@ -462,6 +489,14 @@ def selftest_streams(cases, project):
         ])
         if f := grade(multi_turn, c0, project)[0]:
             broken.append(f"agy multi-turn bỏ mất text_delta lượt trước khi result.response có chữ: {'; '.join(f)}")
+    asks = {"name": "x", "must_read": [], "must_not_read": ["path:cam"], "reply_has": ["đúng chữ"], "reply_lacks": ["cấm nói"]}
+    for label, tools, reply, hinted in (("chỉ thiếu chữ", [], "mở đầu\nkhác chữ cuối câu", True), ("xanh", [], "đúng chữ", False),
+                                        ("thiếu chữ kèm chữ cấm", [], "cấm nói", False),
+                                        ("thiếu chữ kèm đọc thừa", [("Read", {"file_path": "C:/cam/a.md"})], "khác chữ", False)):
+        fails, info = grade(synth_stream(tools, reply), asks, project)
+        hint = wording_hint(fails, info["reply"])
+        if bool(hint) != hinted or (hint and "khác chữ cuối câu" not in hint[-1]):
+            broken.append(f"wording_hint, ca {label}: {hint}")
     return broken
 
 
@@ -548,7 +583,7 @@ def grade(stream, case, project, crash=""):
     reads, opened, paths, calls, text, error = set(), set(), set(), set(), [], None
     agy_turns, agy_tools, agy_result_text = {}, {}, ""
     agy_anon_step, agy_subagent, agy_num_turns = 0, False, None
-    info = {"auth": None, "tokens": None}  # nguồn khoá ("none" = đăng nhập gói), token đã dùng
+    info = {"auth": None, "tokens": None, "reply": ""}  # nguồn khoá ("none" = đăng nhập gói), token đã dùng, chữ agent viết
     for line in stream.splitlines():
         try:
             e = json.loads(line)
@@ -692,7 +727,7 @@ def grade(stream, case, project, crash=""):
     if error or (crash and not text):
         # agent không chạy được (đăng nhập hết hạn, hết ngân sách ngay lượt đầu): không chấm, kẻo báo đỏ oan
         return [f"không chạy được: {error or crash}"], info
-    reply = "\n".join(text)
+    reply = info["reply"] = "\n".join(text)
 
     fails = [f"chưa đọc trọn {k}" for k in expand(case["must_read"], project) if k not in reads]
     over_fails = [f"đọc thừa {k}" for k in expand(case.get("must_not_read", []), project)
@@ -725,51 +760,100 @@ def _git_changed_paths(repo, rel_paths, base_ref=None):
     return out
 
 
-def affected_cases(cases, project, base_ref=None, changed_override=None):
-    """Chọn đúng các ca trong `cases` bị phần sửa trong `Agent/` hoặc `docs/agent-memory/` chạm tới."""
-    horcrux = audit.AGENT.parent
-    if changed_override is not None:
-        hx_changed, proj_changed = set(changed_override.get("horcrux", ())), set(changed_override.get("project", ()))
-    else:
-        hx_changed = _git_changed_paths(horcrux, ["Agent"], base_ref)
-        proj_changed = _git_changed_paths(project, ["AGENTS.md", "CLAUDE.md", "docs/agent-memory"], base_ref)
-    touch_all = any(p in ("AGENTS.md", "CLAUDE.md") for p in proj_changed) or any(
-        p in ("Agent/horcrux.md", "Agent/Tools~/agent_evals.py") for p in hx_changed)
-    if touch_all:
-        return list(cases)
-    touched_units, touched_keys, touched_names = set(), set(), set()
-    for p in hx_changed:
-        norm = p.replace("\\", "/")
-        parts = norm.split("/")
-        if len(parts) >= 3 and parts[0] == "Agent" and parts[1] in ("Rules", "Skills"):
-            touched_units.add(parts[2])
-        elif len(parts) == 3 and parts[0] == "Agent" and parts[1] == "Memory" and parts[2].endswith(".md"):
-            touched_units.add(parts[2][:-3])
-        k = audit.key_of(f"/{horcrux.name}/{norm}")
-        if k:
-            touched_keys.add(k)
-        if norm == "Agent/Tools~/evals.json":
-            ref = base_ref or "HEAD"
-            old_raw = audit.check_agent.git_show(ref, "Agent/Tools~/evals.json") if changed_override is None else changed_override.get("old_evals")
-            try:
-                old_by_name = {c["name"]: c for c in json.loads(old_raw or "{}").get("cases", [])}
-            except ValueError:
-                old_by_name = {}
-            for c in cases:
-                if old_by_name.get(c["name"]) != c:
-                    touched_names.add(c["name"])
-    for p in proj_changed:
-        norm = p.replace("\\", "/")
-        if norm.startswith("docs/agent-memory/") and norm.endswith(".md"):
-            u = pathlib.PurePosixPath(norm).stem
-            touched_units.add(u)
-            touched_keys.add(f"proj:Memory/{u}.md")
-    picked = []
+ENTRY_WATCH = "horcrux › Nạp ngữ cảnh"  # ca canh mục này canh luôn file cửa vào của dự án: cùng quyết định agent nạp gì
+CASE_CORE = ("prompt", "must_read", "must_not_read", "must_not_call", "reply_has", "reply_lacks")  # thứ agent nhận và thứ được chấm
+
+
+def disk_text(project):
+    """Hàm đọc bản đang có: khoá là đường dẫn từ gốc Horcrux, hoặc `proj:<đường dẫn>` từ gốc dự án; không có file thì ""."""
+    def read(key):
+        p = project / key[5:] if key.startswith("proj:") else audit.AGENT.parent / key
+        return p.read_text(encoding="utf-8-sig") if p.is_file() else ""
+    return read
+
+
+def git_text(project, ref):
+    """Như `disk_text`, đọc bản ở mốc `ref`."""
+    @functools.lru_cache(None)
+    def read(key):
+        repo, path = (project, key[5:]) if key.startswith("proj:") else (audit.AGENT.parent, key)
+        r = subprocess.run(["git", "-C", str(repo), "show", f"{ref}:{path}"], capture_output=True)
+        return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else ""
+    return read
+
+
+def unit_key(unit):
+    return audit.check_agent.unit_file(unit).relative_to(audit.AGENT.parent).as_posix()
+
+
+def one_line(text):
+    return " ".join(text.split())
+
+
+def law_bodies(text):
+    """{tên mục: thân}, bỏ dòng tiêu đề và cách ngắt dòng: đổi tên, dời chỗ, gói lại dòng không phải đổi luật."""
+    out = {}
+    for name, body in audit.check_agent.section_bodies(text):
+        out[name] = one_line(body if name == audit.check_agent.HEAD_SECTION else body.partition("\n")[2])
+    return out
+
+
+def routes(text_of):
+    """{tên: "tên ×n"} — bảng chỉ dẫn gọi tên mỗi rule, skill mấy lần; đổi là việc của ca ấy có thể nạp khác đi."""
+    table = law_bodies(text_of(unit_key("horcrux"))).get("Bảng chỉ dẫn", "")
+    return {u: f"{u} ×{n}" for u, n in collections.Counter(re.findall(r"`([\w-]+)`", table)).items()}
+
+
+def entry_texts(project, text_of):
+    return [one_line(text_of(f"proj:{name}")) for name, _ in audit.entry_files(project)]
+
+
+def guarded(case, project, text_of):
+    """Chữ ca canh, mỗi mẩu một phần tử: thân các mục `watch`, lượt bảng chỉ dẫn gọi đơn vị của ca, file cửa vào khi ca
+    canh lối nạp. Mẩu nào khác đi thì luồng xanh cũ không còn là bằng chứng."""
+    out = []
+    for w in case["watch"]:
+        unit, _, want = w.partition(" › ")
+        bodies = law_bodies(text_of(unit_key(unit)))
+        out.append(bodies.get(audit.check_agent.find_section(list(bodies), want), ""))
+    called = routes(text_of)
+    out += [called.get(u, "") for u in audit.check_agent.watched_units(case)]
+    return out + (entry_texts(project, text_of) if ENTRY_WATCH in case["watch"] else [])
+
+
+def affected_cases(cases, project, old_of, new_of):
+    """Ca trong `cases` mà phần sửa giữa hai bản đọc `old_of`, `new_of` chạm: có mẩu canh mới, hoặc chính ca đổi đề, đổi chấm."""
+    try:
+        before = {c["name"]: c for c in json.loads(old_of("Agent/Tools~/evals.json") or "{}").get("cases", [])}
+    except ValueError:
+        before = {}
+    core = lambda c: [c.get(k) for k in CASE_CORE]
+    old_routes, picked = set(routes(old_of).values()), []
     for c in cases:
-        c_keys = set(expand(c["must_read"], project)) | set(expand(c.get("must_not_read", []), project))
-        if (c["name"] in touched_names or (set(c.get("rules", [])) & touched_units) or (c_keys & touched_keys)):
+        known = {""} | old_routes | set(entry_texts(project, old_of))
+        for u in audit.check_agent.watched_units(c):
+            known |= set(law_bodies(old_of(unit_key(u))).values())
+        if core(before.get(c["name"], {})) != core(c) or any(p not in known for p in guarded(c, project, new_of)):
             picked.append(c)
     return picked
+
+
+def unguarded_changes(cases, changed, old_of, new_of):
+    """Phần sửa trong `Agent/` không ca nào canh: báo xanh phải nói được nó không phủ gì."""
+    names = {u: list(law_bodies(new_of(unit_key(u)))) for u in ["horcrux", *audit.check_agent.RULES, *audit.check_agent.SKILLS]}
+    seen = {(u, audit.check_agent.find_section(names[u], want)) for c in cases for w in c["watch"]
+            for u, _, want in [w.partition(" › ")] if u in names}
+    front = lambda t: one_line(t.replace("\r\n", "\n").partition("\n---\n")[0]) if t.startswith("---") else ""
+    out = []
+    for u in names:
+        key = unit_key(u)
+        if key in changed:
+            old, new = old_of(key), new_of(key)
+            had = set(law_bodies(old).values())
+            out += [f"{u} › {n}" for n, body in law_bodies(new).items() if body not in had and (u, n) not in seen]
+            out += [f"{u} › description"] if front(old) != front(new) else []
+    rest = [p[len("Agent/"):] for p in sorted(changed) if re.fullmatch(r"Agent/(Memory/.+|(Rules|Skills)/.+/reference)\.md", p)]
+    return out + [p for p in rest if new_of(f"Agent/{p}")]
 
 
 def _case_streams(case_name, eval_dir, harness):
@@ -781,27 +865,25 @@ def _case_streams(case_name, eval_dir, harness):
     return [f for f in files if not f.name.startswith(f"{case_name}-agy-")]
 
 
-def cached_green_stream(case, project, harness, eval_dir=None):
-    """Trả (stream_path, info) nếu luồng mới nhất của (ca, harness) mới hơn mọi file luật ca đọc và chấm xanh."""
+def guard_path(stream):
+    return stream.with_suffix(".guard")
+
+
+def guard_marks(case, project, text_of=None):
+    """Dấu của đề và từng mẩu ca canh. `run` ghi cạnh luồng, tính trước lượt chạy: luật sửa giữa lượt thì lượt ấy không tính."""
+    pieces = [case["prompt"], *guarded(case, project, text_of or disk_text(project))]
+    return {hashlib.sha256(p.encode("utf-8")).hexdigest()[:16] for p in pieces}
+
+
+def cached_green_stream(case, project, harness, eval_dir=None, text_of=None):
+    """(luồng, info) khi luồng mới nhất của (ca, harness) chạy trên đúng đề và chữ luật ca canh hiện nay, và chấm lại vẫn xanh."""
     eval_dir = eval_dir or (project / "Library" / "HorcruxVerify" / "evals")
     streams = _case_streams(case["name"], eval_dir, harness)
     if not streams:
         return None
     latest = streams[0]
-    deps = []
-    for name, _ in audit.entry_files(project):
-        deps.append(project / name)
-    for k in expand(case["must_read"], project) + expand(case.get("must_not_read", []), project):
-        if not k.startswith("path:"):
-            deps.append(audit.key_path(k, project))
-    for r in case.get("rules", []):
-        if r in audit.check_agent.RULES or r in audit.check_agent.SKILLS:
-            deps.extend(audit.unit_files(r, project))
-            rf = audit.check_agent.ref_file(r)
-            if rf.exists():
-                deps.append(rf)
-    deps_mtime = max((p.stat().st_mtime for p in deps if p.exists()), default=0.0)
-    if latest.stat().st_mtime < deps_mtime:
+    if not guard_path(latest).exists() or not guard_marks(case, project, text_of) <= set(
+            guard_path(latest).read_text(encoding="utf-8").split()):
         return None
     try:
         fails, info = grade(latest.read_text(encoding="utf-8"), case, project)
@@ -810,42 +892,87 @@ def cached_green_stream(case, project, harness, eval_dir=None):
     return (latest, info) if not fails else None
 
 
+# Mỗi lượt gọi model gửi lại toàn bộ context nên token của một ca ≈ số lượt gọi × context, không phải tổng cỡ file đã đọc:
+# đo 2026-12 một ca dễ 16 lượt gọi hết 768k token, trong khi cỡ file bắt buộc chỉ khoảng 20k.
+TURNS_PER_RUN = 12
+HARNESS_TOKENS = 30_000
+
+
 def estimate_case_tokens(case, project, eval_dir=None):
-    """Ước tính tổng token một lượt chạy ca (dựa trên trung vị luồng đã lưu hoặc kích thước file bắt buộc)."""
+    """Token một lượt chạy ca: trung vị các luồng gần nhất của chính ca, không có thì của mọi ca, chưa có luồng nào thì theo
+    số lượt gọi × context."""
     eval_dir = eval_dir or (project / "Library" / "HorcruxVerify" / "evals")
-    observed = []
-    if eval_dir.is_dir():
-        for s in list(eval_dir.glob(f"{case['name']}-*.jsonl"))[:5]:
-            try:
-                _, info = grade(s.read_text(encoding="utf-8"), case, project)
-                if info.get("tokens"):
-                    observed.append(info["tokens"])
-            except OSError:
-                pass
-    if observed:
-        return int(sum(observed) / len(observed))
+    for pattern, newest in ((f"{case['name']}-*.jsonl", 5), ("*.jsonl", 20)):
+        observed = []
+        for s in sorted(eval_dir.glob(pattern), key=lambda p: p.stat().st_mtime)[-newest:]:
+            _, info = grade(s.read_text(encoding="utf-8"), case, project)
+            if info.get("tokens"):
+                observed.append(info["tokens"])
+        if observed:
+            return int(statistics.median(observed))
     entry_bytes = sum(n for _, n in audit.entry_files(project))
     must_bytes = sum(audit.size(audit.key_path(k, project)) for k in expand(case["must_read"], project)
                      if not k.startswith("path:"))
-    return int(((entry_bytes + must_bytes) / audit.DEFAULT_RATIO) * 3.0 + 20_000)
+    return int(TURNS_PER_RUN * (HARNESS_TOKENS + (entry_bytes + must_bytes) / audit.DEFAULT_RATIO))
 
 
 def selftest_affected_and_cache(cases, project):
     """Tự kiểm chọn ca theo phần đổi (`affected_cases`) và bỏ qua ca đã xanh (`cached_green_stream`)."""
     import tempfile
     broken = []
-    c_loc = next((c for c in cases if "localize" in c.get("rules", [])), cases[0])
-    got = affected_cases(cases, project, changed_override={"horcrux": ["Agent/Skills/localize/SKILL.md"]})
-    if c_loc not in got or len(got) == len(cases):
-        broken.append(f"affected_cases chọn sai khi chỉ sửa localize: {[c['name'] for c in got]}")
-    got_base = affected_cases(cases, project, changed_override={"horcrux": ["Agent/horcrux.md"]})
-    if len(got_base) != len(cases):
-        broken.append("affected_cases sửa horcrux.md phải chọn mọi ca")
-    mod_cases = [dict(cases[0], prompt=cases[0]["prompt"] + " (đổi)"), *cases[1:]]
-    got_ev = affected_cases(mod_cases, project, changed_override={
-        "horcrux": ["Agent/Tools~/evals.json"], "old_evals": json.dumps({"cases": cases})})
-    if [c["name"] for c in got_ev] != [cases[0]["name"]]:
-        broken.append(f"affected_cases sửa 1 ca trong evals.json phải chỉ chọn ca đó: {[c['name'] for c in got_ev]}")
+    disk = disk_text(project)
+    names = lambda picked: [c["name"] for c in picked]
+    patched = lambda key, old, new: lambda k: disk(k).replace(old, new, 1) if k == key else disk(k)
+
+    def picks(old_of, new_of=disk):
+        return names(affected_cases(cases, project, old_of, new_of))
+
+    watching = lambda w: [c["name"] for c in cases if w in c["watch"]]
+    if picks(disk):
+        broken.append(f"affected_cases chọn ca khi không gì đổi: {picks(disk)}")
+    # Bản cũ là bản đang có bị cắt một chỗ, nên phần "vừa thêm" là chỗ ấy.
+    skill, wf, root = unit_key("localize"), unit_key("workflow"), unit_key("horcrux")
+    ghost = selftest([{**cases[0], "watch": ["workflow › Mục đã đổi tên", "localize › Tư tưởng"]}])
+    if not any("trỏ mục không có" in x for x in ghost) or not any("canh `localize`" in x for x in ghost):
+        broken.append(f"selftest không bắt watch sai: {ghost}")
+    if not any("thiếu watch" in x for x in selftest([{**cases[0], "watch": []}])):
+        broken.append("selftest không bắt ca thiếu watch")
+    edited = patched(skill, "## Tư tưởng\n", "## Tư tưởng\nx ")
+    for label, old_of, want in (
+            ("sửa thân một mục", edited, watching("localize › Tư tưởng")),
+            ("đổi tên mục", patched(skill, "## Tư tưởng", "## Tên khác"), []),
+            ("gói lại dòng", lambda k: disk(k).replace("\n", "\n\n") if k == skill else disk(k), []),
+            ("sửa một mục khác của cùng rule", patched(wf, "## Bàn giao\n", "## Bàn giao\nx "), watching("workflow › Bàn giao")),
+            ("bảng chỉ dẫn gọi thêm một skill", patched(root, "| `localize` |", "| |"),
+             [c["name"] for c in cases if "localize" in audit.check_agent.watched_units(c) or "horcrux › Bảng chỉ dẫn" in c["watch"]])):
+        if picks(old_of) != want:
+            broken.append(f"affected_cases, {label}: chọn {picks(old_of)}, đúng ra {want}")
+    entry = lambda text: lambda k: text if k.startswith("proj:") else disk(k)  # bản chép để đối chứng không có file cửa vào thật
+    if audit.entry_files(project) and picks(entry("cũ"), entry("mới")) != watching(ENTRY_WATCH):
+        broken.append(f"affected_cases, sửa file cửa vào: chọn {picks(entry('cũ'), entry('mới'))}")
+    for field, want in (("prompt", [cases[0]["name"]]), ("reply_has", [cases[0]["name"]]), ("ok", []), ("watch", [])):
+        was = json.dumps({"cases": [{**cases[0], field: "bản cũ"}, *cases[1:]]})
+        got = picks(lambda k: was if k == "Agent/Tools~/evals.json" else disk(k))
+        if got != want:
+            broken.append(f"affected_cases, ca đổi `{field}`: chọn {got}, đúng ra {want}")
+    noted = lambda k: "bài học" if k.startswith("Agent/Memory/") else disk(k)  # khối memory dọn hết thì file mất, ca không dựa vào file thật
+    blind = unguarded_changes([], {skill, "Agent/Memory/localize.md", "Agent/Tools~/evals.json"}, edited, noted)
+    if blind != ["localize › Tư tưởng", "Memory/localize.md"]:
+        broken.append(f"unguarded_changes báo sai: {blind}")
+    if got := unguarded_changes(cases, {skill}, edited, disk):
+        broken.append(f"unguarded_changes báo mục đã có ca canh: {got}")
+    with tempfile.TemporaryDirectory() as td:
+        ed = pathlib.Path(td)
+        spent = lambda n: json.dumps({"type": "result", "result": "x", "is_error": False, "num_turns": 3, "usage": {"cache_read_input_tokens": n}})
+        if estimate_case_tokens(cases[0], project, ed) < TURNS_PER_RUN * HARNESS_TOKENS:
+            broken.append("estimate_case_tokens chưa có luồng nào thì không nhân số lượt gọi")
+        for i, n in enumerate((500_000, 700_000, 6_000_000)):
+            (ed / f"ca-khac-{i}.jsonl").write_text(spent(n), encoding="utf-8")
+        if (got := estimate_case_tokens(cases[0], project, ed)) != 700_000:
+            broken.append(f"estimate_case_tokens, ca chưa có luồng: {got}, đúng ra trung vị mọi ca 700000")
+        (ed / f"{cases[0]['name']}-1.jsonl").write_text(spent(90_000), encoding="utf-8")
+        if (got := estimate_case_tokens(cases[0], project, ed)) != 90_000:
+            broken.append(f"estimate_case_tokens, ca đã có luồng: {got}, đúng ra 90000")
     with tempfile.TemporaryDirectory() as td:
         ed = pathlib.Path(td)
         c0 = cases[0]
@@ -853,15 +980,22 @@ def selftest_affected_and_cache(cases, project):
         full0 = [("Read", {"file_path": str(audit.key_path(k, project))}) for k in need0]
         s_path = ed / f"{c0['name']}-20990101-000000.jsonl"
         s_path.write_text(synth_stream(full0, reply=c0["ok"][0]), encoding="utf-8")
-        future = time.time() + 120
-        os.utime(s_path, (future, future))
+        if cached_green_stream(c0, project, "claude", eval_dir=ed):
+            broken.append("cached_green_stream nhận luồng không có dấu chữ luật")
+        guard_path(s_path).write_text("\n".join(guard_marks(c0, project)), encoding="utf-8")
         if not cached_green_stream(c0, project, "claude", eval_dir=ed):
-            broken.append("cached_green_stream không nhận luồng xanh mới hơn luật")
+            broken.append("cached_green_stream không nhận luồng xanh chạy trên đúng luật hiện nay")
         if cached_green_stream(c0, project, "agy", eval_dir=ed):
             broken.append("cached_green_stream lẫn luồng claude sang agy")
-        os.utime(s_path, (1000.0, 1000.0))
+        unit0, _, want0 = c0["watch"][0].partition(" › ")
+        head0 = "## " + audit.check_agent.find_section(list(law_bodies(disk(unit_key(unit0)))), want0) + "\n"
+        if cached_green_stream(c0, project, "claude", eval_dir=ed, text_of=patched(unit_key(unit0), head0, head0 + "luật mới ")):
+            broken.append("cached_green_stream giữ luồng cũ khi mục ca canh đã đổi")
+        if cached_green_stream({**c0, "prompt": "đề khác"}, project, "claude", eval_dir=ed):
+            broken.append("cached_green_stream giữ luồng cũ khi đề đã đổi")
+        s_path.write_text(synth_stream(full0, reply=c0["bad"][0]), encoding="utf-8")
         if cached_green_stream(c0, project, "claude", eval_dir=ed):
-            broken.append("cached_green_stream không huỷ cache khi luồng cũ hơn luật")
+            broken.append("cached_green_stream không chấm lại luồng")
         # Kiểm cơ chế headless của agy --print: AGY_PRINT_NOTE, thu hồi stdout khi TimeoutExpired, nhận diện cắt lượt subagent
         cmd_agy = build_agy_cmd("agy", c0, timeout=120)
         if "invoke_subagent" not in cmd_agy[-1] or "ask_question" not in cmd_agy[-1]:
@@ -988,12 +1122,16 @@ def inspect_stream_text(stream, full=False):
 
 
 def format_coverage(cases):
-    """Bảng phủ ca dễ / khó theo từng rule và skill trong Agent/."""
+    """Bảng phủ ca dễ / khó theo từng rule và skill trong Agent/, kèm mục không ca nào canh."""
     units = ["horcrux", *audit.check_agent.RULES, *audit.check_agent.SKILLS]
     by_unit = {u: {"dễ": [], "khó": []} for u in units}
+    seen = {u: set() for u in units}
     for c in cases:
-        for r in c.get("rules", []):
-            by_unit.setdefault(r, {"dễ": [], "khó": []})[c.get("kind", "?")].append(c["name"])
+        for u in audit.check_agent.watched_units(c):
+            by_unit.setdefault(u, {"dễ": [], "khó": []})[c.get("kind", "?")].append(c["name"])
+        for w in c["watch"]:
+            u, _, want = w.partition(" › ")
+            seen[u].add(audit.check_agent.find_section(list(law_bodies(audit.check_agent.unit_file(u).read_text(encoding="utf-8"))), want))
     lines, uncovered = [], []
     for u in by_unit:
         d, k = by_unit[u]["dễ"], by_unit[u]["khó"]
@@ -1001,6 +1139,11 @@ def format_coverage(cases):
         if flag:
             uncovered.append(u)
         lines.append(f"{u:20} dễ={len(d):2d} {d} | khó={len(k):2d} {k}{flag}")
+    for u in units:
+        names = [n for n in law_bodies(audit.check_agent.unit_file(u).read_text(encoding="utf-8"))
+                 if n not in seen[u] and not n.startswith("Tra cứu") and n != audit.check_agent.HEAD_SECTION]
+        if names:
+            lines.append(f"mục chưa ca nào canh  {u}: {', '.join(names)}")
     lines.append(f"đơn vị: {len(by_unit)} · chưa có ca: {len(uncovered)}" + (f" ({', '.join(uncovered)})" if uncovered else ""))
     return "\n".join(lines)
 
@@ -1104,9 +1247,18 @@ def selftest_load():
 
 
 def _select_cases(cases, args, project):
-    pool = affected_cases(cases, project, getattr(args, "base", None)) if getattr(args, "affected", False) else cases
+    pool = cases
+    if getattr(args, "affected", False):
+        pool = affected_cases(cases, project, git_text(project, args.base or "HEAD"), disk_text(project))
     return [c for c in pool if (not getattr(args, "names", None) or c["name"] in args.names) and
-            (not getattr(args, "rule", None) or args.rule in c["rules"])]
+            (not getattr(args, "rule", None) or args.rule in audit.check_agent.watched_units(c))]
+
+
+def note_unguarded(cases, args, project):
+    changed = _git_changed_paths(audit.AGENT.parent, ["Agent"], args.base)
+    left = unguarded_changes(cases, changed, git_text(project, args.base or "HEAD"), disk_text(project))
+    if left:
+        print(f"đã đổi mà không ca nào canh ({len(left)}): {' · '.join(left)}")
 
 
 def main():
@@ -1125,7 +1277,7 @@ def main():
         p.add_argument("--rule")
         p.add_argument("--affected", action="store_true", help="chỉ chọn ca bị phần sửa trong Agent/ chạm tới")
         p.add_argument("--base", help="git ref mốc để tính --affected")
-        p.add_argument("--rerun-passed", action="store_true", help="chạy lại cả ca đã có luồng xanh mới hơn luật")
+        p.add_argument("--rerun-passed", action="store_true", help="chạy lại cả ca đã xanh trên đúng luật hiện nay")
         p.add_argument("--harness", choices=("claude", "agy", "all"), default="claude")
         p.add_argument("--repeat", type=int, default=1)
         if p_name == "run":
@@ -1154,7 +1306,7 @@ def main():
             print(format_coverage(picked))
             return 0
         for c in picked:
-            print(f"{c['name']:22} {c.get('kind', '?'):4} {', '.join(c['rules']):34} {c['prompt'][:56]}")
+            print(f"{c['name']:22} {c.get('kind', '?'):4} {', '.join(audit.check_agent.watched_units(c)):34} {c['prompt'][:56]}")
         print(f"tổng: {len(picked)} ca · " + " · ".join(f"{k}: {sum(c.get('kind') == k for c in picked)}" for k in KINDS))
         return 0
     if args.cmd == "inspect":
@@ -1174,14 +1326,16 @@ def main():
         streams = args.streams or sorted((project / "Library" / "HorcruxVerify" / "evals").glob(f"{args.name}-*.jsonl"))
         red = 0
         for s in streams:
-            fails, _ = grade(pathlib.Path(s).read_text(encoding="utf-8"), case, project)
+            fails, info = grade(pathlib.Path(s).read_text(encoding="utf-8"), case, project)
             red += bool(fails)
-            print("ĐỎ " if fails else "xanh", pathlib.Path(s).name, *(f"\n      {f}" for f in fails))
+            print("ĐỎ " if fails else "xanh", pathlib.Path(s).name, *(f"\n      {f}" for f in fails + wording_hint(fails, info["reply"])))
         print(f"đỏ: {red}/{len(streams)}")
         return 1 if red else 0
     picked = _select_cases(cases, args, project)
+    if args.cmd == "plan" and args.affected:
+        note_unguarded(cases, args, project)
     if not picked:
-        print("không ca nào khớp (hoặc không có thay đổi nào chạm ca trong evals.json)")
+        print("không ca nào khớp (hoặc phần đổi không chạm mục nào ca trong evals.json canh)")
         return 0 if getattr(args, "affected", False) else 1
     broken = selftest(picked)
     if broken:
@@ -1203,7 +1357,7 @@ def main():
                     run_cnt += rep
                     est_tokens += tok_est
                     rep_str = f" ×{rep}" if rep > 1 else ""
-                    print(f"CHẠY    {tag}{c['name']:22} ({c['kind']}){rep_str} · ≈{tok_est / 1000:.0f}k tok · {', '.join(c['rules'])}")
+                    print(f"CHẠY    {tag}{c['name']:22} ({c['kind']}){rep_str} · ≈{tok_est / 1000:.0f}k tok · {', '.join(c['watch'])}")
         print(f"dự toán: chạy {run_cnt} lượt · bỏ qua {skip_cnt} ca đã xanh · ≈{est_tokens / 1000:.0f}k token "
               f"(dễ: {sum(c.get('kind') == 'dễ' for c in picked)}, khó: {sum(c.get('kind') == 'khó' for c in picked)})")
         return 0
@@ -1229,13 +1383,16 @@ def main():
                 continue
             case_red = 0
             for _ in range(max(1, args.repeat)):
+                marks = guard_marks(c, project)
                 fails, info, raw = runner(c, project, args)
+                if raw.exists():
+                    guard_path(raw).write_text("\n".join(sorted(marks)), encoding="utf-8")
                 runs += 1
                 case_red += bool(fails)
                 used = f" · {info['tokens'] / 1000:.0f}k token" if info["tokens"] is not None else ""
                 rel_raw = raw.relative_to(project).as_posix() if raw.exists() else "(chưa ghi luồng)"
                 print(f"{'ĐỎ ' if fails else 'xanh'} {tag}{c['name']}{used} · {rel_raw}")
-                for f in fails:
+                for f in fails + wording_hint(fails, info.get("reply") or ""):
                     print("     ", f)
                 if info["auth"] not in (None, "none"):
                     print(f"dừng: phiên dùng nguồn khoá {info['auth']}, không phải đăng nhập gói — không chạy ca còn lại.")

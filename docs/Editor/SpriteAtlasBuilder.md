@@ -100,7 +100,7 @@ bundle của bên giữ chép texture nguồn. `off` của skin cũ gỡ bằng 
 ```csharp
 // eval: mỗi màn một đơn vị, thứ mở chồng lên (popup) là đơn vị riêng
 return Horcrux.Editor.SpriteAtlasBuilder.AtlasAudit.Usage(false, "Assets/Game/Scenes/Menu.unity",
-    "Assets/Game/UI/PopupShop.prefab", "Assets/Game/UI/PopupSetting.prefab")
+    "Assets/Game/UI/PopupA.prefab", "Assets/Game/UI/PopupB.prefab")
     + Horcrux.Editor.SpriteAtlasBuilder.AtlasAudit.Atlases("Assets/Game/Arts/UI");
 ```
 

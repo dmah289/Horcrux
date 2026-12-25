@@ -17,7 +17,8 @@
 | mất hình, lệch lớp, nháy ở một frame | `FrameSheet` | có | `Probe.md` |
 | vật này lúc đè lúc bị che bởi vật kia; cặp nào trên màn có thứ tự vẽ không cố định | `SortTies`, chốt bằng `FrameSheet.CompareAsync` | có | `Probe.md` |
 | vật đứng đâu trên màn, cách mép bao nhiêu, ở nhiều cỡ màn, nhiều máy | `ScreenBox` | có | `Probe.md` |
-| màn đang hiện những chữ gì, chữ nào không qua bảng dịch | `TextDump` | có | `Probe.md` |
+| màn đang hiện những chữ gì | `TextDump` | có | `Probe.md` |
+| trên màn thật chữ nào không đến từ bảng dịch | `LocalizationProbe` | có | `LocalizationAudit.md` |
 | một look ở vài giá trị thông số | `UICapture.Variants` | không | `UIReskin.md` |
 | tiếng "không phát", to nhỏ lệch nhau | nguồn đang phát chưa (`PlayProbe.Field`), rồi audit độ to của catalog audio — file nhỏ hơn mặt bằng hàng chục dB nghe như không phát: sửa file, không sửa code | không | tài liệu hệ audio |
 | FPS, giật, nóng máy chỉ thấy trên máy thật; build đang cài có bản sửa chưa | DeviceProbe | trên máy | `DeviceProbe.md` |
@@ -26,6 +27,22 @@
 | cảm giác, nhịp, "đã tay" | developer chơi thử | — | — |
 
 Lệnh, cờ, mẫu script, hợp đồng đường tắt `*Probe` và cách đọc kết quả ở `docs/Editor/`.
+
+## Công cụ hình, bố cục
+
+| Câu hỏi | Công cụ | Tài liệu (`docs/Editor/`) |
+|---|---|---|
+| cây, override, wiring của prefab trước và sau khi sửa | `PrefabDump`, `PrefabAudit` | `Probe.md`, `UIReskin.md` |
+| sửa, thay khối, tạo variant prefab | `PrefabEdit` | `UIReskin.md` |
+| bố cục ngoài Play; một look ở vài giá trị; vật world | `UICapture` | `UIReskin.md` |
+| dò dải màu, vùng chữ được phép nằm, lớp của chữ art, số lệch với demo, ghép ảnh cạnh nhau, fit vầng sáng | `DemoCompare` | `UIReskin.md` |
+| chữ có tràn khung không, cả thư mục | `PrefabAudit.TextFit` | `UIReskin.md` |
+| khung hay cỡ chữ vừa đổi: nhãn nào, chuỗi nào nhỏ đi, chỗ ngắt nào bỏ được | `TextFrameDiff` | `UIReskin.md` |
+| chuyển chữ TMP sang UniText giữ kiểu viền bóng | `TmpToUniText` | `TmpToUniText.md` |
+| atlas thiếu, trùng, trang thưa; art cũ object tắt còn giữ | `AtlasAudit`, `SpriteAtlasBuilder`, `HiddenArt` | `UIReskin.md`, `SpriteAtlasBuilder.md` |
+| màn cần service, nhiều cỡ màn, nhiều máy; chọn, thêm máy Simulator; khung object trên màn | `playrun.sh` với `SIZES`, `ScreenBox` | `Probe.md` |
+| video demo: lưới khung, đoạn động, bám vật ra thời lượng và ease, mốc từng lớp, so nhịp với bản quay Unity | `video_demo.py`; quay bản Unity bằng `FrameRecorder` | `VideoDemo.md`, `Probe.md` |
+| hạt, Spine trên canvas (khi dự án dùng) | UIParticle, Spine | `docs/ToolUsage/UIParticle.md`, `Spine.md` |
 
 ## Tối ưu giữ nguyên hành vi
 
@@ -41,9 +58,8 @@ Cho hệ tất định (mô phỏng, thuật toán) có hành vi đã được d
    true` ngay trước đó, đo xong trả lại: không đặt thì lượt đầu chạy C# thường trong lúc Burst biên dịch lại, chậm hơn
    hơn 30 lần và lệch 315/320 bước vì làm tròn khác; đặt rồi thì lệch 0 (đo 2026-12).
 2. **Đo cả khung rồi mới chọn chỗ sửa** (`CostMeter`): khâu chính, phần không marker nào bọc, phần vẽ, bước đột biến
-   (sinh, xoá hàng loạt), lúc đứng yên. Ở một mô phỏng 10 nghìn vật đã chạy Burst, phần lợi lớn nhất nằm ngoài bộ giải:
-   vòng C# thường duyệt `NativeArray` để ghi dữ liệu vẽ (2,96 → 0,08 ms mỗi khung) và để xoá, sinh vật (65 → 6,6 ms một
-   bước); bộ giải chỉ giảm 15–24%.
+   (sinh, xoá hàng loạt), lúc đứng yên. Hệ đã chạy Burst thì phần lợi lớn thường nằm ngoài lõi: vòng C# thường duyệt
+   `NativeArray` để ghi dữ liệu vẽ hay xoá, sinh vật (đã đo: vòng ấy giảm 10–37 lần, lõi chỉ giảm 15–24%).
 3. **Mỗi lần một ứng viên**, chạy lại phép so ngay; lệch thì bỏ hoặc xếp vào đề xuất kèm số, không giải thích là "sai số nhỏ".
    Đổi thứ tự cộng, gộp phép nhân, `-x` thay `0 - x` (số 0 âm) đều đổi bit. Ít phép tính hơn chưa chắc nhanh hơn
    (memory `math-physics`).

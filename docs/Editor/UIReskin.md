@@ -81,6 +81,7 @@ Cách dùng chúng trong một task reskin ở `Agent/Skills/ui-reskin/SKILL.md`
 | `Scale` | cỡ vẽ ra chia cỡ author (cỡ tối đa khi autosize). UniText co tới khi **từ dài nhất** nguyên trên một dòng, nên một từ 15 chữ nhỏ hơn câu ba từ ngắn |
 | `Lines` | chữ từng dòng. Dòng kết bằng U+00AD không được vẽ dấu gạch; cần chừa chỗ cho dấu gạch thì đo chuỗi đã thay U+00AD bằng `-` |
 | `Overflows` | khối chữ vẫn lớn hơn khung dù đã co, đúng cả với chữ trong world chỉ rộng một hai đơn vị. UniText dừng co khi gần vừa, nên có chuỗi còn cao hơn khung chừng 2% dù cỡ chưa chạm mức nhỏ nhất (đo 2 trên 438 chuỗi): vẫn là tràn, rút ngắn chữ hay nới khung |
+| `SplitsWord` | có dòng hết giữa hai chữ cái, không dấu gạch, không khoảng trắng: người đọc thấy một từ bị xé đôi. Đúng cả với chữ không có dấu cách như tiếng Nhật, nơi UniText bẻ ở bất kỳ ký tự nào; nối bằng U+2060 thì hết |
 | `Missing` | ký tự không font nào trong font stack có; font hệ điều hành vẽ thay cũng tính là thiếu, vì máy người chơi có thể không có font đó |
 
 ### `TextFrameDiff` — khung chữ đổi thì chuỗi nào chịu

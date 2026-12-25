@@ -93,6 +93,7 @@ namespace Horcrux.Runtime.Utilities.Common
 | `Stop()` giữa nhịp | dừng tween, đặt ngay về nghỉ | vật đứng yên đúng cỡ, màu authored ngay frame đó |
 | `Stop()` khi đang nghỉ | không làm gì | — |
 | object bị tắt giữa nhịp | dừng tween, đặt ngay về nghỉ | lần hiện sau đứng ở cỡ, màu authored |
+| host đọc `IsPlaying` | `true` từ `Play` tới hết nhịp cuối hay `Stop` | host đếm giờ lặp lại từ lúc nhún xong |
 | UI: một `Graphic` dùng material riêng | bỏ qua graphic đó, `LogError` một lần mỗi nhịp | graphic đó chỉ nhún, không sáng |
 | sprite: property block của renderer đã có `_Color` (code khác đang tô màu) | bỏ qua renderer đó, `LogError` một lần mỗi nhịp | renderer đó chỉ nhún, không sáng |
 | sprite: code khác gắn block không có `_Color` | vẫn sáng; lúc nghỉ block đó bị xoá | hiệu ứng của code kia mất: không kéo renderer đó vào Renderers |
@@ -179,6 +180,9 @@ namespace Horcrux.Runtime.Utilities.Tweening
         /// <summary>Scale factor and colour multiplier at progress t: 0 is rest, 1 is the peak of a beat.</summary>
         public static (float scale, float brightness) PoseAt(float t, float peakScale, float peakBrightness) =>
             (Mathf.LerpUnclamped(1f, peakScale, t), 1f + peakBrightness * t);
+
+        /// <summary>True from Play until the last beat ends or Stop cuts it.</summary>
+        public bool IsPlaying => _tween.isAlive;
 
         /// <summary>Plays the beats once, then rests. Ignored while already pulsing or while inactive.</summary>
         public void Play()
@@ -402,7 +406,7 @@ namespace Horcrux.Runtime.Utilities.Tweening
 | `docs/Runtime/IdleCountdown/IdleCountdown.md`, `.html` | tạo: `Code: Runtime/Utilities/Common/IdleCountdown.cs` · API · bảng Kịch bản A · `.html`: Kịch bản, Cách dùng, Lưu ý (tạm dừng giữ phần đã đếm; báo xong tự tắt tới `Restart`) |
 | `docs/Runtime/PulseHighlight/PulseHighlight.md`, `.html` | tạo: `Code: Runtime/Utilities/Tweening/` · Flow · Thuật toán · bảng Kịch bản B · "Trước khi chạy" = Editor setup GĐ1, GĐ2 · `.html`: Kịch bản, Cách dùng, Flow, Lưu ý (gắn lên nhóm hình, không lên object có hiệu ứng ấn; material riêng, property block riêng thì chỉ nhún); tên trung tính |
 | `Assets/_CategoryJam/Scripts/IdleHint/IdleHint.md` | dòng bản tạm → trỏ hai tài liệu Horcrux trên |
-| kiểm | `verify.sh` bộ đủ của dự án xanh · grep `class IdleCountdown`, `class APulseHighlight`, `Horcrux_IdleHint_Plan` trong `Assets` (`.cs`, `.md`) chỉ còn file Horcrux · `add_box.cs`, `booster_button.cs` trong `docs/tools/idle_hint_probe/` của dự án (đổi namespace các type dời đi trong script trước) chạy qua `playrun.sh`, số khớp bảng trong README cạnh nó · Console không "Missing script" khi mở `Game.unity`, `BoxSlot.prefab` |
+| kiểm | `verify.sh` bộ đủ của dự án xanh · grep `class IdleCountdown`, `class APulseHighlight`, `Horcrux_IdleHint_Plan` trong `Assets` (`.cs`, `.md`) chỉ còn file Horcrux · `add_box.cs`, `booster_button.cs`, `repeat_cycle.cs` trong `docs/tools/idle_hint_probe/` của dự án (đổi namespace các type dời đi trong script trước) chạy qua `playrun.sh`, số khớp bảng trong README cạnh nó · Console không "Missing script" khi mở `Game.unity`, `BoxSlot.prefab` |
 | Plan này | xoá cùng `.meta` |
 | chơi thử | bảng Kịch bản A, B; hành vi dự án theo bảng Chơi thử của `Assets/_CategoryJam/Scripts/IdleHint/IdleHint.md` |
 

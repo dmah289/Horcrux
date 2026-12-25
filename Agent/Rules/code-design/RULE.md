@@ -80,8 +80,9 @@ cùng hành vi.
 | **Một phép biến đổi chỉ áp ở MỘT tầng** | runner đã ease thì thân nhận `t` đã ease; hai tầng cùng ease thì một tầng `Linear` |
 | **Chọn cấu trúc theo bảo đảm người dùng dựa vào** | `Dictionary` để tra, không để vẽ danh sách; thứ tự từ cấu hình ngoài toàn phần, tất định. Mặc định là ca số đông, viết bằng tên. Framework không chọn nguồn ngẫu nhiên — nhận từ caller |
 
-Các bất biến chuyên biệt — thao tác có giá, đếm tiến độ, lệnh tới hệ ngoài, lý do của trạng thái, danh sách vừa là lệnh vừa
-để vẽ — cùng gốc "một cửa ghi", phát biểu ở tra cứu › Bất biến, cùng chi tiết và bẫy của các hàng trên.
+Các bất biến chuyên biệt — thao tác có giá, đếm tiến độ, lệnh tới hệ ngoài, lý do của trạng thái — cùng gốc "một cửa
+ghi", phát biểu ở tra cứu › Bất biến, cùng chi tiết và bẫy của các hàng trên; danh sách vừa là lệnh vừa để vẽ ở tra cứu ›
+Sự kiện và bộ đếm.
 
 **Guard — cái sai lộ ra lúc nào?** Lộ ngay lúc authoring hay nổ ngay lần Play đầu → **để nổ** (và kiểm vế *nổ*) · sai lúc
 setup mà không nổ (wire thiếu) → **`LogError` rồi thoát** · lọt authoring rồi sai âm thầm giữa gameplay (reference chỉ có
@@ -118,7 +119,8 @@ không gọi tên được lượt kiểm nào bắt nó → guard.
 | thư mục và namespace Horcrux, `partial`/`abstract` qua ranh assembly, code di sản không asmdef, kế thừa, type parameter cho từ vựng dự án, hàm kiểm dữ liệu của framework | Module |
 | cấp phát, cache, vòng lặp nóng, đo GC | Hiệu năng |
 | guard, default của field, DTO, `null` trong asset, cấu hình ngoài lúc boot, view vẽ ô lỗi | Guard |
-| viết cửa ghi, định danh chia sẻ với asset, vật world kề canvas; thứ tự từ cấu hình, mặc định của enum, nguồn ngẫu nhiên; mua, trả, thưởng, lệnh gửi hệ ngoài (SDK, service) | Bất biến |
+| viết cửa ghi, định danh chia sẻ với asset, vật world kề canvas; thứ tự từ cấu hình, mặc định của enum, nguồn ngẫu nhiên | Bất biến |
+| mua, trả, thưởng, đặt cọc; lệnh gửi hệ ngoài (SDK, service); lưu lý do của trạng thái | Thao tác có giá và lệnh hệ ngoài |
 | sự kiện, bộ đếm, đếm tiến độ, danh sách vừa là lệnh vừa để vẽ | Sự kiện và bộ đếm |
 | đặt tên member, GameObject, namespace; đổi tên file, asset, khoá | Naming |
 | viết cheat, lệnh debug, panel cho QA | Cheat |

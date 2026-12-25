@@ -102,14 +102,38 @@ def shell_calls(source):
 
 
 def python_calls(source):
-    """(dòng, từ) của mỗi danh sách đối số `[<cli>, 'cmd', …]`, kèm phần `x += […]` cộng thêm vào cùng biến."""
-    def words(node):
-        return [e.value if isinstance(e, ast.Constant) and isinstance(e.value, str) else ANY for e in node.elts]
+    """(dòng, từ) của mỗi danh sách đối số `[<cli>, 'cmd', …]`, kèm phần `x += […]` cộng thêm vào cùng biến; danh sách mở bằng
+    `*self.base` thì nối phần đã gán cho `self.base`; hàm bọc `def f(self, *command)` có `[…, *command]` thì tính ở chỗ gọi `f`."""
+    bases, rest = {}, object()  # rest: chỗ của `*command` trong hàm bọc
+
+    def words(node, vararg=None):
+        out = []
+        for e in getattr(node, "elts", None) or node.args:
+            if isinstance(e, ast.Starred):
+                inner = e.value
+                out += (bases.get(inner.attr, [ANY]) if isinstance(inner, ast.Attribute)
+                        else [rest if vararg and isinstance(inner, ast.Name) and inner.id == vararg else ANY])
+            else:
+                out.append(e.value if isinstance(e, ast.Constant) and isinstance(e.value, str) else ANY)
+        return out
 
     if not PY_CALL.search(source):  # duyệt cây cú pháp của mọi script Python tốn vài giây
         return []
-    calls = []
+    calls, wrappers = [], {}
     tree = ast.parse(source)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Attribute) and isinstance(node.value, ast.List) and node.value.elts:
+            bases[node.targets[0].attr] = words(node.value)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef) and node.args.vararg:
+            for w in (words(n, node.args.vararg.arg) for n in ast.walk(node) if isinstance(n, ast.List) and n.elts):
+                if rest in w and len(w) > 2 and w[1] in PIPE:
+                    wrappers[node.name] = w[1:w.index(rest)]
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and node.args:
+            prefix = wrappers.get(getattr(node.func, "attr", getattr(node.func, "id", None)))
+            if prefix:
+                calls.append((node.lineno, prefix + words(node)))
     for scope in [tree] + [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]:
         nodes, extra = list(ast.walk(scope)), {}
         for node in nodes:
@@ -301,6 +325,16 @@ def selftest():
          ["b.py:3: không có lệnh `script eval_file`"]),
         ("phần cộng thêm vào danh sách Python", "b.py", py + "    args = [cli, 'cmd', 'script', 'eval']\n    args += ['--path', code]\n    subprocess.run(args)\n",
          ["b.py:3: `script eval` không có cờ --path"]),
+        ("danh sách Python nối từ thuộc tính", "b.py",
+         "class E:\n    def __init__(self, cli, p):\n        self.base = [cli, 'cmd', '--project-path', p]\n"
+         "    def go(self, k):\n        return [*self.base, '--timeout', k, 'test', 'run', '--filter_type', k]\n",
+         ["b.py:5: `test run` không có cờ --filter_type"]),
+        ("hàm bọc Python nhận *đối số", "b.py",
+         "class E:\n    def __init__(self, cli, p):\n        self.base = [cli, 'cmd', '--project-path', p]\n"
+         "    def ask(self, *command, limit=1):\n        return run([*self.base, '--timeout', str(limit), *command])\n"
+         "    def state(self):\n        return self.ask('script', 'eval_file', '--file', 'x', limit=2)\n"
+         "    def good(self):\n        return self.ask('script', 'eval', '--file', 'x')\n",
+         ["b.py:7: không có lệnh `script eval_file`"]),
         ("script Python đang sửa dở", "b.py", py + "    args = [cli, 'cmd', 'script', 'gone'\n", []),
         ("danh sách Python của chương trình khác", "b.py", py + "    subprocess.run(['cmd', '/c', 'dir'])\n    subprocess.run(['git', 'cmd', 'gone'])\n", []),
     ]

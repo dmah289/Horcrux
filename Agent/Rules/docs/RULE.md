@@ -81,7 +81,9 @@ thức cho định lượng, một câu cho trực giác; dễ → khó, tổng 
 | Chạm | Mục |
 |---|---|
 | viết `.md` của hệ, công thức KaTeX, đồng bộ tài liệu | `.md` |
-| viết, sửa, nghiệm thu trang `.html`; demo, Canvas | `.html` |
+| chọn nội dung, hình thức, nghiệm thu trang `.html` | `.html` |
+| thư viện ngoài, demo, Canvas, màu, Mermaid của trang `.html` | Trang là chương trình |
 | khối của Plan, thứ tự khối | Plan |
 | đưa nguyên văn chữ, code, số đo vào Plan; làm theo số của Plan | Thứ trích trong Plan |
-| viết, sửa, nghiệm thu Plan; so code developer gõ với Plan; gõ thử tài liệu gõ lại | Viết Plan |
+| viết, sửa Plan; so code developer gõ với Plan | Viết Plan |
+| đồng bộ, nghiệm thu Plan; gõ thử Plan, tài liệu gõ lại | Kiểm Plan |

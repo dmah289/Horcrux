@@ -117,6 +117,13 @@ Bốn bất biến chuyên biệt, cùng gốc "một trạng thái = một cử
 - **Cấu trúc theo bảo đảm:** thứ tự từ cấu hình ngoài thiếu thì rơi về thấp nhất, hoà phá bằng định danh ổn định · mặc định
   viết `=> Mode.Normal`, không dựa phần tử đầu enum · nguồn ngẫu nhiên nhận `Func<int, int> nextIndex` từ caller: dự án
   truyền `UnityEngine.Random.Range`, test truyền `System.Random(seed)`.
+- **Hai bản buộc khớp — thêm:** định danh số chia sẻ với asset là `enum` tường minh từ `= 1` · phía nhận chuỗi định danh trỏ
+  symbol phía phát · vật kề nhau ở world và canvas neo cùng mép, cùng luật co giãn (`demo-compare` › tra cứu › Tỉ lệ màn) · kênh phản
+  hồi nghe event riêng sẽ bắn cả ca đã chặn · consumer tự giữ bản cũ của giá trị là bản sao thứ hai.
+- **Cửa xoá đối xứng với cửa sinh:** khi cơ chế tự sinh bản ghi phụ ngoài danh sách con chính, cửa xoá cha gom và khoá chung cả bản ghi phụ để tránh mồ côi; cửa xoá lẻ chỉ xoá bản ghi đã đóng không còn cha sống để không lệch trạng thái cha.
+
+## Thao tác có giá và lệnh hệ ngoài
+
 - **Hiệu ứng không mang giá:** nguồn trả mới (nút dùng, phần thưởng, mua xong dùng ngay) không phải mọc cờ "miễn phí" trên
   cửa chạy hiệu ứng.
 - **Kiểm chỗ nhận trước khi trừ:** bên nhận bỏ qua im lặng khi đầy thì người chơi mất giá mà không gì báo. Kiểm lúc bấm,
@@ -131,10 +138,6 @@ Bốn bất biến chuyên biệt, cùng gốc "một trạng thái = một cử
   luôn ý muốn.
 - **Lý do của trạng thái:** suy ngược từ field khác sai khi một đường phụ (cheat, sự kiện về muộn) vẫn ghi field đó. Input
   bị luật bỏ qua vẫn được ghi: tracking cần sự thật dù nó không quyết.
-- **Hai bản buộc khớp — thêm:** định danh số chia sẻ với asset là `enum` tường minh từ `= 1` · phía nhận chuỗi định danh trỏ
-  symbol phía phát · vật kề nhau ở world và canvas neo cùng mép, cùng luật co giãn (`demo-compare` › tra cứu › Tỉ lệ màn) · kênh phản
-  hồi nghe event riêng sẽ bắn cả ca đã chặn · consumer tự giữ bản cũ của giá trị là bản sao thứ hai.
-- **Cửa xoá đối xứng với cửa sinh:** khi cơ chế tự sinh bản ghi phụ ngoài danh sách con chính, cửa xoá cha gom và khoá chung cả bản ghi phụ để tránh mồ côi; cửa xoá lẻ chỉ xoá bản ghi đã đóng không còn cha sống để không lệch trạng thái cha.
 
 ## Sự kiện và bộ đếm
 
@@ -194,7 +197,8 @@ khối lượng (đủ điểm mốc cuối) · trạng thái đầu (save mới
   lượt) kể cả khi đường thật thu; cheat **giả lập kết cục** (thua, thắng) đi y đường thật, kể cả bước trừ.
 - **Lệnh đặt thẳng một giá trị** bỏ qua việc đường thật làm khi giá trị đi qua ngưỡng: làm cùng việc đó, không thì hệ tự
   sửa lại ở nhịp sau.
-- **Cheat chọn cửa ghi không bắn tracking:** số cheat lẫn vào số liệu thì không lọc ra được.
+- **Cheat đi đường thật, tracking tắt ở đúng một cửa gửi:** chọn cửa ghi khác để né tracking là kiểm một đường người chơi không đi;
+  để số cheat gửi đi thì lẫn vào số liệu, không lọc ra được. Cờ "đang do cheat" đặt ở lệnh cheat, cửa gửi đọc nó.
 - **Ô nhập ngoài miền người chơi tới được** thì từ chối kèm log, không kẹp — QA thấy mình gõ sai.
 - **Panel có trong build chính thức, không `#if`** — QA kiểm bản người chơi cầm.
 - **Lệnh, cửa đọc `private` và suy luận thuộc hệ**, không phụ thuộc công cụ debug; lớp nối với panel thuộc dự án.

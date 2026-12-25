@@ -13,7 +13,7 @@ dùng được làm điều kiện commit.
 | Đầu vào | csproj ở gốc project do Unity sinh (gitignore) · Editor đang mở project (`unity status` ra `ready`) · tên assembly test EditMode |
 | Ranh giới | tool chỉ **chạy và tóm tắt**; sửa lỗi là việc đọc code sau đó. Không chạy PlayMode: PlayMode cần Play và chiếm Editor, developer chạy trong Test Runner |
 | Chỗ đặt | `Editor/CompileCheck/Tools~/verify.sh`: thư mục đuôi `~` Unity không import. Không có C# |
-| Công cụ anh em | `affected_tests.py` — chọn test bị chạm, verify.sh gọi (mục Chọn test) · `plan_check.py` — kiểm code của Plan trước khi giao (mục cùng tên) · `define_check.py` — biên dịch khối bọc define nền tảng không thuộc target đang mở (mục cùng tên) · `plan_drift.py` — bản tạm đổi mà Plan không đổi, verify.sh gọi đầu mỗi lượt (mục cùng tên) · `cli_check.py` — script `Tools~` gọi lệnh, cờ Unity CLI không còn có, verify.sh gọi sau recompile (mục cùng tên) · `find_builder.py` — chọn builder C# dùng chung cho `verify.sh` và `plan_check.py` · `run_bash.py` — tìm và gọi Git Bash khi shell là PowerShell không có `bash` trên PATH |
+| Công cụ anh em | `affected_tests.py` — chọn test bị chạm, verify.sh gọi (mục Chọn test) · `run_editmode.py` — gửi lượt test, canh tiến độ, huỷ lượt treo, chỉ nhận kết quả đủ, verify.sh gọi (mục Chạy test) · `plan_check.py` — kiểm code của Plan trước khi giao (mục cùng tên) · `define_check.py` — biên dịch khối bọc define nền tảng không thuộc target đang mở (mục cùng tên) · `plan_drift.py` — bản tạm đổi mà Plan không đổi, verify.sh gọi đầu mỗi lượt (mục cùng tên) · `cli_check.py` — script `Tools~` gọi lệnh, cờ Unity CLI không còn có, verify.sh gọi sau recompile (mục cùng tên) · `find_builder.py` — chọn builder C# dùng chung cho `verify.sh` và `plan_check.py` · `run_bash.py` — tìm và gọi Git Bash khi shell là PowerShell không có `bash` trên PATH |
 
 **Cố ý KHÔNG làm**
 
@@ -37,12 +37,11 @@ dùng được làm điều kiện commit.
 | `unity status` trống mà có cửa sổ `Opening project...`, hay tiêu đề chứa `(busy for 27s)`, `(busy for 02:09)`, thì cũng chờ tới `--ready-wait` | Editor đang nạp project, hay luồng chính tự bận (gặp ngay sau merge mang file C# về), thì status trống y như không có Editor nhưng tự xong; hộp thoại chờ bấm không có hậu tố đó và không tự xong nên báo ngay. Không thấy cửa sổ bận thì hỏi lại status một lần trước khi kết luận: Editor có thể vừa hết bận giữa hai lần hỏi (2026-12) |
 | Ghi tên test fail vào `Library/HorcruxVerify/<assembly>.fail`; fail mới ghi `+tên<tab>lượt` và giữ nhãn `(mới, sau lượt <giờ> @<commit>)` tới khi pass; lượt ghi kèm là lượt cuối chưa thấy nó fail | fail có sẵn trước task chỉ phân biệt được với fail task gây ra bằng tên, không bằng số; ghi đè thẳng thì lượt chạy lại thứ hai coi fail mới là có sẵn. `Library` không vào git, mỗi máy một mốc; xoá file để đặt lại mốc |
 | Ghi tên mọi test từng chạy vào `<assembly>.seen`; test fail chưa từng chạy mà tên hàm có ở HEAD (`git grep --recurse-submodules`) mang nhãn `(chưa có mốc)`, không chặn | tool chỉ chạy lớp bị chạm nên test có sẵn hay chạy lần đầu: dữ liệu commit trước đó làm nó đỏ thì nhãn `(mới)` chặn hook tới khi developer sửa dữ liệu. Test task vừa viết không có ở HEAD nên vẫn là `(mới)`, kể cả `TestCase` thêm vào hàm cũ: file chứa lớp test đang khác HEAD thì không tính là có ở HEAD; test từng chạy qua rồi fail là `(mới)`. Giá: task làm đỏ một test có sẵn chưa từng chạy trên máy này cũng ra `(chưa có mốc)` — đọc message trước khi báo |
-| Ghi `Library/HorcruxVerify/last-ok` khi OK, hoặc khi chỉ còn fail có sẵn (dòng cuối `verify: FAIL tests chỉ là fail có sẵn (…)`, vẫn thoát mã 1); mọi lượt chạy tới cuối, kể cả FAIL, ghi `last-run` | hook Stop của Agent (`Agent/Tools~/agent_hooks.py`) so mtime file `.cs` agent sửa với mốc mới hơn trong hai mốc để chặn báo xong khi **chưa chạy** kiểm. Lượt FAIL đã cho agent kết quả để báo; chỉ tính lượt xanh thì fail ngoài task (dữ liệu asset) làm hook ép chạy lại mọi lượt dừng (đo 2026-11: 35 lần chặn trong 6 phiên). Hook chỉ tính file Unity compile: dưới `Assets/`, `Packages/`, ngoài thư mục đuôi `~`. Script probe trong `docs/` không vào assembly nào, verify không kiểm được; chạy nó bằng `playrun.sh` |
+| Ghi `Library/HorcruxVerify/last-ok` khi OK, hoặc khi chỉ còn fail có sẵn (dòng cuối `verify: OK (n fail có sẵn: <assembly>; 0 fail mới)`, mã 0); mọi lượt chạy tới cuối, kể cả FAIL, ghi `last-run` | hook Stop của Agent (`Agent/Tools~/agent_hooks.py`) so mtime file `.cs` agent sửa với mốc mới hơn trong hai mốc để chặn báo xong khi **chưa chạy** kiểm. Lượt FAIL đã cho agent kết quả để báo; chỉ tính lượt xanh thì fail ngoài task (dữ liệu asset) làm hook ép chạy lại mọi lượt dừng (đo 2026-11: 35 lần chặn trong 6 phiên). Hook chỉ tính file Unity compile: dưới `Assets/`, `Packages/`, ngoài thư mục đuôi `~`. Script probe trong `docs/` không vào assembly nào, verify không kiểm được; chạy nó bằng `playrun.sh` |
 | Lúc chạy ghi `Library/HorcruxVerify/running` (`<pid Windows> <giờ bắt đầu>`), xoá khi thoát kể cả FAIL hay bị ngắt | verify chạy nền mà agent dừng lượt để chờ thì hook Stop từng chặn vì chưa có mốc, ép agent trả lời giữa lúc chờ. Hook để qua khi tiến trình trong dấu còn sống và bắt đầu sau mọi file `.cs` bị nhắc; file sửa sau giờ bắt đầu vẫn bị chặn, kèm câu "đang chạy nền nhưng … không phủ". Bị giết kiểu `taskkill /F` thì dấu còn lại nhưng pid chết, hook bỏ qua dấu |
 | Đợi `unity status` ra `ready` (tối đa 60 s) giữa recompile và test | recompile xong còn domain reload, Pipeline ngắt vài giây; `test run` gửi lúc đó trả `EDITOR_NOT_RUNNING` |
 | Đọc exception mới trong console sau domain reload, chỉ in, không tính FAIL | `OnEnable` của cửa sổ đang mở và `InitializeOnLoad` chạy lúc reload: ném ở đó thì biên dịch và test vẫn xanh. Không tính FAIL vì console là chung, có cả lỗi của tool khác |
-| Lượt `test run` đầu chỉ chờ `--first-timeout` (150 s), hết hạn thì chạy lại một lần với `--timeout` | hết hạn thì CLI huỷ lượt, không trả `in_progress`. Lượt treo (Editor không xử lý lệnh) từng chờ đủ 600 s rồi lượt chạy lại xong trong vài chục giây (đo 2026-11: 627 s cho 49 test); cả assembly 267 test chạy 22 s |
-| `test run` trả `success: false` thì hỏi `test status`, không báo hỏng ngay | kết nối CLI rớt giữa lượt ("socket hang up") trong khi test vẫn chạy trong Editor. Editor bận (domain reload vì file đổi giữa lượt) thì chờ tới `--ready-wait`; `test status` không có kết quả thì gửi lại `test run` một lần — reload cắt lượt test. Chỉ khi không về `ready` mới báo Editor mất |
+| Lượt mất hay thiếu kết quả thì chờ Editor về `ready` rồi gửi lại đúng một lần | domain reload vì file đổi giữa lượt, kết nối rớt: lượt sau thường đủ. Hai lượt liền vẫn thiếu thì báo CHƯA kiểm; chỉ khi không về `ready` mới báo Editor mất |
 
 ## Luồng dữ liệu
 
@@ -54,16 +53,17 @@ dùng được làm điều kiện commit.
 (ready lại)  ──► cli_check.py: lời gọi Unity CLI trong Tools~ ↔ danh mục lệnh của Editor ──► in lời gọi sai tên (không đổi mã thoát)
 --tests X,Y ──► affected_tests.py: file đổi từ tested-at → lớp test bị chạm theo assembly (0 lớp → bỏ bước test)
                 ──► mỗi lớp (≤ 2) một test run --filter_type testName | quá 2 lớp, --all-tests → --filter_type assembly
-                ──► lượt đầu hạn --first-timeout; hết hạn → chạy lại một lần với --timeout
-                ──► (success false? Editor ready → test status | mất → FAIL unity) ──► (in_progress? poll tới hết --timeout)
+                ──► run_editmode.py: chờ Editor hết lượt khác → gửi không chờ → hỏi kết quả, canh tiến độ tới hết --timeout
+                ──► (mất, thiếu kết quả? Editor ready → gửi lại một lần | mất Editor → FAIL unity)
                 ──► gộp Results ──► so tên với Library/HorcruxVerify/X.fail trong phạm vi lớp vừa chạy, ghi lượt này
-                ──► không fail mới → ghi tested-at ──► "verify: OK (n s)" | "verify: FAIL build recompile tests"
+                ──► không fail mới → tested-at.next (chụp trước Refresh) thành tested-at ──► "verify: OK (n s)" | còn fail từ lượt trước: "verify: OK (m fail có sẵn …)", mã 0
+                ──► fail mới, hay bước khác hỏng ──► "verify: FAIL build recompile tests"
 ```
 
 ## Chọn test — `affected_tests.py`
 
 ```
-tested-at (HEAD project + submodule ở lượt test trước) ──► git diff <mốc> + file chưa track, mọi repo
+tested-at (HEAD mỗi repo + hash từng file khác HEAD, ở lượt test trước) ──► file có nội dung khác mốc, mọi repo
   .asmdef .asmref csc.rsp manifest ProjectSettings ──► cả assembly
   .cs        ──► tên type ngoài cùng + extension method (bản hiện tại và bản ở mốc) + lớp cha, interface của project
   asset YAML ──► .cs của object có dòng đổi (m_Script guid) ; test nhắc tên file asset
@@ -82,6 +82,8 @@ tested-at (HEAD project + submodule ở lượt test trước) ──► git dif
 | Lớp mang fail mới (`+` trong `.fail`) luôn chạy lại | code trả về đúng bản mốc thì diff rỗng mà nhãn fail mới treo mãi |
 | Quá 2 lớp trong một assembly thì chạy cả assembly | mỗi lượt `test run` tốn ~6 s dựng danh sách test; assembly 496 test chạy cả 23 s = ba lượt một lớp |
 | Assembly test EditMode bị chạm mà `--tests` thiếu thì tự thêm | danh sách tay hay thiếu assembly tool, test thiết kế; bỏ sót là bỏ test đang đỏ |
+| Mốc ghi **nội dung đã test**, kể cả phần chưa commit: dòng `<repo><tab><commit>`, rồi `<repo><tab><hash hoặc -><tab><file>` cho từng file khác commit (`-` là đã xoá) | verify chạy trước commit nên phần vừa test luôn chưa commit. Mốc chỉ ghi commit thì commit xong, mọi file đã test lại bị coi là đổi: một task chạm vài file phải chạy cả ba assembly (đo 2026-12: 39 file thay vì 4) |
+| Chụp mốc trước `AssetDatabase.Refresh`, đặt vào chỗ sau khi test xong | file sửa trong lúc test chưa chắc đã vào lượt test; chụp sau thì nó bị coi là đã test |
 | Mốc `tested-at` chỉ dời khi lượt test không có fail mới | fail mới chưa sửa thì lượt sau vẫn xét lại đủ file từ mốc cũ |
 | Chưa có mốc thì chạy cả assembly | lượt đầu trên máy, hoặc commit mốc đã mất sau rebase |
 
@@ -89,10 +91,38 @@ tested-at (HEAD project + submodule ở lượt test trước) ──► git dif
 test duyệt mọi asset của một loại mà không nhắc tên file · đổi hành vi của type được dùng qua interface ở tầng thứ hai trở đi.
 Trước merge, release thì luôn `--all-tests`.
 
+## Chạy test — `run_editmode.py`
+
+```
+test_state.cs: còn lượt nào đang chạy? ──► chờ hết (tối đa --timeout) ──► test run --async_tests true (trả về ngay)
+  ──► mỗi 2 s: test status ──► completed → đủ test? → --out | error, cancelled, không có lượt nào → mã 3
+  ──► mỗi 10 s: test_state.cs → "<lượt đang chạy> <test đã xong>"
+        số test tăng, hoặc Editor im lặng → chờ tiếp tới --timeout
+        số test đứng yên --stall giây     → test_cancel.cs, chờ Editor xác nhận, test cancel → mã 3
+        không còn lượt nào mà vẫn không có kết quả → mã 3
+```
+
+Mã thoát: 0 đủ kết quả · 1 hỏng, chạy lại ngay cũng vậy · 3 lượt mất hay thiếu kết quả, verify.sh gửi lại một lần.
+
+| Chỗ | Vì |
+|---|---|
+| Gửi không chờ (`--async_tests`), không để `test run` đứng chờ | Editor chạy lệnh CLI lần lượt sau một khoá, kể cả lệnh không cần luồng chính. `test run` đứng chờ giữ khoá tới hết lượt: mọi lệnh hỏi tiến độ và lệnh huỷ xếp hàng, hết hạn sau 10 s (đo 2026-12, `com.unity.pipeline` 0.9.0-exp.1) |
+| Canh số test đã xong, không canh thời gian | lượt chậm và lượt treo giống nhau ở đồng hồ. Cả assembly chạy 22 s lúc máy rảnh, hơn 150 s lúc máy bận; lượt treo thật từng đứng đủ 600 s (đo 2026-11) |
+| Huỷ bằng `TestRunnerApi.CancelTestRun` (`test_cancel.cs`), rồi mới `test cancel` | hạn giờ của `test run` và lệnh `test cancel` chỉ bỏ nơi nhận kết quả, lượt trong Editor vẫn chạy. `test cancel` vẫn cần để dọn file trạng thái, không thì `test status` trả `running` mãi |
+| Không gửi khi còn lượt đang chạy | hai lượt chen nhau; nơi nhận của lượt sau nhận phần đuôi của lượt trước rồi báo xong |
+| Số kết quả ít hơn `summary.total` thì bỏ cả lượt | lượt chen nhau trả `success` với một phần kết quả: 92 trên 430 test, in ra `92/92 pass` |
+| Editor im lặng không phải treo | một test dài giữ luồng chính, lệnh hỏi hết hạn. Quá `--stall` thì in một dòng nhắc nhìn hộp thoại rồi chờ tiếp tới `--timeout` |
+
+`test_state.cs`, `test_cancel.cs` đọc `TestJobDataHolder` của Test Framework 1.6.0 bằng reflection. Bản khác đổi tên thì
+`test_state.cs` báo lỗi, tool coi là không biết: không kết luận treo, chỉ còn canh `--timeout`. Hai file đó
+chạy bằng `script eval --file`; `com.unity.pipeline` trước 1.0 thì tool lùi về `script eval_file`. Unity CLI kiểu mới
+(`--filter-type`, mỗi test một dòng) chạy ở kiểu đứng chờ: không canh được tiến độ, không biết kết quả thiếu; chưa thử kiểu
+không chờ (`--async-tests`) trên bản đó.
+
 ## Lệnh
 
 ```bash
-bash "<horcrux>/Editor/CompileCheck/Tools~/verify.sh" --csproj <A.csproj,B.csproj> --tests <TestAsm1,TestAsm2> [--all-tests] [--project <path>] [--no-unity] [--no-tests] [--timeout 600] [--ready-wait 600]
+bash "<horcrux>/Editor/CompileCheck/Tools~/verify.sh" --csproj <A.csproj,B.csproj> --tests <TestAsm1,TestAsm2> [--all-tests] [--project <path>] [--no-unity] [--no-tests] [--timeout 600] [--stall 60] [--ready-wait 600]
 # Trên Windows PowerShell không có `bash` trên PATH (chạy ngoài sandbox trên harness có sandbox Windows vì MSYS2 và Unity Pipeline bị chặn):
 python -X utf8 -I "<horcrux>/Editor/CompileCheck/Tools~/run_bash.py" "<horcrux>/Editor/CompileCheck/Tools~/verify.sh" --csproj <A.csproj,B.csproj> --tests <TestAsm1,TestAsm2>
 ```
@@ -106,8 +136,8 @@ python -X utf8 -I "<horcrux>/Editor/CompileCheck/Tools~/run_bash.py" "<horcrux>/
 | `--project` | gốc project Unity; mặc định thư mục hiện tại |
 | `--no-unity` | chỉ build csproj, cho máy không mở Editor |
 | `--no-tests` | dừng sau recompile |
-| `--timeout` | giây chờ mỗi assembly test, tính cả lượt hỏi `test status` sau đó; mặc định 600 |
-| `--first-timeout` | giây chờ lượt `test run` đầu; hết hạn thì chạy lại một lần với `--timeout`; mặc định 150 |
+| `--timeout` | giây chờ mỗi lượt test, và chờ lượt test của phiên khác trước đó; hết hạn thì huỷ lượt trong Editor và báo hỏng; mặc định 600 |
+| `--stall` | giây số test đã xong đứng yên trong khi Editor vẫn trả lời thì coi là treo: huỷ, gửi lại một lần; mặc định 60. Tăng khi có test một mình chạy lâu hơn mà vẫn nhả luồng chính (`[UnityTest]`) |
 | `--ready-wait` | giây chờ Editor đang bận về `ready` trước bước Unity; mặc định 600 |
 | `--print-builder` | in builder sẽ dùng (`dotnet` hoặc đường dẫn Windows của `MSBuild.exe`) rồi thoát, không kiểm gì; không có builder thì mã 1. `plan_check.py` gọi cờ này |
 | `--selftest` | chạy phần chờ Editor và câu báo không ready trên trạng thái, danh sách cửa sổ giả; không chạm Editor, không ghi mốc; mã 1 khi một ca sai |
@@ -116,8 +146,8 @@ python -X utf8 -I "<horcrux>/Editor/CompileCheck/Tools~/run_bash.py" "<horcrux>/
 
 Tên csproj và assembly test của dự án ghi trong file hướng dẫn agent của dự án (`AGENTS.md`, được `CLAUDE.md` nhập), để Plan và task chỉ chép một
 dòng; chưa có thì lấy từ `.asmdef` trong `Assets/` và csproj cùng tên ở gốc. Task chạm Horcrux thêm
-`com.horcrux.runtime.csproj,com.horcrux.editor.csproj` và `Horcrux.EditModeTests`. Chạy tiền cảnh; hạn giờ lệnh gọi dài
-hơn `--timeout`.
+`com.horcrux.runtime.csproj,com.horcrux.editor.csproj` và `Horcrux.EditModeTests`. Hạn giờ của lệnh gọi phải dài hơn
+`--timeout`; ngắn hơn thì chạy nền.
 
 Thời gian (đo 2026-11): Refresh 3 s · recompile 1–20 s · chọn test 1–3 s · mỗi lượt `test run` ~6 s cộng thời gian test ·
 build (chỉ khi không Editor hay recompile LỖI) 3 s mỗi csproj khi đã build trước đó, 25–30 s lần đầu.
@@ -134,10 +164,16 @@ build (chỉ khi không Editor hay recompile LỖI) 3 s mỗi csproj khi đã bu
 | `build X: ok` nhưng `recompile: LỖI` | assembly không có trong `--csproj` (asmdef mới, test) hoặc define khác | đọc `errors` in ra; csproj thiếu assembly mới thì thêm tên vào `--csproj` |
 | `recompile: không xong sau 180 s` | Editor treo ở dialog, hoặc đang import | nhìn Editor; Unity bận import asset nặng thì chạy lại |
 | `console: n exception lúc nạp lại domain` | code chạy lúc reload ném lỗi; mỗi dòng kèm khung trên cùng của stack trace. Chỉ thấy lỗi của cửa sổ **đang mở** lúc đó | file vừa sửa thì sửa tiếp; hay gặp: field private của `EditorWindow` sống qua reload còn element thì không |
-| `tests X: không đọc được kết quả` | assembly không có test, lệnh timeout, hoặc Editor đang Play | thân JSON in kèm 600 ký tự đầu |
+| `tests X: Editor đang chạy một lượt test khác, chờ tối đa n s` | phiên khác đang test, hoặc lượt trước mất kết nối mà vẫn chạy; `rảnh sau n s` là đã gửi được | hết hạn thì in `CHƯA chạy test`: hỏi phiên kia, hoặc nhìn Test Runner |
+| `tests X: Editor không trả lời …` | lệnh khác đang chạy, một test dài, hoặc hộp thoại chờ bấm (scene chưa lưu thì Test Runner hỏi lưu) | nhìn Editor; tool vẫn chờ tới `--timeout` |
+| `tests X: lượt treo, đứng ở n test đã xong suốt m s; đã huỷ` | Editor trả lời mà không test nào xong thêm; lượt đã dừng thật, tool gửi lại một lần | gặp lại ở cùng số test: test kế tiếp trong assembly là chỗ kẹt |
+| `tests X: chưa xong sau n s, đã huỷ lượt` | hết `--timeout` mà test vẫn đang tiến, hoặc hộp thoại giữ Editor suốt lượt | dòng `cửa sổ` in kèm có hộp thoại thì bấm; không có thì tăng `--timeout` |
+| `… Editor không nhận lệnh huỷ`, `Editor không xác nhận đã huỷ lượt` | lượt cũ còn trong Editor, gửi thêm là chen nhau | khởi động lại Editor rồi chạy lại |
+| `tests X: lượt test mất kết quả sau n s (…)`, `lượt test dừng giữa chừng, không có kết quả` | domain reload hay kết nối rớt cắt lượt; trong ngoặc là câu trả lời thô của CLI | `gửi lại lượt test` in ngay sau; kết quả sau dòng đó là của lượt gửi lại |
+| `tests X: Editor báo xong n test mà chỉ trả kết quả của m, bỏ lượt này` | hai lượt test chen nhau, thường do người khác bấm chạy test giữa lượt | tool gửi lại một lần |
+| `tests X: hai lượt liền không có kết quả đủ, CHƯA kiểm` | hai lần liền rơi vào các dòng trên | đọc lý do hai lượt ở trên; đây là chưa kiểm, không phải test đỏ |
 | `tests X: 0 test chạy` | ai đó bấm Play giữa lượt test (Console: `This cannot be used during play mode`), hoặc assembly không có test; mốc fail giữ nguyên | dừng Play, chờ người đang chơi xong rồi chạy lại |
 | `tests X: Editor ngắt giữa lượt test (…) và không về ready` | Editor đóng, crash, hoặc kẹt quá `--ready-wait` lúc test chạy | mở lại Editor rồi chạy lại; `verify: FAIL unity`, không phải lỗi test |
-| `tests X: lượt test bị cắt giữa chừng, chạy lại` | domain reload (file đổi giữa lượt, session khác sửa code) cắt lượt test; tool đã gửi lại một lần | kết quả in sau dòng này là của lượt gửi lại |
 | `tests X: n/m pass, k fail` | tên test fail và dòng đầu message in ngay dưới; `(mới, sau lượt <giờ> @<commit>)` là fail xuất hiện sau lượt đó và chưa pass lại, có thể từ task trước, `(chưa có mốc)` là test có sẵn lần đầu chạy đã fail, `hết fail` là fail lượt trước đã qua | mở test `(mới…)` trước: commit trong nhãn cũ hơn đầu task thì tìm nguyên nhân bằng `git log <commit>..` trên file test đọc, trước khi ngờ phần mình sửa; `(chưa có mốc)` thì tìm commit đặt dữ liệu rồi báo developer; dòng `so với lượt <giờ> @<commit>` cho biết mốc — mốc không ở bản trước task thì chạy một lần trên bản đó |
 | `… — n lớp bị chạm (s)` sau dòng pass | chỉ chạy các lớp đó; so fail chỉ trong các lớp đó | dòng `tests: n file đổi từ mốc, m file code bị chạm` ngay trên cho biết phạm vi |
 | `lớp không trả kết quả nào: X` dưới dòng pass | lớp X được chọn mà không test nào của nó có trong kết quả | X là lớp helper ngoài cùng trong file test (không có `[Test]`) thì bỏ qua; X có test thì lượt chạy của nó đã mất: chạy lại với `--all-tests` và báo lỗi tool |
@@ -148,7 +184,6 @@ build (chỉ khi không Editor hay recompile LỖI) 3 s mỗi csproj khi đã bu
 | `tests: chưa có mốc lượt test trước → chạy cả assembly` | lượt đầu trên máy, hoặc `Library/HorcruxVerify/tested-at` đã xoá, hoặc commit mốc mất sau rebase | bình thường; lượt sau chỉ chạy lớp bị chạm |
 | `unity: Editor đang <state>, chờ ready` rồi `vẫn <state> sau n s` | Editor kẹt ở hộp thoại, hoặc import lâu hơn `--ready-wait` | nhìn Editor; import nặng thì tăng `--ready-wait`; dòng `cửa sổ: <tiêu đề>` in kèm liệt kê cửa sổ đang hiện của Editor |
 | `unity: Editor chưa mở project` | không Editor nào mở project này | mở Editor, hoặc `--no-unity` (không Refresh được nên csproj có thể cũ) |
-| bước test im lặng chạy lại một lần rồi mới ra kết quả | Unity CLI bản mới đổi lệnh test: `--filter-type`, `--mode editor`, `--format json` in mỗi test một dòng; bản cũ dùng `--filter_type`, `--mode EditMode`, `--result-only` | không phải lỗi: `verify.sh` gọi kiểu cũ trước, gặp `no parameter --filter_type` thì cả lượt chuyển kiểu mới và đổi kết quả về cùng một hình |
 | `plan_drift: Plans/<Plan> — bản tạm đổi, Plan không đổi: <file>` và dòng cuối `… · cảnh báo: n Plan lệch bản tạm` | file mà dòng `Bản tạm:` của Plan nêu đã khác HEAD, Plan thì không; mã thoát verify không đổi | mục `plan_drift.py` |
 | `cli_check: <script>:<dòng>: không có lệnh …`, `… không có cờ …` và dòng cuối `… · cảnh báo: n lời gọi Unity CLI sai tên` | script `Tools~` gọi lệnh, cờ mà CLI hay gói điều khiển Editor đang cài không có; mã thoát verify không đổi | mục `cli_check.py` |
 | `unity: Editor không trả lời, đang tự bận (<tiêu đề>), chờ ready` rồi `vẫn tự bận sau n s (<tiêu đề>)` | Editor đang nạp project (`Opening project...`) hay luồng chính bận (`Running managed callbacks (busy for 02:09)...`) lâu hơn `--ready-wait`; không có gì để bấm | chờ xong rồi chạy lại, hoặc tăng `--ready-wait`; dòng `build … LỖI` thiếu type của file vừa merge về in kèm lượt đó là lỗi tạm |
@@ -162,8 +197,14 @@ build (chỉ khi không Editor hay recompile LỖI) 3 s mỗi csproj khi đã bu
 - Vá csproj bằng tay sau `git mv` rồi kết luận lỗi đường dẫn là lỗi thật: Editor đang mở sinh lại csproj, bản vá bị ghi đè hoặc thừa.
 - Chạy batchmode `-runTests` khi Editor đang mở project: khoá `Temp/UnityLockfile`, lệnh treo tới timeout không một dòng lỗi.
 - `test run` trả "socket hang up" bị báo `không đọc được kết quả` như test hỏng; lần chạy lại treo không một dòng vì lệnh gọi pipe qua `tail`. Bài học: lỗi kết nối hỏi lại trạng thái Editor; người gọi đọc output thẳng.
-- Unity CLI bản mới đổi câu quá hạn từ `timed out` sang `did not complete within`: nhánh chạy lại với `--timeout` không vào, lượt đầu quá
-  150 s báo thẳng `không đọc được kết quả`. Bài học: nâng CLI thì soát lại mọi chỗ `verify.sh` so câu chữ của nó.
+- Unity CLI bản mới đổi câu quá hạn từ `timed out` sang `did not complete within`: nhánh so chữ không vào, lượt quá hạn báo như
+  test hỏng. Bài học: đọc `status` và mã lỗi. Chỗ còn so chữ là `no parameter --filter_type`: nâng CLI thì soát nó.
+- Lượt test quá 150 s bị coi là treo rồi gửi lại: hạn giờ không dừng lượt trong Editor, hai lượt chen nhau, lượt sau báo
+  `92/92 pass` trong khi Editor chạy 430 test. Bài học: chỉ gửi khi Editor đã rảnh, huỷ bằng lệnh dừng thật, so số kết quả
+  với tổng.
+- Phép canh treo hỏi tiến độ trong lúc `test run` đứng chờ: selftest xanh vì Editor giả trả lời ngay, còn trên Editor thật
+  mọi câu hỏi hết hạn, phép canh chưa bao giờ có tác dụng. Bài học: Editor giả giữ hàng lệnh như Editor thật; phép canh
+  mới phải thấy nó nhả số trên Editor thật một lần.
 - Chạy Unity với `-nographics` để test: test của package PrimeTween fail vì shader, không liên quan code dự án.
 - Chạy cả assembly mỗi task dù task chỉ đổi chữ: lượt test là phần chậm nhất và hay bị domain reload cắt phải chạy lại.
   Bài học: chọn test theo file đổi, task không chạm test nào thì bỏ bước test.
@@ -178,6 +219,21 @@ build (chỉ khi không Editor hay recompile LỖI) 3 s mỗi csproj khi đã bu
 
 ## Nghiệm thu
 
+**Mã thoát, mốc `last-ok`, dòng cuối** kiểm không cần Editor: `verify_test.py` chạy `verify.sh` thật với một Unity CLI giả
+trên tám project tạm — thêm lượt thiếu kết quả (gửi lại một lần, assembly sau vẫn chạy), file sửa giữa lượt test (vẫn còn
+phải test); khoảng 20 giây. **Gửi, canh, huỷ lượt test:** `run_editmode_test.py` với một Editor giả chạy theo đồng hồ giả,
+giữ hàng lệnh như Editor thật; 7 giây. **Chọn test và mốc:** `affected_tests_test.py` trên repo git tạm có submodule.
+Sửa file nào thì chạy selftest cùng tên và các ca bỏ bước của nó (`<tên>_cases.json`, mọi ca phải đỏ: 11, 36, 8 ca,
+2026-12-25), từ gốc Horcrux, `<tên>` là `verify`, `run_editmode`, `affected_tests`:
+
+```bash
+python -X utf8 -I Editor/CompileCheck/Tools~/<tên>_test.py
+python -X utf8 -I Editor/MutateCheck/Tools~/mutate_check.py run --root Editor/CompileCheck/Tools~ --cases Editor/CompileCheck/Tools~/<tên>_cases.json --workers 5 --show "^FAIL" -- {python} -X utf8 -I {root}/<tên>_test.py
+```
+
+Editor giả chỉ đúng tới chỗ ta biết về Editor thật: đổi cách nói chuyện với CLI thì chạy thêm trên Editor thật một lượt đủ
+assembly, một lượt huỷ giữa chừng, rồi một lượt ngay sau đó phải đủ kết quả.
+
 Chạy trên project có lỗi cố ý ở một file: `build` in đúng một dòng lỗi, `recompile: LỖI` in cùng lỗi, mã thoát 1. Sửa lỗi, chạy lại:
 mọi bước ok, `verify: OK`, mã thoát 0. Chạy `--no-unity` khi Editor đóng: chỉ có dòng build, mã thoát theo build. Máy không builder (hoặc `MSBUILD` trỏ sai): `verify: FAIL build`,
 mã thoát 1. `MSBUILD` trỏ lệnh thoát 1 không in gì (`/usr/bin/false`): `build X: LỖI (mã thoát 1, …)`.
@@ -189,9 +245,6 @@ trả code về → lớp đó chạy lại, `hết fail` · đổi asset config
 test thiết kế `--tests` thiếu · `--all-tests` ra cùng kết quả với cách cũ (492/496, 23 s).
 Nhãn của `TestCase` mới trong hàm có sẵn (đo 2026-12): bỏ tên ca khỏi `.seen`, làm đỏ code nó canh → `(mới)` ở cả hai lượt liền; trả
 code → `hết fail`. Chỉ tìm tên hàm ở HEAD thì ca đó ra `(chưa có mốc)` rồi lượt sau thành có sẵn.
-Hai lớp một assembly (đo 2026-12): chép `verify.sh` ra thư mục tạm cạnh một `affected_tests.py` giả in hai dòng `class`
-(lớp 4 test, lớp 2 test), `--record` không làm gì → `6/6`; bỏ `< /dev/null` ở lời gọi `run_filter` → `4/4` kèm dòng
-`lớp không trả kết quả nào`.
 Dòng `console:` (đo 2026-12): mở một cửa sổ UI Toolkit có cờ "đã dựng" không `[NonSerialized]`, nạp lại domain → in
 `NullReferenceException` kèm `OnEnable` của nó, trong khi biên dịch và test xanh; đặt mốc sau lỗi đó → không in gì; sửa cờ, để
 cửa sổ mở, chạy lại → không in gì.
@@ -364,14 +417,14 @@ Mã thoát: 0 mọi lời gọi có thật · 1 có lời gọi sai tên · 2 kh
 | Dạng lời gọi | Đọc |
 |---|---|
 | `unity …`, `"$U" …` với `U` gán từ `UNITY_CLI` hay đường dẫn `unity.exe`; hàm bọc một dòng `f() { "$U" cmd … "$@"; }` và mọi chỗ gọi `f` | có |
-| Python: danh sách `[cli, 'cmd', …]`, cộng `x += […]` trong cùng hàm | có |
+| Python: danh sách `[cli, 'cmd', …]`, cộng `x += […]` trong cùng hàm; danh sách mở bằng `*self.base`; hàm bọc `def f(self, *command)` có `[…, *command]` và mọi chỗ gọi `f` | có |
 | Tên lệnh là biến, tính lúc chạy | không; đếm vào "tên tính lúc chạy" ở dòng tổng |
-| Danh sách đối số Python ghép qua nhiều hàm; giá trị của cờ; hình dạng kết quả, câu báo của CLI | không |
+| Danh sách đối số Python ghép qua nhiều hàm theo cách khác; giá trị của cờ; hình dạng kết quả, câu báo của CLI | không |
 
 Mã thoát của `unity cmd` (đo 2026-12, CLI 1.3.0, gói 1.0.1): **13** sai tên lệnh (`REMOTE_COMMAND_NOT_FOUND`) · **2** sai tên cờ
 (`INVALID_COMMAND_ARGS`).
 
-**Nghiệm thu** (2026-12): `--selftest` 21/21, 16 bản đột biến đều đỏ. Ca thật: `playrun.sh` trước khi sửa theo gói 1.0 → 13 dòng (9 `eval_file`,
+**Nghiệm thu** (2026-12): `--selftest` 23/23, 20 bản đột biến đều đỏ. Ca thật: `playrun.sh` trước khi sửa theo gói 1.0 → 13 dòng (9 `eval_file`,
 4 `--enable`), trùng từng dòng với grep; bản hiện tại → OK, 34 lời gọi ở 5 script, 6 nhánh bản cũ. Cả lệnh 2–3 s.
 
 ---

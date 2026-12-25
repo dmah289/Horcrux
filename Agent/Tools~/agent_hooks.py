@@ -14,9 +14,9 @@ chuẩn hoá rồi rẽ theo sự kiện (`SessionStart`, `PreToolUse`, `PostToo
 cảnh báo không chặn sau tool (`eol-churn`, `editor-setting`, `graphify-nudge`) ghi vào hàng đợi `pending-notices/` để `PostInvocation`
 tiêm `systemMessage` mà giữ nguyên output gốc của tool. Hook hỏng (ngoại lệ) thì fail-open để không chặn việc.
 
-Đối chứng (`docs/Editor/MutateCheck.md`): `agent_hooks_cases.json` bỏ từng bước của `check-pipe` (xem trợ giúp, đường dẫn
-trong nháy, `find -exec`) và của `hand-replace` (biến gán trong lệnh, biến môi trường đứng trước `python`): 10/10 đỏ (2026-12-24).
-    python -X utf8 -I Editor/MutateCheck/Tools~/mutate_check.py run --root . --cases Agent/Tools~/agent_hooks_cases.json --show "^SAI" -- {python} -X utf8 -I {root}/Agent/Tools~/agent_hooks.py selftest
+Đối chứng (`docs/Editor/MutateCheck.md` › Bộ ca của `Agent/`): `agent_hooks_cases.json` bỏ từng bước của `check-pipe`,
+`hand-replace` (biến gán trong lệnh, biến môi trường đứng trước `python`), lệnh chỉ đọc mà `post_eol` bỏ qua, luật git, chọn
+lệnh kiểm theo pathspec, mốc dừng lượt, chặn sửa file khi chưa đọc lại nền sau compact.
 """
 import hashlib
 import importlib.util
@@ -119,9 +119,9 @@ def normalize_event(raw):
     cwd = raw.get("cwd") or os.getcwd()
     return {
         "_norm": True, "harness": "claude", "event": raw.get("hook_event_name") or "",
-        "session_id": raw.get("session_id") or "unknown", "root_session_id": "", "is_subagent": False,
+        "session_id": raw.get("session_id") or "unknown", "root_session_id": "", "is_subagent": bool(raw.get("agent_id")),
         "cwd": cwd, "workspace_paths": [],
-        "transcript_path": "", "source": raw.get("source") or "",
+        "transcript_path": raw.get("transcript_path") or "", "source": raw.get("source") or "",
         "stop_active": bool(raw.get("stop_hook_active")), "termination_reason": "",
         "tool_kind": tool_kind, "raw_tool": raw_tool, "mcp_label": raw_tool, "tool_id": raw.get("tool_use_id") or "",
         "shell_command": ti.get("command") or "", "file_path": _resolve_hook_path(ti.get("file_path"), cwd),
@@ -215,8 +215,8 @@ def _notice_dir(ev):
 def _queue_agy_notice(ev, reason):
     nd = _notice_dir(ev)
     nd.mkdir(parents=True, exist_ok=True)
-    tid = re.sub(r"[^\w.-]", "_", ev.get("tool_id") or "") or f"{os.getpid()}-{abs(hash(reason))}"
-    nf = nd / f"{tid}-{abs(hash(reason)) % 100000}.json"
+    tid = re.sub(r"[^\w.-]", "_", ev.get("tool_id") or "") or str(os.getpid())
+    nf = nd / f"{tid}-{hashlib.sha1(reason.encode('utf-8')).hexdigest()[:12]}.json"
     tmp_nf = nd / f".{nf.stem}.{os.getpid()}.tmp"
     tmp_nf.write_text(json.dumps([reason], ensure_ascii=False), encoding="utf-8")
     os.replace(tmp_nf, nf)
@@ -232,14 +232,20 @@ def emit_post_notice(ev, rule, detail, reason):
     return True
 
 
+def transcript_file(ev):
+    """Transcript để đọc sự kiện của phiên; Antigravity đưa bản `_full`, bản thường cùng thư mục nhẹ hơn mà đủ sự kiện."""
+    tp = pathlib.Path(ev["transcript_path"])
+    if tp.name == "transcript_full.jsonl" and tp.with_name("transcript.jsonl").is_file():
+        return tp.with_name("transcript.jsonl")
+    return tp
+
+
 def check_agy_compact(ev):
     """Antigravity không phát SessionStart khi compact mà ghi bước `CHECKPOINT` vào transcript. Phát hiện `CHECKPOINT`
     mới để xếp lời nhắc đọc lại luật vào hàng đợi `PostInvocation`, đồng bộ hành vi với Claude `SessionStart(compact)`."""
     if ev.get("harness") != "antigravity" or ev.get("is_subagent") or not ev.get("transcript_path"):
         return
-    tp = pathlib.Path(ev["transcript_path"])
-    if tp.name == "transcript_full.jsonl" and tp.with_name("transcript.jsonl").is_file():
-        tp = tp.with_name("transcript.jsonl")
+    tp = transcript_file(ev)
     try:
         st = tp.stat()
     except OSError:
@@ -277,17 +283,13 @@ def check_agy_compact(ev):
         pass
     if checkpoints > prev_cp:
         log_event(ev, "compact-reread", f"checkpoint {prev_cp}->{checkpoints}")
+        mark_reread_pending(ev)
         _queue_agy_notice(ev, compact_notice(project_dir(ev), checkpoints))
 
 
 def post_invocation(ev):
     nd = _notice_dir(ev)
-    legacy = nd.with_suffix(".json")
-    files = []
-    if nd.is_dir():
-        files.extend(sorted(nd.glob("*.json")))
-    if legacy.is_file():
-        files.append(legacy)
+    files = sorted(nd.glob("*.json")) if nd.is_dir() else []
     if not files:
         return False
     items = []
@@ -343,6 +345,7 @@ HEREDOC = re.compile(r"<<-?[ \t]*(['\"]?)(\w+)\1.*?^[ \t]*\2[ \t]*$", re.S | re.
 PS_HERE = re.compile(r"@(['\"])\r?\n.*?\r?\n\1@", re.S)
 QUOTED = re.compile(r'"(?:\\.|[^"\\])*"|\'[^\']*\'')
 SEP = re.compile(r"&&|\|\||[;|&\n]")
+WHOLE_TREE = (".", "./", "*", ":/")
 GIT_OPT_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
 
 
@@ -366,11 +369,36 @@ def native(path):
     return re.sub(r"^/([a-zA-Z])(?=/|$)", r"\1:/", path) if os.name == "nt" else path
 
 
+WRAPPERS = {"env", "sudo", "command", "exec", "nohup", "time", "then", "do", "else", "!", "{", "("}
+SHELLS = {"bash", "sh", "zsh", "bash.exe", "sh.exe"}
+
+
+def unwrap(toks):
+    """Bỏ thứ đứng trước lệnh thật: ngoặc subshell, `VAR=x`, `env`, `sudo`, `then`… kèm cờ của chúng."""
+    toks, wrapped = list(toks), False
+    while toks:
+        head = toks[0].lstrip("(") or "("
+        if head != toks[0]:
+            toks[0] = head
+        elif re.match(r"[A-Za-z_]\w*=", head) or head in WRAPPERS or (wrapped and head.startswith("-")):
+            wrapped = wrapped or head in WRAPPERS
+            toks.pop(0)
+        else:
+            break
+    return toks
+
+
 def git_calls(command, cwd):
-    """(thư mục chạy, lệnh con, tham số) cho mỗi lần gọi git; theo `cd`, `Set-Location`, `-C`."""
+    """(thư mục chạy, lệnh con, tham số) cho mỗi lần gọi git; theo `cd`, `Set-Location`, `-C`, qua `env`, `sudo`, subshell
+    và chuỗi của `bash -c`."""
     here = pathlib.Path(cwd)
-    for toks in segments(command):
+    for toks in map(unwrap, segments(command)):
         if not toks:
+            continue
+        if pathlib.PurePath(toks[0]).name.lower() in SHELLS:
+            at = next((i for i, t in enumerate(toks) if re.fullmatch(r"-[a-z]*c", t)), None)
+            if at is not None and at + 1 < len(toks):
+                yield from git_calls(toks[at + 1], here)
             continue
         if toks[0] in ("cd", "Set-Location", "pushd") and len(toks) > 1:
             here = (here / native(toks[-1])).resolve()
@@ -403,12 +431,23 @@ def short_flags(args, letter):
     return any(re.fullmatch(r"-[a-zA-Z]+", a) and letter in a[1:] for a in args)
 
 
-def agent_check_command(top):
+def message_only_amend(where, args):
+    """`--amend` khi index không lệch HEAD: chỉ đổi lời hay gộp với chính nó, không cuốn file nào developer đã stage."""
+    if "--amend" not in args:
+        return False
+    return subprocess.run(["git", "-C", str(where), "diff", "--cached", "--quiet"], capture_output=True).returncode == 0
+
+
+def agent_check_command(top, paths=()):
     """Lệnh kiểm bộ Agent/ của repo `top`: Horcrux thì `check_agent.py`, repo phần mở rộng thì lệnh `check` nó khai.
+    Commit Horcrux không chạm `Agent/` thì chỉ soát tên, type dự án trong chính các file sắp commit.
     Horcrux chạy `--own`: lỗi của phần mở rộng in theo đường dẫn dưới `Agent/` của nó, trùng đường dẫn tương đối với file
     Horcrux nên lọc theo đường dẫn không tách được."""
     agent = top / "Agent"
     if (agent / "horcrux.md").exists():
+        full = [p.resolve() for p in paths]
+        if full and not any(p == agent.resolve() or agent.resolve() in p.parents or p in agent.resolve().parents for p in full):
+            return [str(agent / "Tools~" / "check_agent.py"), "leaks", *map(str, full)]
         return [str(agent / "Tools~" / "check_agent.py"), "all", "--base", "HEAD", "--own"]
     try:
         script, *args = json.loads((agent / "extension.json").read_text(encoding="utf-8"))["check"].split()
@@ -437,10 +476,7 @@ def agent_errors(top, paths, command):
     keys |= {parts[1] for parts in (rel.split("/") for rel in agent_rels) if len(parts) > 2 and parts[0] in ("Rules", "Skills")}
     out = []
     for line in r.stdout.decode("utf-8").replace("\\", "/").splitlines():
-        error = "VƯỢT TRẦN" in line or "ĐÃ BỊ ĐỔI" in line or "THIẾU DẤU" in line or re.match(
-            r"(KHÔNG CÓ|THIẾU|TRA CỨU TRỎ HỤT|CÒN BẪY|SAI DÒNG|TÊN DỰ ÁN TRONG HORCRUX|HORCRUX PHỤ THUỘC DỰ ÁN|"
-            r"PHẦN MỞ RỘNG HỎNG|TRÙNG TÊN|BẢNG CHỈ DẪN TRỎ HỤT)", line)
-        if not error:
+        if not check_agent.is_error_line(line):
             continue
         if "developer-only" in line:
             if "horcrux.md" in keys or "Agent/horcrux.md" in keys:
@@ -590,8 +626,9 @@ def pre_shell(data):
     if "git" not in command:
         return False
     for where, sub, args in git_calls(command, ev["cwd"]):
-        if sub == "add":
-            bad = [a for a in args if a in ("-A", "--all", "-u", "--update", ".", "*", ":/") or
+        args = [a.rstrip(")") if a.strip(")") else a for a in args]
+        if sub in ("add", "stage"):
+            bad = [a for a in args if a in ("-A", "--all", "-u", "--update", *WHOLE_TREE) or
                    short_flags([a], "A") or short_flags([a], "u")]
             if bad:
                 return deny(ev, "git-add-all", command,
@@ -603,15 +640,20 @@ def pre_shell(data):
             return deny(ev, "git-commit-all", command,
                         "`git commit -a` lấy mọi file đã sửa. Commit theo pathspec: `git commit -m … -- <paths>`.")
         if "--" in args:
-            paths = [where / native(p) for p in args[args.index("--") + 1:]]
-        elif any(a.startswith("--pathspec-from-file") for a in args) or in_merge(where):
+            named = [p for p in args[args.index("--") + 1:] if p != ")"]
+            if not named or set(named) & set(WHOLE_TREE):
+                return deny(ev, "commit-whole-tree", command,
+                            "Pathspec sau `--` trống hoặc là cả cây: commit vẫn cuốn file developer đang sửa. Ghi rõ từng "
+                            "đường dẫn: `git commit -m … -- <paths>`.")
+            paths = [where / native(p) for p in named]
+        elif any(a.startswith("--pathspec-from-file") for a in args) or in_merge(where) or message_only_amend(where, args):
             continue
         else:
             return deny(ev, "commit-no-pathspec", command,
                         "Commit không pathspec lấy cả index, kể cả file developer đã stage. Ghi rõ phần của việc: "
                         "`git commit -m … -- <paths>` (workflow › tra cứu › Git).")
         top = git(where, "rev-parse", "--show-toplevel")
-        check = agent_check_command(pathlib.Path(top)) if top else None
+        check = agent_check_command(pathlib.Path(top), paths) if top else None
         if check:
             errs = agent_errors(pathlib.Path(top), paths, check)
             if errs:
@@ -625,6 +667,57 @@ def pre_shell(data):
 def is_horcrux_md(path):
     p = pathlib.Path(path)
     return p.name == "horcrux.md" and p.parent.name == "Agent" and (p.parent / "Rules").is_dir()
+
+
+# Quá số lần chặn này thì cho qua: transcript đổi định dạng làm hook không thấy lần đọc thì agent không bị khoá sửa file.
+REREAD_DENY_MAX = 5
+
+
+def reread_pending_file(ev):
+    return state_dir(ev) / "reread-pending" / (re.sub(r"[^\w.-]", "_", ev.get("session_id") or "unknown") + ".txt")
+
+
+def mark_reread_pending(ev):
+    """Phiên vừa compact: nợ một lần đọc lại `horcrux.md`. File giữ số lần đã chặn vì khoản nợ này."""
+    f = reread_pending_file(ev)
+    try:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("0", encoding="utf-8")
+    except OSError:
+        pass
+
+
+def horcrux_reread(ev):
+    """`horcrux.md` đã được đọc trọn sau lần compact cuối trong transcript chưa; None khi transcript không cho biết. Dùng
+    chung bộ phân tích với số đo của `context_audit.py sessions` để máy canh và số đo không nói khác nhau."""
+    if not ev["transcript_path"] or not transcript_file(ev).is_file():
+        return None
+    spec = importlib.util.spec_from_file_location("context_audit", TOOLS / "context_audit.py")
+    audit = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(audit)
+    events = audit.parse_any(transcript_file(ev))["events"]
+    last = max((i for i, e in enumerate(events) if e[0] == "compact"), default=None)
+    if last is None:
+        return None
+    # e[2] là số byte kết quả: 0 khi lần đọc nằm cùng lượt với lệnh sửa, agent chưa thấy nội dung lúc viết lệnh sửa.
+    return any(e[0] == "read" and e[1] == "horcrux.md" and e[3] and e[2] for e in events[last + 1:])
+
+
+def pre_reread(ev):
+    """Chặn sửa file khi phiên đã compact mà chưa đọc lại trọn `horcrux.md`. Đo 2026-12 trên 48 chặng sau compact có sửa
+    file: 4 chặng sửa trước khi đọc dù lời nhắc đã tiêm ngay sau compact. Subagent có context riêng nên không nợ."""
+    pending = reread_pending_file(ev)
+    if ev["is_subagent"] or not pending.is_file():
+        return False
+    denied = int(pending.read_text(encoding="utf-8") or 0)
+    if horcrux_reread(ev) is not False or denied >= REREAD_DENY_MAX:
+        pending.unlink()
+        return False
+    pending.write_text(str(denied + 1), encoding="utf-8")
+    return deny(ev, "compact-unread", ev["file_path"],
+                f"Phiên đã compact mà chưa đọc lại trọn `{agent_rel(project_dir(ev))}/horcrux.md`: nội dung luật trong context "
+                "chỉ còn bản tóm tắt. Đọc trọn file đó (không offset, limit) và rule, skill, memory hàng bảng chỉ dẫn của "
+                "việc đang làm, rồi ở lượt sau chạy lại lệnh sửa này.")
 
 
 def pre_edit(data):
@@ -853,9 +946,6 @@ def post_mcp(data):
         + "\nTrả lại trước khi báo xong; vào Play để kiểm thì runner của Probe tự trả.")
 
 
-GRAPHIFY_HEREDOC = re.compile(r"<<-?[ \t]*(['\"]?)(\w+)\1.*?^[ \t]*\2[ \t]*$", re.S | re.M)
-GRAPHIFY_PS_HERE = re.compile(r"@(['\"])\r?\n.*?\r?\n\1@", re.S)
-GRAPHIFY_QUOTED = re.compile(r'"(?:\\.|[^"\\])*"|\'[^\']*\'')
 GRAPHIFY_SEP = re.compile(r"&&|\|\||[;|\n]")
 GRAPHIFY_SEARCH_CMDS = {"rg", "grep", "egrep", "fgrep", "ag", "ack", "fd", "findstr", "select-string", "sls"}
 GRAPHIFY_LIST_CMDS = {"get-childitem", "gci", "ls", "dir"}
@@ -865,7 +955,7 @@ def _shell_searches_code(cmd):
     """True khi lệnh shell gọi công cụ tìm kiếm/quét đệ quy mã nguồn (không tính chữ trong nháy, heredoc, hay lệnh gọi graphify)."""
     if not cmd:
         return False
-    stripped = GRAPHIFY_QUOTED.sub(" ", GRAPHIFY_PS_HERE.sub(" ", GRAPHIFY_HEREDOC.sub(" ", cmd)))
+    stripped = QUOTED.sub(" ", PS_HERE.sub(" ", HEREDOC.sub(" ", cmd)))
     segs = [s.split() for s in GRAPHIFY_SEP.split(stripped) if s.strip()]
     for toks in segs:
         if toks and re.sub(r"\.exe$", "", pathlib.Path(toks[0]).name.lower()) == "graphify":
@@ -1341,6 +1431,7 @@ def session_start(data):
     if ev["harness"] == "claude" and ev["source"] == "compact":
         # Luật đọc bằng Read chỉ còn bản tóm tắt sau compact; CLAUDE.md thì được nạp lại nguyên văn.
         count = bump_compact_count(ev)
+        mark_reread_pending(ev)
         log_event(ev, "compact-reread", f"lần {count}")
         return emit_session_start(ev, compact_notice(project, count), show_user=False)
     acts, advisories = plan(project)
@@ -1407,14 +1498,19 @@ def selftest():
         leak_doc = top / "docs" / "Leak.md"
         leak_doc.parent.mkdir(parents=True, exist_ok=True)
         leak_doc.write_text("Nhắc tên dự án zzhookproj trong tài liệu Horcrux.\n", "utf-8")
-        if not any("TÊN DỰ ÁN TRONG HORCRUX" in e for e in agent_errors(top, [leak_doc], check)):
+        light = agent_check_command(top, [leak_doc])
+        if light[1] != "leaks" or agent_check_command(top, [leak_doc, own])[1] != "all" or agent_check_command(top, [top])[1] != "all":
+            bad.append(f"chọn sai lệnh kiểm theo pathspec: {light}")
+        if not any("TÊN DỰ ÁN TRONG HORCRUX" in e for e in agent_errors(top, [leak_doc], light)):
             bad.append("commit file ngoài Agent/ chứa tên dự án không bị chặn")
+        bad += selftest_git_rules(top, leak_doc)
         leak_doc.unlink()
         bad += selftest_hand_replace() + selftest_writes_nothing(project) + selftest_check_pipe(project) + selftest_editor_setting(project) + selftest_stop(project)
         bad += selftest_git_dir(top)
         bad += selftest_antigravity_pre_shell(project) + selftest_antigravity_dev_only(top, project)
         bad += selftest_antigravity_post_queue(project) + selftest_antigravity_compact(project) + selftest_antigravity_stop(project)
         bad += selftest_claude_compact(project)
+        bad += selftest_claude_reread(project) + selftest_antigravity_reread(project)
         bad += selftest_antigravity_graphify_nudge(tmp)
         bad += selftest_dual_install_and_advisories(tmp)
     finally:
@@ -1494,6 +1590,12 @@ def selftest_antigravity_dev_only(top, project):
             bad.append(f"agy write_file Append vào khối dev-only không chặn: {o3c[:120]}")
     finally:
         hx.write_text(hx_orig, encoding="utf-8")
+    # Claude: cùng luật, payload khác
+    for new, want in (("- bị sửa", True), (dev_line, False)):
+        out = _run_hook({"hook_event_name": "PreToolUse", "session_id": "cl-dev", "cwd": str(project), "tool_name": "Edit",
+                         "tool_input": {"file_path": str(hx), "old_string": dev_line, "new_string": new}})
+        if ('"deny"' in out) != want:
+            bad.append(f"claude Edit dev-only {'không chặn' if want else 'chặn oan'}: {out[:120]}")
     # 4. edit_file ngoài khối dev-only -> allow ({})
     o4 = _run_hook({**base, "toolCall": {"id": "e4", "name": "edit_file",
                                          "args": {"Path": str(hx), "Target": "# horcrux.md", "Replacement": "# horcrux.md"}}})
@@ -1532,10 +1634,10 @@ def selftest_antigravity_post_queue(project):
     if o_eol != "{}":
         bad.append(f"agy PostToolUse eol-churn không trả {{}}: {o_eol[:120]}")
     # 2. PreToolUse + PostToolUse call_mcp_tool (unity) ghi ProjectSettings -> nối thêm notice thứ 2, vẫn trả {}
+    os.utime(cfg, (1e9, 1e9))  # mtime phải khác lần ghi dưới
     _run_hook({**base, "hookEventName": "PreToolUse",
                "toolCall": {"id": "q2", "name": "call_mcp_tool",
                             "args": {"ServerName": "unity-editor", "ToolName": "set_pref"}}})
-    time.sleep(0.05)
     cfg.write_bytes(b'{\n  "on": true\n}\n')
     o_mcp = _run_hook({**base, "hookEventName": "PostToolUse",
                        "toolCall": {"id": "q2", "name": "call_mcp_tool",
@@ -1553,7 +1655,7 @@ def selftest_antigravity_post_queue(project):
     if _run_hook({**base, "hookEventName": "PostInvocation"}) != "{}":
         bad.append("agy PostInvocation lần hai không trống")
     # 5. Queue bị hỏng JSON -> fail-open trả {}
-    qf = project / "Library" / "HorcruxVerify" / "pending-notices" / "agy-q.json"
+    qf = project / "Library" / "HorcruxVerify" / "pending-notices" / "agy-q" / "x.json"
     qf.parent.mkdir(parents=True, exist_ok=True)
     qf.write_text("{corrupt", encoding="utf-8")
     if _run_hook({**base, "hookEventName": "PostInvocation"}) != "{}":
@@ -1626,7 +1728,6 @@ def selftest_antigravity_compact(project):
             "transcriptPath": str(tpath)}
     if _run_hook({**base, "hookEventName": "PostInvocation"}) != "{}":
         bad.append("agy compact nhắc oan khi chưa có CHECKPOINT")
-    time.sleep(0.02)
     with tpath.open("a", encoding="utf-8") as f:
         f.write(json.dumps({"step_index": 1, "source": "SYSTEM", "type": "CHECKPOINT", "content": "# compact"}) + "\n")
     o1 = _run_hook({**base, "hookEventName": "PostInvocation"})
@@ -1634,7 +1735,6 @@ def selftest_antigravity_compact(project):
         bad.append(f"agy compact không tiêm nhắc sau CHECKPOINT 1: {o1[:160]}")
     if _run_hook({**base, "hookEventName": "PostInvocation"}) != "{}":
         bad.append("agy compact nhắc lặp khi chưa có CHECKPOINT mới")
-    time.sleep(0.02)
     with tpath.open("a", encoding="utf-8") as f:
         f.write(json.dumps({"step_index": 2, "source": "SYSTEM", "type": "CHECKPOINT", "content": "# compact 2"}) + "\n")
     o2 = _run_hook({**base, "hookEventName": "PostInvocation"})
@@ -1673,6 +1773,90 @@ def selftest_claude_compact(project):
         bad.append(f"claude compact lần 3: số lần không tăng: {third[-160:]}")
     if "Chia phiên" in other:
         bad.append(f"claude compact: phiên khác bị đếm chung: {other[-160:]}")
+    return bad
+
+
+def _denied(payload):
+    out = json.loads(_run_hook(payload) or "{}")
+    return out.get("decision") == "deny" or out.get("hookSpecificOutput", {}).get("permissionDecision") == "deny"
+
+
+def selftest_claude_reread(project):
+    """Sau compact: sửa file bị chặn tới khi transcript có lần đọc trọn `horcrux.md` kèm kết quả, đứng sau lần compact cuối."""
+    bad, tpath = [], project / "reread_transcript.jsonl"
+    base = {"session_id": "rr-a", "cwd": str(project), "transcript_path": str(tpath)}
+    edit = {**base, "hook_event_name": "PreToolUse", "tool_name": "Write",
+            "tool_input": {"file_path": str(project / "a.md"), "content": "x"}}
+    start = {**base, "hook_event_name": "SessionStart", "source": "compact"}
+    pending = project / "Library" / "HorcruxVerify" / "reread-pending" / "rr-a.txt"
+
+    def add(*lines):
+        with tpath.open("a", encoding="utf-8") as f:
+            f.writelines(json.dumps(x) + "\n" for x in lines)
+
+    def use(cid, **extra):
+        return {"type": "assistant", "message": {"id": cid, "content": [
+            {"type": "tool_use", "id": cid, "name": "Read", "input": {"file_path": str(AGENT / "horcrux.md"), **extra}}]}}
+
+    def result(cid):
+        return {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": cid, "content": "# horcrux"}]}}
+
+    def expect(want, label, payload=edit):
+        if _denied(payload) != want:
+            bad.append(f"claude đọc lại nền: {label}: phải {'chặn' if want else 'qua'}")
+
+    boundary = {"type": "system", "subtype": "compact_boundary"}
+    old_env = os.environ.get("CLAUDE_PROJECT_DIR")
+    os.environ["CLAUDE_PROJECT_DIR"] = str(project)
+    try:
+        add(use("r0"), result("r0"))
+        expect(False, "phiên chưa compact")
+        add(boundary)
+        _run_hook(start)
+        expect(True, "chỉ đọc trước compact")
+        expect(False, "subagent của phiên đang nợ", {**edit, "agent_id": "sub-1"})
+        expect(False, "phiên khác", {**edit, "session_id": "rr-b"})
+        add(use("r1", limit=20), result("r1"))
+        expect(True, "mới đọc một đoạn")
+        add(use("r2"))
+        expect(True, "lần đọc chưa có kết quả")
+        add(result("r2"))
+        expect(False, "đã đọc trọn")
+        if pending.exists():
+            bad.append("claude đọc lại nền: đọc rồi mà còn ghi nợ, mỗi lần sửa lại phân tích transcript")
+        add(boundary)
+        _run_hook(start)
+        for i in range(REREAD_DENY_MAX):
+            expect(True, f"compact lần hai, lần sửa {i + 1}")
+        expect(False, "quá số lần chặn")
+        _run_hook(start)
+        expect(False, "không có transcript", {**edit, "transcript_path": str(project / "khong-co.jsonl")})
+    finally:
+        if old_env is None:
+            os.environ.pop("CLAUDE_PROJECT_DIR", None)
+        else:
+            os.environ["CLAUDE_PROJECT_DIR"] = old_env
+    return bad
+
+
+def selftest_antigravity_reread(project):
+    """Antigravity: bước `CHECKPOINT` trong transcript mở khoản nợ, lần `read_file` trọn sau đó trả nợ."""
+    bad, tpath = [], project / "agy_reread.jsonl"
+    edit = {"conversationId": "agy-rr", "cwd": str(project), "workspacePaths": [str(project)], "transcriptPath": str(tpath),
+            "hookEventName": "PreToolUse",
+            "toolCall": {"id": "e1", "name": "write_file", "args": {"Path": str(project / "a.md"), "Content": "x"}}}
+    steps = [{"step_index": 0, "type": "USER_INPUT", "content": "hi"}]
+    for want, label, more in (
+            (False, "chưa có CHECKPOINT", []),
+            (True, "sau CHECKPOINT", [{"step_index": 1, "source": "SYSTEM", "type": "CHECKPOINT", "content": "# c"}]),
+            (False, "đã đọc trọn", [
+                {"step_index": 2, "type": "PLANNER_RESPONSE",
+                 "tool_calls": [{"name": "read_file", "args": {"Path": str(AGENT / "horcrux.md")}}]},
+                {"step_index": 3, "type": "GENERIC", "content": "# horcrux"}])):
+        steps += more
+        tpath.write_text("".join(json.dumps(s) + "\n" for s in steps), encoding="utf-8")
+        if _denied(edit) != want:
+            bad.append(f"agy đọc lại nền: {label}: phải {'chặn' if want else 'qua'}")
     return bad
 
 
@@ -1911,6 +2095,49 @@ def selftest_writes_nothing(project):
     return bad + ([] if len(asked) == 1 else [f"post_eol hỏi git {len(asked)} lần cho một lệnh đọc và một lệnh ghi"])
 
 
+def selftest_git_rules(top, leak_doc):
+    """Luật git đi trọn đường hook: (lệnh, luật phải chặn hay None). Dựng trên repo `top` sạch index, `leak_doc` mang tên dự án."""
+    repo = top.resolve().as_posix()
+    cases = [
+        ("git add -A", "git-add-all"), ("git add ./", "git-add-all"), ("git stage -A", "git-add-all"),
+        ("env GIT_PAGER=cat git add -A", "git-add-all"), ("FOO=1 git add -u", "git-add-all"),
+        ("sudo -E git add .", "git-add-all"), ("(git status && git add -A)", "git-add-all"),
+        ("bash -lc 'git add -A'", "git-add-all"), ("if true; then git add -A; fi", "git-add-all"),
+        ("git add -- a.md", None), ("echo 'git add -A'", None), ("env | grep git", None),
+        ("git commit -am x", "git-commit-all"), ("git commit -m x", "commit-no-pathspec"),
+        ("git commit -m x --", "commit-whole-tree"), ("git commit -m x -- .", "commit-whole-tree"),
+        ("bash -c 'git commit -m x'", "commit-no-pathspec"), ("git commit --amend --no-edit", None),
+        ("git commit --amend -m x", None), ("git commit -m x --pathspec-from-file=f.txt", None),
+        (f"git commit -m x -- {leak_doc.resolve().relative_to(top.resolve()).as_posix()}", "agent-check"),
+    ]
+    bad, rules = [], []
+    real = globals()["deny"]
+    globals()["deny"] = lambda data, rule, detail, reason: rules.append(rule) or True
+    try:
+        def run(cmd):
+            rules.clear()
+            pre_shell({"tool_name": "Bash", "tool_input": {"command": cmd}, "cwd": repo, "session_id": "git-rules"})
+            return rules[0] if rules else None
+        for cmd, want in cases:
+            if (got := run(cmd)) != want:
+                bad.append(f"luật git, {cmd!r}: mong {want}, ra {got}")
+        staged = top / "staged.txt"
+        staged.write_text("x\n", "utf-8")
+        subprocess.run(["git", "-C", repo, "add", "--", "staged.txt"], check=True, capture_output=True)
+        if (got := run("git commit --amend --no-edit")) != "commit-no-pathspec":
+            bad.append(f"amend cuốn file đã stage mà không chặn: {got}")
+        head = top / ".git" / "MERGE_HEAD"
+        head.write_text("0" * 40 + "\n", "utf-8")
+        if (got := run("git commit -m x")) is not None:
+            bad.append(f"commit giữa merge bị chặn oan: {got}")
+        head.unlink()
+        subprocess.run(["git", "-C", repo, "rm", "-q", "-f", "--cached", "--", "staged.txt"], check=True, capture_output=True)
+        staged.unlink()
+    finally:
+        globals()["deny"] = real
+    return bad
+
+
 def selftest_git_dir(top):
     """Thư mục chạy git phải là `top` dù lệnh viết đường dẫn kiểu Windows hay Git Bash: sai thì commit merge bị chặn nhầm
     và commit thường lọt qua lệnh kiểm bộ Agent/ mà không báo gì."""
@@ -1929,7 +2156,8 @@ def selftest_git_dir(top):
 
 
 def selftest_stop(project):
-    """Chưa có mốc verify: file Unity compile thì chặn dừng lượt, file không vào assembly nào thì im lặng."""
+    """Chưa có mốc verify: file Unity compile thì chặn dừng lượt, file không vào assembly nào thì im lặng. Có mốc, hay có
+    lượt verify đang chạy: chỉ chặn khi file sửa sau mốc, sau giờ lượt đó bắt đầu."""
     import contextlib
     import io
     cases = [  # (đường dẫn từ gốc dự án, phải chặn)
@@ -1955,6 +2183,25 @@ def selftest_stop(project):
                 stop(data)
             if bool(out.getvalue()) != want:
                 bad.append(f"dừng lượt {'sót' if want else 'chặn nhầm'}: {path}")
+        file, now = project / "Assets/Game/A.cs", int(time.time())
+        log.write_text(str(file) + "\n", "utf-8")
+        for mark, body, at, edited, want in [  # (file mốc, nội dung, mtime của mốc, file .cs sửa lúc, phải chặn)
+            ("last-run", "x", now - 50, now - 100, False), ("last-ok", "x", now - 50, now - 100, False),
+            ("last-run", "x", now - 200, now - 100, True), ("running", "hỏng", now, now - 100, True),
+            ("running", f"{os.getpid()} {now - 50}", now, now - 100, False),
+            ("running", f"{os.getpid()} {now - 150}", now, now - 100, True),
+            ("running", f"{os.getpid()} {now - 4 * 3600}", now, now - 5 * 3600, True),
+        ]:
+            os.utime(file, (edited, edited))
+            f = state_dir(data) / mark
+            f.write_text(body, "utf-8")
+            os.utime(f, (at, at))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                stop(data)
+            f.unlink()
+            if bool(out.getvalue()) != want:
+                bad.append(f"dừng lượt {'sót' if want else 'chặn nhầm'} với {mark} {body!r}, mốc cách file {at - edited} s")
     finally:
         if old_env is None:
             os.environ.pop("CLAUDE_PROJECT_DIR", None)
@@ -1986,7 +2233,8 @@ def selftest_editor_setting(project):
             ("ghi vào file developer đang sửa", lambda: dev.write_bytes(b"a: 3\r\n"), "không checkout"),
         ]
         for i, (name, act, want) in enumerate(steps):
-            time.sleep(0.05)  # mtime phải khác lần ghi trước
+            for f in (cfg, dev):
+                os.utime(f, (1e9 + i, 1e9 + i))  # mtime phải khác lần ghi dưới
             data = {"session_id": "t", "tool_use_id": f"u{i}", "tool_name": "mcp__unity-editor__set_x"}
             pre_mcp(data)
             act()
@@ -2014,7 +2262,7 @@ def handle_event(raw):
     if event == "PreToolUse" and kind == "shell":
         emitted = bool(pre_shell(ev))
     elif event == "PreToolUse" and kind in ("edit", "write"):
-        emitted = bool(pre_edit(ev))
+        emitted = bool(pre_reread(ev)) or bool(pre_edit(ev))
     elif event == "PostToolUse" and kind in ("edit", "write"):
         post_edit(ev)
         emitted = bool(post_eol(ev))
@@ -2042,6 +2290,9 @@ def main():
     if sys.argv[1:2] == ["selftest"]:
         sys.exit(selftest())
     if sys.argv[1:2] == ["install"]:
+        if {"-h", "--help"} & set(sys.argv):
+            print(__doc__)
+            sys.exit(0)
         add = sys.argv[sys.argv.index("--extension") + 1] if "--extension" in sys.argv else None
         sys.exit(install("--check" in sys.argv, add))
     raw_data = {}

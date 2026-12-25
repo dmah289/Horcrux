@@ -10,9 +10,6 @@
 - **Trước script đo đầu tiên** mở tài liệu của công cụ mà bảng chọn công cụ chỉ, ghi nó thiếu gì cho phép đo này; thiếu thì mở
   rộng công cụ. Mẫu "viết file, chạy entry point" của skill điều khiển Editor không thay bước này. Kịch bản đo đặt vào dự án
   ngay từ script đầu: thư mục tạm bị dọn, số của vòng sau chỉ so được khi chạy cùng một script.
-- **Đọc, ghi một định dạng hay tính một khái niệm đã có tên** (tên file, khoá): grep tên đó cả repo, có bản khác thì dùng hoặc
-  gộp về module sở hữu nó. Việc nhiều đợt, nhiều phiên kết bằng `repo_audit.py dupes --py` trên thư mục vừa chạm
-  (`docs/Editor/RepoAudit.md`) rồi một lượt soát chéo: công cụ bắt bản chép, không bắt một khái niệm tính hai cách.
 - **Trùng tên với Horcrux** (CS0121 giữa hai extension cùng tên khi file `using` cả hai namespace): sửa `using` ở chính file
   đó — giữ bản Horcrux, bỏ `using` namespace dự án nếu file không cần gì khác từ đó; không alias, không đụng file extension;
   gộp hai bản là đề xuất riêng.

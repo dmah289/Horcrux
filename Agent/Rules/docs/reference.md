@@ -30,7 +30,7 @@ liệu thì grep **tham chiếu chết** trong comment, file hướng dẫn agen
 
 **Sổ tay** — quét máy: `repo_audit.py pages <trang>` (`docs/Editor/RepoAudit.md`); đọc tay: mọi dòng "Trước khi chạy" của `.md` có trong `.html`.
 
-**Trang là chương trình:**
+## Trang là chương trình
 - **Thư viện ngoài được dùng** khi làm trang rõ, đẹp hơn mà tự viết thì tốn: sơ đồ (Mermaid), công thức (KaTeX), tô màu
   code, font, icon. Nạp từ CDN, ghim phiên bản (`tên@x.y.z`), không bước build; nội dung nằm trong HTML, thư viện chỉ
   trình bày — mất mạng thì sơ đồ hiện mã nguồn, font lùi về font hệ thống.
@@ -67,8 +67,9 @@ Khối không có nội dung thì bỏ, không ghi "không". Tên dự án ngu�
 
 ## Thứ trích trong Plan
 
-- **Khớp repo lúc viết:** code gọi hàm có sẵn thì đọc cả nhánh trả về rỗng của nó · chữ thêm vào file `Agent/` thì ghi chỗ
-  còn trống của file đích (`check_agent.py all --sizes`), hết chỗ thì nêu chữ đi đâu.
+- **Khớp repo lúc viết:** code gọi hàm có sẵn thì đọc cả nhánh trả về rỗng của nó và chạy đoạn đó một lần trên dữ liệu thật ·
+  số đo kèm lệnh tái lập · chữ thêm vào file có trần thì ghi cỡ và chỗ còn trống của file đích (`check_agent.py all --sizes`),
+  hết chỗ thì nêu chữ đi đâu.
 - **Khớp lại lúc làm:** chạy lệnh đếm và ca kiểm của Plan trước khi dựa vào số; lệch thì tìm bên sai (công cụ hay Plan) rồi
   sửa đúng bên đó, ghi vào báo cáo, không chỉnh công cụ cho ra số của Plan.
 
@@ -98,6 +99,8 @@ Khối không có nội dung thì bỏ, không ghi "không". Tên dự án ngu�
   án — nối dự án ngay trong giai đoạn, xoá bản tạm cùng tên cùng lúc.
 - Nhiều utility độc lập trong một Plan: mỗi cơ chế một Kịch bản, Flow và chuỗi giai đoạn riêng; chung dòng mở, Chuyển dự
   án, Không làm.
+
+## Kiểm Plan
 
 **Sổ tay** — đồng bộ đoạn code với file thật bằng chép rồi so máy: `plan_check.py` chỉ ra khối lệch và dòng lệch đầu tiên,
 thay nguyên khối từ file mẫu, chạy lại tới 0 khối lệch. Văn xuôi đo bằng chính lần chạy đó (dòng `văn xuôi`; chỉ `--plan`

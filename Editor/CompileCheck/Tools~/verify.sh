@@ -9,12 +9,13 @@
 #   --tests    assembly test EditMode. Bỏ trống thì bỏ bước này. Mặc định chỉ chạy lớp test bị chạm bởi file đổi từ lượt
 #              test trước (affected_tests.py; không lớp nào thì bỏ bước test), kèm assembly test bị chạm mà danh sách thiếu.
 #   --all-tests  chạy cả các assembly trong --tests, không chọn — trước merge, release, hoặc khi nghi bộ chọn sót.
-#   --timeout  giây chờ mỗi assembly test (mặc định 600). Lượt đầu chỉ chờ --first-timeout (mặc định 150): lượt treo
-#              (Editor không xử lý lệnh) thì huỷ rồi chạy lại một lần với --timeout, thay vì chờ đủ 600 s.
+#   --timeout  giây chờ mỗi lượt test (mặc định 600). Lượt chậm mà còn tiến thì chờ tới hạn này, không huỷ sớm.
+#   --stall    giây số test đã xong đứng yên trong khi Editor vẫn trả lời thì coi là treo (mặc định 60): huỷ thật trong
+#              Editor rồi chạy lại một lần. Có test chờ lâu hơn thế giữa hai frame thì tăng.
 #   --ready-wait  giây chờ Editor đang bận (import sau pull, merge) về ready trước bước Unity (mặc định 600). Editor đang nạp project (cửa sổ Opening project) hay tự bận (tiêu đề có "(busy for …)") cũng chờ. Không Editor nào mở project thì không chờ.
 #   Test fail ghi vào Library/HorcruxVerify/<assembly>.fail; lượt sau đánh dấu fail mới, in fail đã hết so với lượt đó.
 #   OK, hoặc chỉ còn fail có sẵn (0 fail mới), thì ghi Library/HorcruxVerify/last-ok (giờ epoch, kèm hậu tố khi bỏ bước
-#   Unity) — mốc cho hook Stop của Agent. Chỉ còn fail có sẵn vẫn thoát mã 1 và in tên assembly còn fail. Mọi lượt
+#   Unity) — mốc cho hook Stop của Agent. Chỉ còn fail có sẵn thì `verify: OK (n fail có sẵn …)`, mã 0. Mọi lượt
 #   chạy tới cuối (kể cả FAIL) ghi last-run: agent đã có kết quả để báo, hook không ép chạy lại.
 #   UNITY_CLI ép đường dẫn unity.exe (mặc định tìm `unity` trên PATH). Chạy từ gốc project hoặc đặt --project.
 #   --print-builder  in builder sẽ dùng (`dotnet` hoặc đường dẫn Windows của MSBuild.exe) rồi thoát; không có builder thì mã 1.
@@ -27,7 +28,7 @@ set -u
 # Bash đọc script dần trong lúc chạy: file bị sửa giữa lượt (phiên khác, git) thì phần sau chạy lệch. Khối { … exit; }
 # bắt bash đọc hết thân trước khi chạy.
 {
-PROJECT="$PWD"; CSPROJ=""; TESTS=""; UNITY=1; RUN_TESTS=1; ALL_TESTS=0; TIMEOUT=600; FIRST_TIMEOUT=150; READY_WAIT=600; PRINT_BUILDER=0; FORCE_BUILD=0; SELFTEST=0
+PROJECT="$PWD"; CSPROJ=""; TESTS=""; UNITY=1; RUN_TESTS=1; ALL_TESTS=0; TIMEOUT=600; STALL=60; READY_WAIT=600; PRINT_BUILDER=0; FORCE_BUILD=0; SELFTEST=0
 HERE="$(cd "$(dirname "$0")" && pwd)"
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -38,7 +39,7 @@ while [ $# -gt 0 ]; do
     --no-unity) UNITY=0; shift ;;
     --no-tests) RUN_TESTS=0; shift ;;
     --timeout) TIMEOUT="$2"; shift 2 ;;
-    --first-timeout) FIRST_TIMEOUT="$2"; shift 2 ;;
+    --stall) STALL="$2"; shift 2 ;;
     --build) FORCE_BUILD=1; shift ;;
     --ready-wait) READY_WAIT="$2"; shift 2 ;;
     --print-builder) PRINT_BUILDER=1; shift ;;
@@ -51,7 +52,7 @@ if [ -n "${UNITY_CLI:-}" ]; then U="$UNITY_CLI"
 elif command -v unity >/dev/null 2>&1; then U="$(command -v unity)"
 else U="/c/Users/$USERNAME/AppData/Local/Unity/bin/unity.exe"; fi
 W="$(cygpath -w "$PROJECT")"
-FAIL=""; KNOWN_FAIL=""; DRIFT=""
+FAIL=""; KNOWN_FAIL=""; KNOWN_COUNT=0; DRIFT=""
 
 # Một trường của object JSON đầu tiên trên stdin. CLI in thêm một dòng hint sau JSON nên không json.load thẳng.
 jfield() { python -X utf8 -I -c '
@@ -74,7 +75,8 @@ finish() {
   mkdir -p "$PROJECT/Library/HorcruxVerify" && date +%s > "$PROJECT/Library/HorcruxVerify/last-run"
   [ -n "$FAIL" ] && { echo "verify: FAIL$FAIL$DRIFT"; exit 1; }
   echo "$(date +%s)${1:-}" > "$PROJECT/Library/HorcruxVerify/last-ok"
-  [ -n "$KNOWN_FAIL" ] && { echo "verify: FAIL tests chỉ là fail có sẵn ($KNOWN_FAIL), 0 fail mới — đã ghi mốc last-ok ($SECONDS s)$DRIFT"; exit 1; }
+  # Đỏ vì fail có sẵn thì mọi lượt đều đỏ và fail mới chìm trong đó: mã 1 chỉ dành cho thứ task làm hỏng.
+  [ -n "$KNOWN_FAIL" ] && { echo "verify: OK ($KNOWN_COUNT fail có sẵn: $KNOWN_FAIL; 0 fail mới) ($SECONDS s)$DRIFT"; exit 0; }
   echo "verify: OK${1:-} ($SECONDS s)$DRIFT"; exit 0
 }
 
@@ -106,7 +108,9 @@ esac
 RUNNING="$PROJECT/Library/HorcruxVerify/running"
 mkdir -p "$PROJECT/Library/HorcruxVerify"
 echo "$(cat "/proc/$$/winpid" 2>/dev/null || echo $$) $(date +%s)" > "$RUNNING"
-trap 'rm -f "$RUNNING"' EXIT
+SNAPSHOT="$PROJECT/Library/HorcruxVerify/tested-at.next"
+rm -f "$SNAPSHOT"
+trap 'rm -f "$RUNNING" "$SNAPSHOT"' EXIT
 fi
 
 # Trạng thái Editor đang mở project (cột state của `unity status`: ready hay trạng thái bận); rỗng khi không Editor nào mở.
@@ -130,7 +134,7 @@ busy_title() { grep -m1 -E '^Opening project|\(busy for [0-9]'; }
 # Sau pull, merge kéo nhiều file, Editor import vài phút và báo bận; gọi lệnh lúc đó thì timeout. Chờ thay vì báo FAIL unity.
 # $1: giây vẫn chờ khi status không thấy Editor — ngay sau khi kết nối rớt giữa lượt, status trả trống vài giây dù Editor còn sống.
 wait_ready() {
-  local s busy waited=0 absent_grace="${1:-0}"
+  local s busy began=$SECONDS waited absent_grace="${1:-0}"
   s="$(editor_state)"
   [ "$s" = "ready" ] && return 0
   if [ -z "$s" ] && [ "$absent_grace" -le 0 ]; then
@@ -139,8 +143,9 @@ wait_ready() {
   fi
   if [ -n "$s" ]; then echo "unity: Editor đang $s, chờ ready (tối đa $READY_WAIT s)"
   else echo "unity: Editor không trả lời${busy:+, đang tự bận ($busy)}, chờ ready (tối đa $READY_WAIT s)"; fi
-  while [ $waited -lt "$READY_WAIT" ]; do
-    sleep 5; waited=$((waited + 5)); s="$(editor_state)"
+  while [ $((SECONDS - began)) -lt "$READY_WAIT" ]; do
+    # `unity status` lúc Editor bận tốn vài giây mỗi lần: đo bằng SECONDS, cộng tay từng lần sleep thì in thiếu.
+    sleep 5; s="$(editor_state)"; waited=$((SECONDS - began))
     if [ -z "$s" ] && [ $waited -ge "$absent_grace" ] && ! editor_windows | busy_title >/dev/null; then
       s="$(editor_state)"; [ -z "$s" ] && return 1
     fi
@@ -164,7 +169,8 @@ selftest() {
   local cb="Running managed callbacks (busy for 02:09)..." cs="Running managed callbacks (busy for 27s)..."
   tmp="$(mktemp -d)"; READY_WAIT=20
   pick() { local n; echo x >> "$tmp/$1.n"; n=$(wc -l < "$tmp/$1.n"); awk -F'|' -v n="$n" '{ print (n > NF) ? $NF : $n }' "$tmp/$1"; }
-  sleep() { :; }
+  unset SECONDS; SECONDS=0  # hết là đồng hồ của bash: thời gian chỉ nhích theo sleep giả, ca không phụ thuộc máy nhanh chậm
+  sleep() { SECONDS=$((SECONDS + $1)); }
   editor_state() { pick status; }
   editor_windows() { pick windows | tr '~' '\n' | sed '/^$/d'; }
   # tên · dãy status · dãy cửa sổ ('~' ngăn hai cửa sổ cùng lúc) · grace · mã chờ đợi · đoạn phải có trong output
@@ -202,6 +208,8 @@ selftest() {
 EDITOR_READY=0; CONSOLE_FROM=""
 if [ $UNITY -eq 1 ] && wait_ready; then
   EDITOR_READY=1
+  # Chụp trước khi Editor nạp file: sửa trong lúc verify chạy thì khác bản chụp, lượt sau xét lại.
+  [ $RUN_TESTS -eq 1 ] && [ -n "$TESTS" ] && python -X utf8 -I "$HERE/affected_tests.py" --project "$PROJECT" --snapshot "$SNAPSHOT"
   # mốc console lấy trước Refresh: Refresh thấy file đổi là đã biên dịch và nạp lại domain
   CONSOLE_FROM="$("$U" cmd --project-path "$W" --result-only console get --tail 1 2>/dev/null | jfield cursor)"
   "$U" cmd --project-path "$W" --result-only --timeout 300 script eval --code "UnityEditor.AssetDatabase.Refresh(); return 0;" >/dev/null 2>&1
@@ -296,70 +304,24 @@ fi
 { [ $RUN_TESTS -eq 1 ] && [ -z "$FAIL" ]; } || finish
 
 # 3. Test EditMode: chỉ test bị chạm bởi file đổi từ lượt test trước (affected_tests.py), --all-tests thì cả assembly.
-# Hai kiểu lệnh test của Unity CLI. "summary" (cũ): --result-only, --mode EditMode, --filter_type; trả một object có
-# Summary và Results. "rows" (mới, CLI cũ báo `no parameter --filter_type`): --format json, --mode editor, --filter-type;
-# chờ tới khi xong rồi in mỗi test một dòng {fullName, status, message}. Kiểu mới được đổi về hình object cũ, nên phần
-# so tên fail bên dưới dùng chung.
-TEST_DIALECT="summary"
-test_run() {
-  if [ "$TEST_DIALECT" = "summary" ]; then
-    "$U" cmd --project-path "$W" --result-only test run --mode EditMode --filter_type "$1" --filter "$2" --timeout "$3" 2>&1  # unity-cli: bản cũ
-    return
-  fi
-  "$U" cmd --project-path "$W" --format json test run --mode editor --filter-type "$1" --filter "$2" --timeout "$3" 2>&1 | python -X utf8 -I -c '
-import json, sys
-raw = sys.stdin.read()
-rows = [json.loads(line) for line in raw.splitlines() if line.startswith("{\"fullName\"")]
-if not rows:
-    sys.stdout.write(raw); sys.exit(0)
-print(json.dumps({"success": True, "Summary": {"Total": len(rows)}, "Results": [
-    {"FullName": r["fullName"], "Status": r.get("status"), "Message": r.get("message")} for r in rows]}, ensure_ascii=False))'
-}
-
-# Một lần `test run` theo bộ lọc; lệnh trả in_progress thì hỏi test status tới khi xong. Kết quả vào RAW, lỗi đã in thì trả 1.
-run_filter() {
-  local label="$1" ftype="$2" filter="$3" started=$SECONDS first=$FIRST_TIMEOUT
-  [ "$first" -gt "$TIMEOUT" ] && first=$TIMEOUT
-  # scene đang mở có thay đổi chưa lưu thì Test Runner mở hộp thoại hỏi lưu: lệnh đứng tới timeout, Editor không trả lời CLI
-  RAW="$(test_run "$ftype" "$filter" "$first")"
-  # CLI mới không còn --filter_type: nhận ra ở lần gọi đầu, từ đó cả lượt dùng kiểu mới.
-  if [ "$TEST_DIALECT" = "summary" ] && echo "$RAW" | grep -q "no parameter --filter_type"; then
-    TEST_DIALECT="rows"; RAW="$(test_run "$ftype" "$filter" "$first")"
-  fi
-  # Hết hạn thì CLI huỷ lượt (không trả in_progress). Lượt treo từng chờ đủ 600 s rồi chạy lại xong trong vài chục giây
-  # (đo 2026-11): huỷ sớm, chạy lại một lần với hạn đầy đủ.
-  # Câu quá hạn đổi theo bản CLI: bản cũ `timed out`, bản mới `'test run' did not complete within its 149.997 s timeout.`
-  if [ "$first" -lt "$TIMEOUT" ] && echo "$RAW" | grep -qE "timed out|did not complete within"; then
-    echo "tests $label: lượt đầu quá $first s, chạy lại với hạn $TIMEOUT s"
-    wait_ready 60 >/dev/null; started=$SECONDS
-    RAW="$(test_run "$ftype" "$filter" "$TIMEOUT")"
-  fi
-  # Kết nối rớt giữa lượt ("socket hang up"): test có thể vẫn chạy trong Editor nên hỏi test status; Editor mất hẳn thì nói thẳng.
-  # Editor bận (domain reload vì file đổi giữa lượt, session khác sửa code) thì chờ ready; lượt bị reload cắt thì gửi lại một lần.
-  if [ "$(echo "$RAW" | jfield success)" = "False" ]; then
+# Gửi, chờ và nhận kết quả ở run_editmode.py. Mã 3 là lượt mất kết quả (reload cắt, kết nối rớt, treo đã huỷ, trả thiếu test):
+# chờ Editor về ready rồi gửi lại đúng một lần.
+run_tests() {
+  local attempt rc
+  for attempt in 1 2; do
+    python -X utf8 -I "$HERE/run_editmode.py" --cli "$U" --project "$W" --label "$asm" --timeout "$TIMEOUT" --stall "$STALL" \
+      --out "$MERGED" "${FILTERS[@]}"; rc=$?
+    [ $rc -eq 0 ] && return 0
+    [ $rc -eq 3 ] || break
     if ! wait_ready 60; then
-      echo "tests $label: Editor ngắt giữa lượt test ($(echo "$RAW" | jfield errors | head -c 160)) và không về ready. Mở lại Editor rồi chạy lại"
+      echo "tests $asm: Editor ngắt giữa lượt test và không về ready. Mở lại Editor rồi chạy lại"
       FAIL="$FAIL unity"; return 1
     fi
-    RAW="$("$U" cmd --project-path "$W" --result-only test status 2>&1)"
-    if [ "$(echo "$RAW" | jfield status)" != "in_progress" ] && [ -z "$(echo "$RAW" | jfield Summary.Total)" ]; then
-      echo "tests $label: lượt test bị cắt giữa chừng, chạy lại"
-      started=$SECONDS
-      RAW="$(test_run "$ftype" "$filter" "$TIMEOUT")"
-    fi
-  fi
-  while [ "$(echo "$RAW" | jfield status)" = "in_progress" ] && [ $((SECONDS - started)) -lt "$TIMEOUT" ]; do
-    sleep 5; RAW="$("$U" cmd --project-path "$W" --result-only test status 2>&1)"
+    [ $attempt -eq 1 ] && echo "tests $asm: gửi lại lượt test"
   done
-  if [ "$(echo "$RAW" | jfield status)" = "in_progress" ]; then
-    echo "tests $label: chưa xong sau $TIMEOUT s. Editor có hộp thoại đang mở (scene chưa lưu thì Test Runner hỏi lưu và đứng chờ)? Không có thì tăng --timeout"; FAIL="$FAIL tests"; return 1
-  fi
-  if [ -z "$(echo "$RAW" | jfield Summary.Total)" ]; then echo "tests $label: không đọc được kết quả"; echo "$RAW" | head -c 600; echo; FAIL="$FAIL tests"; return 1; fi
-  # Vào Play giữa lượt test: Test Runner ném trước khi có cây test, CLI vẫn trả lượt "xong" với 0 test. Đi tiếp thì in 0 fail,
-  # và mốc fail bị ghi đè bằng danh sách rỗng. Bộ lọc theo lớp thì 0 test là thật (lớp helper trong file test).
-  if [ "$ftype" = "assembly" ] && [ "$(echo "$RAW" | jfield Summary.Total)" = "0" ]; then
-    echo "tests $label: 0 test chạy — Editor vào Play giữa lượt, hoặc assembly không có test. Dừng Play rồi chạy lại"; FAIL="$FAIL tests"; return 1
-  fi
+  [ $rc -eq 3 ] && echo "tests $asm: hai lượt liền không có kết quả đủ, CHƯA kiểm"
+  editor_windows | sed 's/^/  cửa sổ: /'
+  FAIL="$FAIL tests"; return 1
 }
 
 # Lựa chọn: dòng "all<TAB>asm" hoặc "class<TAB>asm<TAB>lớp"; "note" in ra cho người đọc.
@@ -375,21 +337,15 @@ while IFS= read -r asm; do
   [ -z "$asm" ] && continue
   step=$SECONDS
   if echo "$SELECTION" | awk -F'\t' -v a="$asm" '$1 == "all" && $2 == a { f = 1 } END { exit !f }'; then
-    FILTERS="$(printf 'assembly\t%s' "$asm")"; SCOPE=""
+    FILTERS=(--assembly "$asm"); SCOPE=""
   else
     SCOPE="$(echo "$SELECTION" | awk -F'\t' -v a="$asm" '$1 == "class" && $2 == a { print $3 }')"
-    FILTERS="$(echo "$SCOPE" | awk '{ print "testName\t" $0 }')"
+    FILTERS=(); while IFS= read -r cls; do FILTERS+=(--class "$cls"); done <<< "$SCOPE"
   fi
-  # Mỗi bộ lọc một lượt, gộp Results vào một file để so tên fail một lần cho cả assembly.
-  MERGED="$PROJECT/Library/HorcruxVerify/$asm.run.json"; mkdir -p "$PROJECT/Library/HorcruxVerify"; : > "$MERGED"
-  ok=1
-  # stdin của lệnh unity là /dev/null: để thừa hưởng stdin của vòng thì unity đọc hết các dòng bộ lọc còn lại, lớp thứ hai
-  # không bao giờ chạy mà vẫn báo OK (đo 2026-12: hai lớp 6 test, báo 4/4).
-  while IFS=$'\t' read -r ftype filter; do
-    run_filter "$asm" "$ftype" "$filter" < /dev/null || { ok=0; break; }
-    echo "$RAW" >> "$MERGED"
-  done <<< "$FILTERS"
-  [ $ok -eq 1 ] || continue
+  MERGED="$PROJECT/Library/HorcruxVerify/$asm.run.json"
+  # stdin là /dev/null: để thừa hưởng stdin của vòng thì lệnh con đọc hết các dòng còn lại, assembly sau không bao giờ chạy
+  # mà vẫn báo OK.
+  run_tests < /dev/null || { case "$FAIL" in *unity*) break ;; esac; continue; }
   # Fail có sẵn từ trước task không phân biệt được với fail task gây ra nếu chỉ đọc số: so tên với lượt trước, ghi lượt này.
   # Chạy theo lớp thì chỉ so và ghi đè tên fail trong các lớp vừa chạy; fail của lớp không chạy giữ nguyên.
   python -X utf8 -I -c '
@@ -468,11 +424,14 @@ sys.exit(1 if new else (2 if fails else 0))' \
     "$PROJECT/Library/HorcruxVerify/$asm.fail" "$PROJECT" "$MERGED" "$asm" "$SCOPE" "$((SECONDS - step))"
   rc=$?
   rm -f "$MERGED"
-  if [ $rc -eq 1 ]; then FAIL="$FAIL tests"; elif [ $rc -eq 2 ]; then KNOWN_FAIL="${KNOWN_FAIL:+$KNOWN_FAIL, }$asm"; fi
+  if [ $rc -eq 1 ]; then FAIL="$FAIL tests"; elif [ $rc -eq 2 ]; then
+    KNOWN_FAIL="${KNOWN_FAIL:+$KNOWN_FAIL, }$asm"
+    KNOWN_COUNT=$((KNOWN_COUNT + $(tail -n +2 "$PROJECT/Library/HorcruxVerify/$asm.fail" | grep -c .)))
+  fi
 done <<< "$ASMS"
 
-# Mốc chọn test dời khi lượt test không có fail mới: lượt sau chỉ xét file đổi từ đây.
-[ -z "$FAIL" ] && python -X utf8 -I "$HERE/affected_tests.py" --project "$PROJECT" --record
+# Mốc chọn test dời khi lượt test không có fail mới: lượt sau chỉ xét file khác nội dung vừa test.
+[ -z "$FAIL" ] && [ -f "$SNAPSHOT" ] && mv -f "$SNAPSHOT" "$PROJECT/Library/HorcruxVerify/tested-at"
 finish
 exit
 }

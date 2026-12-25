@@ -1,9 +1,9 @@
 # lessons — kinh nghiệm
 
-### Selftest của hook xanh ở lần chạy đầu, đỏ từ lần chạy hai
-`2026-12` · vấp 1 · đã đo · đúng với selftest gọi thẳng hàm hook từ một phiên agent đang chạy
-**Thấy:** ca mới của bộ đếm theo phiên xanh lần đầu, lần hai báo "đã compact 4 lần"; file đếm của ca nằm trong thư mục trạng thái của dự án thật, cạnh file của các phiên thật. **Vì:** hook tìm dự án qua biến môi trường harness đặt cho phiên (`CLAUDE_PROJECT_DIR`), thắng `cwd` tạm trong payload; ca không trỏ biến đó về dự án tạm.
-**Làm:** ca selftest cho hook có ghi trạng thái thì đặt biến đó về dự án tạm rồi trả lại, và kiểm file trạng thái nằm dưới dự án tạm; chạy selftest hai lần liền trước khi coi là xanh.
+### Số đo hành vi agent lấy từ transcript lệch với điều thấy khi đọc từng chặng
+`2026-12` · vấp 1 · đã đo · đúng với phép đo dò lời gọi công cụ bằng mẫu chữ trong transcript
+**Thấy:** `context_audit.py sessions` lúc đầu báo phiên đọc lại nền sau compact đủ 9/9 vì tính cả lần đọc sau khi đã sửa file; sửa xong lại báo 6 chặng vi phạm trên 25 phiên, trong đó 2 là giả vì lệnh `cd …; cat horcrux.md` không khớp mẫu "lệnh bắt đầu bằng `cat`". **Vì:** ca kiểm của phép đo dựng theo cách gọi người viết nghĩ tới, không theo cách agent thật gọi.
+**Làm:** trước khi lấy số làm lý do cho luật hay máy canh, in chuỗi hành động của từng chặng bị đếm và đọc hết; dạng gọi thật bị sót thành ca kiểm. Phép đo việc phải làm *trước* một bước thì so thứ tự với bước đó. Máy canh cùng câu hỏi thì gọi chung bộ phân tích của phép đo.
 
 ### Script tự đọc transcript ra số lời gọi, số ký tự gấp rưỡi tới gấp đôi công cụ có sẵn
 `2026-12` · vấp 1 · đã đo · đúng với transcript `.jsonl` của Claude Code
@@ -19,10 +19,6 @@
 `2026-11` · vấp 1 · đã đo · đúng với Claude Code 2.1 trên Windows
 **Thấy:** kiểm headless một import trong `CLAUDE.md` trả NONE khi chạy dưới scratchpad của phiên, còn cùng các file đó đặt dưới một thư mục thường thì import nạp được. **Vì:** thư mục tạm không phải dự án tin cậy nên file memory bị bỏ qua, không báo gì.
 **Làm:** kiểm việc nạp `CLAUDE.md` (import, ca hành vi, `agent_evals.py`) trong thư mục ngoài thư mục tạm, xong thì xoá.
-
-### Ca eval đỏ ở cả bản luật trước lẫn bản sau, cùng một regex thiếu
-`2026-12` · vấp 1 · đã đo · đúng với ca chấm chữ agent viết bằng regex (`reply_has`)
-**Thấy:** ca kiểm biên đỏ ở cả hai bản vì thiếu regex "phía ngoài biên"; đọc luồng thì cả hai agent đã có đúng ca đó trong bảng (số cụ thể, "sát trên biên", "mỗi ngưỡng có ca ở cả hai phía"). **Vì:** regex viết theo câu mẫu `ok` do người viết ca nghĩ ra, không theo chữ agent thật viết; ý đúng có nhiều cách nói. **Làm:** đỏ cùng lý do ở cả trước lẫn sau thì nghi phép chấm trước khi nghi luật; đọc luồng, đúng ý mà sai chữ thì nới regex, thêm chính câu agent đã viết vào `ok`, thêm một câu `bad` sát ranh giới để chứng minh regex nới vẫn đỏ được, rồi `agent_evals.py grade` luồng cũ (0 token) thay vì chạy lại.
 
 ### Câu hỏi có–không gửi model chấm trộn chiều: "có" lúc là lỗi, lúc là tốt
 `2026-12` · vấp 1 · đã đo · đúng với một lượt gửi nhiều câu hỏi có–không cho model chấm ảnh hay chữ

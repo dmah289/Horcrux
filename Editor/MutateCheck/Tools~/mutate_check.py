@@ -35,6 +35,7 @@ from concurrent.futures import ThreadPoolExecutor
 CASE_KEYS = ('name', 'file', 'old', 'new')
 COPY_IGNORE = shutil.ignore_patterns('.git', '__pycache__', '*.meta')
 DEAD_PROXY = 'http://127.0.0.1:9'  # cổng discard: kết nối bị từ chối ngay, không chờ hết giờ
+INTACT_TAIL = 40  # số dòng cuối mỗi luồng in ra khi bản nguyên vẹn đỏ: lượt đỏ chập chờn chạy lại có thể xanh, mất bằng chứng
 SHOW_LIMIT = 5  # số dòng khớp --show in cho một ca; phần còn lại thành số đếm, để ca đỏ cả loạt không tràn báo cáo
 CRASHED = 'ném lỗi · '  # đầu lý do của ca đỏ mà lệnh kiểm chết giữa chừng: phép kiểm sau chỗ đó không chạy
 
@@ -131,7 +132,7 @@ def crashed(stderr):
     return 'Traceback (most recent call last):' in stderr and not re.search(r'^AssertionError\b', stderr, re.M)
 
 
-def run_command(command, copy_root, timeout, env=None, show=None):
+def run_command(command, copy_root, timeout, env=None, show=None, tail=0):
     """Trả (đỏ?, lý do theo `reason_of`); quá giờ tính là đỏ, có ghi rõ. Có `env` thì chương trình đầu của lệnh cũng
     tìm trên PATH của nó: Windows tìm chương trình theo PATH của tiến trình cha, không theo `env`. Thư mục tạm của lệnh là
     một thư mục riêng cạnh bản sao: bản đột biến chết giữa chừng không để rác lại máy, hai ca không thấy file tạm của nhau,
@@ -151,7 +152,11 @@ def run_command(command, copy_root, timeout, env=None, show=None):
             return True, f'quá giờ {timeout} s'
     red = result.returncode != 0
     crash = CRASHED if red and crashed(result.stderr) else ''
-    return red, crash + reason_of(result.stdout, result.stderr, result.returncode, show)
+    reason = crash + reason_of(result.stdout, result.stderr, result.returncode, show)
+    if tail and red:
+        for stream in (result.stdout, result.stderr):
+            reason += ''.join(f'\n    {line}' for line in stream.strip().splitlines()[-tail:])
+    return red, reason
 
 
 def run_cases(root, cases, command, timeout, env=None, show=None, workers=1):
@@ -163,12 +168,13 @@ def run_cases(root, cases, command, timeout, env=None, show=None, workers=1):
     with tempfile.TemporaryDirectory(prefix='mutate_check_', ignore_cleanup_errors=True) as temp:
         # a fresh copy per case: no mutation or bytecode cache of one case can leak into the next
         def fresh_copy(label):
-            copy_root = os.path.join(temp, label)
+            # keeps the folder name: a command that finds its files by `<name>/...` works on the copy as it does in place
+            copy_root = os.path.join(temp, label, os.path.basename(os.path.abspath(root)))
             shutil.copytree(root, copy_root, ignore=COPY_IGNORE)
             return copy_root
 
         try:
-            red, last = run_command(command, fresh_copy('intact'), timeout, env, show)
+            red, last = run_command(command, fresh_copy('intact'), timeout, env, show, INTACT_TAIL)
         except OSError as error:
             return 2, [f'LỖI | không chạy được lệnh kiểm: {error}']
         if red:
@@ -581,6 +587,9 @@ def selftest_report(check):
         check('ném lỗi: nhãn đứng trước cả khi --show không khớp dòng nào', code == 0 and reasons(report) == [
             'ném lỗi · không dòng nào khớp --show · IndexError: list index out of range'])
 
+        code, report = run_cases(root, noisy[:1], ['{python}', '-I', '-c', 'import os, sys; sys.exit(os.path.basename(os.getcwd()) != "src")'], 30)
+        check('bản sao mang tên thư mục được chép', code == 1)
+
         meet = [case('ca A', 'A = 0', 'A = 1', 'meet.py'), case('ca B', 'B = 0', 'B = 1', 'meet.py')]
 
         def meet_run(folder, wait, workers):
@@ -696,6 +705,9 @@ def cmd_selftest(_):
         write_text(os.path.join(root, 'calc.py'), SAMPLE.replace('return a + b', 'return a - b'))
         code, report = run_cases(root, [case('bỏ trừ', 'return a - b', 'return a')], command, 30)
         check('bản nguyên vẹn đã đỏ → thoát 2', code == 2 and report[0].startswith('NGUYÊN VẸN ĐÃ ĐỎ'))
+        noisy = ['{python}', '-c', "print('FAIL mid'); print('ok 2'); print('last'); raise SystemExit(1)"]
+        code, report = run_cases(root, [case('bỏ trừ', 'return a - b', 'return a')], noisy, 30)
+        check('bản nguyên vẹn đã đỏ → in cả dòng FAIL nằm giữa output', code == 2 and '\n    FAIL mid\n' in report[0])
         write_text(os.path.join(root, 'calc.py'), SAMPLE)
 
         cases_path = os.path.join(temp, 'cases.json')

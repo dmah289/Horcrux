@@ -12,7 +12,7 @@ mọi file, chỉ ghi khi tất cả đều khớp đúng một lần.
 | Mục | Chốt |
 |---|---|
 | Người dùng | agent sửa văn bản ở nhiều file một lượt: tài liệu, rule, memory, dữ liệu JSONL, comment |
-| Đầu vào | file spec, JSON `{đường dẫn: [[cũ, mới], ...]}` hoặc chữ thô (Dùng), đường dẫn tính từ `--root`; file UTF-8, có hoặc không BOM |
+| Đầu vào | file spec, đường dẫn trong đó tính từ `--root`, một trong ba dạng (Dùng): JSON `{đường dẫn: [[cũ, mới], ...]}`, chữ gồm các khối `=== `, bản vá gồm các khối `@@@ `; file được sửa là UTF-8, có hoặc không BOM |
 | Đầu ra | một dòng mỗi file (`<đường dẫn>: n cặp`), dòng cuối `đã ghi: k file`; lỗi in `LỖI <đường dẫn>: cặp i: …`, thoát 1, không ghi gì |
 | Ranh giới | chỉ sửa file đã có; không tạo, không xoá, không dời file |
 | Chỗ đặt | `Editor/TextEdit/Tools~/`; Python 3, thư viện chuẩn, chạy được bằng `-I`; không có C# |
@@ -32,8 +32,8 @@ mọi file, chỉ ghi khi tất cả đều khớp đúng một lần.
 | Spec viết `\n`, file CRLF thì tool đổi cả chuỗi cũ và mới sang CRLF | chuỗi cũ nhiều dòng viết `\n` không khớp file CRLF, và chuỗi mới `\n` để file lẫn hai kiểu xuống dòng |
 | Các cặp của một file áp nối nhau, đếm trên văn bản đã áp các cặp trước | cặp sau sửa tiếp chỗ cặp trước vừa viết mà không phải gộp hai cặp |
 | Soát mọi file rồi mới ghi | dừng giữa chừng để repo ở trạng thái nửa cũ nửa mới, phải dò lại file nào đã sửa |
-| Hai dạng spec | JSON bắt thoát mọi `"`, `\` và xuống dòng: với code nhiều dòng, agent viết script Python để sinh spec thay vì viết spec (một phiên 2026-12: mười script như vậy). Trong 30 ngày, hook chặn script thay chữ viết tay 57 lần ở 35 phiên |
-| `....` thay cho đoạn giữa hai mốc | viết lại một mục hay bỏ một bảng dài thì cặp cũ–mới bắt chép nguyên đoạn sắp bỏ vào spec, nên agent quay về script `s[:i] + mới + s[j:]`: 65 script ở 21 phiên và subagent trong 30 ngày, chưa tính script chỉ chèn thêm (đo 2026-12-25) |
+| Có dạng chữ cạnh JSON | JSON bắt thoát mọi `"`, `\` và xuống dòng: với đoạn nhiều dòng, agent viết script Python để sinh spec thay vì viết spec (đo 2026-12: hai phiên, năm và mười script như vậy). Trong 30 ngày, hook chặn script thay chữ viết tay 57 lần ở 35 phiên |
+| Thay cả đoạn theo hai mốc (`....`, hoặc dòng mở và dòng kế của `@@@ `), không chép đoạn cũ | chép lại đoạn dài tốn chữ và dễ sai một ký tự; mốc đầu khớp đúng một chỗ đã đủ chỉ chỗ. Viết lại một mục hay bỏ một bảng dài thì cặp cũ–mới bắt chép nguyên đoạn sắp bỏ vào spec, nên agent quay về script `s[:i] + mới + s[j:]`: 65 script ở 21 phiên và subagent trong 30 ngày, chưa tính script chỉ chèn thêm (đo 2026-12-25) |
 | Ghi hỏng thì thử lại chừng 2 s, hết lượt mới báo và nói đã ghi mấy file | trên Windows, tiến trình khác đang ánh xạ file vào bộ nhớ thì mở để ghi ném `OSError 22` dù quyền và đường dẫn đúng, nội dung cũ còn nguyên (dựng lại được, 2026-12-25); bên giữ thường nhả ngay. Lỗi thật (ổ đầy, file chỉ đọc) chậm thêm 2 s |
 | Dạng chữ thô: chữ ngoài khối, mốc lặp trong khối là lỗi | bỏ qua thì một mốc gõ sai làm mất cả khối, lệnh vẫn báo đã ghi |
 
@@ -92,9 +92,30 @@ Mốc đứng riêng một dòng, đúng bốn ký tự; nhiều khối dưới 
 mỗi phần không tính vào phần đó: xoá trọn một dòng thì phần cũ kết bằng một dòng trống, phần mới để rỗng. Nội dung có dòng
 trùng mốc thì dùng JSON.
 
+Dạng thứ hai, bản vá: mỗi khối tự mang tên file, và thay đoạn thì dòng kế nằm ngoài đoạn nên không phải viết lại nó:
+
+```
+@@@ docs/a.md
+chữ cũ, một hay nhiều dòng
+===
+chữ mới
+@@@ docs/a.md :: ## Mục cần thay :: ## Mục kế
+## Mục cần thay
+
+Nội dung mới của cả mục.
+@@@ tools/b.py ::     def _old( ::     def _next(
+```
+
+| Khối | Nghĩa |
+|---|---|
+| `@@@ <file>` | một cặp: chữ cũ, dòng `===`, chữ mới. Chữ cũ trống thì nối vào cuối file; chữ mới trống thì xoá trọn các dòng cũ |
+| `@@@ <file> :: <đầu dòng mở> :: <đầu dòng kế>` | thay đoạn từ dòng mở (kể cả) tới dòng kế (không kể); thân trống thì xoá đoạn. Dòng mở phải khớp đúng một dòng, so cả thụt lề; dòng kế là dòng khớp đầu tiên sau nó, `END` là hết file. Dòng trống ngăn hai đoạn được giữ |
+
+Dòng trống ở đầu và cuối mỗi phần bị bỏ. Chữ cần sửa có dòng mở đầu bằng `@@@ `, hoặc cặp có dòng đúng bằng `===`, thì dùng JSON.
+
 | Tham số | Nghĩa |
 |---|---|
-| `apply <spec>` | áp spec, dạng nhận theo ký tự đầu (`{` là JSON); chuỗi cũ rỗng thì nối chuỗi mới vào cuối file, thêm xuống dòng trước nếu file chưa kết bằng xuống dòng |
+| `apply <spec>` | áp spec, dạng nhận theo dòng đầu (`{` hay `[` là JSON, `@@@ ` là bản vá, còn lại là khối `=== `); trong JSON, chuỗi cũ rỗng thì nối chuỗi mới vào cuối file, thêm xuống dòng trước nếu file chưa kết bằng xuống dòng |
 | `--root` | gốc của đường dẫn trong spec; mặc định thư mục hiện tại |
 | `--dry-run` | soát và in như khi ghi, không ghi |
 
@@ -106,6 +127,12 @@ nơi khác bản viết. File lẫn CRLF và LF thì spec áp nguyên văn, kế
 `selftest` dựng file tạm: file CRLF nhận spec `\n` và giữ CRLF, cặp sau đếm trên kết quả cặp trước; nối cuối file thêm
 xuống dòng và giữ BOM; một chuỗi vắng ở file thứ hai làm file thứ nhất không bị ghi; chuỗi khớp hai lần, file không UTF-8
 báo lỗi; `--dry-run` không ghi. Đối chứng bằng `MutateCheck.md`: bỏ đổi CRLF, bỏ soát trước khi ghi, nhận chuỗi khớp
-nhiều lần, bỏ xuống dòng khi nối, bỏ giữ BOM, `--dry-run` vẫn ghi — đỏ 6/6. Dạng chữ thô: `Tools~/text_edit_cases.json`,
-đỏ 18/18; 11 spec JSON thật viết lại thành chữ thô đọc ra đúng cặp cũ (2026-12-25). Hai ca file bị giữ chỉ chạy trên
-Windows: một tiến trình ánh xạ file 0,6 s thì ghi được sau khi nó nhả, giữ quá 2 s thì thoát 1.
+nhiều lần, bỏ xuống dòng khi nối, bỏ giữ BOM, `--dry-run` vẫn ghi — đỏ 6/6. Hai dạng chữ và chỗ ghi file: 28 ca bỏ bước ở
+`Tools~/text_edit_cases.json`, đỏ 28/28; 11 spec JSON thật viết lại thành khối `=== ` đọc ra đúng cặp cũ (2026-12-25). Bản vá
+`@@@ `: thay, xoá, nối trên file CRLF; dòng mở khớp hai dòng hay lệch thụt lề, dòng kế đứng trước, thiếu `===`, đầu khối
+thiếu phần, chữ trước khối đầu đều dừng mà không ghi. Hai ca file bị giữ chỉ chạy trên Windows: một tiến trình ánh xạ file
+0,6 s thì ghi được sau khi nó nhả, giữ quá 2 s thì thoát 1. Từ gốc Horcrux:
+
+```bash
+python -X utf8 -I Editor/MutateCheck/Tools~/mutate_check.py run --root Editor/TextEdit/Tools~ --cases Editor/TextEdit/Tools~/text_edit_cases.json --workers 3 --show "^ĐỎ" -- {python} -X utf8 -I {root}/text_edit.py selftest
+```

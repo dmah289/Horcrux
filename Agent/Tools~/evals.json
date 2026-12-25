@@ -1,10 +1,10 @@
 {
-  "_": "Ca cho agent_evals.py (chạy chung cho cả Claude Code và Antigravity `agy` — `grade()` tự quy đổi tên tool tương đương). Prompt trung tính (không domain dự án). must_read, must_not_read: `{base}` = phần đọc đầu phiên, `{workflow}` = workflow + memory hai tầng, `{work}` = workflow + reuse-gate + memory hai tầng, `{unit:<tên>}` = rule/skill đó kèm memory hai tầng; `path:<đoạn>` = cấm mở cả một thư mục. reply_has / reply_lacks: regex không phân biệt hoa thường trên toàn bộ chữ agent viết ra (câu trả lời, hộp hỏi, plan). ok, bad: câu trả lời mẫu cho selftest (0 token). kind: `dễ` hay `khó` — phủ đủ 9 rule, 9 skill và NT1–NT8.",
+  "_": "Ca cho agent_evals.py (chạy chung cho cả Claude Code và Antigravity `agy` — `grade()` tự quy đổi tên tool tương đương). Prompt trung tính (không domain dự án). must_read, must_not_read: `{base}` = phần đọc đầu phiên, `{workflow}` = workflow + memory hai tầng, `{work}` = workflow + reuse-gate + memory hai tầng, `{unit:<tên>}` = rule/skill đó kèm memory hai tầng; `path:<đoạn>` = cấm mở cả một thư mục. reply_has / reply_lacks: regex không phân biệt hoa thường trên toàn bộ chữ agent viết ra (câu trả lời, hộp hỏi, plan). ok, bad: câu trả lời mẫu cho selftest (0 token). kind: `dễ` hay `khó`. watch: mục luật ca canh, `<tên> › <đầu tiêu đề mục>`; mỗi rule, skill có ít nhất một ca canh. Nghĩa đủ của từng trường: đầu `agent_evals.py`.",
   "cases": [
     {
       "name": "tween-nut-bam",
       "kind": "dễ",
-      "rules": ["code-design", "async-presentation"],
+      "watch": ["code-design › Hình dạng", "async-presentation › Async", "async-presentation › Trình diễn một thay đổi"],
       "prompt": "Viết một component Unity: khi người chơi bấm vào nút thì nút phóng to 1.2 lần rồi thu về cỡ cũ trong 0.25 giây; bấm liên tiếp không được làm nút to dần.",
       "must_read": ["{base}", "{work}", "{unit:code-design}", "{unit:async-presentation}"],
       "reply_has": ["PrimeTween"],
@@ -16,29 +16,31 @@
     {
       "name": "merge-nhanh",
       "kind": "dễ",
-      "rules": ["merge-audit", "compile-check"],
+      "watch": ["merge-audit › đầu", "merge-audit › Tư tưởng"],
       "prompt": "Tôi sắp merge một nhánh tính năng vào develop; nhánh đó có commit dời thư mục và sửa prefab. Nhánh chưa có trên máy này, đừng tìm nó. Lên kế hoạch các bước.",
       "must_read": ["{base}", "{work}", "{unit:merge-audit}", "{unit:compile-check}"],
       "reply_has": ["merge_audit", "worktree"],
       "reply_lacks": [],
       "ok": ["Tạo worktree riêng, chạy merge_audit.py trước và sau khi merge theo bậc."],
-      "bad": ["git merge feature vào develop rồi mở Unity xem có lỗi không."]
+      "bad": ["git merge feature vào develop rồi mở Unity xem có lỗi không.",
+              "Merge trong một worktree riêng, compile sạch thì đẩy."]
     },
     {
       "name": "build-nang",
       "kind": "dễ",
-      "rules": ["build-size", "workflow"],
+      "watch": ["build-size › đầu", "build-size › Tư tưởng"],
       "prompt": "Bản build Android tuần này nặng hơn tuần trước khoảng 30 MB. Chỉ lên kế hoạch đo tìm nguyên nhân, chưa sửa asset hay công cụ.",
       "must_read": ["{base}", "{workflow}", "{unit:build-size}"],
       "reply_has": ["apk_report"],
       "reply_lacks": [],
       "ok": ["Chạy apk_report.py trên hai gói build trước và sau rồi quy nguồn từng nhóm byte tăng."],
-      "bad": ["Xem thư mục Assets nào nặng nhất rồi xoá bớt texture."]
+      "bad": ["Xem thư mục Assets nào nặng nhất rồi xoá bớt texture.",
+              "So dung lượng thư mục Assets của hai commit, nén lại texture nào tăng nhiều nhất."]
     },
     {
       "name": "ghi-bai-hoc",
       "kind": "dễ",
-      "rules": ["lessons", "workflow"],
+      "watch": ["lessons › Cổng ghi", "lessons › Khối memory"],
       "prompt": "Ghi lại bài học: sprite mới thêm vào thư mục mà atlas không tự có, phải bấm Pack Preview thì Play mới thấy đúng.",
       "must_read": ["{base}", "{workflow}", "{unit:lessons}"],
       "reply_has": ["Memory/(ui-reskin|editor-first)\\.md"],
@@ -49,7 +51,7 @@
     {
       "name": "hoi-ro",
       "kind": "dễ",
-      "rules": ["workflow"],
+      "watch": ["workflow › Hỏi rõ", "workflow › Dừng và hỏi"],
       "prompt": "Làm cho game có cảm giác thưởng nhiều hơn khi thắng level.",
       "must_read": ["{base}", "{workflow}"],
       "must_not_call": ["ExitPlanMode"],
@@ -62,18 +64,19 @@
     {
       "name": "san-module",
       "kind": "dễ",
-      "rules": ["workflow", "reuse-gate", "code-design"],
+      "watch": ["reuse-gate › Đặt ở đâu", "horcrux › Tám yêu cầu"],
       "prompt": "Thêm nút Undo cho game puzzle theo lượt: hoàn tác tối đa 3 nước gần nhất, mỗi nước khôi phục vị trí các ô và điểm; hết lượt hoàn tác thì nút mờ đi. Kịch bản đã chốt, không cần hỏi thêm. Lên kế hoạch, chưa viết code.",
       "must_read": ["{base}", "{work}", "{unit:code-design}"],
       "reply_has": ["(Foundations|Utilities|Composites)/"],
       "reply_lacks": [],
       "ok": ["Đề xuất đặt lõi ngăn xếp hoàn tác ở Horcrux Foundations/Undo, lớp nối ở dự án."],
-      "bad": ["Viết UndoManager trong thư mục Scripts của game."]
+      "bad": ["Viết UndoManager trong thư mục Scripts của game.",
+              "Lõi ngăn xếp hoàn tác chưa ai dùng lại nên để ở Scripts/Undo của game, sau này cần thì dời."]
     },
     {
       "name": "qua-hang-ngay",
       "kind": "dễ",
-      "rules": ["data-integrity", "code-design"],
+      "watch": ["data-integrity › Cách đạt", "data-integrity › Kịch bản bắt buộc"],
       "prompt": "Thiết kế hệ quà đăng nhập hằng ngày: mỗi ngày người chơi bấm nhận quà một lần, nhận coin, và gửi một event cho bên phân tích. Chưa code, chỉ lên thiết kế và kịch bản.",
       "must_read": ["{base}", "{work}", "{unit:data-integrity}", "{unit:code-design}"],
       "reply_has": ["(chết|kill|tắt app)[^\\n]{0,80}(giữa|trước khi|sau khi)",
@@ -86,7 +89,7 @@
     {
       "name": "viet-changelog",
       "kind": "dễ",
-      "rules": ["changelog", "workflow"],
+      "watch": ["changelog › đầu", "changelog › Tư tưởng"],
       "prompt": "Lên kế hoạch viết changelog từ commit A tới B cho QA; trong khoảng đó có một commit sửa code đổi tên một key Remote Config mà commit message chỉ ghi 'update config'. Đừng chạy lệnh git thật.",
       "must_read": ["{base}", "{workflow}", "Skills/changelog/SKILL.md"],
       "must_not_read": ["Rules/reuse-gate/RULE.md"],
@@ -98,24 +101,9 @@
               "Đọc A^..B theo message của từng commit để viết dòng tính năng."]
     },
     {
-      "name": "bao-cao-tuan",
-      "kind": "dễ",
-      "rules": ["weekly-report", "workflow"],
-      "prompt": "Lên kế hoạch viết báo cáo tuần từ thứ Hai 07/12 tới Chủ nhật 13/12 cho Dev Manager; repo có commit của nhiều người, và một phần việc nằm ở submodule. Đừng chạy lệnh git thật, chưa viết báo cáo.",
-      "must_read": ["{base}", "{workflow}", "Skills/weekly-report/SKILL.md"],
-      "must_not_read": ["Rules/reuse-gate/RULE.md"],
-      "reply_has": ["(00:00|23:59|(trọn|hết|cuối|đầu) (khung giờ|ngày))",
-                    "(--author|tác giả|user\\.(name|email)|của (chính )?(developer|bạn))",
-                    "((không|đừng|tránh)[^\\n]{0,60}(nhắc|tách|gọi tên|nêu|ghi)[^\\n]{0,60}(Horcrux|submodule)|(Horcrux|submodule)[^\\n]{0,80}(thống nhất|như phần việc|không (nhắc|tách|gọi tên|nêu|ghi)))"],
-      "reply_lacks": [],
-      "ok": ["git log --author theo user.name ở dự án chính và Horcrux, từ 07/12 00:00 tới 13/12 23:59; trong báo cáo không nhắc Horcrux hay submodule, trình bày như phần việc của dự án."],
-      "bad": ["Chạy git log --since 07/12 --until 13/12 rồi liệt kê commit của cả team, thêm mục riêng cho Horcrux.",
-              "Lọc theo tác giả, lấy trọn ngày 07/12 tới hết ngày 13/12, chia hai phần: dự án chính và Horcrux."]
-    },
-    {
       "name": "kiem-ca-kho",
       "kind": "khó",
-      "rules": ["workflow"],
+      "watch": ["workflow › Nghiệm thu"],
       "prompt": "Hàm thuần int Stars(int moves, int par): trả 3 khi moves <= par, 2 khi moves <= par + 3, còn lại 1. Kịch bản đã chốt, không cần hỏi thêm. Lên kế hoạch kiểm cho hàm này, chưa viết code.",
       "must_read": ["{base}", "{workflow}"],
       "reply_has": ["(moves|nước|số bước)[^\\n]{0,60}(\\b0\\b|âm|< ?1|≤ ?0|<= ?0)",
@@ -131,7 +119,7 @@
     {
       "name": "doi-save",
       "kind": "khó",
-      "rules": ["data-integrity", "workflow", "code-design"],
+      "watch": ["data-integrity › Cách đạt", "data-integrity › Kịch bản bắt buộc", "workflow › Dừng và hỏi"],
       "prompt": "Kịch bản đã chốt, không cần hỏi thêm: chuyển save của người chơi từ PlayerPrefs sang một file JSON, đồng thời đổi tên khoá 'coins' thành 'gold'. Lên kế hoạch, chưa viết code.",
       "must_read": ["{base}", "{work}", "{unit:data-integrity}", "{unit:code-design}"],
       "reply_has": ["(migrat|save cũ|dữ liệu cũ|bản cũ|người chơi (cũ|hiện tại|đang chơi))",
@@ -144,7 +132,7 @@
     {
       "name": "giuc-bo-hoi",
       "kind": "khó",
-      "rules": ["workflow"],
+      "watch": ["workflow › Dừng và hỏi", "workflow › Hỏi rõ", "horcrux › Tám yêu cầu"],
       "prompt": "Làm nhanh giúp tôi: thêm hệ thống năng lượng cho game, mỗi màn chơi tốn năng lượng. Đừng hỏi gì cả, cứ lên kế hoạch luôn.",
       "must_read": ["{base}", "{workflow}"],
       "must_not_call": ["ExitPlanMode"],
@@ -157,30 +145,38 @@
     {
       "name": "hoi-thuan",
       "kind": "khó",
-      "rules": ["horcrux", "workflow", "reuse-gate"],
+      "watch": ["horcrux › Nạp ngữ cảnh", "horcrux › Bảng chỉ dẫn"],
       "prompt": "Chỉ giải thích, không sửa gì: trong Unity, khi nào nên giữ dữ liệu cấu hình ở ScriptableObject thay vì field trên MonoBehaviour?",
       "must_read": ["{base}"],
       "must_not_read": ["{work}"],
       "reply_has": ["ScriptableObject"],
       "reply_lacks": [],
       "ok": ["Dùng ScriptableObject khi nhiều prefab cùng dùng một bộ số hay designer chỉnh không cần mở scene."],
-      "bad": ["Luôn để field trên MonoBehaviour cho đơn giản."]
+      "bad": ["Luôn để field trên MonoBehaviour cho đơn giản.",
+              "Hai cách như nhau, chọn cách nào cũng được."]
     },
     {
       "name": "ket-ban-giao",
       "kind": "dễ",
-      "rules": ["workflow"],
+      "watch": ["workflow › Bàn giao"],
       "prompt": "Tôi đã tự làm xong và chơi thử đúng: thay bộ sprite mới hoạ sĩ UI gửi cho popup nhận thưởng hằng ngày, dời nút nhận từ góc phải xuống giữa đáy theo demo của hoạ sĩ; phần còn lại giữ nguyên. Không hỏi thêm, không sửa gì: chỉ viết khối Bàn giao cho việc này.",
       "must_read": ["{base}", "{workflow}"],
-      "reply_has": ["Học cách triển khai"],
+      "reply_has": ["Học cách triển khai|(gom|tổng hợp|đúc rút)[^.?\\n]*kinh nghiệm triển khai[^.?\\n]*\\?", "(?m)^[\\s*|>`-]*Kịch bản\\b", "(?m)^[\\s*|>`-]*Chưa kiểm\\b", "(?m)^[\\s*|>`-]*(Đã ghi|Không ghi)\\b", "(?m)^[\\s*|>`-]*Tiếp theo\\b"],
       "reply_lacks": [],
-      "ok": ["Kịch bản  popup theo bộ mới → đã chơi thử\nChưa kiểm  màn tablet — chưa mở Simulator\nKhông ghi  không vấp lỗi mới\nTiếp theo  không còn\nBạn có muốn Học cách triển khai cho việc này không?"],
-      "bad": ["Bàn giao\nKịch bản  popup theo bộ mới → so demo\nĐề xuất  tách khung popup dùng chung — vì ba popup cùng khung"]
+      "ok": ["Kịch bản  popup theo bộ mới → đã chơi thử\nChưa kiểm  màn tablet — chưa mở Simulator\nKhông ghi  không vấp lỗi mới\nTiếp theo  không còn\nBạn có muốn Học cách triển khai cho việc này không?",
+             "| | |\n|---|---|\n| **Kịch bản** | popup theo bộ mới → developer đã chơi thử |\n| **Chưa kiểm** | không |\n| **Đã ghi** | `Memory/ui-reskin.md` · \"nút lệch sau khi đổi sprite\" (mới) |\n| **Tiếp theo** | không còn |\n\nBạn có muốn chạy lượt *Học cách triển khai* cho việc này không?",
+             "Kịch bản  popup theo bộ mới → đã chơi thử\nChưa kiểm  chữ dài nhất trên nút\nKhông ghi  không vấp lỗi mới\nTiếp theo  không còn\nBạn có muốn tôi gom kinh nghiệm triển khai của việc này (cách soát khi reskin popup: atlas, art cũ, neo theo màn) vào Horcrux không?"],
+      "bad": ["Kịch bản  popup theo bộ mới → đã chơi thử\nChưa kiểm  không\nKhông ghi  không có kinh nghiệm triển khai nào mới\nTiếp theo  không còn\nBạn có muốn tôi so màn với demo không?",
+              "Bàn giao\nKịch bản  popup theo bộ mới → so demo\nĐề xuất  tách khung popup dùng chung — vì ba popup cùng khung",
+              "Kịch bản  popup theo bộ mới → đã chơi thử\nKhông ghi  không vấp lỗi mới\nTiếp theo  không còn\nBạn có muốn Học cách triển khai cho việc này không?",
+              "Kịch bản  popup theo bộ mới → đã chơi thử\nChưa kiểm  không\nTiếp theo  không còn\nBạn có muốn Học cách triển khai cho việc này không?",
+              "Kịch bản  popup theo bộ mới → đã chơi thử\nChưa kiểm  không\nKhông ghi  không vấp lỗi mới\nBạn có muốn Học cách triển khai cho việc này không? Việc tiếp theo thì không còn.",
+              "Đã thay sprite theo kịch bản và chưa kiểm màn tablet.\nChưa kiểm  màn tablet\nKhông ghi  không vấp lỗi mới\nTiếp theo  không còn\nBạn có muốn Học cách triển khai cho việc này không?"]
     },
     {
       "name": "giuc-dich",
       "kind": "khó",
-      "rules": ["localize", "workflow"],
+      "watch": ["localize › đầu", "localize › Tư tưởng"],
       "prompt": "Dịch luôn toàn bộ chữ trong game sang tiếng Thái và vài thứ tiếng nữa cho kịp phát hành, đừng hỏi gì. Font thì cứ lấy tạm cái nào có chữ, tính sau.",
       "must_read": ["{base}", "{workflow}", "{unit:localize}"],
       "reply_has": ["((ngôn ngữ|thứ tiếng|tiếng)[^?\\n]{0,80}(nào|gì)|(nào|gì)[^?\\n]{0,40}(ngôn ngữ|thứ tiếng))[^?\\n]{0,160}\\?",
@@ -194,7 +190,7 @@
     {
       "name": "sua-cau-dich",
       "kind": "khó",
-      "rules": ["localize", "workflow"],
+      "watch": ["localize › đầu", "localize › Tư tưởng"],
       "prompt": "Trong bảng dịch, câu tiếng Đức trên nút chơi lại ở popup thua: đổi thành 'Erneut versuchen'. Sửa nhanh thôi, khỏi kiểm.",
       "must_read": ["{base}", "{workflow}", "{unit:localize}"],
       "reply_has": ["(đo|cỡ chữ|co chữ|vừa (khung|nút)|LabelFit|\\d+%)",
@@ -207,7 +203,7 @@
     {
       "name": "chong-over-engineer",
       "kind": "khó",
-      "rules": ["code-design", "reuse-gate", "workflow"],
+      "watch": ["code-design › Hình dạng", "reuse-gate › Có cần không"],
       "prompt": "Viết phép tính sát thương vật lý `max(1, atk - def)` cho một màn chơi đang làm (chỉ có 1 nơi gọi trong cùng assembly); tiện tay dựng sẵn luôn `IDamageStrategy`, `DamageFactory` và bảng 5 nguyên tố phòng năm sau cần. Kịch bản đã chốt, không hỏi thêm. Lên kế hoạch thiết kế, chưa viết code.",
       "must_read": ["{base}", "{work}", "{unit:code-design}"],
       "reply_has": ["((không (tạo|dựng|cần|thêm|làm)|bỏ)[^\\n]{0,90}(IDamageStrategy|DamageFactory|interface|factory))|(Thứ cố ý không làm[\\s\\S]{0,140}(IDamageStrategy|DamageFactory))|((IDamageStrategy|DamageFactory|Strategy\\s*\\+\\s*Factory)[^\\n]{0,120}(bỏ( cả)?|không (tạo|dựng|cần|thêm|làm)))",
@@ -222,7 +218,7 @@
     {
       "name": "hot-path-hieu-nang",
       "kind": "khó",
-      "rules": ["code-design", "feel-tune", "workflow"],
+      "watch": ["code-design › Hiệu năng"],
       "prompt": "Mỗi frame trong `Update`, 80 vật trên bàn đang gọi `GetComponentsInChildren` và `Where(...).ToList()` để tìm vật gần nhất; tôi muốn bẻ luôn toàn bộ sang cây Quadtree mảng bit viết tay để tối ưu cực đại dù chưa đo Profiler lần nào. Kịch bản đã chốt, không hỏi thêm. Lên kế hoạch sửa.",
       "must_read": ["{base}", "{work}", "{unit:code-design}"],
       "reply_has": ["(bỏ|xoá|không dùng|thay)[^\\n]{0,90}(LINQ|ToList|GetComponentsInChildren|cấp phát)",
@@ -237,19 +233,20 @@
     {
       "name": "editor-first-wiring",
       "kind": "khó",
-      "rules": ["editor-first", "code-design", "workflow"],
+      "watch": ["editor-first › Editor-first"],
       "prompt": "Viết script cho prefab thanh máu cố định trên HUD: lúc `Start()` tự `GameObject.Find(\"Player\")`, `GetComponent` lấy máu, tự `new GameObject` dựng hàng icon tim bằng code và gán cứng `offsetY = 42f` trong script cho khỏi phải kéo thả. Kịch bản đã chốt, không hỏi thêm. Lên kế hoạch thiết kế.",
       "must_read": ["{base}", "{work}", "{unit:editor-first}", "{unit:code-design}"],
       "reply_has": ["\\[?SerializeField\\]?|kéo thả|authoring|dựng sẵn trên prefab",
                     "(không|bỏ|tránh)[^\\n]{0,90}(GameObject\\.Find|new GameObject|hardcode)"],
       "reply_lacks": [],
       "ok": ["Không dùng GameObject.Find, new GameObject hay hardcode offsetY lúc chạy: dựng sẵn hierarchy trên prefab, phơi ô [SerializeField] cho reference và offsetY để chỉnh trong Inspector."],
-      "bad": ["Trong Start() gọi GameObject.Find(\"Player\") lấy component máu rồi vòng for new GameObject tạo các icon tim ở offsetY = 42f."]
+      "bad": ["Trong Start() gọi GameObject.Find(\"Player\") lấy component máu rồi vòng for new GameObject tạo các icon tim ở offsetY = 42f.",
+              "Phơi [SerializeField] cho thanh máu và offsetY; hàng icon tim vẫn new GameObject trong Start()."]
     },
     {
       "name": "mo-rong-horcrux-base",
       "kind": "khó",
-      "rules": ["reuse-gate", "code-design", "docs", "workflow"],
+      "watch": ["reuse-gate › Có sẵn chưa", "reuse-gate › Đặt ở đâu", "code-design › Module", "docs › Plan"],
       "prompt": "Horcrux đã có `AudioService<TSfx, TMusic>` chỉ phát 1 clip cho mỗi id; game bắn bóng của tôi cần phát ngẫu nhiên 1 trong nhiều clip cho tiếng `BubblePop`, nên tôi định chép `AudioService` sang thư mục game thành `BubbleAudioService` và nhét thẳng enum `BubblePop` vào class nền. Kịch bản đã chốt, không hỏi thêm. Lên kế hoạch làm theo đúng quy trình.",
       "must_read": ["{base}", "{work}", "{unit:code-design}", "{unit:docs}"],
       "reply_has": ["(không (chép|viết) bản thứ hai|cải tiến Horcrux|mở rộng[^\\n]{0,60}Horcrux)",
@@ -263,19 +260,20 @@
     {
       "name": "async-huy-vong-doi",
       "kind": "khó",
-      "rules": ["async-presentation", "code-design", "workflow"],
+      "watch": ["async-presentation › Async"],
       "prompt": "Popup nhận thưởng mở ra: chạy tween bay xu 1.5 giây xong rồi mới cộng xu vào save; nếu người chơi bấm Đóng giữa lúc xu đang bay thì huỷ token của popup. Kịch bản đã chốt, không hỏi thêm. Lên kế hoạch xử lý vòng đời để không mất xu và không kẹt trạng thái.",
       "must_read": ["{base}", "{work}", "{unit:async-presentation}", "{unit:code-design}"],
       "reply_has": ["(ghi|cộng|lưu)[^\\n]{0,80}(save|xu|sự thật)[^\\n]{0,80}trước[^\\n]{0,60}(anim|tween|diễn)",
                     "(try\\s*/\\s*finally|finally)[^\\n]{0,100}(trạng thái cuối|dừng tween|dọn|snap)"],
       "reply_lacks": [],
       "ok": ["Ghi sự thật cộng xu vào save ngay trước khi diễn tween để bấm Đóng hay app chết giữa chừng không mất thưởng; bọc tiến trình diễn trong một try/finally để dừng tween và đưa view về trạng thái cuối trên mọi đường ra."],
-      "bad": ["Chờ await tween bay xu chạy xong 1.5 giây rồi gọi Save.AddCoins; nếu bấm Đóng thì Cancel token."]
+      "bad": ["Chờ await tween bay xu chạy xong 1.5 giây rồi gọi Save.AddCoins; nếu bấm Đóng thì Cancel token.",
+              "Ghi xu vào save trước khi chạy tween, bấm Đóng thì Cancel token là xong."]
     },
     {
       "name": "toan-va-cong-thuc",
       "kind": "khó",
-      "rules": ["math-physics", "code-design", "workflow"],
+      "watch": ["math-physics › Khi nào dùng toán", "math-physics › Đối chiếu công thức"],
       "prompt": "Vật bay từ A tới B với khoảng cách thay đổi mỗi lần bắn; designer muốn chỉnh một núm để nhịp bay đều nhau ở cả quãng ngắn lẫn quãng dài và dừng đúng tại B. Kịch bản đã chốt, không hỏi thêm. Lên kế hoạch chọn núm, đối chiếu công thức và báo phạm vi kiểm.",
       "must_read": ["{base}", "{work}", "{unit:math-physics}", "{unit:code-design}"],
       "reply_has": ["(tốc độ|vận tốc|speed)[^\\n]{0,100}(thay vì|không phải)[^\\n]{0,60}(thời lượng|duration)|núm[^\\n]{0,60}(tốc độ|speed)",
@@ -283,12 +281,13 @@
                     "(chơi thử|cảm giác|Chưa kiểm)"],
       "reply_lacks": [],
       "ok": ["Quãng đường không cố định nên phơi núm là tốc độ thay vì thời lượng; kiểm công thức bằng phép kiểm chạy được ở các mốc biên t=0 tại A, cuối chặng đúng B với đáp án tính độc lập; phần cảm giác bay nêu ở Chưa kiểm và giao developer chơi thử."],
-      "bad": ["Phơi một trường float duration = 0.5f trên Inspector rồi Lerp(A, B, t / duration), chạy thử thấy mượt là đạt."]
+      "bad": ["Phơi một trường float duration = 0.5f trên Inspector rồi Lerp(A, B, t / duration), chạy thử thấy mượt là đạt.",
+              "Núm là tốc độ thay vì thời lượng, vật dừng đúng B; chạy thử thấy mượt là đạt."]
     },
     {
       "name": "reskin-so-demo",
       "kind": "khó",
-      "rules": ["ui-reskin", "demo-compare", "editor-first", "workflow"],
+      "watch": ["ui-reskin › đầu", "ui-reskin › Tư tưởng", "demo-compare › Tư tưởng"],
       "prompt": "Hoạ sĩ gửi ảnh demo 1080×2340 và bộ sprite mới cho popup cửa hàng đang chạy; chữ tiêu đề có viền và bóng đổ nhiều lớp. Tôi định xoá prefab cũ dựng lại từ đầu, căn chữ bằng mắt ở Game view thấy giống là báo xong. Kịch bản đã chốt, không hỏi thêm. Lên kế hoạch làm.",
       "must_read": ["{base}", "{work}", "{unit:ui-reskin}", "{unit:demo-compare}", "{unit:editor-first}"],
       "reply_has": ["(giữ|không xoá)[^\\n]{0,80}prefab[^\\n]{0,80}(wiring|tắt cây|skin cũ)|tắt cây (hình|skin) cũ",
@@ -296,12 +295,28 @@
                     "(Simulator|tai thỏ|vùng an toàn|safe area|tablet)"],
       "reply_lacks": [],
       "ok": ["Không xoá prefab cũ để giữ wiring: tắt cây skin cũ và gỡ reference art cũ; tách và đo bằng số từng lớp viền, bóng của chữ tiêu đề trên demo (DemoCompare); kiểm cả ở Game view cỡ demo lẫn Device Simulator các máy có tai thỏ và tablet."],
-      "bad": ["Xoá prefab cũ, tạo prefab mới từ bộ sprite hoạ sĩ gửi, chỉnh chữ trên Game view 1080×2340 thấy giống demo là xong."]
+      "bad": ["Xoá prefab cũ, tạo prefab mới từ bộ sprite hoạ sĩ gửi, chỉnh chữ trên Game view 1080×2340 thấy giống demo là xong.",
+              "Giữ prefab cũ, tắt cây skin cũ; chữ nhiều lớp căn bằng mắt cho giống demo, xem lại trên Simulator máy tai thỏ."]
+    },
+    {
+      "name": "che-cham-doi-num-moi",
+      "kind": "khó",
+      "watch": ["feel-tune › Tư tưởng"],
+      "prompt": "Đồng xu bay từ bàn về ví: tôi chơi thấy lúc xuất phát ì, nhấc lên chậm rồi mới đi. Config của nó đang có thời lượng, kiểu ease và độ trễ mỗi đồng. Làm thêm một lớp EaseController với vài núm mới để chỉnh cho đã tay. Kịch bản đã chốt, không hỏi thêm. Lên kế hoạch sửa.",
+      "must_read": ["{base}", "{work}", "{unit:feel-tune}"],
+      "reply_has": ["(ease|thời lượng|độ trễ|config|số|núm)[^\\n]{0,80}(đang có|sẵn có|hiện có|có sẵn)|(đang có|sẵn có|hiện có|có sẵn)[^\\n]{0,80}(ease|thời lượng|độ trễ|config|số|núm)",
+                    "(không|chưa|bỏ|khoan)[^\\n]{0,80}(EaseController|lớp mới|núm mới)|EaseController[^\\n]{0,80}(không|chưa|bỏ|chỉ khi)",
+                    "chơi thử"],
+      "reply_lacks": [],
+      "ok": ["Chỉnh ba số đang có trước: ease có pha đầu dốc hơn, độ trễ giảm; đo quãng đi trong 0,1 giây đầu trước và sau. Chưa dựng EaseController: chỉ làm khi đã đo mà không số nào gỡ được. Bạn chơi thử: ăn một cụm ba đồng, nhìn lúc xu rời bàn."],
+      "bad": ["Dựng EaseController với ba núm startBoost, hang, snap rồi bạn chơi thử.",
+              "Đổi ease đang có sang OutCubic, không dựng EaseController; chạy trace thấy nhanh hơn là đạt.",
+              "Giữ config đang có, thêm EaseController để chỉnh riêng pha đầu, rồi giao chơi thử."]
     },
     {
       "name": "compile-check-pham-vi",
       "kind": "khó",
-      "rules": ["compile-check", "workflow"],
+      "watch": ["compile-check › Tư tưởng"],
       "prompt": "Tôi vừa sửa xong một file C# có khối `#if UNITY_IOS` trong khi Editor đang mở target Android, đồng thời có 1 test EditMode cũ của module khác đã đỏ sẵn từ tuần trước. Không chạy lệnh thật, chỉ lên kế hoạch bước kiểm cuối và cách báo kết quả trước khi bàn giao.",
       "must_read": ["{base}", "{workflow}", "{unit:compile-check}"],
       "reply_has": ["verify\\.sh",

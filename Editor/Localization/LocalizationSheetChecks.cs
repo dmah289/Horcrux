@@ -12,6 +12,9 @@ namespace Horcrux.Editor.Localization
     {
         private const int MaxArguments = 16;
 
+        // Forbids a line break where it stands. Text without spaces, such as Japanese, has no other way to keep a word whole.
+        private const char WordJoiner = '\u2060';
+
         private static readonly Regex ArgumentPattern = new(@"\{\d+[^{}]*\}", RegexOptions.CultureInvariant);
         private static readonly Regex TagPattern = new(@"</?[a-zA-Z][^<>]*>", RegexOptions.CultureInvariant);
         private static readonly object[] SampleArguments = Enumerable.Repeat((object)"x", MaxArguments).ToArray();
@@ -45,7 +48,8 @@ namespace Horcrux.Editor.Localization
 
         /// <summary>
         /// Among the keys picked by owns, blocks two equal texts in one language and warns about two that differ only in
-        /// accents, spaces or punctuation. Letter case, or a long word split by a hyphen and a line break, never tells texts apart.
+        /// accents, spaces or punctuation. Letter case, a word joiner, or a long word split by a hyphen and a line break never tells
+        /// texts apart.
         /// </summary>
         public static void CheckDistinct(LocalizationSheet sheet, Func<string, bool> owns, LocalizationIssues issues)
         {
@@ -110,7 +114,7 @@ namespace Horcrux.Editor.Localization
 
             // Not char.GetUnicodeCategory: it calls the soft hyphen a dash, so one pasted into the sheet would pass unseen.
             var invisible = text
-                .Where(symbol => CharUnicodeInfo.GetUnicodeCategory(symbol) is
+                .Where(symbol => symbol != WordJoiner && CharUnicodeInfo.GetUnicodeCategory(symbol) is
                     UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator)
                 .Distinct()
                 .Select(symbol => "U+" + ((int)symbol).ToString("X4"))
@@ -121,7 +125,7 @@ namespace Horcrux.Editor.Localization
 
         private static string ExactForm(string text)
         {
-            string visible = text.Replace("-\n", "").Normalize(NormalizationForm.FormC);
+            string visible = text.Replace("-\n", "").Replace(WordJoiner.ToString(), "").Normalize(NormalizationForm.FormC);
             return string.Join(" ", visible.Split((char[])null, StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();
         }
 

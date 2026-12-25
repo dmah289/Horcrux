@@ -1,0 +1,23 @@
+[
+ {"name": "không bắt ca thiếu watch", "file": "Tools~/agent_evals.py", "old": "        if not c.get(\"watch\"):", "new": "        if False:"},
+ {"name": "không bắt watch trỏ mục không có", "file": "Tools~/agent_evals.py", "old": "for w in audit.check_agent.stale_watch(cases)]", "new": "for w in []]"},
+ {"name": "không đòi đọc đơn vị đang canh", "file": "Tools~/agent_evals.py", "old": "if u != \"horcrux\" and audit.file_key(audit.check_agent.unit_file(u), project) not in need]", "new": "if False]"},
+ {"name": "gói lại dòng thành đổi luật", "file": "Tools~/agent_evals.py", "old": "    return \" \".join(text.split())", "new": "    return text"},
+ {"name": "đổi tên mục thành đổi luật", "file": "Tools~/agent_evals.py", "old": "else body.partition(\"\\n\")[2])", "new": "else body)"},
+ {"name": "bỏ dò bảng chỉ dẫn gọi tên", "file": "Tools~/agent_evals.py", "old": "    out += [called.get(u, \"\") for u in audit.check_agent.watched_units(case)]", "new": "    pass"},
+ {"name": "bỏ file cửa vào", "file": "Tools~/agent_evals.py", "old": "(entry_texts(project, text_of) if ENTRY_WATCH in case[\"watch\"] else [])", "new": "[]"},
+ {"name": "chọn ca theo cả file, không theo mục", "file": "Tools~/agent_evals.py", "old": "    for w in case[\"watch\"]:\n        unit, _, want = w.partition(\" › \")", "new": "    for unit in audit.check_agent.watched_units(case):\n        out.append(one_line(text_of(unit_key(unit))))\n    for w in []:\n        unit, _, want = w.partition(\" › \")"},
+ {"name": "không chọn ca đổi đề", "file": "Tools~/agent_evals.py", "old": "if core(before.get(c[\"name\"], {})) != core(c) or any(", "new": "if any("},
+ {"name": "chọn ca chỉ đổi câu mẫu", "file": "Tools~/agent_evals.py", "old": "    core = lambda c: [c.get(k) for k in CASE_CORE]", "new": "    core = lambda c: c"},
+ {"name": "báo cả mục đã có ca canh", "file": "Tools~/agent_evals.py", "old": "if body not in had and (u, n) not in seen]", "new": "if body not in had]"},
+ {"name": "giấu memory, tra cứu đã đổi", "file": "Tools~/agent_evals.py", "old": "    return out + [p for p in rest if new_of(f\"Agent/{p}\")]", "new": "    return out"},
+ {"name": "nhận luồng không có dấu", "file": "Tools~/agent_evals.py", "old": "    if not guard_path(latest).exists() or not guard_marks(case, project, text_of) <= set(\n            guard_path(latest).read_text(encoding=\"utf-8\").split()):", "new": "    if guard_path(latest).exists() and not guard_marks(case, project, text_of) <= set(\n            guard_path(latest).read_text(encoding=\"utf-8\").split()):"},
+ {"name": "bỏ so dấu chữ luật", "file": "Tools~/agent_evals.py", "old": "not guard_marks(case, project, text_of) <= set(\n            guard_path(latest).read_text(encoding=\"utf-8\").split()):", "new": "False:"},
+ {"name": "dấu không tính đề bài", "file": "Tools~/agent_evals.py", "old": "    pieces = [case[\"prompt\"], *guarded(", "new": "    pieces = [*guarded("},
+ {"name": "không chấm lại luồng đã xanh", "file": "Tools~/agent_evals.py", "old": "    return (latest, info) if not fails else None", "new": "    return latest, info"},
+ {"name": "dự toán bỏ số lượt gọi", "file": "Tools~/agent_evals.py", "old": "return int(TURNS_PER_RUN * (", "new": "return int(1 * ("},
+ {"name": "dự toán bỏ luồng của ca khác", "file": "Tools~/agent_evals.py", "old": ", 5), (\"*.jsonl\", 20)):", "new": ", 5),):"},
+ {"name": "dự toán lấy trung bình", "file": "Tools~/agent_evals.py", "old": "statistics.median(observed)", "new": "statistics.mean(observed)"},
+ {"name": "gợi ý thiếu chữ cả khi đỏ vì lý do khác", "file": "Tools~/agent_evals.py", "old": "not all(f.startswith(\"thiếu /\")", "new": "not any(f.startswith(\"thiếu /\")"},
+ {"name": "gợi ý không kèm chữ agent viết", "file": "Tools~/agent_evals.py", "old": "    reply = info[\"reply\"] = ", "new": "    reply = "}
+]

@@ -125,6 +125,7 @@ namespace Horcrux.Tests
         [TestCase("item.2,", "text.keys,", "hằng số TextKeys trùng với tên class")]
         [TestCase("Tisch", "STUHL", "\"STUHL\" trùng với item.1 ở dòng 4")]
         [TestCase("Tisch", @"St-\nuhl", "trùng với item.1")]
+        [TestCase("Tisch", "St\u2060uhl", "trùng với item.1")]
         public void BrokenSheet_IsBlocked_AndNoFileChanges(string from, string to, string expected)
         {
             Assert.That(Clean, Does.Contain(from));
@@ -177,6 +178,14 @@ namespace Horcrux.Tests
         [TestCase(0x00AD, "U+00AD", Description = "soft hyphen")]
         public void InvisibleCharacter_IsWarnedAbout(int symbol, string name) =>
             AssertWarned(Clean.Replace("Tisch", "Ti" + (char)symbol + "sch"), "có ký tự không nhìn thấy " + name);
+
+        // Ký tự duy nhất cấm xuống dòng ở chữ không có dấu cách, nên người dịch gõ nó có chủ ý.
+        [Test]
+        public void WordJoiner_IsNotWarnedAbout()
+        {
+            LocalizationImportPlan plan = Check(Clean.Replace("Tisch", "Ti\u2060sch"));
+            Assert.That(plan.Issues.All.Select(issue => issue.ToString()), Has.None.Contains("U+2060"));
+        }
 
         [Test]
         public void UnknownLanguageWithoutTexts_WritesNoFile()

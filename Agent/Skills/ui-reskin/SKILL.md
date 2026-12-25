@@ -1,13 +1,16 @@
 ---
 name: ui-reskin
-description: Dùng khi dựng hoặc reskin UI hay art world (SpriteRenderer trên vật thể) theo ảnh demo, hay thêm art — cách tổ chức prefab UI để đúng demo và dễ mở rộng, chữ art nhiều lớp (màu, viền, bóng đổ) đúng số theo demo, chia atlas và bundle cho art UI, cách làm việc với Editor qua công cụ (MCP, eval) khi dựng, soát, chụp, đo, và hành vi của UGUI, prefab, sprite, TMP cần biết.
+description: Dùng khi dựng hoặc reskin UI hay art world (SpriteRenderer trên vật thể) theo ảnh demo, thêm art, dựng chữ art nhiều lớp, chia atlas và bundle cho art UI.
 ---
 
 # ui-reskin — prefab UI theo demo
 
-Thao tác Editor: `editor-first` › Agent thao tác Editor qua công cụ. So với demo ở Game view và máy giả lập: `demo-compare`.
+Thao tác Editor: `editor-first` › Agent thao tác Editor qua công cụ. Chọn công cụ dựng, soát, chụp: `feel-tune` › tra cứu › Công cụ
+hình, bố cục. So với demo ở Game view và máy giả lập: `demo-compare`.
 
-## Tổ chức prefab
+## Tư tưởng
+
+### Tổ chức prefab
 
 - **Skin là lớp hình đặt lên prefab đang có hành vi, không phải prefab viết lại** — wiring là hợp đồng với code.
 - **Nguồn hình là màn tham chiếu thì mọi thuộc tính hình lấy từ đó;** prefab cũ chỉ góp hành vi.
@@ -22,12 +25,12 @@ Thao tác Editor: `editor-first` › Agent thao tác Editor qua công cụ. So v
 - **Hành vi demo chưa nói rõ** (nút chưa có logic, nút cũ không còn chỗ, chữ demo khác chữ code) thuộc developer: hỏi
   trước khi dựng, ghi câu trả lời vào tài liệu thiết kế của màn.
 
-## Chữ art
+### Chữ art
 
 **Chữ art là một chồng lớp** — ruột, viền, bóng đổ, gờ sáng: tách lớp bằng số trên demo trước khi chọn kiểu chữ, dựng đủ mọi
 lớp, mỗi lớp đúng số; **nghiệm thu theo lớp**, không bằng khung bao hay sai khác trung bình — lớp mỏng chìm trong đó.
 
-## Atlas
+### Atlas
 
 **Chia atlas theo thứ hiện cùng lúc, không theo thư mục art;** thứ không nên pack thì để lẻ; reference serialize là
 dependency dù không dùng. Thiếu atlas không lộ qua ảnh chụp — soát mỗi khi thêm art, nghiệm thu bằng số trước–sau.
@@ -36,8 +39,8 @@ dependency dù không dùng. Thiếu atlas không lộ qua ảnh chụp — soá
 
 | Chạm | Mục |
 |---|---|
-| chọn công cụ Horcrux dựng, soát, chụp prefab, đo chữ art, kiểm atlas | Chọn công cụ |
-| tắt cây skin cũ, variant, override, layout, chữ co, thanh co giãn, 9-slice | Dựng prefab |
+| tắt cây skin cũ, khối dùng chung, variant, override, nhiễu layout | Dựng prefab |
+| vùng chữ co, thanh co giãn, khung nổi, 9-slice, neo theo màn, đổi số đo demo ra đơn vị UI | Bố cục co giãn |
 | nhìn cây trước khi sửa, chụp ngoài Play hay trong Play, hình lệch giữa Prefab Mode và Play | Soát prefab |
 | đổi rect, cỡ chữ, padding, scale của chỗ chứa chữ; art mới làm khung chữ rộng ra hay hẹp lại | Đổi khung chữ |
 | tách lớp chữ art, đo màu và bề dày | Chữ art |

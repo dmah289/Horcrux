@@ -1,0 +1,16 @@
+[
+ {"name": "bỏ dò mục reference mồ côi", "file": "Tools~/check_agent.py", "old": "if l.startswith(\"## \") and l[3:].strip().replace(\"`\", \"\") not in rows]", "new": "if l.startswith(\"## \") and False]"},
+ {"name": "bỏ dò tên lạ trong bảng chỉ dẫn", "file": "Tools~/check_agent.py", "old": "[(\"BẢNG CHỈ DẪN TRỎ HỤT\", n) for n in sorted(named - set(units))]", "new": "[]"},
+ {"name": "bỏ dò rule không hàng nào gọi", "file": "Tools~/check_agent.py", "old": "[(\"BẢNG CHỈ DẪN KHÔNG GỌI\", n) for n in sorted(set(units) - named)]", "new": "[]"},
+ {"name": "bỏ dò thư mục chưa khai", "file": "Tools~/check_agent.py", "old": "[(\"THƯ MỤC CHƯA KHAI\", n) for n in sorted(set(on_disk) - set(units))]", "new": "[]"},
+ {"name": "câu Làm chỉ nhận ở đầu dòng", "file": "Tools~/check_agent.py", "old": "return text[text.index(\"**Làm:**\"):] if \"**Làm:**\" in text else \"\"", "new": "return next((l for l in block if l.startswith(\"**Làm:**\")), \"\")"},
+ {"name": "câu Làm lấn sang khối sau", "file": "Tools~/check_agent.py", "old": "        if l.startswith(\"### \"):\n            break\n        block.append(l)", "new": "        block.append(l)"},
+ {"name": "gỡ một nhãn khỏi danh sách lỗi", "file": "Tools~/check_agent.py", "old": "\"DESCRIPTION HỎNG YAML\", ", "new": ""},
+ {"name": "tính cả câu chữ là khai", "file": "Tools~/check_agent.py", "old": "text = \"\\n\".join(FENCE.findall(text))", "new": "pass"},
+ {"name": "bỏ khai trong khối code", "file": "Tools~/check_agent.py", "old": "if f.suffix not in (\".cs\", \".md\"):", "new": "if f.suffix != \".cs\":"},
+ {"name": "bỏ Foo của IFoo", "file": "Tools~/check_agent.py", "old": "return names | {n[1:] for n in names if re.match(r\"I[A-Z][a-z]\", n)}", "new": "return names"},
+ {"name": "leaks không khoanh file", "file": "Tools~/check_agent.py", "old": "roots = [horcrux] if only is None else only", "new": "roots = [horcrux]"},
+ {"name": "bỏ dò watch trỏ mục đã đổi tên", "file": "Tools~/check_agent.py", "old": "                out.append(f\"{c.get('name')}: {w}\")", "new": "                pass"},
+ {"name": "đầu tiêu đề khớp giữa một từ", "file": "Tools~/check_agent.py", "old": " and not f[len(flat_want)].isalnum()]", "new": "]"},
+ {"name": "nhiều mục cùng khớp vẫn chọn", "file": "Tools~/check_agent.py", "old": "return hits[0] if len(hits) == 1 else None", "new": "return hits[0] if hits else None"}
+]

@@ -3,15 +3,17 @@
 
 Dùng:
   python -X utf8 -I affected_tests.py --project <gốc> --tests <Asm1,Asm2>   in lựa chọn, mỗi dòng một lệnh cho verify.sh
-  python -X utf8 -I affected_tests.py --project <gốc> --record              ghi mốc: HEAD hiện tại của project và submodule
+  python -X utf8 -I affected_tests.py --project <gốc> --snapshot <file>     ghi nội dung đang có trên đĩa ra <file>
 
 Dòng in ra (cách nhau tab):
   note   <chữ>                  thông tin cho người đọc
   all    <assembly>             chạy cả assembly
   class  <assembly>  <tên lớp>  chạy test có FullName chứa tên lớp
 
-File đổi = `git diff <mốc>` (đã commit và chưa commit) + file chưa track, ở project và mọi submodule. Mốc ở
-`Library/HorcruxVerify/tested-at`; verify.sh ghi sau lượt test không có fail mới. Chưa có mốc thì chạy cả assembly.
+File đổi = file có nội dung khác lượt test trước, đã commit hay chưa, ở project và mọi submodule. Mốc ở
+`Library/HorcruxVerify/tested-at` ghi nội dung đã test: commit của từng repo, cộng hash của từng file lúc đó đang khác
+commit. verify.sh chụp mốc trước khi Editor nạp file, chỉ đặt vào chỗ khi lượt test không có fail mới. Chưa có mốc thì
+chạy cả assembly.
 
 Chọn bằng tên, không bằng graph dựng sẵn: graph cũ đi sau mỗi lần sửa, và gắn partial class về một file nên sót test.
   .cs     → tên type, extension method khai trong file (bản hiện tại và bản ở mốc) → file khác nhắc tên đó, thấy được
@@ -51,6 +53,7 @@ TEST_ATTR = re.compile(r'\[\s*(?:Test|UnityTest|TestCase\w*)\b')
 TOP_CLASS = re.compile(r'^([ \t]*)(?:\[[^\]\n]*\]\s*)*(?:(?:public|internal|sealed|static|partial)\s+)*class\s+([A-Za-z_]\w*)', re.M)
 ABSTRACT = re.compile(r'\babstract\s+(?:partial\s+)?class\s+([A-Za-z_]\w*)')
 SCRIPT_GUID = re.compile(r'm_Script:\s*\{[^}]*guid:\s*([0-9a-f]{32})')
+MISSING = "-"  # thay cho hash của file đã xoá lúc test
 
 
 def git(repo, *args):
@@ -71,14 +74,36 @@ def base_path(project):
     return project / "Library" / "HorcruxVerify" / "tested-at"
 
 
-def record(project):
+def differing(repo, commit):
+    """File trên đĩa khác `commit`, kể cả chưa track. `-z`: không có nó thì git viết tên có dấu thành mã bát phân."""
+    names = git(repo, "diff", "--name-only", "-z", commit)[1] + git(repo, "ls-files", "--others", "--exclude-standard", "-z")[1]
+    return {n for n in names.split("\0") if n}
+
+
+def hashes(repo, names):
+    """{tên: hash nội dung trên đĩa}, file không còn thì MISSING. Băm qua git nên đổi đuôi dòng lúc checkout vẫn cùng hash.
+    Tên không băm được (thư mục, file đang bị khoá) thì vắng mặt: nơi gọi coi là đã đổi, thừa test chứ không sót."""
+    files = [n for n in names if (repo / n).is_file()]
+    r = subprocess.run(["git", "-C", str(repo), "hash-object", "--stdin-paths"], capture_output=True,
+                       input="".join(n + "\n" for n in files).encode("utf8"))
+    out = {n: MISSING for n in names if not os.path.lexists(repo / n)}
+    out.update(zip(files, r.stdout.decode().split()))
+    return out
+
+
+def snapshot(project, path):
+    """Dòng `<repo>\t<commit>`, rồi `<repo>\t<hash>\t<tên>` cho mỗi file đang khác commit đó. Chỉ ghi commit thì file test
+    lúc chưa commit rồi mới commit bị coi là đổi lần nữa, và lượt của việc kế tiếp chạy lại test của việc đã xong."""
     lines = []
     for rel in repos(project):
         rc, head = git(project / rel, "rev-parse", "HEAD")
         if rc == 0:
-            lines.append("%s\t%s" % (rel or ".", head.strip()))
-    base_path(project).parent.mkdir(parents=True, exist_ok=True)
-    base_path(project).write_text("\n".join(lines) + "\n", encoding="utf8")
+            key, head = rel or ".", head.strip()
+            lines.append("%s\t%s" % (key, head))
+            dirty = hashes(project / rel, differing(project / rel, head))
+            lines += ["%s\t%s\t%s" % (key, dirty[name], name) for name in sorted(dirty)]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines) + "\n", encoding="utf8")
 
 
 def changed_files(project):
@@ -86,19 +111,24 @@ def changed_files(project):
     path = base_path(project)
     if not path.exists():
         return None, "chưa có mốc lượt test trước"
-    bases = dict(line.split("\t") for line in path.read_text(encoding="utf8").splitlines() if "\t" in line)
+    commits, tested = {}, collections.defaultdict(dict)
+    for key, value, *name in (line.split("\t") for line in path.read_text(encoding="utf8").splitlines() if "\t" in line):
+        if name:
+            tested[key][name[0]] = value
+        else:
+            commits[key] = value
     subs = set(repos(project)) - {""}
     out = {}
     for rel in repos(project):
-        repo = project / rel
-        commit = bases.get(rel or ".")
+        repo, key = project / rel, rel or "."
+        commit = commits.get(key)
         if not commit or git(repo, "cat-file", "-e", commit + "^{commit}")[0] != 0:
             return None, "mốc của %s không còn" % (rel or "project")
-        names = git(repo, "diff", "--name-only", commit)[1].splitlines()
-        names += git(repo, "ls-files", "--others", "--exclude-standard")[1].splitlines()
-        for name in names:
+        now = hashes(repo, tested[key])
+        # Hợp cả file đã test lúc khác commit: trả nó về đúng bản commit thì git diff rỗng mà nội dung vẫn chưa được test.
+        for name in differing(repo, commit) | set(tested[key]):
             full = (rel + "/" + name) if rel else name
-            if full not in subs:
+            if full not in subs and (name not in tested[key] or now.get(name) != tested[key][name]):
                 out[full] = (repo, name, commit)
     return out, ""
 
@@ -337,11 +367,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--project", default=".")
     ap.add_argument("--tests", default="")
-    ap.add_argument("--record", action="store_true")
+    ap.add_argument("--snapshot", type=pathlib.Path)
     args = ap.parse_args()
     project = pathlib.Path(args.project).resolve()
-    if args.record:
-        record(project)
+    if args.snapshot:
+        snapshot(project, args.snapshot)
         return
     for row in select(project, [t for t in args.tests.split(",") if t]):
         print("\t".join(row))

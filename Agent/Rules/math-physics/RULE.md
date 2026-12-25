@@ -5,9 +5,6 @@ description: Dùng khi hệ cần công thức toán hay vật lý — quyết c
 
 # math-physics — toán và vật lý trong hệ
 
-Rule này không có
-`reference.md`.
-
 ## Khi nào dùng toán, sâu tới đâu
 
 Mở ra khi **developer yêu cầu**, hoặc khi **agent thấy toán giải tốt hơn hẳn** — khi đó nêu được–mất để developer quyết.

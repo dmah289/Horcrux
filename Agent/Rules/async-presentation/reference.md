@@ -56,7 +56,6 @@
   bắn lúc nhịp **bắt đầu**: chờ tới đỉnh mới bắn, mắt đọc thành trễ. Nhịp nằm trong anim của hoạ sĩ (Spine, Animator) thì
   hiệu ứng neo vào **event đặt trong anim**; chặng code chạy song song với anim lấy thời lượng từ chính dữ liệu anim. Nhịp
   do code dựng thì mốc lấy từ hàm định nghĩa pha — chỉnh núm thì tiếng dời theo.
-- **Kết cục:** rời màn giữa lúc diễn không mất kết quả.
 - **Phản hồi kéo dài:** nhạc suốt phiên phát từ thứ sống suốt phiên, không bật lại ở mỗi màn.
 - **Chỉ dẫn** (tay chỉ, viền sáng) tắt ngay frame người chơi tác động, và bám vật người chơi sắp tác động: vật bắt đầu di chuyển kéo chỉ dẫn theo, chỉ dẫn còn
   lại đọc thành trễ.
