@@ -129,7 +129,7 @@ namespace Horcrux.Editor.Localization
                 LocalizationFonts.Save(path, data);
 
             foreach (var (path, content) in plan.Files)
-                File.WriteAllText(path, content, Utf8WithoutMark);
+                WriteText(path, content);
 
             foreach (string path in plan.Files.Keys)
                 Refresh(path);
@@ -150,8 +150,19 @@ namespace Horcrux.Editor.Localization
             else
                 sources[(language, key)] = fallback;
 
-            File.WriteAllText(StalePath(project), LocalizationTextFile.FormatStale(sources), Utf8WithoutMark);
+            WriteText(StalePath(project), LocalizationTextFile.FormatStale(sources));
             Refresh(StalePath(project));
+        }
+
+        /// <summary>
+        /// Confirms every translation of these keys that the plan found outdated, in all languages. Returns how many there were.
+        /// </summary>
+        public static int ConfirmTranslations(LocalizationImportPlan plan, ALocalizationImportProject project, params string[] keys)
+        {
+            List<LocalizationIssue> outdated = plan.Issues.All.Where(issue => issue.isOutdatedTranslation && keys.Contains(issue.key)).ToList();
+            foreach (LocalizationIssue issue in outdated)
+                ConfirmTranslation(plan.Sheet, project, issue.language, issue.key);
+            return outdated.Count;
         }
 
         /// <summary>
@@ -207,11 +218,22 @@ namespace Horcrux.Editor.Localization
 
         private static string StalePath(ALocalizationImportProject project) => project.TextFolder + "/" + StaleFileName;
 
+        private static void WriteText(string path, string content)
+        {
+            // No outdated translation left: an empty list would only sit in the repository.
+            if (content.Length > 0 || Path.GetFileName(path) != StaleFileName)
+                File.WriteAllText(path, content, Utf8WithoutMark);
+            else if (!IsAsset(path) || !AssetDatabase.DeleteAsset(path))
+                File.Delete(path);
+        }
+
         private static void Refresh(string path)
         {
-            if (path.StartsWith("Assets/", StringComparison.Ordinal))
+            if (IsAsset(path) && File.Exists(path))
                 AssetDatabase.ImportAsset(path);
         }
+
+        private static bool IsAsset(string path) => path.StartsWith("Assets/", StringComparison.Ordinal);
 
         /// <summary>False when the checked CSV is the original itself. The original is null when there is none to read.</summary>
         private static bool IsAnotherSheet(string csv, ALocalizationImportProject project, out string content, out LocalizationSheet original)

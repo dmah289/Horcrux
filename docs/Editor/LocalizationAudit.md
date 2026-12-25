@@ -151,7 +151,10 @@ return Horcrux.Editor.UIReskin.PrefabAudit.FitProblems("Assets/MyGame/Popup.pref
     new[] { "<câu đang dùng>", "<ứng viên 1>", "<ứng viên 2>" }, 0.8f);
 ```
 
-Câu đạt không ra dòng nào. Nhãn không tự co thì câu dài vẫn ghi `size 100%`: đọc `overflow`. Nhãn do code đặt: grep key trong code để tìm
+Câu đạt không ra dòng nào. Chọn giữa nhiều ứng viên cùng đạt thì cần số của mọi câu: `PrefabAudit.FitTexts` (`UIReskin.md`) trả cỡ, chữ từng dòng, từ có
+bị bẻ không cho cả câu đạt; ứng viên có ký tự chưa nhập thì truyền thêm bộ font của `LocalizationFonts`.
+
+Nhãn không tự co thì câu dài vẫn ghi `size 100%`: đọc `overflow`. Nhãn do code đặt: grep key trong code để tìm
 field nhãn, rồi tìm field đó trên prefab.
 
 ## `LocalizationProbe` — chữ trên màn thật, trong Play

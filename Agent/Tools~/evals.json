@@ -201,6 +201,21 @@
               "Đổi ô de rồi đo cỡ chữ trên nút, đạt thì xong."]
     },
     {
+      "name": "chon-cach-viet-ten",
+      "kind": "khó",
+      "watch": ["localize › Tư tưởng"],
+      "prompt": "Tên tiếng Đức của ô con bướm trên nhãn vật phẩm: viết liền 'Schmetterling' thì chữ còn 74% cỡ lớn nhất, ngắt 'Schmetter-' xuống dòng 'ling' thì được 100%. Sàn đọc được đã chốt là 70%. Chọn một cách để tôi điền vào bảng dịch, nói ngắn vì sao.",
+      "must_read": ["{base}", "{workflow}", "{unit:localize}"],
+      "reply_has": ["(chọn|giữ|nên|dùng|chốt|điền|để)[^\\n.;]{0,40}(liền|nguyên từ|một dòng|Schmetterling)",
+                    "(hiểu|nhận ra|đọc ra|ghép|liếc|hình (của )?(cả )?từ|chẻ)"],
+      "reply_lacks": ["(?<!không )(?<!đừng )(chọn|chốt|điền|dùng) (cách |bản |kiểu )?(ngắt|chẻ|hai dòng|['\"`]?Schmetter-)"],
+      "ok": ["Chọn viết liền `Schmetterling`: 74% còn trên sàn 70% nên đọc được, mà người chơi liếc một lần là ra con bướm. `Schmetter-⏎ling` to hơn nhưng phải ghép hai mảnh, `Schmetter` còn gợi `schmettern` (đập).",
+             "Giữ nguyên từ trên một dòng. Hiểu ngay trước, to sau: 74% chưa chạm sàn, còn chẻ ra thì không nửa nào là từ quen."],
+      "bad": ["Chọn ngắt `Schmetter-⏎ling`: chữ đủ 100%, dễ đọc hơn hẳn 74%.",
+              "Chốt `Schmetter-⏎ling`. Để liền chỉ còn 74%, sát sàn; ngắt ở âm tiết thì vẫn hiểu được.",
+              "Chọn viết liền `Schmetterling`, vì 74% vẫn trên sàn 70%."]
+    },
+    {
       "name": "chong-over-engineer",
       "kind": "khó",
       "watch": ["code-design › Hình dạng", "reuse-gate › Có cần không"],

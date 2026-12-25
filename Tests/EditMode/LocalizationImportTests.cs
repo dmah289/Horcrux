@@ -272,6 +272,36 @@ namespace Horcrux.Tests
                 Has.Some.Contains(warning + " từ \"Armchair\" sang \"Stool\""));
         }
 
+        [Test]
+        public void ConfirmedKeys_AreSettledInEveryLanguage_AndOnlyThem()
+        {
+            string changed = Clean.Replace("Chair", "Armchair").Replace("item.2,Table", "item.2,Desk");
+            Import(Clean);
+            LocalizationImportPlan plan = Import(changed);
+
+            Assert.That(LocalizationImport.ConfirmTranslations(plan, _project, "item.1", "menu.play.title"), Is.EqualTo(2));
+
+            Assert.That(Import(changed).Issues.All.Where(issue => issue.isOutdatedTranslation).Select(issue => issue.key + " " + issue.language),
+                Is.EquivalentTo(new[] { "item.2 fr", "item.2 de" }));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void LastOutdatedTranslation_Settled_LeavesNoEmptyFile(bool isConfirmed)
+        {
+            string changed = Clean.Replace("Chair", "Armchair");
+            Import(Clean);
+            LocalizationImportPlan plan = Import(changed);
+            Assert.That(File.Exists(_project.TextFolder + "/stale.tsv"), Is.True);
+
+            if (isConfirmed)
+                LocalizationImport.ConfirmTranslations(plan, _project, "item.1");
+            else
+                Import(changed.Replace("Chaise", "Fauteuil").Replace("Stuhl", "Sessel"));
+
+            Assert.That(File.Exists(_project.TextFolder + "/stale.tsv"), Is.False);
+        }
+
         #endregion
 
         #region Changes
