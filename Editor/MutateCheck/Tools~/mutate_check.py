@@ -8,8 +8,9 @@
       hỏng hoặc bản nguyên vẹn đã đỏ.
       --sealed: lệnh chạy với PATH chỉ thư mục Python (cộng thư mục của từng chương trình --allow) và proxy HTTP(S)
       trỏ vào cổng chết, để bản đột biến bỏ mất chốt chặn không gọi được dịch vụ ngoài trên máy.
-      Cột lý do: dòng cuối của stdout, kèm dòng cuối của stderr khi có. --show: thay bằng các dòng output khớp regex
-      (dòng báo lỗi của phép kiểm). --workers: số ca chạy cùng lúc, mỗi ca vẫn một bản sao riêng, thứ tự in không đổi.
+      Cột lý do: dòng cuối của stdout, kèm dòng cuối của stderr khi có; ca đỏ mà stderr có traceback không phải của
+      `assert` thì mở bằng `ném lỗi`, đếm riêng ở dòng tổng. --show: thay bằng các dòng output khớp regex (dòng báo lỗi).
+      --workers: số ca chạy cùng lúc, mỗi ca vẫn một bản sao riêng, thứ tự in không đổi.
   python mutate_check.py revert --root <repo> [--base HEAD] [--file <f>]... [--only <tên>]... [--emit <cases.json>]
                                [--timeout] [--sealed [--allow <tên>]...] [--show <regex>] [--workers <n>]
                                -- <lệnh kiểm>...
@@ -35,6 +36,7 @@ CASE_KEYS = ('name', 'file', 'old', 'new')
 COPY_IGNORE = shutil.ignore_patterns('.git', '__pycache__', '*.meta')
 DEAD_PROXY = 'http://127.0.0.1:9'  # cổng discard: kết nối bị từ chối ngay, không chờ hết giờ
 SHOW_LIMIT = 5  # số dòng khớp --show in cho một ca; phần còn lại thành số đếm, để ca đỏ cả loạt không tràn báo cáo
+CRASHED = 'ném lỗi · '  # đầu lý do của ca đỏ mà lệnh kiểm chết giữa chừng: phép kiểm sau chỗ đó không chạy
 
 
 def sealed_env(allow=()):
@@ -124,6 +126,11 @@ def reason_of(stdout, stderr, returncode, show=None):
     return ' ¦ '.join(hits[:SHOW_LIMIT]) + (f' ¦ (+{more} dòng khớp)' if more > 0 else '')
 
 
+def crashed(stderr):
+    """Lệnh kiểm chết vì exception; `AssertionError` là phép kiểm viết bằng `assert` tự báo, không tính."""
+    return 'Traceback (most recent call last):' in stderr and not re.search(r'^AssertionError\b', stderr, re.M)
+
+
 def run_command(command, copy_root, timeout, env=None, show=None):
     """Trả (đỏ?, lý do theo `reason_of`); quá giờ tính là đỏ, có ghi rõ. Có `env` thì chương trình đầu của lệnh cũng
     tìm trên PATH của nó: Windows tìm chương trình theo PATH của tiến trình cha, không theo `env`."""
@@ -138,7 +145,9 @@ def run_command(command, copy_root, timeout, env=None, show=None):
                                 errors='replace', timeout=timeout, env=env)
     except subprocess.TimeoutExpired:
         return True, f'quá giờ {timeout} s'
-    return result.returncode != 0, reason_of(result.stdout, result.stderr, result.returncode, show)
+    red = result.returncode != 0
+    crash = CRASHED if red and crashed(result.stderr) else ''
+    return red, crash + reason_of(result.stdout, result.stderr, result.returncode, show)
 
 
 def run_cases(root, cases, command, timeout, env=None, show=None, workers=1):
@@ -175,7 +184,8 @@ def run_cases(root, cases, command, timeout, env=None, show=None, workers=1):
         for case, (red, last) in zip(cases, results):
             green += not red
             report.append(f'{"ĐỎ" if red else "XANH (ca này không bắt được bước bị bỏ)"} | {case["name"]} | {last}')
-        report.append(f'đỏ {len(cases) - green}/{len(cases)}')
+        died = sum(red and last.startswith(CRASHED) for red, last in results)
+        report.append(f'đỏ {len(cases) - green}/{len(cases)}' + (f' · {died} ca đỏ vì ném lỗi' if died else ''))
         return (1 if green else 0), report
 
 
@@ -480,6 +490,22 @@ sys.stderr.write('cảnh báo chung\\n')
 sys.exit(0 if A == 1 and B == 1 else 1)
 '''
 
+# danh sách rỗng thì chết ở `ran[0]`; phần tử khác thì phép kiểm tự báo; ECHO chỉ in một traceback bắt được rồi vẫn xanh
+CRASHY = '''import sys, traceback
+ran = ['a']
+ECHO = 0
+if ECHO:
+    try:
+        1 / 0
+    except ZeroDivisionError:
+        traceback.print_exc()
+if ran[0] != 'a':
+    print('✗ a')
+    sys.exit(1)
+print('xong')
+assert not ran[1:], 'thừa'
+'''
+
 # hai ca chỉ đỏ khi chạy cùng lúc: mỗi ca đặt một dấu ở thư mục chung rồi chờ dấu của ca kia; ca A xong sau ca B
 MEET = '''import os, sys, time
 A = 0
@@ -536,6 +562,20 @@ def selftest_report(check):
               code == 0 and reasons(report) == ['tổng kết · stderr: cảnh báo chung'] * 2)
         code, report = run_cases(root, noisy, command, 30, show=mark)
         check('--show: mỗi ca mang dòng báo lỗi của riêng nó', code == 0 and reasons(report) == ['✗ bước A', '✗ bước B'])
+
+        write_text(os.path.join(root, 'crashy.py'), CRASHY)
+        crashy = [case('rỗng', "ran = ['a']", 'ran = []', 'crashy.py'), case('khác', "ran = ['a']", "ran = ['b']", 'crashy.py'),
+                  case('chỉ in', 'ECHO = 0', 'ECHO = 1', 'crashy.py'), case('assert', "ran = ['a']", "ran = ['a', 'b']", 'crashy.py')]
+        crash_command = ['{python}', '-X', 'utf8', '-I', '{root}/crashy.py']
+        code, report = run_cases(root, crashy, crash_command, 30)
+        check('ném lỗi: ca đỏ vì exception mang nhãn; phép kiểm tự báo (cả bằng assert), ca xanh có traceback thì không; tổng đếm riêng',
+              code == 1 and reasons(report) == ['ném lỗi · IndexError: list index out of range', '✗ a',
+                                                'xong · stderr: ZeroDivisionError: division by zero',
+                                                'xong · stderr: AssertionError: thừa']
+              and report[-1] == 'đỏ 3/4 · 1 ca đỏ vì ném lỗi')
+        code, report = run_cases(root, crashy[:1], crash_command, 30, show=mark)
+        check('ném lỗi: nhãn đứng trước cả khi --show không khớp dòng nào', code == 0 and reasons(report) == [
+            'ném lỗi · không dòng nào khớp --show · IndexError: list index out of range'])
 
         meet = [case('ca A', 'A = 0', 'A = 1', 'meet.py'), case('ca B', 'B = 0', 'B = 1', 'meet.py')]
 

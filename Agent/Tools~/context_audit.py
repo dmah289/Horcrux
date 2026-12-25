@@ -7,6 +7,7 @@
     python -X utf8 -I context_audit.py hooks    [--days N] [--harness claude|agy|all] [--replay <luật>]
     python -X utf8 -I context_audit.py background [--last N] [--transcripts <dir>] [--width 100]
     python -X utf8 -I context_audit.py hook-time [--runs 10] [--settings .claude/settings.json]
+    python -X utf8 -I context_audit.py hook-ask <file.jsonl> [--settings .claude/settings.json]
     python -X utf8 -I context_audit.py digest   [--session <id | file.jsonl>] [--harness claude|agy|all] [--width 160] [--show <#,#>] [--with-subagents]
     python -X utf8 -I context_audit.py commit   <hash> [--repo <dir>] [--harness claude|agy|all] [--transcripts <dir>]
     python -X utf8 -I context_audit.py selftest
@@ -38,6 +39,12 @@ background lệnh shell chạy nền của N phiên Claude Code gần nhất k�
 hook-time mỗi hook trong settings của dự án chạy `--runs` lần trên payload giả như Claude Code chạy (lệnh shell, JSON ở
           stdin): trung vị, max ms; rồi giá một lần gọi Bash, Read, Edit, Grep, Glob = chậm nhất Pre + chậm nhất Post,
           vì hook khớp của một event chạy cùng lúc. Gộp hai hook cùng event không bớt giây nào; bỏ hay hẹp matcher thì bớt.
+hook-ask  hỏi các hook `PreToolUse` thật của dự án sẽ chặn hay cho qua một lời gọi công cụ, không chạy lời gọi đó: thử một
+          luật vừa sửa, hay một lệnh commit trước khi gõ. Mỗi dòng file là một lời gọi `{"tool_name": "Bash",
+          "tool_input": {"command": "…"}}`, thêm `"cwd"` khi lệnh dùng đường dẫn tương đối từ chỗ khác gốc dự án. In mỗi
+          hook khớp tên tool: CHẶN, HỎI hay cho qua · giây đã chạy / `timeout` trong settings · lời của hook. Mỗi lời gọi
+          mang một phiên giả riêng nên luật chỉ nhắc lần đầu vẫn trả lời; `hooks` không đếm các phiên này. Chỉ đọc hook
+          khuôn Claude Code. Dòng sai khuôn → mã 2.
 digest    một phiên (mặc định phiên ghi gần nhất, kể cả phần trước compact) cho bước quét cuối chat (`workflow` › Bàn
           giao): lời developer, kể cả lời gõ giữa lượt và lựa chọn bấm trong hộp hỏi (dòng `[hỏi]`) · tin của phiên khác,
           subagent ở mục riêng, không phải lời developer · lỗi công cụ, kể cả lượt bị hook hay harness chặn,
@@ -58,7 +65,7 @@ Transcript: `~/.claude/projects/<đường dẫn dự án, ký tự ngoài chữ
 `<phiên>/subagents/`. Gốc dự án: `CLAUDE_PROJECT_DIR`, không có thì tính từ chỗ đặt Agent/.
 
 Đối chứng (`docs/Editor/MutateCheck.md`): `context_audit_cases.json` bỏ từng bước của `background`, `hooks --replay`,
-`hook-time`, `digest`, `commit`: 49/49 đỏ (2026-12-24). Gốc chép là gốc Horcrux vì selftest neo vào bố cục `<gốc>/Agent/`:
+`hook-time`, `hook-ask`, `digest`, `commit`: 56/56 đỏ (2026-12-25). Gốc chép là gốc Horcrux vì selftest neo vào bố cục `<gốc>/Agent/`:
     python -X utf8 -I Editor/MutateCheck/Tools~/mutate_check.py run --root . --cases Agent/Tools~/context_audit_cases.json --workers 4 --show "^FAIL|^SAI" -- {python} -X utf8 -I {root}/Agent/Tools~/context_audit.py selftest
 """
 import argparse
@@ -825,6 +832,8 @@ def cmd_hooks(args):
             e = json.loads(line)
         except ValueError:
             continue
+        if str(e.get("session")).startswith(ASK_SESSION):
+            continue
         if e.get("t", "") < since:
             continue
         h = "agy" if e.get("harness") in ("antigravity", "agy") else "claude"
@@ -1151,6 +1160,127 @@ def selftest_hook_time():
             print(("ok   " if ok else "FAIL ") + name)
             if not ok:
                 fails.append(name)
+    return fails
+
+
+# ---------- hook-ask: hook trả lời gì cho một lời gọi công cụ, không chạy lời gọi đó ----------
+
+ASK_SESSION = "hook-ask-"  # đầu tên phiên giả; `hooks` bỏ các dòng của nó khi đếm
+
+
+def hook_verdict(stdout, stderr, code):
+    """(phán quyết, lời) của một hook PreToolUse: mã 2 là chặn, lời ở stderr; mã khác thì theo `permissionDecision` trong
+    JSON ở stdout. Không có quyết định thì cho qua, kèm lời nhắc hay lỗi của chính hook nếu có."""
+    if code == 2:
+        return "CHẶN", stderr.strip()
+    try:
+        said = json.loads(stdout)["hookSpecificOutput"]
+        word = {"deny": "CHẶN", "ask": "HỎI"}.get(said.get("permissionDecision"), "cho qua")
+        return word, said.get("permissionDecisionReason") or said.get("additionalContext") or stderr.strip()
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return "cho qua", stderr.strip()
+
+
+def ask_hooks(settings_path, calls, root):
+    """Mỗi lời gọi một danh sách (lệnh hook, phán quyết, lời, giây, timeout) của các hook PreToolUse có matcher khớp trọn
+    tên tool, chạy như Claude Code chạy: lệnh shell, JSON ở stdin, CLAUDE_PROJECT_DIR trong môi trường."""
+    groups = json.loads(pathlib.Path(settings_path).read_text(encoding="utf-8")).get("hooks", {}).get("PreToolUse", [])
+    answers = []
+    for number, call in enumerate(calls, 1):
+        payload = json.dumps({"session_id": f"{ASK_SESSION}{os.getpid()}-{number}", "cwd": str(root),
+                              "hook_event_name": "PreToolUse", **call}).encode("utf-8")
+        said = []
+        for group in groups:
+            if group.get("matcher") and not re.fullmatch(group["matcher"], call["tool_name"]):
+                continue
+            for hook in group.get("hooks", []):
+                start = time.perf_counter()
+                ran = subprocess.run(hook["command"], shell=True, input=payload, capture_output=True, cwd=root,
+                                     env=dict(os.environ, CLAUDE_PROJECT_DIR=str(root)))
+                took = time.perf_counter() - start
+                verdict = hook_verdict(ran.stdout.decode("utf-8", "replace"), ran.stderr.decode("utf-8", "replace"), ran.returncode)
+                said.append((hook["command"], *verdict, took, hook.get("timeout")))
+        answers.append(said)
+    return answers
+
+
+def cmd_hook_ask(args):
+    root, calls = project_dir(), []
+    for number, line in enumerate(pathlib.Path(args.calls).read_text(encoding="utf-8-sig").splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            call = json.loads(line)
+            ok = isinstance(call["tool_name"], str) and isinstance(call["tool_input"], dict)
+        except (ValueError, KeyError, TypeError):
+            ok = False
+        if not ok:
+            print(f'{args.calls}:{number}: cần một object {{"tool_name": "…", "tool_input": {{…}}}}')
+            return 2
+        calls.append(call)
+    for number, (call, said) in enumerate(zip(calls, ask_hooks(args.settings or root / ".claude" / "settings.json", calls, root)), 1):
+        print(f"{number} · {call['tool_name']} · {json.dumps(call['tool_input'], ensure_ascii=False)[:160]}")
+        for command, word, text, took, limit in said:
+            script = re.search(r"[^'\"\s]+\.py", command)
+            print(f"    {word} · {took:.1f}/{limit or '?'} s · {script[0] if script else command[:70]}" + (f" · {' '.join(text.split())[:400]}" if text else ""))
+        if not said:
+            print("    không hook nào móc tool này")
+    return 0
+
+
+HOOK_STUB = '''import json, os, sys
+sys.stdin.reconfigure(encoding="utf-8")
+sys.stdout.reconfigure(encoding="utf-8")
+sys.stderr.reconfigure(encoding="utf-8")
+call, mode = json.loads(sys.stdin.read()), sys.argv[1]
+if mode == "code":
+    print("dừng ở mã thoát", file=sys.stderr)
+    sys.exit(2)
+if mode == "note":
+    print(json.dumps({"hookSpecificOutput": {"additionalContext": "nhắc"}}))
+elif mode == "ask" or "rm" in call["tool_input"].get("command", ""):
+    print(json.dumps({"hookSpecificOutput": {"permissionDecision": "ask" if mode == "ask" else "deny", "permissionDecisionReason":
+          "|".join((call["session_id"], call["cwd"], os.environ.get("CLAUDE_PROJECT_DIR", "")))}}))
+'''
+
+
+def selftest_hook_ask():
+    """Ca của hook-ask; trả danh sách ca đỏ cho `cmd_selftest`."""
+    import contextlib
+    import io
+    import tempfile
+    fails = []
+    with tempfile.TemporaryDirectory() as d:
+        stub, settings, calls_path = (pathlib.Path(d) / name for name in ("stub.py", "settings.json", "calls.jsonl"))
+        stub.write_text(HOOK_STUB, encoding="utf-8")
+        hook = lambda mode: {"command": f'"{sys.executable}" -I "{stub}" {mode}', "timeout": 30}
+        settings.write_text(json.dumps({"hooks": {
+            "PreToolUse": [{"matcher": "Bash|Write", "hooks": [hook("json")]}, {"matcher": "Bash", "hooks": [hook("note")]},
+                           {"matcher": "Write", "hooks": [hook("code")]}, {"matcher": "Edit", "hooks": [hook("ask")]}],
+            "PostToolUse": [{"matcher": "Bash", "hooks": [hook("code")]}]}}), encoding="utf-8")
+        calls = [{"tool_name": "Bash", "tool_input": {"command": "rm ạ"}},
+                 {"tool_name": "Bash", "tool_input": {"command": "rm b"}, "cwd": "nơi khác"},
+                 {"tool_name": "Write", "tool_input": {}}, {"tool_name": "Edit", "tool_input": {}},
+                 {"tool_name": "NotebookEdit", "tool_input": {}}]
+        answers = [[(word, text) for _c, word, text, _s, _t in said] for said in ask_hooks(settings, calls, d)]
+        session = lambda n: f"{ASK_SESSION}{os.getpid()}-{n}"
+        want = [[("CHẶN", f"{session(1)}|{d}|{d}"), ("cho qua", "nhắc")], [("CHẶN", f"{session(2)}|nơi khác|{d}"), ("cho qua", "nhắc")],
+                [("cho qua", ""), ("CHẶN", "dừng ở mã thoát")], [("HỎI", f"{session(4)}|{d}|{d}")], []]
+        printed = []
+        for lines in (json.dumps(calls[2]) + "\n\n" + json.dumps(calls[4]), '{"tool_name": "Bash"}'):
+            calls_path.write_text(lines, encoding="utf-8")
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                code = cmd_hook_ask(argparse.Namespace(calls=str(calls_path), settings=str(settings)))
+            printed.append((code, re.sub(r"\d+\.\d/30 s · \S+", "<hook>", buf.getvalue()).splitlines()))
+    for ok, name in (
+            (answers == want, f"hook-ask: chặn bằng mã 2 hay JSON, hỏi, lời nhắc, matcher khớp trọn tên, phiên riêng ({answers})"),
+            (printed[0] == (0, ["1 · Write · {}", "    cho qua · <hook>", "    CHẶN · <hook> · dừng ở mã thoát",
+                                "2 · NotebookEdit · {}", "    không hook nào móc tool này"]), f"hook-ask: bản in ({printed[0]})"),
+            (printed[1][0] == 2 and "calls.jsonl:1" in printed[1][1][0], f"hook-ask: dòng sai khuôn thoát 2, nêu dòng ({printed[1]})")):
+        print(("ok   " if ok else "FAIL ") + name)
+        if not ok:
+            fails.append(name)
     return fails
 
 
@@ -2058,6 +2188,7 @@ def cmd_selftest(args):
                     json.dumps({"t": now_t, "session": "s1", "event": "PreToolUse", "rule": "git-stage-all", "detail": "old"}),
                     json.dumps({"t": now_t, "harness": "antigravity", "session": "a1", "event": "PreToolUse",
                                 "rule": "git-stage-all", "detail": "new"}),
+                    json.dumps({"t": now_t, "session": f"{ASK_SESSION}7-1", "event": "PreToolUse", "rule": "git-stage-all", "detail": "thử"}),
                 ] + [json.dumps({"t": t, "harness": h, "session": "s2", "event": "PreToolUse", "rule": "check-pipe",
                                  "detail": detail})
                      for t, h, detail in ((now_t, "claude", "python check_agent.py all | tail -1"),
@@ -2069,7 +2200,7 @@ def cmd_selftest(args):
                 with contextlib.redirect_stdout(hbuf):
                     hrc = cmd_hooks(argparse.Namespace(days=30, harness="all"))
                 hout = hbuf.getvalue()
-                check(hrc == 0 and "git-stage-all" in hout and "2" in hout, f"cmd_hooks hỗn hợp sai: {hout}")
+                check(hrc == 0 and re.search(r"^git-stage-all +2 +2 ", hout, re.M), f"cmd_hooks hỗn hợp sai, hay đếm cả phiên hook-ask: {hout}")
 
                 # hooks --replay: mỗi lần chặn đã ghi đi lại qua bản luật hiện tại; dòng ngoài --days, harness khác
                 # và luật khác không tính; luật không chạy lại được thì báo, mã thoát 2
@@ -2125,6 +2256,7 @@ def cmd_selftest(args):
 
     fails += selftest_background()
     fails += selftest_hook_time()
+    fails += selftest_hook_ask()
     fails += selftest_commit()
     if fails:
         for f in fails:
@@ -2154,6 +2286,9 @@ def main():
     p = sub.add_parser("hook-time")
     p.add_argument("--runs", type=int, default=10)
     p.add_argument("--settings", help="mặc định .claude/settings.json của dự án")
+    p = sub.add_parser("hook-ask")
+    p.add_argument("calls", metavar="file.jsonl", help='mỗi dòng một lời gọi {"tool_name": …, "tool_input": {…}}, có thể kèm "cwd"')
+    p.add_argument("--settings", help="mặc định .claude/settings.json của dự án")
     p = sub.add_parser("digest")
     p.add_argument("--session", help="id phiên (đầu tên file) hay đường dẫn .jsonl; mặc định phiên ghi gần nhất")
     p.add_argument("--transcripts")
@@ -2169,7 +2304,7 @@ def main():
     sub.add_parser("selftest")
     args = ap.parse_args()
     return {"plan": cmd_plan, "sessions": cmd_sessions, "files": cmd_files, "split": cmd_split, "hooks": cmd_hooks,
-            "background": cmd_background, "hook-time": cmd_hook_time, "digest": cmd_digest,
+            "background": cmd_background, "hook-time": cmd_hook_time, "hook-ask": cmd_hook_ask, "digest": cmd_digest,
             "commit": cmd_commit,
             "selftest": cmd_selftest}[args.cmd](args)
 

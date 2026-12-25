@@ -28,6 +28,11 @@
   (`docs/Editor/MergeAudit.md`) — tìm mốc giữ từng repo, ghi commit gộp từ cây đỉnh cũ nên không sót file dời, xoá;
   chạy `--dry-run` trước và đưa phần giữ, phần gộp vào báo cáo.
 
+> **Nền tảng** — thử lệnh ghi git mà không chạm repo thật: `GIT_DIR` trỏ một repo rỗng mượn kho object
+> (`objects/info/alternates`) có `HEAD` của repo thật, `GIT_WORK_TREE` trỏ cây thật. Repo rỗng không có index nên
+> `git cat-file --filters` bỏ qua `.gitattributes`, không báo gì: file LF đọc ra CRLF dưới `autocrlf=true`; gọi
+> `git --attr-source=HEAD cat-file --filters` thì đúng (đo 2026-12, git 2.55).
+
 ## File nhiễu, worktree
 
 - **File nhiễu:** vào Play hay import làm đổi file không thuộc task (config, scene khởi động, xuống dòng, `.meta` texture
@@ -76,7 +81,7 @@ số là đại lượng gốc**, không phải đại lượng đã bị núm k
 
 - **Soát diff** — **NT2:** không interface/abstract một implementation cùng assembly, không tham số thiếu caller truyền khác mặc định, không lớp bọc một người gọi (`code-design` › Hình dạng) · **NT3:** mỗi phép tính mới khai được nhịp; ở nhịp mỗi frame (`Update`, `LateUpdate`, `OnGUI`, vòng lặp hot path) không cấp phát (`new` class, LINQ, closure, nối chuỗi, boxing) · **NT4, NT8:** phụ thuộc một chiều dự án → Horcrux, Horcrux không gọi type hay từ vựng dự án (`Agent/Tools~/check_agent.py all`) · **NT5:** grep `GetComponent|Find|AddComponent|Resources\.Load|Bind|Attach` (`editor-first`), mỗi dòng trúng nêu *thời điểm biết được* hoặc chuyển sang Editor.
 - **Ca khó** — dò từng nhóm, giữ nhóm hệ có chạm: *biên dữ liệu* (rỗng, một phần tử, chạm giới hạn, trùng, ngoài dải, thứ tự đảo) · *thời điểm, vòng đời* (frame đầu, object huỷ hay tắt giữa chừng, ngắt giữa tween hay `await`, đổi scene, app vào nền hay bị giết) · *chồng và lặp* (hai sự kiện cùng frame, bấm liên tiếp, gọi lại sau khi xong, tái nhập) · *dữ liệu sống lâu* (cài mới, save cũ, phiên sau, remote chưa về — `data-integrity` › Kịch bản bắt buộc) · *ngẫu nhiên* (nhiều seed, seed biên) · *dài hạn* (rò rỉ sau hàng nghìn vòng) · *nền tảng* (nhánh define khác — `compile-check`) · *đường chung* (thêm một dạng, một nguồn dữ liệu vào chỗ dựng cho dạng cũ: mỗi nơi in, nhập, lọc, gộp, đọc kho từng chỉ gặp dạng cũ). Ca từng làm hỏng hệ này xếp đầu.
-- **Đối chứng:** mỗi bước của thuật toán có ít nhất một case đỏ khi bỏ bước đó, chạy đối chứng một lần; case đỏ oan dạy người đọc bỏ qua màu đỏ. Lỗi chập chờn thì đối chứng với bản chưa sửa trên cùng máy, nhiều lượt, báo tỉ lệ hỏng. **Đợt sửa:** mỗi bản sửa có ca đỏ trên code chưa sửa, chứng minh từng hàm một (`docs/Editor/MutateCheck.md` › `revert`); trả cả đợt cùng lúc thì một lỗi chữ ký che các hàm không ca nào bắt. **Ca từ chối một input** đổi đúng một trường của fixture, giữ nguyên phần còn lại để fixture lớn thêm không làm đột biến sống sót. **Đầu vào chọn ở chỗ bản sai ra khác**, không theo số tròn dễ trùng kết quả (vd `23.4 / 1.8` thay vì `300 / 1.2`). **Đột biến sống sót** là phép kiểm thiếu: trước khi dựng ca hỏi *bỏ bước này, input sai nào lọt?* Không input nào lọt là bước thừa — bỏ cả bước lẫn ca của nó.
+- **Đối chứng:** mỗi bước của thuật toán có ít nhất một case đỏ khi bỏ bước đó, chạy đối chứng một lần; case đỏ oan dạy người đọc bỏ qua màu đỏ. Lỗi chập chờn thì đối chứng với bản chưa sửa trên cùng máy, nhiều lượt, báo tỉ lệ hỏng. **Đợt sửa:** mỗi bản sửa có ca đỏ trên code chưa sửa, chứng minh từng hàm một (`docs/Editor/MutateCheck.md` › `revert`); trả cả đợt cùng lúc thì một lỗi chữ ký che các hàm không ca nào bắt. **Ca từ chối một input** đổi đúng một trường của fixture, giữ nguyên phần còn lại để fixture lớn thêm không làm đột biến sống sót, và so dòng nêu lý do từ chối: chỉ hỏi mã thoát hay "không chạy gì" thì một lỗi khác cũng cho xanh (đã đo). **Đầu vào chọn ở chỗ bản sai ra khác**, không theo số tròn dễ trùng kết quả (vd `23.4 / 1.8` thay vì `300 / 1.2`). **Đột biến sống sót** là phép kiểm thiếu: trước khi dựng ca hỏi *bỏ bước này, input sai nào lọt?* Không input nào lọt là bước thừa — bỏ cả bước lẫn ca của nó.
 - **Tất định:** phép kiểm không dựa vào giờ thật, frame thật, random không seed, state sót từ lượt trước, thứ tự chạy.
 - **Số đo:** mắt developer trái số đo thì nghi chỗ đo trước.
 
@@ -91,6 +96,8 @@ số là đại lượng gốc**, không phải đại lượng đã bị núm k
   (đã đo: sáu ca chọn tay trong mười ba vòng bỏ sót cả hai vòng có đỏ mới). Bộ giữ lại lấy từ việc đã duyệt thường không có
   ca dương: nó đo được số nhầm, không đo được số bắt (đã đo: 0 cờ sai trên 38 ảnh, không ảnh nào có lỗi cần bắt), nên báo
   hai số tách nhau và nói số bắt đang dựa vào bộ nào.
+- **Đo thời gian thì chạy một mình**, không cạnh bộ test hay việc nặng khác: một phép 1–2 s ra 75–112 s khi đo cùng lệnh
+  với sáu lượt test (đo 2026-12).
 - **Vét cạn** khi có đáp án xác định được và một dấu hiệu: *sức* (không gian đầu vào lớn) · *thiên kiến* (ca biên khó nghĩ
   hết) · *tầm nhìn* (chứng minh **vắng mặt**, kể cả state nội bộ sai khi màn hình đúng) · *nhất quán chéo* (nhiều bản buộc
   khớp, kể cả trước–sau refactor). Sai ở đó hỏng dữ liệu ghi ra hay thuật toán lõi thì làm luôn; còn lại đề xuất một dòng.
@@ -205,7 +212,7 @@ chạy trơn, chỉ một lỗi công cụ, lượt quét vẫn ra một bài h�
 > mà không báo lỗi, ca so chữ đỏ hay xanh sai; thêm `sys.stdin.reconfigure(encoding="utf-8")` (đo 2026-12).
 
 > **Nền tảng** — các lời gọi công cụ trong cùng một lượt không chờ nhau thành công: ghi file (`Write`/`write_file`) bị từ chối (file chưa đọc, đã đổi từ
-> lần đọc) thì lệnh shell (`Bash`/`run_command`) cạnh nó vẫn chạy, trên file cũ hoặc file không có (2026-12: một spec sửa file bản cũ được áp vào code;
+> lần đọc) hay lệnh sửa bị hook chặn thì lệnh cạnh nó, kể cả lệnh chạy nền, vẫn chạy, trên file cũ hoặc file không có (2026-12: một spec sửa file bản cũ được áp vào code;
 > bốn lệnh khác hỏng vì file chưa ghi). Lệnh dùng file vừa ghi thì gửi ở lượt sau, hoặc ghi ra tên file mới.
 
 > **Nền tảng** — terminal sandbox của harness trên Windows (Antigravity): chỉ tách chạy ngoài sandbox đúng **một** lệnh

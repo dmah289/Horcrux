@@ -72,6 +72,30 @@
   "new": "    if False:"
  },
  {
+  "name": "ca đỏ vì ném lỗi không mang nhãn",
+  "file": "mutate_check.py",
+  "old": "    crash = CRASHED if red and crashed(result.stderr) else ''",
+  "new": "    crash = ''"
+ },
+ {
+  "name": "ca xanh có traceback cũng mang nhãn ném lỗi",
+  "file": "mutate_check.py",
+  "old": "CRASHED if red and crashed(result.stderr)",
+  "new": "CRASHED if crashed(result.stderr)"
+ },
+ {
+  "name": "phép kiểm viết bằng assert bị coi là ném lỗi",
+  "file": "mutate_check.py",
+  "old": " and not re.search(r'^AssertionError\\b', stderr, re.M)",
+  "new": ""
+ },
+ {
+  "name": "dòng tổng không đếm ca ném lỗi",
+  "file": "mutate_check.py",
+  "old": "        died = sum(red and last.startswith(CRASHED) for red, last in results)",
+  "new": "        died = 0"
+ },
+ {
   "name": "--show regex hỏng không báo lỗi",
   "file": "mutate_check.py",
   "old": "        except re.error as error:",
