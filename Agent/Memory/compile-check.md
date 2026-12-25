@@ -33,3 +33,13 @@
 ### Cài package công cụ cho agent xong, Editor báo đang chờ nạp mãi, lệnh nào cũng không tới
 `2026-12` · vấp 1 · đã đo · đúng với `unity pipeline install` lấy bản mới nhất; gặp ở `com.unity.pipeline` 1.2.0 trên 6000.3.10f1
 **Thấy:** `unity status` đứng ở `STATUS_PIPELINE_LOAD_PENDING`, trông như Editor không focus; `Library/ScriptAssemblies` thiếu `Unity.Pipeline.Editor.dll`. **Vì:** bản mới nhất gọi API mà bản Editor này chưa mở, package không compile nên cả dự án đỏ. **Làm:** đọc lỗi compile trong `Library/Bee/tundra.log.json` trước khi đụng cửa sổ Editor (`Editor.log` dùng chung với Editor khác đang mở, dễ đọc nhầm); hạ về bản đã chạy trên Editor gần nhất (1.0.1), ghim đúng số đó.
+
+### Lượt test báo pass hết nhưng số test ít hơn hẳn lượt trước, hoặc gửi lại sau khi hết giờ thì chậm gấp mấy lần
+`2026-12` · vấp 1 · đã đo · đúng với gọi `test run`, `test cancel` của `com.unity.pipeline` bằng tay hay qua MCP, không qua `verify.sh`
+**Thấy:** `test run` hết hạn, gửi lại thì trả `success`, 92 kết quả đều pass, trong khi `summary.total` ghi 430. **Vì:** hết hạn và `test cancel` chỉ bỏ nơi nhận kết quả, lượt trong Editor vẫn chạy; lượt gửi sau chen vào và nhận phần đuôi của lượt trước. Editor chạy lệnh CLI lần lượt sau một khoá nên trong lúc `test run` đứng chờ, lệnh hỏi tiến độ và lệnh huỷ cũng không tới nơi.
+**Làm:** chạy test qua `verify.sh` hay `run_editmode.py`: gửi kiểu không chờ, canh số test đã xong, huỷ bằng `TestRunnerApi.CancelTestRun`. Buộc gọi tay thì chờ Editor hết lượt cũ rồi mới gửi, và so số kết quả với `summary.total` trước khi tin chữ pass.
+
+### Phép canh mới xanh trong selftest, chạy với chương trình thật thì chưa lần nào có tác dụng
+`2026-12` · vấp 1 · đã đo · đúng với selftest dùng bản giả của một chương trình ngoài (Editor, CLI, server)
+**Thấy:** phép canh lượt test treo qua mọi ca và mọi đột biến với Editor giả; trên Editor thật mọi câu hỏi tiến độ đều hết hạn, phép canh không bao giờ biết gì. **Vì:** bản giả trả lời ngay cả lúc đang bận, theo điều người viết tưởng; đột biến chỉ chứng minh code khớp bản giả.
+**Làm:** trước khi viết bản giả, hỏi chương trình thật đúng câu đó ở đúng lúc sẽ hỏi (đang bận, đang nạp lại, đang có hộp thoại), rồi dựng bản giả theo câu trả lời. Phép canh mới chỉ coi là xong khi đã thấy nó đọc được số thật một lần.

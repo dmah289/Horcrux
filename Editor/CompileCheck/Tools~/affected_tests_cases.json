@@ -1,0 +1,10 @@
+[
+ {"name": "mốc chỉ ghi commit", "file": "affected_tests.py", "old": "            lines += [\"%s\\t%s\\t%s\" % (key, dirty[name], name) for name in sorted(dirty)]\n", "new": ""},
+ {"name": "bỏ file chưa track", "file": "affected_tests.py", "old": " + git(repo, \"ls-files\", \"--others\", \"--exclude-standard\", \"-z\")[1]", "new": ""},
+ {"name": "quên file đã test mà nay trùng commit", "file": "affected_tests.py", "old": "        for name in differing(repo, commit) | set(tested[key]):\n", "new": "        for name in differing(repo, commit):\n"},
+ {"name": "file từng test thì luôn coi là sạch", "file": "affected_tests.py", "old": "(name not in tested[key] or now.get(name) != tested[key][name])", "new": "name not in tested[key]"},
+ {"name": "không ghi file đã xoá", "file": "affected_tests.py", "old": "    out = {n: MISSING for n in names if not os.path.lexists(repo / n)}\n", "new": "    out = {}\n"},
+ {"name": "băm cả đuôi dòng", "file": "affected_tests.py", "old": "\"hash-object\", \"--stdin-paths\"", "new": "\"hash-object\", \"--no-filters\", \"--stdin-paths\""},
+ {"name": "con trỏ submodule tính là file đổi", "file": "affected_tests.py", "old": "            if full not in subs and ", "new": "            if "},
+ {"name": "commit mốc không còn vẫn dùng", "file": "affected_tests.py", "old": "        if not commit or git(repo, \"cat-file\", \"-e\", commit + \"^{commit}\")[0] != 0:\n", "new": "        if not commit:\n"}
+]
