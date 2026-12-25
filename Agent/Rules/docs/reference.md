@@ -65,6 +65,13 @@ thị tĩnh. Trang: header → mục lục trỏ `id` → `<main>` → footer gh
 
 Khối không có nội dung thì bỏ, không ghi "không". Tên dự án nguồn chỉ ở dòng mở và Chuyển dự án.
 
+## Thứ trích trong Plan
+
+- **Khớp repo lúc viết:** code gọi hàm có sẵn thì đọc cả nhánh trả về rỗng của nó · chữ thêm vào file `Agent/` thì ghi chỗ
+  còn trống của file đích (`check_agent.py all --sizes`), hết chỗ thì nêu chữ đi đâu.
+- **Khớp lại lúc làm:** chạy lệnh đếm và ca kiểm của Plan trước khi dựa vào số; lệch thì tìm bên sai (công cụ hay Plan) rồi
+  sửa đúng bên đó, ghi vào báo cáo, không chỉnh công cụ cho ra số của Plan.
+
 ## Viết Plan
 
 - **Tự chứa:** code lại được từ đầu tới cuối không suy đoán, không mở tài liệu khác.

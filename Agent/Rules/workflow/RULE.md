@@ -36,7 +36,7 @@ Dừng, hỏi, chờ trả lời khi gặp điểm dừng ở bảng trên, cụ
 
 ## Hỏi rõ
 
-Hỏi đủ năm nhóm, gom câu theo vòng, **nhiều vòng tới khi hết mơ hồ**; nhóm đã chắc thì nêu giả định xác nhận.
+Hỏi đủ năm nhóm, gom câu theo vòng, **nhiều vòng tới khi hết mơ hồ**; nhóm đã chắc thì nêu giả định xác nhận. **Phương án, giới hạn, con số nêu trong câu hỏi đã đọc tại nguồn:** quyết định đã ghi, code đọc dữ liệu đó, số đếm bằng đúng bộ lọc sẽ dùng; code hẹp hơn thiết kế đã chốt là lỗi phải sửa, không phải câu hỏi.
 
 | Nhóm | Với tài liệu | Với code hoặc plan |
 |---|---|---|
@@ -76,7 +76,7 @@ Thay đổi không truy về dòng kịch bản nào là phạm vi mới — d�
 
 - **Đối chiếu kịch bản:** mỗi dòng kịch bản đã chốt ứng với một bằng chứng **sau thay đổi cuối chạm nó**, hoặc một kịch bản chơi thử đã giao; khẳng định từ kết quả chạy trước lần sửa cuối là chưa kiểm.
 - **Soát phần thêm của diff** theo NT2, NT3, NT4, NT5, NT8 — không phép kiểm nào khác bắt (tra cứu › Nghiệm thu › Soát diff).
-- **Đáp án độc lập với code đang kiểm:** giá trị mong đợi lấy từ kịch bản, tính tay hay một cách tính khác (vét cạn, bản cũ đã đúng); không gọi lại hàm đang kiểm, không chép công thức của nó.
+- **Đáp án độc lập với code đang kiểm:** giá trị mong đợi lấy từ kịch bản, tính tay hay một cách tính khác (vét cạn, bản cũ đã đúng); không gọi lại hàm đang kiểm, không chép công thức của nó. **Dữ liệu thử lấy từ đầu ra thật của bên ghi:** bên đọc chạy trên ca thật trước khi coi selftest xanh là bằng chứng.
 - **Phép kiểm phải đỏ được** khi bỏ bước nó canh, và **tất định**: đỏ chập chờn là lỗi phải tìm, không chạy lại tới khi xanh. **Số đo nằm trên đúng vật được hỏi**, ở điều kiện nơi dùng thật.
 - **Cảm giác — dừng và giao, không dựng proxy.** Báo *"cần chơi thử"* kèm kịch bản: *vào đâu · làm gì (ngắn nhất) · nhìn gì · khác trước ra sao · dấu hiệu hỏng*. Play qua công cụ chỉ cho thứ developer **không cảm được** (trace, số đo, trạng thái nội bộ).
 
@@ -120,4 +120,5 @@ vào Horcrux, lưu tool, script tái dùng được vào Horcrux. Đồng ý th�
 | chạy script Python, lệnh bị harness từ chối | Công cụ |
 | lệnh chạy nền, chờ kết quả lệnh dài, chạy song song trong một lệnh | Lệnh chạy nền |
 | heredoc, script bash, pipeline, Git Bash | Shell trên Windows |
+| git báo `index.lock` tồn tại | Khoá index mồ côi |
 | viết selftest Python, khoá liên tiến trình, cây tạm, xoá hàm module | Selftest và script công cụ |

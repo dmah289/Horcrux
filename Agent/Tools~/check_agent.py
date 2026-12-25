@@ -37,7 +37,7 @@ SKILLS = ["feel-tune", "build-size", "compile-check", "ui-reskin", "demo-compare
 ALWAYS = []
 WORKFLOW = ["workflow"]
 WORK = ["workflow", "reuse-gate"]
-CEIL = {"horcrux": 19 * 1024, "rule": 14 * 1024, "skill": 8 * 1024, "memory": 9 * 1024, "section": 4 * 1024}
+CEIL = {"horcrux": 19 * 1024, "rule": 14 * 1024, "skill": 8 * 1024, "memory": 11 * 1024, "section": 4 * 1024}
 DEV_START, DEV_END = "<!-- DEVELOPER-ONLY: START", "<!-- DEVELOPER-ONLY: END -->"
 LABEL = re.compile(
     r"^`\d{4}-\d{2}` · vấp \d+ · (đã đo|đọc tài liệu|suy luận|chuyển sang, chưa kiểm lại)( · đúng với .+)?$")
@@ -734,7 +734,7 @@ def selftest_memory_and_leaks():
                 rc_ok = memory(["drop", str(src), "Dấu hiệu thử hai"])
             if rc_ok != 0 or "Dấu hiệu thử hai" in src.read_text(encoding="utf-8") or b"\r\n" not in src.read_bytes():
                 fail.append(("memory drop sạch hỏng hoặc mất CRLF", rc_ok))
-            dst.write_bytes(("# dst\n\n### Đầy\n`2026-12` · vấp 1 · đã đo\n**Thấy:** " + "x" * 9100 + " **Vì:** b. **Làm:** c.\n").encode("utf-8"))
+            dst.write_bytes(("# dst\n\n### Đầy\n`2026-12` · vấp 1 · đã đo\n**Thấy:** " + "x" * (CEIL["memory"] - 116) + " **Vì:** b. **Làm:** c.\n").encode("utf-8"))
             other.unlink()
             with contextlib.redirect_stdout(io.StringIO()):
                 rc_ceil = memory(["move", str(src), str(dst), "Dấu hiệu thử một"])

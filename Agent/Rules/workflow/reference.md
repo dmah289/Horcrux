@@ -34,6 +34,14 @@
 > `git cat-file --filters` bỏ qua `.gitattributes`, không báo gì: file LF đọc ra CRLF dưới `autocrlf=true`; gọi
 > `git --attr-source=HEAD cat-file --filters` thì đúng (đo 2026-12, git 2.55).
 
+## Khoá index mồ côi
+
+- **`index.lock` tồn tại mà không lệnh git nào chạy** (Windows): thường do một lệnh git nền bị ngắt. So giờ tạo khoá với giờ
+  khởi động của mọi tiến trình git: có tiến trình cũ bằng khoá thì chờ nó; không có và mở khoá ở chế độ độc quyền được thì
+  dời khoá sang chỗ khác, không xoá, rồi báo developer. Khoá của submodule nằm ở `.git/modules/<đường dẫn>/`.
+- **`partial_commit.py` gặp khoá ở bước cuối thì commit đã thành** mà index còn cũ (`git status` hiện `MM`): xem `git log`
+  trước, đừng commit lại; dời khoá rồi `git reset -q -- <các path vừa commit>`.
+
 ## File nhiễu, worktree
 
 - **File nhiễu:** vào Play hay import làm đổi file không thuộc task (config, scene khởi động, xuống dòng, `.meta` texture
@@ -317,6 +325,10 @@ chạy trơn, chỉ một lỗi công cụ, lượt quét vẫn ra một bài h�
 
 ## Selftest và script công cụ
 
+- **Dữ liệu đi qua ranh giới hai ngôn ngữ hay hai tiến trình** (C# ghi, Python đọc; harness ghi transcript): không trình biên
+  dịch nào so hai đầu, nên fixture chép từ đầu ra thật hay đối chiếu từng ô với khai báo kiểu ở bên ghi (chuỗi hay danh
+  sách; trống là `""`, `[]` hay thiếu ô), và so trọn giá trị nhận được. Ca đột biến chứng minh phép kiểm bắt được lỗi,
+  không chứng minh fixture giống thật.
 - **Bịt đường gọi dịch vụ ngoài trong selftest và đối chứng:** selftest chạy CLI có gọi model hay dịch vụ ngoài thì bịt `PATH` của tiến trình con (chỉ giữ thư mục Python, thêm `git` khi cần) và tự đỏ nếu vẫn thấy provider — tránh lượt đối chứng xoá nhầm cổng chặn rồi gọi dịch vụ thật tốn hạn mức. Bịt theo từng lệnh, không `export` làm mất lệnh shell sau.
 - **Cây tạm dùng chung cho selftest trên Windows:** chép cả trăm file mỗi ca bị quét chống virus ở lần mở đầu; dùng chung một bản chép trọn cây (trừ cache, model — không duy trì danh sách thư mục viết tay dễ lệch khi thêm import), mỗi ca chỉ sửa rồi khôi phục đúng file chạm (đối chứng bỏ bước khôi phục phải đỏ).
 - **Thư mục giả của ca nằm trong thư mục cha riêng của nó:** code quét thư mục cha của dự án hay job, mà ca đặt dự án thẳng trong `tempfile`, thì quét cả thư mục tạm của máy; ca vẫn xanh, chỉ chậm theo số mục ở đó (đo 2026-12: 0,7 s thành hơn 2 phút với gần 8.000 mục). Bộ chạy ca thì cho mỗi ca một `TMP` riêng, trống.

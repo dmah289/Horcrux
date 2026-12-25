@@ -43,7 +43,8 @@ Developer gõ lại để **hiểu hệ, không chỉ để hệ chạy**: Plan 
 cuối, lý do nằm ở comment *vì sao* trong code và dòng Không làm. **Tự chứa**, kể cả Editor setup. **Dựng theo luồng, chia
 theo giai đoạn — không theo file:** mỗi giai đoạn nối thêm một chặng, kết ở trạng thái **chạy được, thấy được**; member thêm
 vào có caller thật trong cùng giai đoạn (NT2). **Code trong Plan là code developer gõ nguyên và tin:** khớp file thật ở chỗ
-neo, đã qua compiler, thuật toán đã qua bản mẫu. Lõi developer viết, test agent viết; việc phát sinh lúc làm Plan thì đầu ra
+neo, đã qua compiler, thuật toán đã qua bản mẫu; code gọi hàm có sẵn và mọi con số đã chạy trên dữ liệu thật lúc viết, kèm
+lệnh tái lập. Lõi developer viết, test agent viết; việc phát sinh lúc làm Plan thì đầu ra
 là Plan, không tạo file code.
 
 ## Tài liệu gõ lại — để developer học hệ đã có
@@ -82,4 +83,5 @@ thức cho định lượng, một câu cho trực giác; dễ → khó, tổng 
 | viết `.md` của hệ, công thức KaTeX, đồng bộ tài liệu | `.md` |
 | viết, sửa, nghiệm thu trang `.html`; demo, Canvas | `.html` |
 | khối của Plan, thứ tự khối | Plan |
+| đưa nguyên văn chữ, code, số đo vào Plan; làm theo số của Plan | Thứ trích trong Plan |
 | viết, sửa, nghiệm thu Plan; so code developer gõ với Plan; gõ thử tài liệu gõ lại | Viết Plan |
