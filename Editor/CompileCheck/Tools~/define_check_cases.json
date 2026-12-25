@@ -1,0 +1,9 @@
+[
+ {"name": "không theo asmdef con", "file": "define_check.py", "old": "            owner = json.loads(", "new": "            owner = owner or json.loads("},
+ {"name": "lấy cả thư mục Unity bỏ qua", "file": "define_check.py", "old": "            if entry.name.startswith(\".\") or entry.name.endswith(\"~\"):", "new": "            if False:"},
+ {"name": "giữ file csproj ghi mà cây mới đã xoá", "file": "define_check.py", "old": "[s for s in out if inside not in s.parents]", "new": "out"},
+ {"name": "không lấy file mới của cây mới", "file": "define_check.py", "old": " + assembly_sources(folder, assembly)", "new": ""},
+ {"name": "không xếp theo tham chiếu", "file": "define_check.py", "old": "            visit(dep)\n", "new": "            pass\n"},
+ {"name": "source sai vẫn chạy", "file": "define_check.py", "old": "        if \"=\" not in raw or not inside.is_dir() or not folder.is_dir():", "new": "        if False:"},
+ {"name": "thiếu cả hai cờ vẫn chạy", "file": "define_check.py", "old": "    if not args.platform and not args.source:", "new": "    if False:"}
+]

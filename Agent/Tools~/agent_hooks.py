@@ -388,11 +388,25 @@ def unwrap(toks):
     return toks
 
 
+def fill_vars(text, values):
+    return re.sub(r"\$\{?(\w+)\}?", lambda m: values.get(m.group(1), m.group(0)), text)
+
+
+def strip_assigns(toks, values):
+    """Bỏ `X=<giá trị>` đứng riêng hay đứng trước lệnh ở đầu đoạn, ghi vào `values`."""
+    while toks and re.match(r"\w+=", toks[0]):
+        var, value = toks[0].split("=", 1)
+        values[var] = fill_vars(value, values)
+        toks = toks[1:]
+    return toks
+
+
 def git_calls(command, cwd):
     """(thư mục chạy, lệnh con, tham số) cho mỗi lần gọi git; theo `cd`, `Set-Location`, `-C`, qua `env`, `sudo`, subshell
-    và chuỗi của `bash -c`."""
-    here = pathlib.Path(cwd)
-    for toks in map(unwrap, segments(command)):
+    và chuỗi của `bash -c`; đường dẫn viết bằng biến gán ngay trong lệnh (`X=<thư mục>; cd $X`) cũng đọc được."""
+    here, values = pathlib.Path(cwd), {}
+    for seg in segments(command):
+        toks = unwrap(strip_assigns(seg, values))
         if not toks:
             continue
         if pathlib.PurePath(toks[0]).name.lower() in SHELLS:
@@ -401,14 +415,14 @@ def git_calls(command, cwd):
                 yield from git_calls(toks[at + 1], here)
             continue
         if toks[0] in ("cd", "Set-Location", "pushd") and len(toks) > 1:
-            here = (here / native(toks[-1])).resolve()
+            here = (here / native(fill_vars(toks[-1], values))).resolve()
             continue
         if pathlib.PurePath(toks[0]).name.lower() not in ("git", "git.exe"):
             continue
         i, where = 1, here
         while i < len(toks) and toks[i].startswith("-"):
             if toks[i] == "-C" and i + 1 < len(toks):
-                where = (where / native(toks[i + 1])).resolve()
+                where = (where / native(fill_vars(toks[i + 1], values))).resolve()
             i += 2 if toks[i] in GIT_OPT_VALUE else 1
         if i < len(toks):
             yield where, toks[i], toks[i + 1:]
@@ -516,17 +530,13 @@ def script_python(command, cwd):
     temp = pathlib.Path(tempfile.gettempdir()).resolve()
     codes, values = [], {}  # values: biến gán ngay trong lệnh (`S=<thư mục>; python $S/x.py`)
     for toks in segments(command):
-        while toks and re.match(r"\w+=", toks[0]):  # `S=<thư mục>` đứng riêng, hay `PYTHONUTF8=1 python …`
-            var, value = toks[0].split("=", 1)
-            values[var] = value
-            toks = toks[1:]
+        toks = strip_assigns(toks, values)
         if not (toks and PYTHON.search(" " + toks[0] + " ")):
             continue
         name = next((t for t in toks[1:] if t.endswith(".py")), None)
         if name is None:
             continue
-        name = re.sub(r"\$\{?(\w+)\}?", lambda m: values.get(m.group(1), m.group(0)), name)
-        path = (pathlib.Path(cwd) / native(os.path.expandvars(name))).resolve()
+        path = (pathlib.Path(cwd) / native(os.path.expandvars(fill_vars(name, values)))).resolve()
         if temp in path.parents and path.is_file():
             code = path.read_text(encoding="utf-8", errors="replace")
             codes += [code] if r"\r\n" in code else []
@@ -2148,7 +2158,8 @@ def selftest_git_dir(top):
     bad = []
     for form in forms:
         for cmd in (f"cd {form} && git commit -m x", f'cd "{form}" && git commit -m x', f"git -C {form} commit -m x",
-                    f"cd {form}/Agent && cd .. && git commit -m x"):
+                    f"cd {form}/Agent && cd .. && git commit -m x", f"X={form}; cd $X || exit 1\ngit commit -m x",
+                    f'X="{form}"; git -C "${{X}}" commit -m x', f"R={form}; A=$R/Agent; cd $A/.. && git commit -m x"):
             got = [where for where, _, _ in git_calls(cmd, str(top.parent))]
             if got != [top.resolve()]:
                 bad.append(f"thư mục git, {cmd[:60]!r}: {got}")

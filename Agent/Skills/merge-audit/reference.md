@@ -11,15 +11,19 @@
 **Sổ tay** — một lượt merge đã chạy được:
 
 1. `plan <đích> <nhánh>`: đọc commit dời và bậc, cặp `GHÉP SAI GUID` / `ASSET KHÔNG THEO META`, file mới lạc thư mục, số
-   conflict mỗi cách. Không commit dời, không cặp nào → merge thường, sang bước 5.
+   conflict mỗi cách. Không commit dời, không cặp nào → merge một bậc, `git merge --no-ff --no-commit <nhánh>`.
 2. Worktree từ đích, đường dẫn ngắn: `git -c core.longpaths=true worktree add <thư mục tạm> <đích> --detach`; gỡ cũng kèm cờ
    đó. Worktree không cần index của checkout chính sạch, nên không `stash`.
 3. Mỗi bậc: `git merge --no-ff --no-commit -X find-renames=100% <mốc bậc>` → `git mv` file lạc thư mục của bậc → giải
-   conflict theo Tư tưởng → commit bậc.
-4. Gói thành một merge commit hai cha: `git commit-tree <tree bậc cuối> -p <đích> -p <nhánh> -F <message>`, đưa nhánh đích
-   lên commit đó bằng `merge --ff-only` ở checkout chính (chỉ từ chối khi chạm đúng file đang bẩn), xoá worktree.
-5. `lines <merge>`, `assets <merge>`: phân loại từng dòng, sửa phần rơi bằng commit tiếp theo.
-6. Checkout đích ở project chính, `compile-check`.
+   conflict theo Tư tưởng, file text chọn từng khối bằng `merge_audit.py take` → commit bậc.
+4. Gói thành một merge commit hai cha **chưa thuộc nhánh nào**: `git commit-tree <tree bậc cuối> -p <đích> -p <nhánh>
+   -F <message>`; một bậc thì `git add` xong lấy tree bằng `git write-tree`, khỏi commit bậc.
+5. Soát trên commit đó, trước khi nhánh đích đổi: `lines <merge>`, `assets <merge>`, phân loại từng dòng; phần rơi thì sửa
+   rồi gói lại. Mã C# biên dịch từ worktree bằng `define_check.py --source`. `git show --remerge-diff <merge>` là phần người merge tự quyết: người duyệt đọc phần này trước trọn diff.
+   Repo cha dùng repo này làm submodule thì kiểm trên bản chép (`git clone -s` repo cha, trong đó `git clone -s` submodule
+   rồi checkout `<merge>`), không chạm checkout phiên khác đang dùng.
+6. Đưa nhánh đích lên `<merge>` bằng `merge --ff-only` ở checkout chính (chỉ từ chối khi chạm đúng file đang bẩn), xoá
+   worktree; `compile-check` ở project chính.
 7. Báo cáo: quyết định đã áp, phân loại phát hiện, prefab, scene vừa ghép developer cần mở xem, kịch bản chơi thử cho tính
    năng chạm cả hai bên (`workflow` › Nghiệm thu).
 

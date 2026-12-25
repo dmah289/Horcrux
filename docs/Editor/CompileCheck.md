@@ -424,27 +424,35 @@ Mã thoát: 0 mọi lời gọi có thật · 1 có lời gọi sai tên · 2 kh
 Mã thoát của `unity cmd` (đo 2026-12, CLI 1.3.0, gói 1.0.1): **13** sai tên lệnh (`REMOTE_COMMAND_NOT_FOUND`) · **2** sai tên cờ
 (`INVALID_COMMAND_ARGS`).
 
-**Nghiệm thu** (2026-12): `--selftest` 23/23, 20 bản đột biến đều đỏ. Ca thật: `playrun.sh` trước khi sửa theo gói 1.0 → 13 dòng (9 `eval_file`,
+**Nghiệm thu** (2026-12): `--selftest` 23/23, 20 bản đột biến đều đỏ; bốn bản của phần đọc `*self.base` và hàm bọc nằm ở `Tools~/cli_check_cases.json`. Ca thật: `playrun.sh` trước khi sửa theo gói 1.0 → 13 dòng (9 `eval_file`,
 4 `--enable`), trùng từng dòng với grep; bản hiện tại → OK, 34 lời gọi ở 5 script, 6 nhánh bản cũ. Cả lệnh 2–3 s.
 
 ---
 
-## `define_check.py` — biên dịch như khi target là nền tảng khác
+## `define_check.py` — biên dịch cho nền tảng khác, hay mã ở worktree khác
 
 Unity chỉ đặt define của target đang mở, nên khối `#if UNITY_IOS` không được `verify.sh` kiểm khi target là Android, và
 ngược lại; đổi target để kiểm thì phải import lại cả project. Tool đọc csproj Unity sinh cho assembly, bỏ define của nền
 tảng di động hiện tại, thêm bộ define của nền tảng đích và DLL module của nó trong `PlaybackEngines/`, rồi biên dịch bằng
 `NetCoreRuntime/dotnet.exe` + `DotNetSdkRoslyn/csc.dll` đi kèm bản Unity. Không cần Editor, MSBuild hay dotnet SDK; mỗi
-assembly khoảng 1 s. Mã thoát 1 khi một assembly lỗi.
+assembly khoảng 2 s. Mã thoát 1 khi một assembly lỗi.
+
+`--source` trả lời câu khác bằng cùng cách: mã ở một thư mục ngoài project (worktree đang merge, bản `git archive`) có biên
+dịch được trong project này không, trước khi checkout nó ở project chính. Nhiều assembly trong một lệnh thì tool tự xếp
+assembly được tham chiếu trước, assembly sau dùng DLL vừa dựng.
 
 ```bash
 python -X utf8 -I "<horcrux>/Editor/CompileCheck/Tools~/define_check.py" --platform ios|android \
   --csproj <A.csproj,B.csproj> [--define SYMBOL ...] [--project <gốc>]
+python -X utf8 -I "<horcrux>/Editor/CompileCheck/Tools~/define_check.py" --csproj <A.csproj,B.csproj> \
+  --source <thư mục trong project>=<worktree> [--platform ios|android] [--project <gốc>]
+python -X utf8 -I "<horcrux>/Editor/CompileCheck/Tools~/define_check_test.py"
 ```
 
 | Cờ | Nghĩa |
 |---|---|
-| `--platform` | nền tảng đích: `ios` thêm `UNITY_IOS`, `UNITY_IPHONE`, `PLATFORM_IOS` và `iOSSupport/UnityEditor.*.dll`; `android` thêm `UNITY_ANDROID`, `UNITY_ANDROID_API`, `PLATFORM_ANDROID` và `AndroidPlayer/UnityEditor.*.dll` |
+| `--source` | lấy mã của thư mục đó từ chỗ khác, lặp cờ được. File thuộc assembly nào xét theo `.asmdef` gần nhất ở cây mới, không theo csproj: csproj chưa biết file phía kia thêm và còn ghi file phía kia đã xoá |
+| `--platform` | bắt buộc khi không có `--source`; bỏ trống thì giữ define của target đang mở. Nền tảng đích: `ios` thêm `UNITY_IOS`, `UNITY_IPHONE`, `PLATFORM_IOS` và `iOSSupport/UnityEditor.*.dll`; `android` thêm `UNITY_ANDROID`, `UNITY_ANDROID_API`, `PLATFORM_ANDROID` và `AndroidPlayer/UnityEditor.*.dll` |
 | `--csproj` | csproj ở gốc project (lặp cờ hoặc phẩy); assembly chứa file có khối bọc define nền tảng |
 | `--define` | scripting define chỉ nền tảng đích có (Player Settings của iOS khác Android) |
 
@@ -456,9 +464,14 @@ iOSSupport` khi máy thiếu Build Support của nền tảng đó.
 | Không kiểm | Vì |
 |---|---|
 | define phụ của nền tảng (`ENABLE_*`, `PLATFORM_SUPPORTS_*`) | chỉ tên nền tảng được đổi; code rẽ nhánh theo define phụ thì thêm bằng `--define` |
-| type bọc define nền tảng ở **assembly khác** | assembly tham chiếu lấy từ `Library/ScriptAssemblies/`, Unity biên dịch theo target hiện tại. Kiểm cả chuỗi thì liệt kê mọi assembly có khối bọc vào `--csproj`; lỗi `CS0246` trỏ type của assembly khác là dấu hiệu này |
+| assembly **không liệt kê** ở `--csproj` | DLL của nó lấy từ `Library/ScriptAssemblies/`, Unity biên dịch theo target và mã đang mở. Liệt kê đủ assembly có khối bọc, hay có mã ở `--source`; lỗi `CS0246` trỏ type của assembly khác là dấu hiệu này |
+| `.asmdef` đổi tham chiếu, define, hay assembly mới ở cây `--source` | tham chiếu và define lấy từ csproj đang có; `.asmref` không được đọc. Kiểm bằng `verify.sh` sau khi checkout |
 | code native (Swift, Objective-C, Java) | chỉ C#; native kiểm khi build Xcode hay Gradle |
 
 **Nghiệm thu** (Unity 6000.0.73f1): năm assembly của một dự án, target Android → `OK` cả năm dưới `--platform ios` · thêm vào
 bản chép csproj một file `#if UNITY_IOS` gọi hàm không có của `PlistDocument` → `--platform ios` ra `LỖI 1 … CS1061`, mã 1;
 `--platform android` ra `OK` — chứng minh define được đổi thật.
+
+`--source` (Unity 6000.0, 2026-12-25), trên cây gộp của một merge thật: ba assembly `OK`, 5,8 s, khớp `dotnet build` trên bản
+chép csproj (18 s). Thêm vào cây đó một file mới có lỗi → đỏ ở assembly chứa nó; đổi tên một type runtime mà không sửa Editor
+→ runtime `OK`, Editor đỏ. `Tools~/define_check_test.py` 5/5; ca bỏ bước ở `Tools~/define_check_cases.json`, 7/7 đỏ.

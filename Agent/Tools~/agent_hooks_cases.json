@@ -38,5 +38,8 @@
  {"name": "chi-doc-find", "file": "Tools~/agent_hooks.py", "old": "if any(re.match(r\"-(?:exec|ok|delete|fprint|fls)\", a) for a in args):", "new": "if False:"},
  {"name": "chi-doc-sort", "file": "Tools~/agent_hooks.py", "old": "if any(re.match(r\"-\\w*o|--o\", a) for a in args):", "new": "if False:"},
  {"name": "chi-doc-sed", "file": "Tools~/agent_hooks.py", "old": "or not SED_PRINT.fullmatch(args[1]) or any(a[:1] == \"-\" for a in args[2:]):", "new": "or not SED_PRINT.fullmatch(args[1]):"},
- {"name": "chi-doc-git-output", "file": "Tools~/agent_hooks.py", "old": "or args[0] not in GIT_NO_WRITE or any(a.startswith(\"--output\") for a in args):", "new": "or args[0] not in GIT_NO_WRITE:"}
+ {"name": "chi-doc-git-output", "file": "Tools~/agent_hooks.py", "old": "or args[0] not in GIT_NO_WRITE or any(a.startswith(\"--output\") for a in args):", "new": "or args[0] not in GIT_NO_WRITE:"},
+ {"name": "git-cd-bien-gan-trong-lenh", "file": "Tools~/agent_hooks.py", "old": "native(fill_vars(toks[-1], values))", "new": "native(toks[-1])"},
+ {"name": "git-C-bien-gan-trong-lenh", "file": "Tools~/agent_hooks.py", "old": "native(fill_vars(toks[i + 1], values))", "new": "native(toks[i + 1])"},
+ {"name": "git-bien-gan-tu-bien-khac", "file": "Tools~/agent_hooks.py", "old": "values[var] = fill_vars(value, values)", "new": "values[var] = value"}
 ]

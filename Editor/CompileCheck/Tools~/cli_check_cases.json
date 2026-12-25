@@ -1,0 +1,6 @@
+[
+ {"name": "không nối tiền tố self.base", "file": "cli_check.py", "old": "out += (bases.get(inner.attr, [ANY]) if", "new": "out += ([ANY] if"},
+ {"name": "không nhận hàm bọc", "file": "cli_check.py", "old": "wrappers[node.name] = w[1:w.index(rest)]", "new": "pass"},
+ {"name": "chỗ gọi hàm bọc bỏ đối số", "file": "cli_check.py", "old": "calls.append((node.lineno, prefix + words(node)))", "new": "calls.append((node.lineno, prefix))"},
+ {"name": "hàm bọc coi *command là từ thường", "file": "cli_check.py", "old": "else [rest if vararg and isinstance(inner, ast.Name) and inner.id == vararg else ANY])", "new": "else [ANY])"}
+]

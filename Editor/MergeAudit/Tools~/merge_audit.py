@@ -2,6 +2,7 @@
 Xem docs/Editor/MergeAudit.md.
 
   merge_audit.py plan   <ours> <theirs> [--repo .] [--min-renames 20] [--top 30]
+  merge_audit.py take   <file> [ours | theirs | ours+theirs | theirs+ours | none | keep | @<file chữ>]...
   merge_audit.py lines  [<merge>] [--repo .] [--ext .cs,.md,...] [--top 60] [--samples 3] [--near 3]
   merge_audit.py assets [<merge>] [--repo .] [--all] [--groups <dir>] [--top 60]
   merge_audit.py refs   [<a>..<b> | <commit>] [--repo .] [--top 60]
@@ -13,6 +14,7 @@ Xem docs/Editor/MergeAudit.md.
 """
 import argparse
 import collections
+import json
 import os
 import posixpath
 import re
@@ -33,6 +35,7 @@ DOC_SPLIT = re.compile(r"^--- !u!", re.M)
 SCRIPT_REF = re.compile(r"^\s*m_Script: \{fileID: -?\d+, guid: ([0-9a-f]{32})", re.M)
 YAML_KEY = re.compile(r"^[ \t]*(?:- )?([A-Za-z_]\w*):", re.M)
 HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+")
+CONFLICT = re.compile(r"^<{7} [^\n]*\n(?P<ours>.*?)(?:^\|{7}[^\n]*\n.*?)?^={7}\r?\n(?P<theirs>.*?)^>{7} [^\n]*(?:\n|\Z)", re.S | re.M)
 # Asset YAML không soát chỗ sửa sát nhau: hai bên sửa hai field cạnh nhau của một component là chuyện thường, phần dữ
 # liệu đã có `assets` soát.
 NEAR_SKIP = (".prefab", ".unity", ".asset", ".mat", ".controller", ".anim")
@@ -187,6 +190,25 @@ def name_status(repo, a, b, *opts):
 
 def norm_lines(text):
     return [l.strip() for l in (text or "").splitlines()]
+
+
+def json_leaves(node, key=""):
+    if isinstance(node, dict):
+        return [l for k, v in node.items() for l in json_leaves(v, k)]
+    if isinstance(node, list):
+        return [l for v in node for l in json_leaves(v, key)]
+    return [f"{json.dumps(key, ensure_ascii=False)}: {json.dumps(node, ensure_ascii=False)}"]
+
+
+def comparable(path, *texts):
+    """Các bản của một file thành dòng để so. JSON so theo từng giá trị kèm khoá: một bên chỉ xuống dòng khác đi thì không
+    phải mất gì. Có bản nào không đọc được bằng JSON thì mọi bản so theo dòng, vì hai cách đọc không so được với nhau."""
+    if path.endswith((".json", ".asmdef", ".asmref")):
+        try:
+            return [json_leaves(json.loads(t.lstrip("\ufeff"))) if t else [] for t in texts]
+        except ValueError:
+            pass
+    return [norm_lines(t) for t in texts]
 
 
 def print_capped(rows, top, indent="  "):
@@ -383,9 +405,9 @@ def cmd_lines(a):
             if target is None:
                 rows.append((10 ** 9, f"KHÔNG CÒN trong merge   {path}"))
                 continue
-            side_lines = norm_lines(blobs.text(side, path))
-            kept = collections.Counter(norm_lines(blobs.text(merge, target)))
-            base_lines = collections.Counter(norm_lines(blobs.text(base, gb.get(g, path) if g else path)))
+            side_lines, kept, base_lines = comparable(path, blobs.text(side, path), blobs.text(merge, target),
+                                                      blobs.text(base, gb.get(g, path) if g else path))
+            kept, base_lines = collections.Counter(kept), collections.Counter(base_lines)
             lost = [l for l in dict.fromkeys(side_lines)
                     if l and not TRIVIAL.match(l) and kept[l] == 0 and base_lines[l] == 0]
             if lost:
@@ -403,6 +425,52 @@ def cmd_lines(a):
         findings += len(rows)
     blobs.close()
     return 1 if findings else 0
+
+
+# ---------------------------------------------------------------- take
+
+def cmd_take(a):
+    """Giải từng khối conflict theo thứ tự, phần ngoài khối giữ nguyên từng byte. Không lựa chọn nào thì liệt kê khối."""
+    try:
+        with open(a.file, encoding="utf-8", newline="") as f:
+            text = f.read()
+    except (OSError, UnicodeDecodeError) as e:
+        raise Usage(f"{a.file}: {e}")
+    blocks = list(CONFLICT.finditer(text))
+    if len(re.findall(r"^<{7} ", text, re.M)) != len(blocks):
+        raise Usage(f"{a.file}: có dấu <<<<<<< không thành khối đủ; sửa tay trước")
+    if not a.choices:
+        for n, m in enumerate(blocks, 1):
+            print(f"khối {n} · dòng {text.count(chr(10), 0, m.start()) + 1}")
+            for side in ("ours", "theirs"):
+                body = m.group(side).splitlines()
+                print(f"  {side:6} {len(body):3} dòng" + (f" | {body[0].strip()[:110]}" if body else ""))
+        print(f"{a.file}: {len(blocks)} khối")
+        return 1 if blocks else 0
+    if len(a.choices) != len(blocks):
+        raise Usage(f"{a.file}: {len(blocks)} khối, {len(a.choices)} lựa chọn")
+    nl, out, pos, left = "\r\n" if "\r\n" in text else "\n", [], 0, 0
+    for m, choice in zip(blocks, a.choices):
+        ours, theirs = m.group("ours"), m.group("theirs")
+        fixed = {"ours": ours, "theirs": theirs, "ours+theirs": ours + theirs, "theirs+ours": theirs + ours,
+                 "none": "", "keep": m.group(0)}
+        if choice.startswith("@"):
+            try:
+                with open(choice[1:], encoding="utf-8-sig") as f:
+                    new = "".join(line + nl for line in f.read().splitlines())
+            except OSError as e:
+                raise Usage(str(e))
+        elif choice in fixed:
+            new = fixed[choice]
+        else:
+            raise Usage(f"lựa chọn lạ: {choice}")
+        left += choice == "keep"
+        out += [text[pos:m.start()], new]
+        pos = m.end()
+    with open(a.file, "w", encoding="utf-8", newline="") as f:
+        f.write("".join(out) + text[pos:])
+    print(f"{a.file}: giải {len(blocks) - left} khối, còn {left}")
+    return 1 if left else 0
 
 
 # ---------------------------------------------------------------- assets
@@ -1057,6 +1125,12 @@ def build_parser():
     p.add_argument("theirs")
     p.add_argument("--min-renames", type=int, default=20, help="ngưỡng coi một commit là commit dời thư mục")
     p.set_defaults(run=cmd_plan)
+
+    t = sub.add_parser("take", help="lúc giải conflict: chọn từng khối của một file, phần git đã ghép sạch giữ nguyên")
+    t.add_argument("file")
+    t.add_argument("choices", nargs="*", help="mỗi khối một chữ: ours, theirs, ours+theirs, theirs+ours, none, keep, "
+                   "@<file chữ thay>; bỏ trống thì liệt kê khối")
+    t.set_defaults(run=cmd_take)
 
     l = sub.add_parser("lines", help="sau merge: dòng mỗi cha thêm (so base) không còn trong merge")
     l.add_argument("merge", nargs="?", default="HEAD")
