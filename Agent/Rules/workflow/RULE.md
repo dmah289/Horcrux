@@ -54,7 +54,7 @@ Với **mỗi phát hiện đổi quyết định đang bàn**: **thấy gì** (
 
 ## Thiết kế
 
-**Bày phương án rồi chốt một:** mỗi phương án một dòng *là gì · được gì · mất gì*, chốt theo tám yêu cầu, không theo dễ làm. Quyết định thuộc developer thì chỉ thu hẹp; tên chưa chốt chưa vào code, tài liệu. Mở đầu đề xuất, tài liệu, Plan bằng *Ngữ cảnh đã chốt* (tra cứu › Thiết kế). **Săn module hoá (NT7)** trên từng phần sắp viết; **việc lặp từ lần thứ hai thì đề xuất công cụ** (mặc định ở Horcrux, lớp nối ở dự án).
+**Bày phương án rồi chốt một:** mỗi phương án một dòng *là gì · được gì · mất gì*, chốt theo tám yêu cầu, không theo dễ làm. Quyết định thuộc developer thì chỉ thu hẹp; tên chưa chốt chưa vào code, tài liệu. Mở đầu đề xuất, tài liệu, Plan bằng *Ngữ cảnh đã chốt* (tra cứu › Thiết kế). **Mốc nghiệm thu đặt cùng lúc với phạm vi:** dò từng ca đã biết xem phạm vi vừa chốt có chứa nó không. **Săn module hoá (NT7)** trên từng phần sắp viết; **việc lặp từ lần thứ hai thì đề xuất công cụ** (mặc định ở Horcrux, lớp nối ở dự án).
 
 ## Triển khai
 
@@ -112,7 +112,7 @@ vào Horcrux, lưu tool, script tái dùng được vào Horcrux. Đồng ý th�
 | viết đề xuất, mở đầu tài liệu, Plan; đề xuất công cụ | Thiết kế |
 | đổi đơn vị, trục, công thức của số trong asset, bảng cấu hình, remote config | Config nháp |
 | soát diff, chọn ca khó, viết test, đối chứng | Nghiệm thu |
-| chọn cách đo, ngưỡng; vét cạn | Heuristic, vét cạn |
+| chọn cách đo, ngưỡng, phạm vi của một bước soát; vét cạn | Heuristic, vét cạn |
 | hướng dẫn developer tự làm, Play qua công cụ, cheat để kiểm, wire format, test trên asset nội dung | Kiểm trên dữ liệu thật |
 | giao việc cho subagent, chạy Plan bằng subagent, soát chéo | Subagent |
 | chia việc sang phiên mới, phiên đã dài, viết brief | Phiên mới |

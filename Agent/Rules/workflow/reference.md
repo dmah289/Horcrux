@@ -95,7 +95,14 @@ số là đại lượng gốc**, không phải đại lượng đã bị núm k
   thì chạy lại nó trên **mọi** ca đã có phán quyết, không chỉ ca chọn tay, và soát riêng ca từng được miễn và ca đã duyệt
   (đã đo: sáu ca chọn tay trong mười ba vòng bỏ sót cả hai vòng có đỏ mới). Bộ giữ lại lấy từ việc đã duyệt thường không có
   ca dương: nó đo được số nhầm, không đo được số bắt (đã đo: 0 cờ sai trên 38 ảnh, không ảnh nào có lỗi cần bắt), nên báo
-  hai số tách nhau và nói số bắt đang dựa vào bộ nào.
+  hai số tách nhau và nói số bắt đang dựa vào bộ nào. Ca dương thật dựng lại được từ lịch sử: bản trước lượt sửa nằm ở
+  commit cũ hay trong transcript (`Agent/Tools~/context_audit.py grep`); phép dựng đúng khi không trả lỗi nào về thì ra
+  trùng khít bản đã nộp. Bước có gọi model thì lưu từng câu trả lời theo dấu của đầu vào: đổi phạm vi hay cách tính thì
+  chấm lại trên câu đã lưu, không gọi lại.
+- **Phạm vi của một bước soát tính theo thứ vừa đổi, không theo thứ sắp đưa ra:** lỗi xếp nhầm có thể giữ chính mục của
+  nó dưới ngưỡng, mục ấy không ra khỏi bước nên người soát không bao giờ đọc (đo 2026-12 trên sáu lỗi thật: chỉ đọc mục
+  sắp đưa ra bắt 3, đọc mọi chỗ vừa xếp bắt 5, số chỗ phải đọc gấp đôi). Thứ bị bỏ sót hẳn, không nằm trong danh sách
+  nào, thì cả hai phạm vi đều không thấy: ghi vào *Chưa kiểm*.
 - **Đo thời gian thì chạy một mình**, không cạnh bộ test hay việc nặng khác: một phép 1–2 s ra 75–112 s khi đo cùng lệnh
   với sáu lượt test (đo 2026-12).
 - **Vét cạn** khi có đáp án xác định được và một dấu hiệu: *sức* (không gian đầu vào lớn) · *thiên kiến* (ca biên khó nghĩ
@@ -135,7 +142,8 @@ chạm, tiêu chí nghiệm thu; thiếu thì báo về, không tự đi đọc 
   loại commit ngoài Plan chen giữa.
 - **Soát chéo khi bằng chứng là phán đoán và sai thì đắt** (soát merge, duyệt Plan, review diff lớn, khớp ảnh với demo):
   agent làm đã tin kết luận, đọc lại chỉ thấy điều xác nhận nó. Subagent soát nhận **vật** (diff, ảnh, file, tiêu chí),
-  không nhận kết luận; agent làm phân xử từng phát hiện bằng bằng chứng, nêu cả phát hiện bác bỏ.
+  không nhận kết luận; agent làm phân xử từng phát hiện bằng bằng chứng, nêu cả phát hiện bác bỏ. Nhiều mục thì mỗi mục
+  một câu trả lời kèm trích nguyên văn để script kiểm; lệch với bản nháp thì sửa nháp hoặc viết lý do.
 - **Đợt soát rồi sửa script nhiều module:** subagent soát chỉ đọc, mỗi module một subagent; mỗi phát hiện mang *input →
   kết quả sai*, nhãn đã tái hiện hay chỉ đọc, độ nặng, ca selftest sẽ giữ bản sửa; kèm danh sách phát hiện đã cân rồi bác,
   để agent chính không soát lại. Agent chính phân xử, rồi subagent sửa theo module, file không chồng nhau, mỗi bản sửa một
@@ -147,7 +155,7 @@ chạm, tiêu chí nghiệm thu; thiếu thì báo về, không tự đi đọc 
 - **Subagent nền dùng chung browser pane:** lệnh không có `tabId` đi vào tab đang ở trước. Agent chính mở tab riêng và
   truyền `tabId` trong mọi lệnh. Brief nghiên cứu web chỉ cho tìm kiếm và tải trang.
 - **Báo cáo subagent cần giữ làm bằng chứng** (khảo sát, nghiên cứu mà quyết định sau dựa vào): trích nguyên văn từ
-  transcript vào file trong repo bằng `Agent/Tools~/context_audit.py digest --show <#>`, đầu file ghi là output model
+  transcript vào file trong repo bằng `Agent/Tools~/context_audit.py digest --show <#> --full`, đầu file ghi là output model
   chưa kiểm; không gõ lại qua model — tốn output, và bản gõ lại đã là bản tóm, mất câu trích.
 - **Brief nêu công cụ cho thao tác subagent sẽ làm:** subagent không đọc luật nên không biết công cụ Horcrux, tự viết
   tay và vấp lại lỗi công cụ đã xử lý (đã đo 2026-12, một lượt Plan 15 subagent: heredoc thay chuỗi thay `text_edit.py`,
@@ -196,7 +204,7 @@ chạy trơn, chỉ một lỗi công cụ, lượt quét vẫn ra một bài h�
 - **Nguồn:** `Agent/Tools~/context_audit.py digest` của phiên này và từng phiên nó mở (`--session <id>`); mục *lỗi công
   cụ* là chỗ vấp, mục *script tạm* là ứng viên công cụ. Phiên con đã archive thì đọc file bàn giao nó ghi trong repo.
 - **Mỗi điều qua cổng ghi `lessons`**, khái quát trước: cơ chế lên tầng chung, từ vựng dự án ở `docs/agent-memory/`.
-- **Mỗi script tạm qua `reuse-gate`:** phần cơ chế (khung đo, giả lập input, đọc trạng thái) thành API của công cụ Horcrux
+- **Mỗi script tạm qua `reuse-gate`** (phiên khác có tự viết cùng thứ đó không: `context_audit.py grep`): phần cơ chế (khung đo, giả lập input, đọc trạng thái) thành API của công cụ Horcrux
   đang có — mở rộng, không thêm file cạnh — kèm tài liệu tool; phần đưa game tới trạng thái cần đo thành kịch bản ở dự án
   (thư mục công cụ của dự án, README có bảng đọc kết quả). Nghiệm thu: chạy lại kịch bản bằng API mới, kết quả khớp bản
   viết tay.
@@ -290,4 +298,5 @@ chạy trơn, chỉ một lỗi công cụ, lượt quét vẫn ra một bài h�
 - **Ghi nguyên tử trên Windows:** `os.replace(tạm, đích)` ném `PermissionError` khi tiến trình khác (như Editor) đang mở đọc `đích` không kèm `FILE_SHARE_DELETE` — bọc vòng thử lại ngắn (vài chục lần × 50 ms), hết lượt thì xoá file tạm và ném lỗi.
 - **Ghi nối từ nhiều luồng, tiến trình trên Windows đè mất dòng của nhau** (`open(…, "a")`; đo 2026-12: 4 tiến trình × 300 dòng còn 970/1200, một selftest đỏ chập chờn 8% số lượt vì nó): số dòng phải đúng thì mỗi lượt ghi một file riêng rồi gom, hoặc giữ khoá liên tiến trình quanh lần ghi.
 - **Khoá liên tiến trình:** dùng khoá của hệ điều hành trên file cố định (`msvcrt.locking` khoá 1 byte ở offset xa như `1 << 30` trên Windows để không chặn đọc file; `fcntl.flock` trên POSIX), không dùng file PID (`os.kill(pid, 0)` trên Windows gửi `CTRL_C_EVENT` thay vì thăm dò). Trong test Python, giữ tham chiếu biến tới context manager (`with` hoặc gán biến sống suốt tiến trình) để GC không đóng generator nhả khoá sớm. Trên Windows, `shutil.rmtree` thư mục chứa file khoá phải chạy sau khi thoát `with` đóng handle (POSIX cho xoá file đang mở, Windows báo `PermissionError`); trong test trên `.venv` (launcher stub sinh tiến trình cháu giữ khoá), `p.kill(); p.wait()` có thể trả về trước khi tiến trình cháu nhả `msvcrt.locking` — kiểm tranh chấp khoá bằng `with` cùng tiến trình, còn khi buộc kiểm tiến trình con thì chờ đóng pipe (`p.stdout.read()`) sau `wait()`.
+- **Bước phải làm đúng một lần trước khi mở luồng** (soát tiền, nạp cache): bản giả trong test trả ngay thì bỏ bước ấy đi test vẫn xanh, vì luồng đầu làm xong trước khi luồng khác hỏi. Cho bản giả ngủ vài phần mười giây rồi đếm số lần gọi, phải đúng một (đo 2026-12: ca đột biến từ xanh thành đỏ).
 - **Xoá hàm cấp module trong Python:** grep `<module>.<hàm>` và `from <module> import` trên cả cây rồi chạy trọn bộ selftest của repo, không chỉ bộ con của file vừa sửa.

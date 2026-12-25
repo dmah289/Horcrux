@@ -8,7 +8,8 @@
     python -X utf8 -I context_audit.py background [--last N] [--transcripts <dir>] [--width 100]
     python -X utf8 -I context_audit.py hook-time [--runs 10] [--settings .claude/settings.json]
     python -X utf8 -I context_audit.py hook-ask <file.jsonl> [--settings .claude/settings.json]
-    python -X utf8 -I context_audit.py digest   [--session <id | file.jsonl>] [--harness claude|agy|all] [--width 160] [--show <#,#>] [--with-subagents]
+    python -X utf8 -I context_audit.py digest   [--session <id | file.jsonl>] [--harness claude|agy|all] [--width 160] [--show <#,#> [--full]] [--with-subagents]
+    python -X utf8 -I context_audit.py grep     <regex> [--session <id | file.jsonl>] [--last 20] [--width 160] [--transcripts <dir>]
     python -X utf8 -I context_audit.py commit   <hash> [--repo <dir>] [--harness claude|agy|all] [--transcripts <dir>]
     python -X utf8 -I context_audit.py selftest
 
@@ -49,8 +50,15 @@ digest    một phiên (mặc định phiên ghi gần nhất, kể cả phần 
           giao): lời developer, kể cả lời gõ giữa lượt và lựa chọn bấm trong hộp hỏi (dòng `[hỏi]`) · tin của phiên khác,
           subagent ở mục riêng, không phải lời developer · lỗi công cụ, kể cả lượt bị hook hay harness chặn,
           gộp theo dấu hiệu, lặp trước (ứng viên memory) · script viết ngoài dự án, heredoc trong lệnh shell từ 8 dòng, `eval_file` (ứng viên
-          công cụ). Bản tóm cắt theo `--width`; `--show` in trọn những mục `#` cần đọc kỹ, thay vì viết script tạm lục
-          transcript. Phiên mở từ phiên này (side session) có transcript riêng: gọi lại với `--session` của nó.
+          công cụ). Bản tóm cắt theo `--width`; `--show` in những mục `#` cần đọc kỹ, thay vì viết script tạm lục
+          transcript: mỗi mục tới 4000 ký tự, dài hơn thì dòng cuối nói còn bao nhiêu và `--full` in hết. Phiên mở từ
+          phiên này (side session) có transcript riêng: gọi lại với `--session` của nó.
+grep      lời gọi công cụ và lời nói nào có chữ khớp mẫu (regex Python), trong N phiên Claude Code gần nhất hay một
+          phiên. Hai câu nó trả lời: phiên cũ đã ghi, sửa thứ này bằng lệnh nào (dựng lại một bản cũ, tìm lại một spec) ·
+          phiên khác có tự viết cùng một thứ không (ứng viên công cụ). Mỗi dòng: phiên, `#`, giờ, tên công cụ hay vai,
+          đoạn quanh chỗ khớp đầu; `#` là số của `digest --session <phiên> --show <#>`. Soát mọi ô của lời gọi, kể cả
+          đường dẫn file; không soát kết quả công cụ, lời harness chèn, transcript Antigravity. Lời subagent nằm ở file
+          riêng: `--session <phiên>/subagents/agent-<id>.jsonl`. Không mục nào khớp → mã 1; mẫu hỏng → mã 2.
 commit    phiên nào trên máy này đã làm ra một commit của `--repo` (mặc định dự án này), để hỏi hay `digest` đúng phiên. Tính
           mỗi file của commit mà công cụ ghi của phiên (kể cả subagent) đã ghi sau lần commit trước của chính file đó và
           trước giờ commit; phiên chạy chính lệnh commit đó thì đứng đầu: giờ commit nằm giữa lúc gọi và lúc có kết quả
@@ -65,7 +73,7 @@ Transcript: `~/.claude/projects/<đường dẫn dự án, ký tự ngoài chữ
 `<phiên>/subagents/`. Gốc dự án: `CLAUDE_PROJECT_DIR`, không có thì tính từ chỗ đặt Agent/.
 
 Đối chứng (`docs/Editor/MutateCheck.md`): `context_audit_cases.json` bỏ từng bước của `background`, `hooks --replay`,
-`hook-time`, `hook-ask`, `digest`, `commit`: 56/56 đỏ (2026-12-25). Gốc chép là gốc Horcrux vì selftest neo vào bố cục `<gốc>/Agent/`:
+`hook-time`, `hook-ask`, `digest`, `grep`, `commit`: 65/65 đỏ (2026-12-25). Gốc chép là gốc Horcrux vì selftest neo vào bố cục `<gốc>/Agent/`:
     python -X utf8 -I Editor/MutateCheck/Tools~/mutate_check.py run --root . --cases Agent/Tools~/context_audit_cases.json --workers 4 --show "^FAIL|^SAI" -- {python} -X utf8 -I {root}/Agent/Tools~/context_audit.py selftest
 """
 import argparse
@@ -1428,10 +1436,79 @@ def _find_agy_session(session, project, brain_roots=None):
     return None
 
 
+def claude_blocks(path):
+    """(số, khối, message, dòng) của từng khối trong transcript Claude Code, số tăng từ 1; mốc compact là (0, None, None,
+    dòng). `digest` và `grep` cùng đi qua đây nên số `#` của hai lệnh là một."""
+    idx = 0
+    for line in open(path, encoding="utf-8"):
+        try:
+            o = json.loads(line)
+        except ValueError:
+            continue
+        if o.get("type") == "system" and o.get("subtype") == "compact_boundary":
+            yield 0, None, None, o
+        # Lời gõ giữa lượt nằm ở `attachment` kiểu `queued_command`. Mọi loại dòng khác (`api-request-blob` chép lại cả yêu
+        # cầu gửi model) lặp nội dung đã có, đọc vào thì đếm lỗi hai lần và lời của harness thành lời developer.
+        queued = o.get("attachment") or {}
+        if o.get("type") == "attachment" and queued.get("type") == "queued_command":
+            o = {**o, "message": {"role": "user", "content": queued.get("prompt")}, "origin": queued.get("origin")}
+        elif o.get("type") not in ("user", "assistant"):
+            continue
+        msg = o.get("message") or {}
+        content = msg.get("content")
+        if isinstance(content, str):
+            content = [{"type": "text", "text": content}]
+        for c in content if isinstance(content, list) else []:
+            if isinstance(c, dict):
+                idx += 1
+                yield idx, c, msg, o
+
+
+def speech(text):
+    """Lời trong một khối chữ, bỏ khối harness chèn; rỗng khi cả khối là của harness."""
+    text = " ".join(REMINDER.sub("", text).split())
+    return "" if text.startswith(NOT_SPEECH) else text
+
+
+def cmd_grep(args):
+    try:
+        pattern = re.compile(args.pattern)
+    except re.error as ex:
+        print(f"mẫu hỏng: {ex}")
+        return 2
+    if args.session and os.path.isfile(args.session):
+        files = [pathlib.Path(args.session)]
+    else:
+        files = transcript_files(args.transcripts, project_dir(), 200 if args.session else args.last, "claude")
+        files = [f for f in [_pick_digest_transcript(files, args.session)] if f] if args.session else files
+    hits, sessions = 0, set()
+    for path in filter(_can_read_file, files):
+        seen = set()  # phiên rẽ nhánh hay compact ghi lại khối cũ: một lời gọi một id, một lời một nguyên văn
+        for idx, c, msg, o in claude_blocks(path):
+            if c is None or c.get("type") not in ("text", "tool_use"):
+                continue
+            call = c["type"] == "tool_use"
+            body = "\n".join(map(str, (c.get("input") or {}).values())) if call else speech(c["text"])
+            key = c.get("id") if call else body
+            found = None if key in seen else pattern.search(body)
+            seen.add(key)
+            if not found:
+                continue
+            hits += 1
+            sessions.add(path)
+            start = max(0, found.start() - args.width // 3)
+            print(f"{path.stem} #{idx} {(o.get('timestamp') or '')[:16]} {c['name'] if call else msg.get('role')}: "
+                  + " ".join(body[start:start + args.width].split()))
+    print(f"{hits} mục ở {len(sessions)}/{len(files)} phiên" + (" · in trọn: digest --session <phiên> --show <#>" if hits else ""))
+    return 0 if hits else 1
+
+
 def _print_digest(label, compacts, users, errors, scripts, shown, args, subagents=None, peers=()):
     if shown is not None:
         for i, kind, name, body in shown:
-            print(f"=== #{i} {kind} {name}\n{body[:SHOW_CHARS]}\n")
+            rest = 0 if getattr(args, "full", False) else len(body) - SHOW_CHARS
+            print(f"=== #{i} {kind} {name}\n{body[:SHOW_CHARS] if rest > 0 else body}\n"
+                  + (f"[còn {rest} ký tự: thêm --full]\n" if rest > 0 else ""))
         return 0
     print(f"phiên {label} · {compacts} lần compact")
     print(f"\nlời developer ({len(users)}):")
@@ -1586,74 +1663,57 @@ def cmd_digest(args):
         return 1
     if detect_format(path) == "agy":
         return digest_agy(path, project, args)
-    names, users, errors, scripts, compacts, idx = {}, [], {}, [], 0, 0
+    names, users, errors, scripts, compacts = {}, [], {}, [], 0
     peers = []
     counted = set()  # transcript ghi lại cùng một kết quả nhiều lần (sau compact, khi phiên rẽ nhánh)
     show = {int(x) for x in args.show.split(",")} if args.show else set()
     shown = []
-    for line in open(path, encoding="utf-8"):
-        try:
-            o = json.loads(line)
-        except ValueError:
-            continue
-        if o.get("type") == "system" and o.get("subtype") == "compact_boundary":
+    for idx, c, msg, o in claude_blocks(path):
+        if c is None:
             compacts += 1
-        # Lời gõ giữa lượt nằm ở `attachment` kiểu `queued_command`. Mọi loại dòng khác (`api-request-blob` chép lại cả yêu
-        # cầu gửi model) lặp nội dung đã có, đọc vào thì đếm lỗi hai lần và lời của harness thành lời developer.
-        queued = o.get("attachment") or {}
-        if o.get("type") == "attachment" and queued.get("type") == "queued_command":
-            o = {**o, "message": {"role": "user", "content": queued.get("prompt")}, "origin": queued.get("origin")}
-        elif o.get("type") not in ("user", "assistant"):
             continue
         origin = o.get("origin")
         peer = isinstance(origin, dict) and origin.get("kind") == "peer"
-        msg = o.get("message") or {}
-        content = msg.get("content")
-        if isinstance(content, str):
-            content = [{"type": "text", "text": content}]
-        for c in content if isinstance(content, list) else []:
-            if not isinstance(c, dict):
-                continue
-            idx += 1
-            kind = c.get("type")
-            if idx in show:
-                inp = c.get("input") or {}
-                body = c.get("text") or inp.get("command") or inp.get("content") or (
-                    result_text(c) if kind == "tool_result" else json.dumps(inp, ensure_ascii=False))
-                shown.append((idx, kind, c.get("name", ""), body))
-            if kind == "text" and msg.get("role") == "user" and (peer or not o.get("isMeta")):
-                text = " ".join(REMINDER.sub("", c["text"]).split())
-                said = peers if peer else users
-                if text and not text.startswith(NOT_SPEECH) and text not in (u for _, u in said):
-                    said.append((idx, text))
-            elif kind == "tool_use":
-                names[c.get("id")] = c.get("name", "?")
-                inp = c.get("input") or {}
-                target = inp.get("file_path") or inp.get("file") or ""
-                if c.get("name") == "Write" and target and not _inside_project(target, project):
-                    first = (inp.get("content") or "").lstrip().splitlines()[:1]
-                    scripts.append((idx, "Write", target, first[0] if first else ""))
-                elif "eval_file" in c.get("name", ""):
-                    scripts.append((idx, "eval_file", target, ""))
-                elif c.get("name") in ("Bash", "PowerShell"):
-                    m = HEREDOC.search(inp.get("command", ""))
-                    body = [ln for ln in (m["body"].splitlines() if m else []) if ln.strip()]
-                    if len(body) >= HEREDOC_LINES:
-                        scripts.append((idx, "heredoc", m["file"] or f"(chạy thẳng) {body[0].strip()[:60]}", body[0].strip()))
-            elif kind == "tool_result" and (c.get("tool_use_id"), result_text(c)) not in counted:
-                result = result_text(c)
-                counted.add((c.get("tool_use_id"), result))
-                asked = names.get(c.get("tool_use_id")) == "AskUserQuestion"
-                err = error_of(result, bool(c.get("is_error")) and not asked)
-                # Lựa chọn developer bấm trong hộp hỏi là lời chốt như lời gõ, nhưng nằm trong kết quả công cụ.
-                if asked and err is None:
-                    answer = "[hỏi] " + " ".join(ANSWER_WRAP.sub("", result).split())
-                    if answer not in (u for _, u in users):
-                        users.append((idx, answer))
-                if err is not None:
-                    key = (names.get(c.get("tool_use_id"), "?"), signature(err))
-                    hit = errors.setdefault(key, [0, idx, err])
-                    hit[0] += 1
+        kind = c.get("type")
+        if idx in show:
+            inp = c.get("input") or {}
+            body = c.get("text") or inp.get("command") or inp.get("content") or (
+                result_text(c) if kind == "tool_result" else "\n".join(
+                    f"{k}: {v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)}" for k, v in inp.items()))
+            shown.append((idx, kind, c.get("name", ""), body))
+        if kind == "text" and msg.get("role") == "user" and (peer or not o.get("isMeta")):
+            text = speech(c["text"])
+            said = peers if peer else users
+            if text and text not in (u for _, u in said):
+                said.append((idx, text))
+        elif kind == "tool_use":
+            names[c.get("id")] = c.get("name", "?")
+            inp = c.get("input") or {}
+            target = inp.get("file_path") or inp.get("file") or ""
+            if c.get("name") == "Write" and target and not _inside_project(target, project):
+                first = (inp.get("content") or "").lstrip().splitlines()[:1]
+                scripts.append((idx, "Write", target, first[0] if first else ""))
+            elif "eval_file" in c.get("name", ""):
+                scripts.append((idx, "eval_file", target, ""))
+            elif c.get("name") in ("Bash", "PowerShell"):
+                m = HEREDOC.search(inp.get("command", ""))
+                body = [ln for ln in (m["body"].splitlines() if m else []) if ln.strip()]
+                if len(body) >= HEREDOC_LINES:
+                    scripts.append((idx, "heredoc", m["file"] or f"(chạy thẳng) {body[0].strip()[:60]}", body[0].strip()))
+        elif kind == "tool_result" and (c.get("tool_use_id"), result_text(c)) not in counted:
+            result = result_text(c)
+            counted.add((c.get("tool_use_id"), result))
+            asked = names.get(c.get("tool_use_id")) == "AskUserQuestion"
+            err = error_of(result, bool(c.get("is_error")) and not asked)
+            # Lựa chọn developer bấm trong hộp hỏi là lời chốt như lời gõ, nhưng nằm trong kết quả công cụ.
+            if asked and err is None:
+                answer = "[hỏi] " + " ".join(ANSWER_WRAP.sub("", result).split())
+                if answer not in (u for _, u in users):
+                    users.append((idx, answer))
+            if err is not None:
+                key = (names.get(c.get("tool_use_id"), "?"), signature(err))
+                hit = errors.setdefault(key, [0, idx, err])
+                hit[0] += 1
     return _print_digest(path.stem, compacts, users, errors, scripts, shown if show else None, args, peers=peers)
 
 
@@ -2084,6 +2144,45 @@ def cmd_selftest(args):
                 check("×1 Bash" in dout and "lời-chép-lại" not in dout, f"digest claude: đọc cả dòng chép lại: {dout}")
                 check("×2 Bash" in dout and "Không nối pipe" in dout,
                       f"digest claude: lượt bị hook chặn không đếm, hay không gộp hai lệnh khác nhau: {dout}")
+
+                # grep: tìm lời gọi, lời nói theo chữ; số # mở được bằng digest --show; mục dài báo phần còn lại
+                def out_of(command, **given):
+                    gbuf = io.StringIO()
+                    with contextlib.redirect_stdout(gbuf):
+                        code = command(argparse.Namespace(**{**dict(transcripts=str(g_dir), width=160, harness="all", last=5), **given}))
+                    return code, gbuf.getvalue()
+
+                g_dir = root / "grep"
+                g_dir.mkdir()
+                long = "đầu\n" + "x" * SHOW_CHARS + "cuối-mục"
+                wrote = {"type": "assistant", "timestamp": "2026-12-25T02:22:49.779Z", "message": {"role": "assistant", "content": [
+                    {"type": "tool_use", "id": "g1", "name": "Write", "input": {"file_path": "D:/tmp/khoá-lạ.py", "content": long}}]}}
+                g_lines = [
+                    {"type": "user", "message": {"role": "user", "content": "<system-reminder>\nkhoá-lạ của harness\n</system-reminder>\nđổi nút"}},
+                    {"type": "system", "subtype": "compact_boundary"}, wrote, wrote,
+                    {"type": "user", "message": {"role": "user", "content": [
+                        {"type": "tool_result", "tool_use_id": "g1", "content": "khoá-lạ trong kết quả"}]}},
+                    {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "đã đổi nút"}]}}]
+                (g_dir / "phien-mot.jsonl").write_text("\n".join(json.dumps(x) for x in g_lines) + "\n", encoding="utf-8")
+                (g_dir / "phien-hai.jsonl").write_text(json.dumps(g_lines[0]) + "\n", encoding="utf-8")
+                code, gout = out_of(cmd_grep, pattern="khoá-lạ", session=None)
+                check(code == 0 and gout.startswith("phien-mot #2 2026-12-25T02:22 Write: D:/tmp/khoá-lạ.py") and "1 mục ở 1/2 phiên" in gout,
+                      f"grep: lấy cả lời harness, kết quả công cụ, lời gọi ghi lại, hay sót đường dẫn file: {gout}")
+                code, gout = out_of(cmd_grep, pattern="đổi n.t", session=None)
+                check(code == 0 and "3 mục ở 2/2 phiên" in gout and "#5 " in gout and " assistant: đã đổi nút" in gout, f"grep: sót lời nói: {gout}")
+                code, gout = out_of(cmd_grep, pattern="đổi nút", session="phien-hai")
+                check(code == 0 and "1 mục ở 1/1 phiên" in gout, f"grep --session soát cả phiên khác: {gout}")
+                check(out_of(cmd_grep, pattern="không-có", session=None)[0] == 1 and out_of(cmd_grep, pattern="(", session=None)[0] == 2,
+                      "grep: không khớp phải thoát 1, mẫu hỏng thoát 2")
+                _, cut = out_of(cmd_digest, session="phien-mot", show="2", full=False)
+                _, whole = out_of(cmd_digest, session="phien-mot", show="2", full=True)
+                check("cuối-mục" not in cut and f"còn {len(long) - SHOW_CHARS} ký tự" in cut, f"--show cắt mục dài mà không nói: {cut[-80:]}")
+                check(whole.endswith("cuối-mục\n\n"), f"--show --full không in hết mục: {whole[-80:]}")
+                (g_dir / "phien-ba.jsonl").write_text(json.dumps({"type": "assistant", "message": {"role": "assistant", "content": [
+                    {"type": "tool_use", "id": "g2", "name": "SubagentHandback", "input": {"message": "dòng một\n\"dòng\" hai", "n": 2}}]}}),
+                    encoding="utf-8")
+                _, report = out_of(cmd_digest, session="phien-ba", show="1", full=True)
+                check("message: dòng một\n\"dòng\" hai\nn: 2\n" in report, f"--show in báo cáo subagent thành JSON, không chép nguyên văn được: {report[-120:]}")
                 check("Kiểm tra hệ thống jump" in out, f"digest agy mất lời user: {out}")
                 check("Sửa dòng 5." in out, f"digest agy mất comment artifact trước <USER_REQUEST> rỗng: {out}")
                 check("<USER_REQUEST>" not in out and "<ADDITIONAL_METADATA>" not in out and "<USER_SETTINGS_CHANGE>" not in out,
@@ -2295,7 +2394,14 @@ def main():
     p.add_argument("--harness", choices=("claude", "agy", "all"), default="all")
     p.add_argument("--width", type=int, default=160)
     p.add_argument("--show", help="số # trong bản tóm, cách bằng dấu phẩy: in trọn mục đó (lời, lệnh, script, kết quả)")
+    p.add_argument("--full", action="store_true", help=f"--show in hết mục dài hơn {SHOW_CHARS} ký tự")
     p.add_argument("--with-subagents", action="store_true", help="Antigravity: tự quét kèm các subagent được gọi trong phiên")
+    p = sub.add_parser("grep")
+    p.add_argument("pattern", metavar="regex")
+    p.add_argument("--session", help="chỉ một phiên: id (đầu tên file) hay đường dẫn .jsonl, kể cả file của subagent")
+    p.add_argument("--last", type=int, default=20)
+    p.add_argument("--width", type=int, default=160)
+    p.add_argument("--transcripts")
     p = sub.add_parser("commit")
     p.add_argument("rev", metavar="hash")
     p.add_argument("--repo", help="thư mục git chứa commit; mặc định dự án này")
@@ -2305,7 +2411,7 @@ def main():
     args = ap.parse_args()
     return {"plan": cmd_plan, "sessions": cmd_sessions, "files": cmd_files, "split": cmd_split, "hooks": cmd_hooks,
             "background": cmd_background, "hook-time": cmd_hook_time, "hook-ask": cmd_hook_ask, "digest": cmd_digest,
-            "commit": cmd_commit,
+            "grep": cmd_grep, "commit": cmd_commit,
             "selftest": cmd_selftest}[args.cmd](args)
 
 
