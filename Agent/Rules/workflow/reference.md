@@ -93,6 +93,9 @@ số là đại lượng gốc**, không phải đại lượng đã bị núm k
   (đã đo: sáu ca chọn tay trong mười ba vòng bỏ sót cả hai vòng có đỏ mới). Bộ giữ lại lấy từ việc đã duyệt thường không có
   ca dương: nó đo được số nhầm, không đo được số bắt (đã đo: 0 cờ sai trên 38 ảnh, không ảnh nào có lỗi cần bắt), nên báo
   hai số tách nhau và nói số bắt đang dựa vào bộ nào.
+- **Ngưỡng suy từ vài ví dụ developer đã nhận** thì đo chính những ví dụ đó trước, ở đúng chỗ họ nhìn. Phần ngưỡng đi xa hơn
+  ví dụ xa nhất là suy tiếp: ghi tách khỏi phần đã nhận, kèm danh sách ca nằm trong khoảng đó, sát ngưỡng đứng đầu, để
+  developer chơi thử (đã đo: hai ca nhận ở 79% và 81%, sàn đặt 60%, 18 ca rơi vào 60–63%).
 - **Vét cạn** khi có đáp án xác định được và một dấu hiệu: *sức* (không gian đầu vào lớn) · *thiên kiến* (ca biên khó nghĩ
   hết) · *tầm nhìn* (chứng minh **vắng mặt**, kể cả state nội bộ sai khi màn hình đúng) · *nhất quán chéo* (nhiều bản buộc
   khớp, kể cả trước–sau refactor). Sai ở đó hỏng dữ liệu ghi ra hay thuật toán lõi thì làm luôn; còn lại đề xuất một dòng.
