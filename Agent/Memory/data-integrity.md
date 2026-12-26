@@ -39,6 +39,11 @@
 **Thấy:** đường code hỏng có thật khi key mang giá trị X, giá trị X có trên console, nhưng build hiện tại không chạm được đường đó. **Vì:** SDK chỉ đọc key khi dự án đăng ký provider cho cổng remote của SDK; thiếu thì SDK dùng mặc định, chỉ để lại một dòng log lúc đọc. Giá trị trên console không chứng minh code nào đọc nó.
 **Làm:** trước khi lần hậu quả, lần đường đọc: SDK lấy key qua đâu · provider có ai cài và đăng ký không (grep cả `Assets` lẫn package cache) · đọc một lần lúc khởi tạo hay mỗi lần dùng. Kết luận tách hai ý: *đường hỏng có thật* và *bản hiện tại có chạm được không*. Lỗi tiềm ẩn thì đặt `LogError` ở mốc sau khi SDK đã đọc (kiểm lúc dựng service là quá sớm), và ghi vào tài liệu module.
 
+### Bài kiểm giết tiến trình giữa lúc ghi xanh, mà tiến trình con đã chết vì lỗi khác trước khi ghi
+`2026-12` · vấp 1 · đã đo · đúng với bài kiểm "ghi trọn hoặc không gì cả" chạy bên ghi ở tiến trình con rồi giết nó
+**Thấy:** script con viết trong chuỗi của file test có `\n` chưa thoát, con dừng ở `SyntaxError`; dữ liệu còn nguyên như trước nên phép so "sau khi giết = trước khi ghi" đúng. Chỉ lộ vì một ca khác mở file nhật ký chưa từng được tạo. **Vì:** chưa ghi gì và đã khôi phục đúng để lại cùng một trạng thái.
+**Làm:** con tự thoát bằng một mã riêng ngay tại điểm giết (`os._exit(9)`); test đỏ kèm stderr khi mã khác mã đó. Giết ở mọi điểm ghi, và đối chứng bỏ bước khôi phục phải để lại dữ liệu dở. Giả lỗi thì vá hàm của module đang kiểm, không vá hàm hệ thống (`os.write`): bộ chạy có ghi vết cũng gọi nó, ca chạy một mình thì xanh, chạy cả bộ thì chết.
+
 ### Script chuyển đổi dữ liệu chạy lại được, sửa thêm một bước rồi chạy lại thì dữ liệu không đổi
 `2026-12` · vấp 1 · đã đo · đúng với script chuyển format bỏ qua phần đã chuyển để chạy lại không hỏng
 **Thấy:** thêm một bước vào script, chạy lại trên bản chép đã chuyển từ lượt trước: 0 thay đổi, mã 0; đọc như "không ca nào cần bước mới", trong khi 7 dòng cần. **Vì:** điều kiện bỏ qua phần đã chuyển cũng bỏ qua bước mới. **Làm:** mỗi lần sửa script thì trả bản chép về gốc bằng một lệnh rồi chuyển lại từ đầu; lượt chạy thứ hai chỉ để chứng minh 0 thay đổi. Số trình duyệt lấy từ lượt chạy từ gốc.
