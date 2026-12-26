@@ -40,15 +40,26 @@ SHOW_LIMIT = 5  # số dòng khớp --show in cho một ca; phần còn lại th
 CRASHED = 'ném lỗi · '  # đầu lý do của ca đỏ mà lệnh kiểm chết giữa chừng: phép kiểm sau chỗ đó không chạy
 
 
+def git_shell(git):
+    """[thư mục giữ `sh` của Git cho Windows], rỗng khi `git` không phải bản đó. `git clone` tự gọi `sh`: thiếu nó trên
+    PATH thì git sập 0xC0000005 mà stderr trống. Thư mục này chỉ có `bash`, `sh`, `git`."""
+    folder = os.path.dirname(git)
+    near = [os.path.join(up, 'bin') for up in (os.path.dirname(folder), os.path.dirname(os.path.dirname(folder)))]
+    return [path for path in near if os.path.isfile(os.path.join(path, 'sh.exe'))][:1]
+
+
 def sealed_env(allow=()):
     """Môi trường bịt: PATH chỉ thư mục Python đang chạy tool và thư mục của từng chương trình `allow` (tìm trên PATH
-    của máy); proxy HTTP(S) chết. Trả (env, lỗi); lỗi khác None khi một chương trình `allow` không có trên máy."""
+    của máy), `git` kèm `sh` của nó; proxy HTTP(S) chết. Trả (env, lỗi); lỗi khác None khi một chương trình `allow`
+    không có trên máy."""
     folders = [os.path.dirname(sys.executable)]
     for name in allow:
         found = shutil.which(name)
         if found is None:
             return None, f'--allow {name}: không thấy trên PATH của máy'
         folders.append(os.path.dirname(found))
+        if os.path.basename(found).lower() == 'git.exe':
+            folders += git_shell(found)
     env = dict(os.environ)
     env['PATH'] = os.pathsep.join(dict.fromkeys(folders))
     # Windows: tên biến không phân hoa thường, hai bản cùng tên trong một env là trùng khoá
@@ -752,6 +763,12 @@ def cmd_selftest(_):
             red, last = run_command(probe, root, 30, env)
             check('--allow đưa thư mục chương trình vào PATH bịt', error is None and os.path.exists(marker))
             check('--allow chương trình không có → lỗi', sealed_env(['khong-co-lenh-nay-xyz'])[1] is not None)
+            if git := shutil.which('git'):
+                source = os.path.join(temp, 'clone-source')
+                subprocess.run([git, 'init', '-q', source], capture_output=True)
+                cloned = subprocess.run([git, 'clone', '-q', source, os.path.join(temp, 'clone')], capture_output=True,
+                                        env=sealed_env(['git'])[0])
+                check('--allow git: `git clone` chạy được dưới PATH bịt', cloned.returncode == 0)
             # chương trình có trên PATH máy (Windows tìm .exe theo PATH của tiến trình cha) mà ngoài PATH bịt
             outside = 'git' if shutil.which('git') else 'fakeprov'
             code, report = run_cases(root, [case('a', 'return a + b', 'return a')], [outside, '--version'], 30,

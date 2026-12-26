@@ -62,7 +62,7 @@ Thay đổi không truy về dòng kịch bản nào là phạm vi mới — d�
 
 ## Nghiệm thu
 
-**Kiểm vừa đủ:** agent kiểm thứ chơi thử và QA không thấy hoặc thấy muộn; không chạy lại phép kiểm đã xanh khi phần sửa sau không chạm nó. **Ca dễ phủ hết** (gom dạng bảng cho rẻ); **ca khó chọn có chủ đích** từ các chỗ hệ dễ sai (tra cứu › Nghiệm thu › Ca khó): ca sai làm hỏng dữ liệu ghi ra, thuật toán lõi hay tiến độ phải có phép kiểm, phần còn lại ghi rõ vào *Chưa kiểm*.
+**Kiểm vừa đủ — mỗi lượt kiểm tốn thời gian và hạn mức của developer:** agent kiểm thứ chơi thử và QA không thấy hoặc thấy muộn; phạm vi theo diff, phép kiểm đã có kết quả không chạy lại khi phần sửa sau không chạm nó; phép developer kiểm nhanh hơn thì báo, giao kèm lệnh (tra cứu › Lệnh chạy nền). **Ca dễ phủ hết** (gom dạng bảng cho rẻ); **ca khó chọn có chủ đích** từ các chỗ hệ dễ sai (tra cứu › Nghiệm thu › Ca khó): ca sai làm hỏng dữ liệu ghi ra, thuật toán lõi hay tiến độ phải có phép kiểm, phần còn lại ghi rõ vào *Chưa kiểm*.
 
 | Tiêu chí | Bằng chứng | Ai chạy |
 |---|---|---|
@@ -74,7 +74,7 @@ Thay đổi không truy về dòng kịch bản nào là phạm vi mới — d�
 | cảm giác chơi, nhịp, độ khó, hình ảnh | **chơi thử** | **developer** |
 | kịch bản hành vi trên build | chơi qua kịch bản, cheat rút đường | developer, QA; agent khi máy thật nối được (`feel-tune`) |
 
-- **Đối chiếu kịch bản:** mỗi dòng kịch bản đã chốt ứng với một bằng chứng **sau thay đổi cuối chạm nó**, hoặc một kịch bản chơi thử đã giao; khẳng định từ kết quả chạy trước lần sửa cuối là chưa kiểm.
+- **Đối chiếu kịch bản:** mỗi dòng kịch bản đã chốt ứng với một bằng chứng **sau thay đổi cuối chạm nó**, hoặc một kịch bản chơi thử đã giao.
 - **Soát phần thêm của diff** theo NT2, NT3, NT4, NT5, NT8 — không phép kiểm nào khác bắt (tra cứu › Nghiệm thu › Soát diff).
 - **Đáp án độc lập với code đang kiểm:** giá trị mong đợi lấy từ kịch bản, tính tay hay một cách tính khác (vét cạn, bản cũ đã đúng); không gọi lại hàm đang kiểm, không chép công thức của nó. **Dữ liệu thử lấy từ đầu ra thật của bên ghi:** bên đọc chạy trên ca thật trước khi coi selftest xanh là bằng chứng.
 - **Phép kiểm phải đỏ được** khi bỏ bước nó canh, và **tất định**: đỏ chập chờn là lỗi phải tìm, không chạy lại tới khi xanh. **Số đo nằm trên đúng vật được hỏi**, ở điều kiện nơi dùng thật.
@@ -119,7 +119,8 @@ vào Horcrux, lưu tool, script tái dùng được vào Horcrux. Đồng ý th�
 | chia việc sang phiên mới, phiên đã dài, viết brief | Phiên mới |
 | lượt Học cách triển khai: quét phiên, script tạm thành công cụ | Học cách triển khai |
 | chạy script Python, lệnh bị harness từ chối | Công cụ |
-| lệnh chạy nền, chờ kết quả lệnh dài, chạy song song trong một lệnh | Lệnh chạy nền |
+| lượt kiểm dài, giao developer chạy; lệnh chạy nền, chờ kết quả, chạy song song trong một lệnh | Lệnh chạy nền |
 | heredoc, script bash, pipeline, Git Bash | Shell trên Windows |
-| viết selftest Python, script gọi CLI ngoài hay đọc file chương trình khác ghi, cây tạm, thử lệnh ghi git, xoá hàm module | Selftest và script công cụ |
+| viết selftest Python, cây tạm, dữ liệu thử | Selftest |
+| script gọi CLI ngoài, git, đọc file chương trình khác ghi; xoá hàm module | Script công cụ |
 | ghi nguyên tử, ghi nối, khoá liên tiến trình trên Windows | Khoá, ghi file |

@@ -15,8 +15,9 @@ cảnh báo không chặn sau tool (`eol-churn`, `editor-setting`, `graphify-nud
 tiêm `systemMessage` mà giữ nguyên output gốc của tool. Hook hỏng (ngoại lệ) thì fail-open để không chặn việc.
 
 Đối chứng (`docs/Editor/MutateCheck.md` › Bộ ca của `Agent/`): `agent_hooks_cases.json` bỏ từng bước của `check-pipe`,
-`hand-replace` (biến gán trong lệnh, biến môi trường đứng trước `python`), lệnh chỉ đọc mà `post_eol` bỏ qua, luật git, chọn
-lệnh kiểm theo pathspec, mốc dừng lượt, chặn sửa file khi chưa đọc lại nền sau compact.
+`hand-replace` (biến gán trong lệnh, biến môi trường đứng trước `python`), lệnh chỉ đọc mà `post_eol` bỏ qua, mốc lời gọi
+shell để `post_eol` chỉ quy file lệnh ấy có thể đã ghi, luật git, chọn lệnh kiểm theo pathspec, mốc dừng lượt, chặn sửa file
+khi chưa đọc lại nền sau compact, lời nhắc shell lúc mở phiên và sau compact.
 """
 import hashlib
 import importlib.util
@@ -327,14 +328,16 @@ def emit_stop(ev, rule, detail, reason):
     return True
 
 
-def emit_session_start(ev, msg, show_user=True):
+def emit_session_start(ev, msg, show_user=True, agent_only=""):
+    """`agent_only`: phần chỉ agent đọc, nối sau `msg` trong context của Claude Code; developer không thấy."""
+    context = "\n".join(x for x in (msg, agent_only) if x)
     if ev["harness"] == "antigravity":
         print(json.dumps({"injectSteps": [{"systemMessage": {"systemMessage": msg}}]}, ensure_ascii=False))
     elif show_user:
         print(json.dumps({"systemMessage": msg, "hookSpecificOutput": {
-            "hookEventName": "SessionStart", "additionalContext": msg}}, ensure_ascii=False))
+            "hookEventName": "SessionStart", "additionalContext": context}}, ensure_ascii=False))
     else:
-        print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": msg}},
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": context}},
                          ensure_ascii=False))
     return True
 
@@ -500,15 +503,6 @@ def agent_errors(top, paths, command):
     return out
 
 
-def literal_double_backslash(command):
-    """Thân heredoc và chuỗi nháy đơn chứa `\\\\`: bash giữ nguyên văn chỗ đó, nhưng Bash tool trên Windows (Git Bash) gộp
-    `\\\\` thành `\\` lúc khởi tiến trình, sau hook — chương trình nhận khác điều agent viết, thường không báo lỗi.
-    Trong nháy kép và ngoài nháy bash tự gộp `\\\\` nên kết quả như nhau: để qua."""
-    hits = [m.group(0).split("\n", 1)[0] for m in HEREDOC.finditer(command) if "\\\\" in m.group(0)]
-    hits += [q for q in re.findall(r"'[^'\n]*'", HEREDOC.sub(" ", command)) if "\\\\" in q]
-    return hits
-
-
 PYTHON = re.compile(r"(^|[\s;&|(/\\])(python3?|py)(\.exe)?\s", re.I)
 STR_REPLACE = re.compile(r"\.replace\(\s*(?![bB]['\"])")
 FILE_WRITE = re.compile(r"\.write_text\(|\.write_bytes\(|\.write\(")
@@ -612,13 +606,6 @@ def first_time(data, kind, key):
 def pre_shell(data):
     ev = _ensure_ev(data)
     command = ev["shell_command"]
-    if os.name == "nt" and ev["harness"] == "claude" and ev["raw_tool"] == "Bash":
-        hits = literal_double_backslash(command)
-        if hits:
-            return deny(ev, "bash-backslash", hits[0],
-                        "Lệnh có `\\\\` trong thân heredoc hoặc chuỗi nháy đơn: Bash tool trên Windows gộp `\\\\` thành `\\` "
-                        "trước khi bash chạy, chương trình nhận khác điều bạn viết (" + hits[0][:60] + "). Ghi script, "
-                        "nội dung bằng Write rồi chạy file; sửa file bằng Edit.")
     if check_pipe := check_pipe_hits(command):
         return deny(ev, "check-pipe", check_pipe[0][:200],
                     f"Không nối lệnh kiểm qua pipe (`{check_pipe[0][:80]}`): pipe che mã thoát đỏ và giữ toàn bộ dòng "
@@ -846,6 +833,56 @@ def writes_nothing(command):
     return True
 
 
+# Mốc sống quá chừng này là của lời gọi không tới hook sau lệnh: lệnh hỏng, bị hook khác hay người dùng từ chối.
+SHELL_MARK_KEEP_S = 24 * 3600
+
+
+def shell_mark(ev):
+    """File mốc của một lời gọi shell: hook trước lệnh tạo nó, mtime của nó là lúc lệnh bắt đầu, cùng đồng hồ với mtime
+    của file lệnh ghi. Lời gọi không mang id thì không có mốc."""
+    if not ev["tool_id"]:
+        return None
+    return state_dir(ev) / "shell-start" / re.sub(r"[^\w.-]", "_", ev["tool_id"])
+
+
+def mark_shell_start(data):
+    """Trước một lệnh shell có thể ghi file: đặt mốc cho `post_eol`, dọn mốc cũ không hook sau lệnh nào nhận."""
+    ev = _ensure_ev(data)
+    mark = shell_mark(ev)
+    if mark is None or writes_nothing(ev["shell_command"]):
+        return False  # `post_eol` bỏ qua lệnh chỉ đọc nên không ai xoá mốc của nó
+    try:
+        mark.parent.mkdir(parents=True, exist_ok=True)
+        mark.write_bytes(b"")
+        stale = mark.stat().st_mtime - SHELL_MARK_KEEP_S
+        for old in os.scandir(mark.parent):
+            if old.stat().st_mtime < stale:
+                os.unlink(old.path)
+    except OSError:  # hook của lời gọi song song dọn cùng một mốc cũ; thiếu mốc thì `post_eol` không lọc theo giờ
+        pass
+    return False
+
+
+def shell_started(ev):
+    """Lúc lệnh shell này bắt đầu (mtime của mốc, ns), nhận xong thì xoá mốc; None khi hook trước lệnh không để lại mốc."""
+    mark = shell_mark(ev)
+    if mark is None or not mark.exists():
+        return None
+    started = mark.stat().st_mtime_ns
+    mark.unlink(missing_ok=True)
+    return started
+
+
+def written_since(path, started):
+    """Lệnh shell bắt đầu lúc `started` có thể đã ghi file này: file còn trên đĩa và mtime từ `started` trở đi. Không có
+    mốc (None) thì chỉ hỏi file còn trên đĩa."""
+    try:
+        mtime = path.stat().st_mtime_ns
+    except OSError:
+        return False
+    return started is None or mtime >= started
+
+
 def post_eol(data):
     ev = _ensure_ev(data)
     if ev["tool_kind"] == "shell" and writes_nothing(ev["shell_command"]):
@@ -857,9 +894,12 @@ def post_eol(data):
             return False
         churn = {pathlib.Path(top) / p: n for p, n in eol_churn(top, [str(path)]).items()}
     else:
-        churn = {}
+        # Quét trọn repo nên thấy cả file phiên khác, developer đã ghi từ trước (2026-12: 6 lần quy oan trong 7 lần báo):
+        # chỉ quy cho lệnh này file nó có thể đã ghi. File có trong diff mà không còn trên đĩa là index, cây làm việc
+        # đổi giữa hai lượt `numstat`.
+        started, churn = shell_started(ev), {}
         for repo in project_repos(project_dir(ev)):
-            churn.update({repo / p: n for p, n in eol_churn(repo).items()})
+            churn.update({repo / p: n for p, n in eol_churn(repo).items() if written_since(repo / p, started)})
     if not churn:
         return False
     # Mỗi file báo một lần cho mỗi lần sửa (mtime), không lặp lại sau mọi lệnh shell kế tiếp.
@@ -1404,16 +1444,28 @@ def reread_list(project):
     return [f for f in files if (project / f).exists()]
 
 
+def shell_hint():
+    """Hai luật shell hook chặn nhiều nhất, nhắc trước khi agent vấp. Đo 2026-12 trên hook-log 14 ngày của một dự án: 430
+    trong 493 lần chặn của các luật shell là lần đầu của phiên (189) hoặc lần đầu sau một lần compact (241), mỗi lần tốn
+    một lượt gọi."""
+    return ("Lệnh shell — hook chặn lệnh sai (`workflow` › tra cứu › Shell trên Windows):\n"
+            "- lệnh kiểm (`verify.sh`, `check_agent.py`, `selftest`, …) chạy riêng, không nối `| tail`, `| head`, "
+            "`| grep`: cần lọc thì ghi output ra file rồi đọc file.\n"
+            "- thay chuỗi trong file bằng công cụ sửa file hoặc `text_edit.py`, không viết script Python thay chuỗi "
+            "rồi ghi file.")
+
+
 def compact_notice(project, count):
     """Lời nhắc sau compact, chung cho hai harness. `count`: số lần compact của phiên tính cả lần này; từ lần thứ hai
-    thêm một câu, vì compact lặp lại là dấu hiệu phiên đã dài và mỗi lần lại trả giá đọc lại nền."""
+    thêm một câu, vì compact lặp lại là dấu hiệu phiên đã dài và mỗi lần lại trả giá đọc lại nền. Kết bằng lời nhắc
+    shell: bản tóm sau compact không giữ nó."""
     msg = ("Phiên vừa compact: nội dung luật đọc đầu phiên chỉ còn bản tóm tắt. Trước bước tiếp, đọc lại trọn "
            + ", ".join(f"`{f}`" for f in reread_list(project))
            + ", và rule, skill, memory hàng bảng chỉ dẫn của việc đang làm.")
     if count >= 2:
         msg += (f" Phiên đã compact {count} lần: ở cổng ra kế tiếp, phần còn lại nhiều lượt thì đề xuất phiên mới kèm "
                 "brief (`workflow` › Chia phiên).")
-    return msg
+    return msg + "\n" + shell_hint()
 
 
 def bump_compact_count(ev):
@@ -1457,9 +1509,11 @@ def session_start(data):
     if shown_adv:
         log_event(ev, "setup-advisory", ", ".join(code for code, _ in shown_adv))
         parts.extend(msg for _, msg in shown_adv)
+    # phiên nối lại còn giữ lời nhắc của lần mở; Antigravity 14 ngày chỉ 3 lần chặn nên chưa nhắc ở lúc mở phiên
+    hint = shell_hint() if ev["harness"] == "claude" and ev["source"] != "resume" else ""
     if parts:
-        return emit_session_start(ev, "\n".join(parts), show_user=True)
-    return False
+        return emit_session_start(ev, "\n".join(parts), show_user=True, agent_only=hint)
+    return emit_session_start(ev, hint, show_user=False) if hint else False
 
 
 def selftest():
@@ -1516,10 +1570,11 @@ def selftest():
         bad += selftest_git_rules(top, leak_doc)
         leak_doc.unlink()
         bad += selftest_hand_replace() + selftest_writes_nothing(project) + selftest_check_pipe(project) + selftest_editor_setting(project) + selftest_stop(project)
+        bad += selftest_eol_blame(tmp)
         bad += selftest_git_dir(top)
         bad += selftest_antigravity_pre_shell(project) + selftest_antigravity_dev_only(top, project)
         bad += selftest_antigravity_post_queue(project) + selftest_antigravity_compact(project) + selftest_antigravity_stop(project)
-        bad += selftest_claude_compact(project)
+        bad += selftest_claude_compact(project) + selftest_shell_hint(project)
         bad += selftest_claude_reread(project) + selftest_antigravity_reread(project)
         bad += selftest_antigravity_graphify_nudge(tmp)
         bad += selftest_dual_install_and_advisories(tmp)
@@ -1548,11 +1603,6 @@ def selftest_antigravity_pre_shell(project):
     res = json.loads(out) if out else {}
     if res.get("decision") != "deny" or "hookSpecificOutput" in res or not res.get("reason"):
         bad.append(f"agy git add -A output sai: {out[:160]}")
-    # bash-backslash chỉ áp cho Claude Bash trên Windows, không áp cho Antigravity PowerShell
-    cmd_bs = "cat <<'EOF'\nfoo\\\\bar\nEOF"
-    out = _run_hook({**base, "toolCall": {"id": "c2", "name": "run_command", "args": {"CommandLine": cmd_bs}}})
-    if out != "{}":
-        bad.append(f"agy bash-backslash chặn oan: {out[:160]}")
     # hand-replace chặn lần đầu, lần hai cho qua
     hr = "python -c \"import pathlib; p=pathlib.Path('a'); p.write_text(p.read_text().re" + "place('x','y'))\""
     out1 = _run_hook({**base, "toolCall": {"id": "c3", "name": "run_command", "args": {"CommandLine": hr}}})
@@ -1600,12 +1650,21 @@ def selftest_antigravity_dev_only(top, project):
             bad.append(f"agy write_file Append vào khối dev-only không chặn: {o3c[:120]}")
     finally:
         hx.write_text(hx_orig, encoding="utf-8")
-    # Claude: cùng luật, payload khác
-    for new, want in (("- bị sửa", True), (dev_line, False)):
-        out = _run_hook({"hook_event_name": "PreToolUse", "session_id": "cl-dev", "cwd": str(project), "tool_name": "Edit",
-                         "tool_input": {"file_path": str(hx), "old_string": dev_line, "new_string": new}})
-        if ('"deny"' in out) != want:
-            bad.append(f"claude Edit dev-only {'không chặn' if want else 'chặn oan'}: {out[:120]}")
+    # Claude: cùng luật, payload khác. Thư mục dự án đặt về cây tạm, không thì lần chặn ghi vào hook-log của dự án thật
+    old_env = os.environ.get("CLAUDE_PROJECT_DIR")
+    os.environ["CLAUDE_PROJECT_DIR"] = str(project)
+    try:
+        for new, want in (("- bị sửa", True), (dev_line, False)):
+            out = _run_hook({"hook_event_name": "PreToolUse", "session_id": "cl-dev", "cwd": str(project),
+                             "tool_name": "Edit",
+                             "tool_input": {"file_path": str(hx), "old_string": dev_line, "new_string": new}})
+            if ('"deny"' in out) != want:
+                bad.append(f"claude Edit dev-only {'không chặn' if want else 'chặn oan'}: {out[:120]}")
+    finally:
+        if old_env is None:
+            os.environ.pop("CLAUDE_PROJECT_DIR", None)
+        else:
+            os.environ["CLAUDE_PROJECT_DIR"] = old_env
     # 4. edit_file ngoài khối dev-only -> allow ({})
     o4 = _run_hook({**base, "toolCall": {"id": "e4", "name": "edit_file",
                                          "args": {"Path": str(hx), "Target": "# horcrux.md", "Replacement": "# horcrux.md"}}})
@@ -1743,6 +1802,8 @@ def selftest_antigravity_compact(project):
     o1 = _run_hook({**base, "hookEventName": "PostInvocation"})
     if "horcrux.md" not in o1 or "compact" not in o1:
         bad.append(f"agy compact không tiêm nhắc sau CHECKPOINT 1: {o1[:160]}")
+    if SHELL_MARK not in o1:
+        bad.append(f"agy compact: thiếu lời nhắc shell: {o1[-200:]}")
     if _run_hook({**base, "hookEventName": "PostInvocation"}) != "{}":
         bad.append("agy compact nhắc lặp khi chưa có CHECKPOINT mới")
     with tpath.open("a", encoding="utf-8") as f:
@@ -1783,6 +1844,34 @@ def selftest_claude_compact(project):
         bad.append(f"claude compact lần 3: số lần không tăng: {third[-160:]}")
     if "Chia phiên" in other:
         bad.append(f"claude compact: phiên khác bị đếm chung: {other[-160:]}")
+    return bad
+
+
+SHELL_MARK = "không nối `| tail`"  # câu của lời nhắc shell, để ca kiểm nhận ra nó trong output của hook
+
+
+def selftest_shell_hint(project):
+    """Lời nhắc shell: phiên Claude mới và sau compact nhận, phiên nối lại không nhận lần hai."""
+    bad = []
+
+    def start(source):
+        out = _run_hook({"hook_event_name": "SessionStart", "source": source, "session_id": "hint-a", "cwd": str(project)})
+        return json.loads(out or "{}").get("hookSpecificOutput", {}).get("additionalContext", "")
+    old_env = os.environ.get("CLAUDE_PROJECT_DIR")
+    os.environ["CLAUDE_PROJECT_DIR"] = str(project)
+    try:
+        opened, resumed, compacted = start("startup"), start("resume"), start("compact")
+    finally:
+        if old_env is None:
+            os.environ.pop("CLAUDE_PROJECT_DIR", None)
+        else:
+            os.environ["CLAUDE_PROJECT_DIR"] = old_env
+    if SHELL_MARK not in opened or "text_edit.py" not in opened:
+        bad.append(f"lời nhắc shell: phiên mới không nhận đủ: {opened[-200:]}")
+    if SHELL_MARK in resumed:
+        bad.append("lời nhắc shell: phiên nối lại nhận lần hai")
+    if SHELL_MARK not in compacted or "horcrux.md" not in compacted:
+        bad.append(f"lời nhắc shell: sau compact phải đi cùng lời nhắc đọc lại: {compacted[-200:]}")
     return bad
 
 
@@ -1962,6 +2051,10 @@ def selftest_dual_install_and_advisories(tmp):
         ss_cl = _run_hook({"hook_event_name": "SessionStart", "session_id": "ss-cl", "cwd": str(proj)})
         if "@AGENTS.md" not in ss_cl or "graphify" not in ss_cl:
             bad.append(f"SessionStart claude không báo thiếu @AGENTS.md + graphify: {ss_cl[:200]}")
+        cl = json.loads(ss_cl or "{}")
+        if (SHELL_MARK not in cl.get("hookSpecificOutput", {}).get("additionalContext", "")
+                or SHELL_MARK in cl.get("systemMessage", "")):
+            bad.append("SessionStart claude có cảnh báo: lời nhắc shell phải tới agent và không hiện cho developer")
         # Dự án Claude-only chưa migrate (không có AGENTS.md, không có graphify.md): Claude SessionStart không spam
         import tempfile
         cl_only = pathlib.Path(tempfile.mkdtemp(prefix="horcrux-clonly-"))
@@ -1973,8 +2066,11 @@ def selftest_dual_install_and_advisories(tmp):
             with contextlib.redirect_stdout(io.StringIO()):
                 install(False)
             ss_legacy = _run_hook({"hook_event_name": "SessionStart", "session_id": "ss-leg", "cwd": str(cl_only)})
-            if ss_legacy.strip():
+            legacy = json.loads(ss_legacy or "{}")
+            if "systemMessage" in legacy:
                 bad.append(f"SessionStart claude-only bị spam: {ss_legacy[:160]}")
+            if SHELL_MARK not in legacy.get("hookSpecificOutput", {}).get("additionalContext", ""):
+                bad.append(f"SessionStart claude không cảnh báo nào: thiếu lời nhắc shell cho agent: {ss_legacy[:160]}")
         finally:
             os.environ["CLAUDE_PROJECT_DIR"] = str(proj)
             shutil.rmtree(cl_only, ignore_errors=True)
@@ -2103,6 +2199,109 @@ def selftest_writes_nothing(project):
     finally:
         globals()["project_repos"] = real
     return bad + ([] if len(asked) == 1 else [f"post_eol hỏi git {len(asked)} lần cho một lệnh đọc và một lệnh ghi"])
+
+
+def selftest_eol_blame(tmp):
+    """Sau lệnh shell, `eol-churn` chỉ quy file lệnh ấy có thể đã ghi. Hai ca gốc (2026-12): một phiên commit 9 file, hook
+    quy cho lệnh ấy 11 file phiên khác đã ghi 17 phút trước; một lệnh chỉ đọc bị quy file phiên khác vừa gỡ khỏi git, không
+    còn trên đĩa. Giờ của file đặt bằng `os.utime` theo mốc; dự án giả riêng nên không dòng nào vào hook-log thật."""
+    proj = tmp / "eolproj"
+    names = ["other/refs.jsonl", "own.txt", "edge.txt", "nomark.txt", "agy.txt"]
+    for d in ("ProjectSettings", "Assets", "other"):
+        (proj / d).mkdir(parents=True)
+    for n in names:
+        (proj / n).write_bytes(b"".join(f"line {i}\n".encode() for i in range(15)))
+    for args in (["init", "-q"], ["config", "core.autocrlf", "false"], ["add", "--", *names],
+                 ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "eol"]):
+        subprocess.run(["git", "-C", str(proj), *args], check=True, capture_output=True)
+    state, long_ago = proj / "Library" / "HorcruxVerify", 10 ** 9  # năm 2001: trước mọi mốc
+    marks = state / "shell-start"
+
+    def to_crlf(name, at_ns):
+        (proj / name).write_bytes(b"".join(f"line {i}\r\n".encode() for i in range(15)))
+        os.utime(proj / name, ns=(at_ns, at_ns))
+
+    def hook(event, tid, command="python tool.py commit", session="eol-blame"):
+        out = _run_hook({"hook_event_name": event, "session_id": session, "tool_use_id": tid, "tool_name": "Bash",
+                         "cwd": str(proj), "tool_input": {"command": command}})
+        return json.loads(out).get("reason", "") if out else ""
+
+    def started(tid):  # lúc lệnh bắt đầu theo mốc hook trước lệnh vừa đặt
+        return (marks / tid).stat().st_mtime_ns if (marks / tid).exists() else time.time_ns()
+
+    bad, old_env, real_numstat = [], os.environ.get("CLAUDE_PROJECT_DIR"), numstat
+    os.environ["CLAUDE_PROJECT_DIR"] = str(proj)
+    try:
+        to_crlf("other/refs.jsonl", long_ago * 10 ** 9)
+        # Payload không mang id lời gọi thì không có mốc: báo mọi file như khi chưa có mốc.
+        hook("PreToolUse", "", session="eol-noid")
+        said = hook("PostToolUse", "", session="eol-noid")
+        if "refs.jsonl (15 dòng)" not in said:
+            bad.append(f"eol-churn: lời gọi không có id phải báo như cũ: {said[:90] or 'im lặng'}")
+        # Ca gốc thứ nhất: file phiên khác ghi từ trước, lệnh này không ghi nó.
+        hook("PreToolUse", "t1")
+        if not (marks / "t1").exists():
+            bad.append("eol-churn: hook trước một lệnh có thể ghi file không đặt mốc")
+        said = hook("PostToolUse", "t1")
+        if said:
+            bad.append(f"eol-churn: file ghi trước khi lệnh bắt đầu bị quy cho lệnh: {said[:90]}")
+        if (marks / "t1").exists():
+            bad.append("eol-churn: hook sau lệnh không xoá mốc")
+        # File lệnh ghi sau mốc, rồi file ghi đúng lúc mốc: vẫn báo, không kèm file của phiên khác.
+        for tid, name, later in (("t2", "own.txt", 60), ("t3", "edge.txt", 0)):
+            hook("PreToolUse", tid)
+            to_crlf(name, started(tid) + later * 10 ** 9)
+            said = hook("PostToolUse", tid)
+            if f"{name} (15 dòng)" not in said or "refs.jsonl" in said:
+                bad.append(f"eol-churn: file lệnh ghi {later} s sau mốc phải được báo, chỉ nó: {said[:90] or 'im lặng'}")
+        # Lời gọi không có mốc (hook trước lệnh không chạy): báo mọi file như khi chưa có mốc.
+        to_crlf("nomark.txt", long_ago * 10 ** 9)
+        said = hook("PostToolUse", "t4")
+        if "nomark.txt (15 dòng)" not in said or "refs.jsonl (15 dòng)" not in said:
+            bad.append(f"eol-churn: thiếu mốc phải báo như cũ: {said[:120] or 'im lặng'}")
+        # Ca gốc thứ hai: index đổi giữa hai lượt numstat, lượt đầu còn thấy file đã gỡ, lượt sau không. Có mốc, rồi không mốc.
+        globals()["numstat"] = lambda repo, paths, *extra: {} if extra else {"refs/gone.png.meta": 143}
+        hook("PreToolUse", "t5")
+        said = hook("PostToolUse", "t5") + hook("PostToolUse", "t6")
+        globals()["numstat"] = real_numstat
+        if said:
+            bad.append(f"eol-churn: file không còn trên đĩa bị quy cho lệnh: {said[:90]}")
+        # Lệnh chỉ đọc và lệnh bị chặn không để lại mốc. Mốc cũ không ai nhận bị dọn, mốc của lệnh bắt đầu một giờ trước thì giữ.
+        hook("PreToolUse", "t7", "git status --short")
+        hook("PreToolUse", "t9", "git add -A")
+        if (marks / "t7").exists() or (marks / "t9").exists():
+            bad.append("eol-churn: lệnh chỉ đọc hay lệnh bị chặn để lại mốc không hook nào xoá")
+        marks.mkdir(parents=True, exist_ok=True)
+        for name, at in (("stale", long_ago), ("running", time.time() - 3600)):
+            (marks / name).write_bytes(b"")
+            os.utime(marks / name, (at, at))
+        hook("PreToolUse", "t8")
+        left = sorted(p.name for p in marks.iterdir())
+        if left != ["running", "t8"]:
+            bad.append(f"eol-churn: sau khi dọn phải còn mốc của lệnh đang chạy và mốc mới, đang còn {left}")
+        # Antigravity: mốc theo `toolCall.id`; bốn file trên giờ đều cũ hơn mốc, phiên này chưa từng báo file nào.
+        for name in ("own.txt", "edge.txt"):
+            os.utime(proj / name, (long_ago, long_ago))
+        agy = {"conversationId": "agy-eol", "cwd": str(proj), "workspacePaths": [str(proj)]}
+        call = {"toolCall": {"id": "a1", "name": "run_command", "args": {"CommandLine": "python tool.py build"}}}
+        _run_hook({**agy, **call, "hookEventName": "PreToolUse"})
+        to_crlf("agy.txt", started("a1"))
+        _run_hook({**agy, **call, "hookEventName": "PostToolUse"})
+        steps = json.loads(_run_hook({**agy, "hookEventName": "PostInvocation"}) or "{}").get("injectSteps") or []
+        said = steps[0].get("systemMessage", {}).get("systemMessage", "") if steps else ""
+        if "agy.txt (15 dòng)" not in said or any(n in said for n in ("refs.jsonl", "own.txt", "edge.txt", "nomark.txt")):
+            bad.append(f"eol-churn: Antigravity phải báo đúng file lệnh ghi: {said[:120] or 'im lặng'}")
+        log = state / "hook-log.jsonl"
+        told = sum(json.loads(line)["rule"] == "eol-churn" for line in log.read_text(encoding="utf-8").splitlines()) if log.exists() else 0
+        if told != 5:  # không id, file ghi sau mốc, đúng lúc mốc, thiếu mốc, Antigravity; ba lượt im lặng không ghi dòng nào
+            bad.append(f"eol-churn: hook-log của dự án giả phải có 5 dòng, đang có {told}")
+    finally:
+        globals()["numstat"] = real_numstat
+        if old_env is None:
+            os.environ.pop("CLAUDE_PROJECT_DIR", None)
+        else:
+            os.environ["CLAUDE_PROJECT_DIR"] = old_env
+    return bad
 
 
 def selftest_git_rules(top, leak_doc):
@@ -2271,7 +2470,7 @@ def handle_event(raw):
     event, kind = ev["event"], ev["tool_kind"]
     emitted = False
     if event == "PreToolUse" and kind == "shell":
-        emitted = bool(pre_shell(ev))
+        emitted = bool(pre_shell(ev)) or bool(mark_shell_start(ev))  # lệnh bị chặn không chạy, không đặt mốc
     elif event == "PreToolUse" and kind in ("edit", "write"):
         emitted = bool(pre_reread(ev)) or bool(pre_edit(ev))
     elif event == "PostToolUse" and kind in ("edit", "write"):

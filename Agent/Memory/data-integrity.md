@@ -38,3 +38,7 @@
 `2026-12` · vấp 1 · đã đo · đúng với SDK bên thứ ba đọc remote qua cổng provider của chính nó (service locator, adapter)
 **Thấy:** đường code hỏng có thật khi key mang giá trị X, giá trị X có trên console, nhưng build hiện tại không chạm được đường đó. **Vì:** SDK chỉ đọc key khi dự án đăng ký provider cho cổng remote của SDK; thiếu thì SDK dùng mặc định, chỉ để lại một dòng log lúc đọc. Giá trị trên console không chứng minh code nào đọc nó.
 **Làm:** trước khi lần hậu quả, lần đường đọc: SDK lấy key qua đâu · provider có ai cài và đăng ký không (grep cả `Assets` lẫn package cache) · đọc một lần lúc khởi tạo hay mỗi lần dùng. Kết luận tách hai ý: *đường hỏng có thật* và *bản hiện tại có chạm được không*. Lỗi tiềm ẩn thì đặt `LogError` ở mốc sau khi SDK đã đọc (kiểm lúc dựng service là quá sớm), và ghi vào tài liệu module.
+
+### Script chuyển đổi dữ liệu chạy lại được, sửa thêm một bước rồi chạy lại thì dữ liệu không đổi
+`2026-12` · vấp 1 · đã đo · đúng với script chuyển format bỏ qua phần đã chuyển để chạy lại không hỏng
+**Thấy:** thêm một bước vào script, chạy lại trên bản chép đã chuyển từ lượt trước: 0 thay đổi, mã 0; đọc như "không ca nào cần bước mới", trong khi 7 dòng cần. **Vì:** điều kiện bỏ qua phần đã chuyển cũng bỏ qua bước mới. **Làm:** mỗi lần sửa script thì trả bản chép về gốc bằng một lệnh rồi chuyển lại từ đầu; lượt chạy thứ hai chỉ để chứng minh 0 thay đổi. Số trình duyệt lấy từ lượt chạy từ gốc.

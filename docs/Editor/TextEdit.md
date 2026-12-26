@@ -119,8 +119,7 @@ Dòng trống ở đầu và cuối mỗi phần bị bỏ. Chữ cần sửa c�
 | `--root` | gốc của đường dẫn trong spec; mặc định thư mục hiện tại |
 | `--dry-run` | soát và in như khi ghi, không ghi |
 
-Viết spec bằng công cụ Write, không qua heredoc: harness trên Windows gộp `\\` trong heredoc, chuỗi có dấu gạch ngược tới
-nơi khác bản viết. File lẫn CRLF và LF thì spec áp nguyên văn, kết quả ghi chú `file lẫn CRLF và LF`.
+File lẫn CRLF và LF thì spec áp nguyên văn, kết quả ghi chú `file lẫn CRLF và LF`.
 
 ## Cách kiểm
 

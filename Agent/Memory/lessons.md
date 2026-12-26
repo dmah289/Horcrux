@@ -1,13 +1,8 @@
 # lessons — kinh nghiệm
 
-### Số đo hành vi agent lấy từ transcript lệch với điều thấy khi đọc từng chặng
-`2026-12` · vấp 1 · đã đo · đúng với phép đo dò lời gọi công cụ bằng mẫu chữ trong transcript
-**Thấy:** `context_audit.py sessions` lúc đầu báo phiên đọc lại nền sau compact đủ 9/9 vì tính cả lần đọc sau khi đã sửa file; sửa xong lại báo 6 chặng vi phạm trên 25 phiên, trong đó 2 là giả vì lệnh `cd …; cat horcrux.md` không khớp mẫu "lệnh bắt đầu bằng `cat`". **Vì:** ca kiểm của phép đo dựng theo cách gọi người viết nghĩ tới, không theo cách agent thật gọi.
-**Làm:** trước khi lấy số làm lý do cho luật hay máy canh, in chuỗi hành động của từng chặng bị đếm và đọc hết; dạng gọi thật bị sót thành ca kiểm. Phép đo việc phải làm *trước* một bước thì so thứ tự với bước đó. Máy canh cùng câu hỏi thì gọi chung bộ phân tích của phép đo.
-
 ### Script tự đọc transcript ra số lời gọi, số ký tự gấp rưỡi tới gấp đôi công cụ có sẵn
-`2026-12` · vấp 1 · đã đo · đúng với transcript `.jsonl` của Claude Code
-**Thấy:** script đếm mọi dòng có `message` ra 348 lời gọi, thật là 198; agent suy ra `context_audit.py` đếm trùng và đã viết bản vá, chạy bản vá thì số không đổi. **Vì:** ngoài hội thoại, file còn giữ log của harness: dòng `api-request-blob` chép lại nguyên các message đã gửi, `attachment` loại `prompt_snapshot` chép prompt; đếm theo khoá `message` thì gộp cả bản chép.
+`2026-12` · vấp 2 · đã đo · đúng với transcript `.jsonl` của Claude Code
+**Thấy:** script đếm mọi dòng có `message` ra 348 lời gọi, thật là 198; agent suy ra `context_audit.py` đếm trùng và đã viết bản vá, chạy bản vá thì số không đổi. Lần hai, dù khối này đã ghi cách đếm theo id: script viết tay đo thời gian chờ lệnh shell đếm thừa 303 hàng · 30,6 phút ở một dự án vì id lời gọi lặp (221 dòng một file ghi lại, 82 id có ở hai file). **Vì:** ngoài hội thoại, file còn giữ log của harness: dòng `api-request-blob` chép lại nguyên các message đã gửi, `attachment` loại `prompt_snapshot` chép prompt; đếm theo khoá `message` thì gộp cả bản chép.
 **Làm:** đo bằng `context_audit.py` trước; buộc tự đọc thì chỉ lấy dòng `type` là `user`, `assistant`, và đếm theo id. Số tự đo chọi số của công cụ thì xem vài dòng gây lệch trước khi sửa công cụ.
 
 ### Agent nhận việc thuộc một rule thì bỏ qua memory nền đầu phiên
@@ -39,3 +34,13 @@
 `2026-12` · vấp 1 · đã đo · đúng với Antigravity CLI 1.6.4, máy đặt *Non-Workspace File Access* là `allow`
 **Thấy:** `--settings` mang `allowNonWorkspaceAccess: false`, mode `accept-edits`; lượt gọi vẫn đọc và ghi được file ngoài thư mục chạy, còn `permissions.deny` cho lệnh shell thì có hiệu lực. Đổi sang `toolPermission: strict` thì đọc ngoài bị từ chối, nhưng đọc trong thư mục cũng vậy: bốn cách viết `permissions.allow`, kể cả `read_file(*)`, đều không mở được, và lượt chạy kết thúc ngay ở lần từ chối đầu (`denied_actions`), vẫn báo `SUCCESS`. **Vì:** chính sách chung ở `~/.gemini/config/config.json` thắng khoá của lượt *(suy luận từ log và kết quả)*.
 **Làm:** không tin cấu hình nhốt vì log in nó ra: thử bằng một lượt thật bảo nó vượt rào, mỗi việc cấm một lượt vì lần từ chối đầu huỷ các việc sau (việc bị huỷ vẫn báo `DONE`), soát file trên đĩa. Nhốt được khi developer đổi cài đặt chung của máy *(chưa thử)*; agent không tự đổi.
+
+### Một luật hook chặn hàng trăm lần dù lời chặn đã nói rõ cách làm đúng
+`2026-12` · vấp 1 · đã đo · đúng với hook chặn rồi nhắc ở lúc gọi công cụ, phiên dài compact nhiều lần
+**Thấy:** hook-log 14 ngày của một dự án: ba luật về lệnh shell chặn 493 lần, 430 là lần đầu của phiên (189) hoặc lần đầu sau một lần compact (241); lặp trong cùng chặng chỉ 63. **Vì:** lời chặn chỉ sống trong context của chặng đó; phiên mới và bản tóm sau compact không giữ nó, nên mỗi chặng trả lại một lượt gọi.
+**Làm:** trước khi sửa một luật chặn nhiều, tách lần đầu của chặng khỏi lần lặp trong chặng bằng `context_audit.py hooks` (cột `đầu phiên`, `sau compact`, `lặp chặng`; mốc là dòng compact của cùng phiên trong log). Lần đầu chiếm đa số thì nhắc trước ở lúc mở phiên và sau compact (hiệu quả *chưa đo*: đo lại bằng `hooks --since <ngày lời nhắc có hiệu lực>`); lặp trong chặng chiếm đa số thì lời chặn chưa đủ rõ hoặc luật chặn oan, phát lại trên luật hiện tại (`hooks --replay`).
+
+### Một luật hook vẫn chặn đều sau khi công cụ nó né lỗi đã được sửa
+`2026-12` · vấp 1 · đã đo · đúng với hook, luật, ghi chú sinh ra để né lỗi của harness, thư viện, engine
+**Thấy:** luật chặn `\\` trong heredoc né một lỗi của Bash tool trên Windows; harness sửa lỗi ở 2.1.340, changelog còn khuyên bỏ hook loại này, luật vẫn chặn thêm 103 lần tới 2.1.358 và vừa được đưa thêm vào lời nhắc đầu phiên. **Vì:** luật không ghi phiên bản đã đo nên không gì gợi kiểm lại, mà mỗi lần chặn trông như máy canh đang làm việc.
+**Làm:** luật né lỗi ghi phiên bản đã đo và ca tái hiện. Trước khi sửa, nhắc thêm hay nâng cấp một luật như vậy: chạy lại ca tái hiện trên bản đang dùng, tìm từ khoá trong changelog (Claude Code: `~/.claude/cache/changelog.md`); lỗi hết thì gỡ luật cùng lời nhắc, ca kiểm, tài liệu của nó.

@@ -112,5 +112,11 @@
   "file": "mutate_check.py",
   "old": "**dict.fromkeys(('TMP', 'TEMP', 'TMPDIR'), scratch)}",
   "new": "}"
+ },
+ {
+  "name": "--allow git không kèm sh của Git cho Windows",
+  "file": "mutate_check.py",
+  "old": "            folders += git_shell(found)",
+  "new": "            pass"
  }
 ]

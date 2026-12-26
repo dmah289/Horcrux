@@ -48,3 +48,8 @@
 `2026-12` · vấp 1 · đã đo · đúng với selftest dùng bản giả của một chương trình ngoài (Editor, CLI, server)
 **Thấy:** phép canh lượt test treo qua mọi ca và mọi đột biến với Editor giả; trên Editor thật mọi câu hỏi tiến độ đều hết hạn, phép canh không bao giờ biết gì. **Vì:** bản giả trả lời ngay cả lúc đang bận, theo điều người viết tưởng; đột biến chỉ chứng minh code khớp bản giả.
 **Làm:** trước khi viết bản giả, hỏi chương trình thật đúng câu đó ở đúng lúc sẽ hỏi (đang bận, đang nạp lại, đang có hộp thoại), rồi dựng bản giả theo câu trả lời. Phép canh mới chỉ coi là xong khi đã thấy nó đọc được số thật một lần.
+
+### Dữ liệu đã commit sai nhiều ngày dù có sẵn phép soát bắt được nó
+`2026-12` · vấp 1 · đã đo · đúng với repo có cổng commit, push gọi một danh sách phép soát
+**Thấy:** ba dòng dữ liệu sai nằm trong git 11 ngày; lệnh soát báo đỏ ngay khi có người gõ. **Vì:** lệnh chỉ nằm trong danh sách "gõ trước khi báo xong", cổng không gọi, nên không ai biết nó đỏ.
+**Làm:** viết phép soát mới thì chỉ ra cổng nào gọi nó, rồi cho một dòng sai đi qua chính cổng đó và thấy đỏ. Lệnh soát chỉ gõ tay thì gộp vào lệnh cổng đang chạy. Cổng gồm nhiều phép soát dừng ở phép đỏ đầu tiên: ca sạch phải qua trọn cổng trước, và lần đỏ chỉ tính khi dòng báo nêu đúng phép đang thử (đo: ca sai bị chặn ngay lượt đầu, nhưng bởi một phép đứng trước, nên lượt đó chưa chứng minh gì). Cổng là hook của harness thì hỏi nó bằng `context_audit.py hook-ask` (`--settings` khi hỏi hook của một bản chép), không viết script dựng lời gọi giả.

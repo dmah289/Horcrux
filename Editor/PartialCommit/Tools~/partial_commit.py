@@ -9,7 +9,7 @@
       Hunk đã đổi, dính hunk liền cạnh hay đã commit thì từ chối.
   python partial_commit.py commit -m <message|@file> [--hunks <path>:<n,n-m>]... [--whole <path>]... [--patch <file>]...
                                    [--ids <path>:<id,id,...>]... [--block <path>:<đầu tiêu đề>]...
-                                   [--drop <path>:<đầu dòng>]...
+                                   [--drop <path>:<đầu dòng>]... [--untrack <path>]...
       Dựng tree từ HEAD + các hunk/file đã chọn trong một index tạm, tạo commit, dời nhánh hiện tại lên commit đó.
       Index thật: path nào chưa ai stage (index == HEAD cũ) thì theo commit mới; path đã stage riêng thì giữ và cảnh báo.
       --patch: hunk sửa tay khi hai người sửa hai dòng liền nhau — chép hunk từ `git diff -U0 HEAD -- <path>`, chỉ giữ
@@ -20,6 +20,7 @@
       đúng một khối ở working tree; lặp được cho nhiều khối của một file.
       --drop: commit riêng việc xoá một dòng (hàng backlog) khi phiên khác cũng sửa file: lấy file của HEAD, bỏ đúng
       một dòng bắt đầu bằng chuỗi đã cho; dòng đó phải đã rời working tree; lặp được cho nhiều dòng của một file.
+      --untrack: file ra khỏi git mà vẫn ở trên đĩa (đã vào .gitignore); nhận @<file> như --whole.
   python partial_commit.py changed [--exclude <path>]...
       In mọi path khác HEAD, mỗi dòng một path: sửa, xoá, mới chưa track, con trỏ submodule đã đổi commit. File dời ra
       hai path (tên cũ xoá, tên mới thêm). --exclude bỏ đúng path đó hoặc cả thư mục đó. Ghi ra file, soát, rồi
@@ -44,6 +45,7 @@ import threading
 import time
 
 LOCK_WAIT = 5  # giây chờ một lệnh git khác nhả index trước khi coi là kẹt
+COMMAND_MAX = 8000  # ký tự một dòng lệnh còn dán chạy được ở mọi shell của Windows (cmd 8.191)
 
 
 def git(args, cwd, env=None, data=None, check=True):
@@ -330,17 +332,31 @@ def expand_wholes(values):
     return paths
 
 
-def index_entry(root, env, path):
-    out = git(["ls-files", "-s", "--", path], root, env=env).split(b"\n")[0]
-    return out.split(b"\t")[0].split(b" ")[:2] if out else None
+def index_entries(root):
+    """{path: (mode, sha, bậc merge)} của index thật. Đọc trọn một lượt: hỏi git từng path thì mỗi path thêm một phần mười
+    giây trên Windows, danh sách nghìn path mất nhiều phút."""
+    rows = [row.split(b"\t", 1) for row in git(["ls-files", "-s", "-z"], root).split(b"\0") if row]
+    return {path.decode("utf-8", "surrogateescape"): tuple(info.split(b" ")) for info, path in rows}
 
 
-def tree_entry(root, rev, path):
-    out = git(["ls-tree", rev, "--", path], root).split(b"\n")[0]
-    if not out:
-        return None
-    mode, _, sha = out.split(b"\t")[0].split(b" ")
-    return [mode, sha]
+def tree_entries(root, rev):
+    """{path: (mode, sha, b"0")} mọi file, con trỏ submodule của một commit; cùng dạng với index_entries để so thẳng."""
+    rows = [row.split(b"\t", 1) for row in git(["ls-tree", "-r", "-z", rev], root).split(b"\0") if row]
+    return {path.decode("utf-8", "surrogateescape"): (mode, sha, b"0")
+            for (mode, _, sha), path in ((info.split(b" "), path) for info, path in rows)}
+
+
+def as_git(root, spec):
+    """`path` hay `path:chọn` với path viết như git ghi trong index (`a/b`, tính từ gốc repo): git nhận cả `a\\b`, `./a/b`,
+    đường dẫn tuyệt đối, còn tra bảng index bằng ba dạng ấy thì trượt, index thật bị bỏ lại."""
+    drive = 2 if re.match(r"[A-Za-z]:[/\\]", spec) else 0
+    path, colon, chosen = spec[drive:].partition(":")
+    return os.path.relpath(os.path.join(root, spec[:drive] + path), root).replace(os.sep, "/") + colon + chosen
+
+
+def joined(paths):
+    """Danh sách path đưa vào stdin của git `-z`."""
+    return "".join(path + "\0" for path in paths).encode("utf-8", "surrogateescape")
 
 
 def git_processes():
@@ -415,22 +431,27 @@ def lock_report(lock, processes=None):
 
 
 def update_real_index(root, commit, steps):
-    """Đưa index thật theo commit mới: `steps` là [(path, tham số update-index)]. Lúc này commit đã thành, nên hỏng thì phải
-    nói vậy kèm lệnh làm nốt: báo lỗi trơn của git thì người gọi tưởng chưa commit và commit lại."""
+    """Đưa index thật theo commit mới: `steps` là {path: mục của commit, None khi path rời cây}. Lúc này commit đã thành, nên
+    hỏng thì phải nói vậy kèm lệnh làm nốt: báo lỗi trơn của git thì người gọi tưởng chưa commit và commit lại."""
     lock = lock_path(root)
-    for done, (_, args) in enumerate(steps):
-        for _ in range(3):  # khoá có thể nhả rồi bị lệnh nền khác lấy ngay giữa lần chờ và lần gọi
-            result = subprocess.run(["git", *args], cwd=root, capture_output=True)
-            if result.returncode == 0 or not wait_lock(lock):
-                break
-        if result.returncode != 0:
-            left = " ".join(f'"{path}"' for path, _ in steps[done:])
-            why = lock_report(lock) or result.stderr.decode("utf-8", "replace").strip()
-            sys.exit(f"commit {commit[:10]} ĐÃ THÀNH, đừng commit lại; chỉ index còn cũ (git status hiện MM).\n{why}\n"
-                     f"Hết khoá thì chạy: git reset -q -- {left}")
+    rows = b"".join(b"%s %s\t%s" % (*(entry[:2] if entry else (b"0", b"0" * len(commit))), joined([path])) for path, entry in steps.items())
+    for _ in range(3):  # khoá có thể nhả rồi bị lệnh nền khác lấy ngay giữa lần chờ và lần gọi
+        result = subprocess.run(["git", "update-index", "-z", "--index-info"], cwd=root, input=rows, capture_output=True)
+        if result.returncode == 0 or not wait_lock(lock):
+            break
+    if result.returncode != 0:
+        left = "-- " + " ".join(f'"{path}"' for path in steps)
+        if len(left) > COMMAND_MAX:
+            fd, listed = tempfile.mkstemp(prefix="partial_commit_left_")
+            with open(fd, "wb") as f:
+                f.write(joined(steps))
+            left = f'--pathspec-from-file="{listed}" --pathspec-file-nul'
+        why = lock_report(lock) or result.stderr.decode("utf-8", "replace").strip()
+        sys.exit(f"commit {commit[:10]} ĐÃ THÀNH, đừng commit lại; chỉ index còn cũ (git status hiện MM).\n{why}\n"
+                 f"Hết khoá thì chạy: git reset -q {left}")
 
 
-def cmd_commit(root, message, hunk_specs, wholes, patches, id_specs=(), block_specs=(), drop_specs=()):
+def cmd_commit(root, message, hunk_specs, wholes, patches, id_specs=(), block_specs=(), drop_specs=(), untracks=()):
     lock = lock_path(root)
     if not wait_lock(lock):  # bước cuối ghi index thật: biết trước là kẹt thì dừng khi chưa tạo gì
         report = lock_report(lock)
@@ -438,6 +459,9 @@ def cmd_commit(root, message, hunk_specs, wholes, patches, id_specs=(), block_sp
             sys.exit(f"chưa commit gì.\n{report}")
     head = git(["rev-parse", "HEAD"], root).strip().decode()
     branch = git(["symbolic-ref", "-q", "--short", "HEAD"], root, check=False).strip().decode()
+    before = tree_entries(root, head)
+    hunk_specs, wholes, id_specs, block_specs, drop_specs, untracks = (
+        [as_git(root, spec) for spec in specs] for specs in (hunk_specs, wholes, id_specs, block_specs, drop_specs, untracks))
     fd, tmp_index = tempfile.mkstemp(prefix="partial_commit_index_")
     os.close(fd)
     env = {**os.environ, "GIT_INDEX_FILE": tmp_index}
@@ -462,7 +486,7 @@ def cmd_commit(root, message, hunk_specs, wholes, patches, id_specs=(), block_sp
             path, listed = spec.rsplit(":", 1)
             if path in touched:
                 sys.exit(f"{path}: đã có trong --hunks, --patch hay --ids trước; gom mọi id của file vào một --ids")
-            entry = tree_entry(root, head, path)
+            entry = before.get(path)
             if not entry:
                 sys.exit(f"{path}: HEAD chưa có file này; file mới dùng --whole")
             with open(os.path.join(root, path), "rb") as f:
@@ -479,7 +503,7 @@ def cmd_commit(root, message, hunk_specs, wholes, patches, id_specs=(), block_sp
         for path, prefixes in by_file.items():
             if path in touched:
                 sys.exit(f"{path}: đã có trong --hunks, --patch hay --ids trước; mỗi file một cách chọn")
-            entry = tree_entry(root, head, path)
+            entry = before.get(path)
             if not entry:
                 sys.exit(f"{path}: HEAD chưa có file này; file mới dùng --whole")
             with open(os.path.join(root, path), "rb") as f:
@@ -495,7 +519,7 @@ def cmd_commit(root, message, hunk_specs, wholes, patches, id_specs=(), block_sp
         for path, prefixes in by_file.items():
             if path in touched:
                 sys.exit(f"{path}: đã có trong --hunks, --patch, --ids hay --block trước; mỗi file một cách chọn")
-            entry = tree_entry(root, head, path)
+            entry = before.get(path)
             if not entry:
                 sys.exit(f"{path}: HEAD chưa có file này; không có dòng để bỏ")
             full = os.path.join(root, path)
@@ -504,18 +528,33 @@ def cmd_commit(root, message, hunk_specs, wholes, patches, id_specs=(), block_sp
             sha = git(["hash-object", "-w", "--stdin"], root, data=merged).strip().decode()
             git(["update-index", "--cacheinfo", f"{entry[0].decode()},{sha},{path}"], root, env=env)
             touched.append(path)
-        for path in wholes:
-            if path in touched:
-                sys.exit(f"{path}: vừa --whole vừa --hunks hay --patch; chọn một")
+        kept_on_disk, gone, partly = dict.fromkeys(wholes), dict.fromkeys(untracks), set(touched)
+        for path in [*kept_on_disk, *gone]:
+            if path in partly:
+                sys.exit(f"{path}: vừa --whole hay --untrack vừa --hunks hay --patch; chọn một")
+        for path in gone:
+            if path in kept_on_disk:
+                sys.exit(f"{path}: vừa --whole vừa --untrack; chọn một")
+            if path not in before:
+                sys.exit(f"{path}: --untrack mà HEAD không có file này; thư mục thì kê từng file")
+        ignored = set(git(["check-ignore", "--no-index", "-z", "--stdin"], root, data=joined(gone), check=False).split(b"\0"))
+        bare = [path for path in gone if path.encode("utf-8", "surrogateescape") not in ignored]
+        if bare:
+            sys.exit(f"{len(bare)} path --untrack chưa có luật .gitignore nào phủ, commit sau của người khác sẽ thêm lại: "
+                     + " · ".join(bare[:5]))
+        for path in list(kept_on_disk):
             full = os.path.join(root, path)
             if os.path.isdir(os.path.join(full, ".git")) or os.path.isfile(os.path.join(full, ".git")):
                 sha = git(["rev-parse", "HEAD"], full).strip().decode()
                 git(["update-index", "--add", "--cacheinfo", f"160000,{sha},{path}"], root, env=env)
-            elif os.path.exists(full):
-                git(["update-index", "--add", "--", path], root, env=env)
-            else:
-                git(["update-index", "--force-remove", "--", path], root, env=env)
-            touched.append(path)
+                del kept_on_disk[path]
+            elif not os.path.lexists(full) or (os.path.isdir(full) and not os.path.islink(full)
+                                               and before.get(path, (b"160000",))[0] != b"160000"):
+                gone[path] = kept_on_disk.pop(path)  # không còn, hay tên file nay là tên thư mục
+        # Bỏ trước, thêm sau: tên cũ là file mà nay là thư mục (hay ngược lại) thì git từ chối thêm khi tên cũ còn đó.
+        git(["update-index", "--force-remove", "-z", "--stdin"], root, env=env, data=joined(gone))
+        git(["update-index", "--add", "-z", "--stdin"], root, env=env, data=joined(kept_on_disk))
+        touched += [*wholes, *untracks]
         tree = git(["write-tree"], root, env=env).strip().decode()
         if tree == git(["rev-parse", f"{head}^{{tree}}"], root).strip().decode():
             sys.exit("không có thay đổi nào được chọn")
@@ -525,18 +564,11 @@ def cmd_commit(root, message, hunk_specs, wholes, patches, id_specs=(), block_sp
         os.remove(tmp_index)
 
     git(["update-ref", "-m", "partial_commit", "HEAD", commit, head], root)
-    kept, steps = [], []
-    for path in dict.fromkeys(touched):
-        if index_entry(root, None, path) != tree_entry(root, head, path):
-            kept.append(path)
-            continue
-        new = tree_entry(root, commit, path)
-        if new:
-            # --add: file mới chưa track không có trong index thật, thiếu cờ thì git từ chối sau khi commit đã tạo.
-            steps.append((path, ["update-index", "--add", "--cacheinfo", f"{new[0].decode()},{new[1].decode()},{path}"]))
-        else:
-            steps.append((path, ["update-index", "--force-remove", "--", path]))
-    update_real_index(root, commit, steps)
+    staged, after = index_entries(root), tree_entries(root, commit)
+    kept = [path for path in dict.fromkeys(touched) if staged.get(path) != before.get(path)]
+    steps = {path: after.get(path) for path in touched if path not in kept}
+    if steps:
+        update_real_index(root, commit, steps)
     print(git(["log", "--stat", "--format=%h %s", "-1", commit], root).decode("utf-8", "replace").rstrip())
     if not branch:
         print("cảnh báo: HEAD đang detached — đưa nhánh lên commit này (git branch -f <nhánh> HEAD)")
@@ -547,7 +579,7 @@ def cmd_commit(root, message, hunk_specs, wholes, patches, id_specs=(), block_sp
 def cmd_selftest():
     # ca khoá thay git bằng bản chen khoá vào giữa lượt commit, và danh sách tiến trình bằng danh sách rỗng: git thật của phiên khác
     # chạy cùng lúc sẽ làm ca đỏ chập chờn
-    global LOCK_WAIT, git, git_processes
+    global LOCK_WAIT, COMMAND_MAX, git, git_processes
     results = []
 
     def check(condition, label):
@@ -572,7 +604,7 @@ def cmd_selftest():
         def commit(**specs):
             with contextlib.redirect_stdout(io.StringIO()):
                 cmd_commit(root, "t", specs.get("hunks", []), specs.get("wholes", []), specs.get("patches", []),
-                           specs.get("ids", []), specs.get("blocks", []), specs.get("drops", []))
+                           specs.get("ids", []), specs.get("blocks", []), specs.get("drops", []), specs.get("untracks", []))
 
         def write(path, text):
             with open(os.path.join(root, path), "w", encoding="utf-8", newline="") as f:
@@ -793,6 +825,70 @@ def cmd_selftest():
               f"commit --whole theo changed: tên cũ của file dời và file xoá rời cây, file mới vào ({tree})")
         check(run2("show", "HEAD:other.txt").decode("utf-8") == "other.txt base\n",
               "commit --whole theo changed: file đã loại giữ bản HEAD")
+
+        def take(wholes=(), untracks=(), hunks=()):
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                cmd_commit(root, "t", list(hunks), list(wholes), [], untracks=list(untracks))
+            return out.getvalue()
+
+        def names():
+            return run2("ls-tree", "-r", "--name-only", "HEAD").decode("utf-8").split()
+
+        def status(*paths):
+            return run2("status", "--short", "--", *paths).decode("utf-8")
+        images = ["img/a.png", "img/b.png", "img/c.png"]
+        for name in (*images, "swap", "forms/x.txt", "forms/y.txt", "forms/z.txt"):
+            put(name, "1\n")
+        take([*images, "swap", "forms/x.txt", "forms/y.txt", "forms/z.txt"])
+        said = refused(lambda: take(untracks=images[:2]))
+        check("2 path --untrack chưa có luật .gitignore" in said and "img/a.png" in names(), f"--untrack: chưa có luật ignore thì từ chối ({said[:80]})")
+        put(".gitignore", "img/\n")
+        check("HEAD không có" in refused(lambda: take(untracks=["img"])) and "HEAD không có" in refused(lambda: take(untracks=["img/none.png"])),
+              "--untrack: thư mục, file HEAD không có bị từ chối")
+        check("chọn một" in refused(lambda: take(wholes=images[:1], untracks=images[:1])), "--untrack: path cũng ở --whole bị từ chối")
+        check("chọn một" in refused(lambda: take(untracks=["other.txt"], hunks=["other.txt:1"])), "--untrack: path cũng ở --hunks bị từ chối")
+        take([".gitignore"], images[:2])
+        check([n for n in names() if n.startswith("img/")] == ["img/c.png"] and all(os.path.isfile(os.path.join(root, n)) for n in images)
+              and status("img", ".gitignore") == "", "--untrack: file đã kê rời git, còn trên đĩa, git status sạch, file khác cùng thư mục ở lại")
+
+        os.remove(os.path.join(root, "swap"))
+        put("swap/in.txt", "2\n")
+        take(["swap/in.txt", "swap"])
+        check("swap/in.txt" in names() and "swap" not in names() and status("swap") == "", "--whole: tên cũ là file, nay là thư mục")
+        for name in ("forms/x.txt", "forms/y.txt", "forms/z.txt"):
+            put(name, "2\n")
+        take(["./forms/x.txt", os.path.join("forms", "y.txt"), os.path.join(root, "forms", "z.txt")])
+        check(run2("show", "HEAD:forms/z.txt") == b"2\n" and status("forms") == "", f"--whole: ./a, a\\b, đường tuyệt đối đều đưa index theo ({status('forms')})")
+
+        put("keep.txt", "bản phiên khác đã stage\n")
+        run2("add", "keep.txt")
+        put("keep.txt", "bản trên đĩa\n")
+        said = take(["keep.txt"])
+        check(run2("show", "HEAD:keep.txt").decode("utf-8") == "bản trên đĩa\n" and run2("show", ":keep.txt").decode("utf-8") == "bản phiên khác đã stage\n"
+              and "keep.txt có phần đã stage riêng" in said, "path đã stage riêng: commit lấy bản trên đĩa, index giữ nguyên, có cảnh báo")
+
+        run2("update-index", "--add", "--cacheinfo", "160000," + run2("rev-parse", "HEAD").decode().strip() + ",sub")
+        os.makedirs(os.path.join(root, "sub"))
+        run2("commit", "-q", "-m", "submodule")
+        put("forms/x.txt", "3\n")
+        take(["sub", "forms/x.txt"])
+        check("sub" in names(), "--whole: submodule chưa checkout (thư mục trống) không bị bỏ khỏi cây")
+
+        real_run, calls = subprocess.run, []
+
+        def counted(count):
+            many = [f"many/{count}-{i}.txt" for i in range(count)]
+            for name in many:
+                put(name, "x\n")
+            calls.clear()
+            subprocess.run = lambda *a, **k: calls.append(a) or real_run(*a, **k)
+            try:
+                take(many)
+            finally:
+                subprocess.run = real_run
+            return len(calls)
+        few, more = counted(2), counted(30)
+        check(few == more, f"--whole: số lệnh git không tăng theo số path ({few}, {more})")
     with tempfile.TemporaryDirectory() as root:
         def run3(*args):
             return git(list(args), root).decode("utf-8").strip()
@@ -837,7 +933,7 @@ def cmd_selftest():
         alive.communicate()
         check(started and abs(started[0] - time.time()) < 30, f"khoá: git đang chạy có trong danh sách, đúng giờ ({started})")
 
-        full_wait, real_git, real_list = LOCK_WAIT, git, git_processes
+        full_wait, full_max, real_git, real_list = LOCK_WAIT, COMMAND_MAX, git, git_processes
         LOCK_WAIT, git_processes = 0.3, lambda: []
         try:
             save("2\n")
@@ -861,6 +957,17 @@ def cmd_selftest():
             check(run3("status", "--short") != "" and 'git reset -q -- "a b.txt"' in said, "khoá ở bước cuối: index còn cũ, có lệnh làm nốt")
             run3("reset", "-q", "--", "a b.txt")
             check(run3("status", "--short") == "", "khoá ở bước cuối: chạy lệnh làm nốt thì sạch")
+            save("2 dài\n")
+            git, COMMAND_MAX = lock_after_commit, 5
+            said = refused(commit_all)
+            git, COMMAND_MAX = real_git, full_max
+            os.remove(lock)
+            command = re.search(r'git (reset -q) (--pathspec-from-file)="(.+)" (--pathspec-file-nul)', said)
+            check(command, f"khoá ở bước cuối, danh sách quá dài cho một dòng lệnh: đưa qua file ({said[-90:]})")
+            if command:
+                run3(*command[1].split(), f"{command[2]}={command[3]}", command[4])
+                os.remove(command[3])
+            check(run3("status", "--short") == "", "khoá ở bước cuối, danh sách qua file: chạy lệnh làm nốt thì sạch")
 
             LOCK_WAIT = 10
             save("3\n")
@@ -875,7 +982,7 @@ def cmd_selftest():
             git = real_git
             check(said == "" and run3("status", "--short") == "", f"khoá thoáng qua: chờ rồi làm nốt ({said[:60]})")
         finally:
-            LOCK_WAIT, git, git_processes = full_wait, real_git, real_list
+            LOCK_WAIT, COMMAND_MAX, git, git_processes = full_wait, full_max, real_git, real_list
     print(f"selftest: {'OK' if all(results) else str(results.count(False)) + ' lỗi'} ({len(results)} phép kiểm)")
     return 0 if all(results) else 1
 
@@ -910,7 +1017,7 @@ def main(argv):
             sys.exit(__doc__)
         print("\n".join(changed_paths(root, rest[1::2])))
         return
-    message, hunk_specs, wholes, patches, id_specs, block_specs, drop_specs = None, [], [], [], [], [], []
+    message, hunk_specs, wholes, patches, id_specs, block_specs, drop_specs, untracks = None, [], [], [], [], [], [], []
     args = iter(argv[2:])
     for arg in args:
         if arg == "-m":
@@ -927,12 +1034,14 @@ def main(argv):
             block_specs.append(next(args))
         elif arg == "--drop":
             drop_specs.append(next(args))
+        elif arg == "--untrack":
+            untracks.append(next(args))
         else:
             sys.exit(f"tham số lạ: {arg}")
-    wholes = expand_wholes(wholes)
-    if not message or not (hunk_specs or wholes or patches or id_specs or block_specs or drop_specs):
+    wholes, untracks = expand_wholes(wholes), expand_wholes(untracks)
+    if not message or not (hunk_specs or wholes or patches or id_specs or block_specs or drop_specs or untracks):
         sys.exit(__doc__)
-    cmd_commit(root, message, hunk_specs, wholes, patches, id_specs, block_specs, drop_specs)
+    cmd_commit(root, message, hunk_specs, wholes, patches, id_specs, block_specs, drop_specs, untracks)
 
 
 if __name__ == "__main__":

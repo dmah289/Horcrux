@@ -12,7 +12,7 @@ chỉ còn phần chưa commit.
 |---|---|
 | Người dùng | agent commit việc của mình khi developer hay session khác đang sửa dở cùng repo, kể cả cùng file (`workflow` › tra cứu › Git) |
 | Đầu vào | path tính từ gốc repo chứa thư mục hiện tại; submodule thì chạy trong submodule |
-| Ranh giới | chỉ tạo commit và dời nhánh hiện tại; không push, không sửa working tree, không chạm path đã stage riêng |
+| Ranh giới | chỉ tạo commit và dời nhánh hiện tại; không push, không sửa working tree (`--untrack` cũng để file yên trên đĩa), không chạm path đã stage riêng |
 | Chỗ đặt | `Editor/PartialCommit/Tools~/`; cần `git`, Python 3; không có C# |
 
 **Cố ý KHÔNG làm**
@@ -33,6 +33,8 @@ chỉ còn phần chưa commit.
 | Không dùng `git commit -- <path>` | commit theo pathspec lấy nguyên file trong working tree, kéo theo sửa dở của người khác trong cùng file |
 | Gặp `index.lock` thì chỉ chẩn đoán, không tự dời khoá | dời nhầm khoá đang sống làm hỏng index của lệnh kia; chủ khoá phải khởi động trước lần ghi khoá, nên không git nào cũ hơn khoá là mồ côi |
 | Index thật chỉ đổi ở path mà index trùng `HEAD` cũ | path đã stage riêng là ý định của người khác; ghi đè làm mất phần họ đã chọn |
+| `--untrack` đòi file đã có luật `.gitignore` che | thiếu luật thì file hiện `??` ngay sau commit, và lượt `changed` kế tiếp của bất kỳ phiên nào đưa nó trở lại |
+| Đọc trọn index và cây `HEAD` một lần, ghi index bằng một lệnh | mỗi path một lệnh git thì 300 path mất 36 giây, nay 2,7; 1.572 path 9 giây (đo 2026-12, Windows). `selftest` canh số lệnh git không tăng theo số path |
 
 ## Dùng
 
@@ -47,6 +49,8 @@ python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" comm
 python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" commit -m @msg.txt --whole Tools~/x.py --drop "docs/backlog.md:| 2 |"
 python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" changed --exclude Horcrux --exclude docs/shared.md > mine.txt
 python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" commit -m @msg.txt --whole @mine.txt
+git -c core.quotePath=false ls-files -ci --exclude-standard > gone.txt    # file git đang giữ mà .gitignore đã che
+python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" commit -m @msg.txt --whole .gitignore --untrack @gone.txt
 python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" lock
 python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" selftest
 ```
@@ -60,6 +64,7 @@ python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" self
 | `--hunks <path>:<n,n-m>` | các hunk đã chọn của file đó, theo số của `list` chạy trên cùng working tree |
 | `--whole <path>` | cả file: thêm, sửa, **xoá** (path không còn trên đĩa), hoặc con trỏ submodule (lấy `HEAD` của submodule) |
 | `--whole @<file>` | danh sách path cho `--whole`, mỗi dòng một path, bỏ dòng trống và dòng `#`; thường là đầu ra của `changed` đã soát |
+| `--untrack <path>` · `--untrack @<file>` | file rời git, vẫn nằm trên đĩa. Từ chối khi `.gitignore` chưa che nó, khi `HEAD` không có nó (thư mục thì kê từng file), khi nó cũng ở `--whole`, `--hunks`. Danh sách lấy bằng lệnh `git ls-files` ở trên (thiếu `core.quotePath=false` thì tên có dấu bị bọc ngoặc), đọc trước khi commit: nó gồm cả file người khác cố ý giữ bằng `git add -f`. Máy khác `git pull` commit này, hay máy này về commit cũ rồi quay lại, thì git **xoá file khỏi đĩa**: có sẵn lệnh dựng lại hay bản sao, báo người dùng chung repo trước |
 | `changed [--exclude <path>]...` | in mọi path khác `HEAD`: sửa, xoá, mới chưa track (từng file, cả trong thư mục mới), con trỏ submodule đã đổi commit (cây submodule bẩn thì không). File dời ra **hai** path, tên cũ và tên mới: danh sách dò rename chỉ mang tên mới, tên cũ ở lại cây commit. `--exclude` bỏ đúng path đó hoặc cả thư mục đó — file, con trỏ của người khác |
 | `--patch <file>` | hunk sửa tay, khi hai người sửa hai dòng liền nhau hay cùng một dòng: chép hunk từ `git diff -U0 HEAD -- <path>` (giữ dòng `diff --git`, `---`, `+++`), chỉ giữ dòng của mình, sửa số đếm trong header `@@`; số dòng phía mới tool tự đánh lại; áp như `--hunks` |
 | `--ids <path>:<id,id,...>` | file JSONL nhiều session cùng ghi thêm dòng, mỗi dòng một object có `"id"`: lấy file của `HEAD`, thay dòng có id đã kê bằng dòng ở working tree, chèn id mới sau id gần nhất phía trên mà `HEAD` có, dòng khác giữ như `HEAD`; id phải có đúng một dòng ở working tree, file phải có ở `HEAD`, mỗi file một `--ids` |
@@ -78,6 +83,7 @@ và khi một path có phần đã stage riêng (index giữ nguyên, `git statu
 
 | Bẫy | Hệ quả |
 |---|---|
+| `git rm --cached` rồi commit bằng `git commit -- <path>` hay `--whole` | file còn trên đĩa nên được thêm lại, commit như không có gì; dùng `--untrack` |
 | Commit lại khi thấy *ĐÃ THÀNH* | nhánh có hai commit cho một việc; chỉ chạy lệnh `git reset` được in ra |
 | Chạy `list` rồi để working tree đổi trước `commit` | số hunk trôi, commit nhầm hunk; `list` và `commit` liền nhau. Có bước dài ở giữa (soát, chờ duyệt) thì `save` ngay sau khi chọn, `locate` ngay trước `commit` |
 | Chọn hunk của mình bằng cách loại hunk mang chữ của phiên khác | hunk của họ không mang chữ ấy lọt vào im lặng (đo 2026-12: hai hunk lọt, chỉ lộ khi đọc danh sách). Nhận từng hunk mình đã viết; đọc hết hunk có dấu `*` mà `save` in ra |
@@ -91,8 +97,9 @@ và khi một path có phần đã stage riêng (index giữ nguyên, `git statu
 
 ## Kiểm
 
-`selftest` 65/65. Ca bỏ từng bước của `save`, `locate`, phép đọc `--hunks` dùng chung với `commit`, và của phần soát, chờ,
-báo khoá: `Editor/PartialCommit/Tools~/partial_commit_cases.json`, đỏ 18/18 (2026-12-25); sửa phần nào trong đó thì chạy lại:
+`selftest` 77/77. Ca bỏ từng bước của `save`, `locate`, phép đọc `--hunks` dùng chung với `commit`, của phần soát, chờ,
+báo khoá, và của `--whole`, `--untrack`: `Editor/PartialCommit/Tools~/partial_commit_cases.json`, đỏ 31/31 (2026-12-26);
+sửa phần nào trong đó thì chạy lại:
 
 ```bash
 python -X utf8 -I "<horcrux>/Editor/MutateCheck/Tools~/mutate_check.py" run --root "<horcrux>/Editor/PartialCommit/Tools~" --cases "<horcrux>/Editor/PartialCommit/Tools~/partial_commit_cases.json" --workers 5 --show "^FAIL" -- '{python}' -X utf8 -I '{root}/partial_commit.py' selftest
@@ -100,3 +107,6 @@ python -X utf8 -I "<horcrux>/Editor/MutateCheck/Tools~/mutate_check.py" run --ro
 
 Trên một repo thật, bốn file hai phiên cùng sửa, 23 hunk đã lưu: `locate` ra đúng số của bản viết tay trước đó ở ba lần file
 đổi, và từ chối cùng một hunk khi nó dính sửa của phiên kia.
+
+Trên bản clone của một repo thật: phát lại một commit bỏ 1.572 file khỏi git từng dựng bằng tay thì `--untrack` ra đúng cây
+ấy, 1,2 giây, đủ 1.572 file còn trên đĩa, `git status` sạch.

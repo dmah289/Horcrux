@@ -67,7 +67,7 @@ Dọn, dời xong mà còn chạm trần thì cân nhắc **nâng trần** kèm 
 thêm, vì chất lượng tệ đi.
 `horcrux.md` là phần duy nhất đọc đầu phiên: thêm vào thì cắt chỗ khác. Kiểm bằng
 `Agent/Tools~/check_agent.py all`. **Sửa luật thì đo** (`Agent/Tools~/`): context nạp trước–sau (`context_audit.py plan`) ·
-ca hành vi bị chạm (`agent_evals.py plan --affected` để lấy danh sách ca chưa xanh và token ước tính, hỏi developer trước khi `run --affected` hay `run --rule <tên>`); dọn hay đề xuất nâng lấy số từ `context_audit.py hooks`, `files`. Skill, quy trình hay cơ chế mới cho agent thì chạy thử một lần trên việc thật đã có ở phiên trắng, so với bản cũ, trước khi coi là xong. Ca cũ xanh chỉ chứng minh hành vi cũ không
+ca hành vi bị chạm (`agent_evals.py plan --affected` để lấy danh sách ca chưa xanh và token ước tính, hỏi developer trước khi `run --affected` hay `run --rule <tên>`); dọn hay đề xuất nâng lấy số từ `context_audit.py hooks`, `files`. Số lấy từ log, transcript làm lý do cho luật, máy canh hay đề xuất: đọc từng ca bị đếm và phát lại trên bản công cụ hiện tại trước khi dùng. Skill, quy trình hay cơ chế mới cho agent thì chạy thử một lần trên việc thật đã có ở phiên trắng, so với bản cũ, trước khi coi là xong. Ca cũ xanh chỉ chứng minh hành vi cũ không
 hỏng: báo tách *không hỏng hành vi cũ* · *hành vi mới đã kiểm* · *chưa kiểm*. Hành vi mới đáng giữ thì thêm ca vào
 `evals.json` — có ca khó, kèm câu `ok`, `bad` để `selftest` chứng minh phép chấm đỏ được. Sửa phép chấm (script
 `Agent/Tools~/`) thì `selftest` của nó phải đỏ khi bỏ bước vừa thêm: thêm ca bỏ bước đó vào `<script>_cases.json` cạnh nó rồi

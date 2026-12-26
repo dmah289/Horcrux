@@ -3,16 +3,26 @@ Tài liệu: docs/Editor/RunDiff.md.
 
   python run_diff.py compare <cũ> <mới> --key case,id --value got.1 [--value <đường>]... [--truth truth.1]
                              [--by group] [--rows rows] [--noise 0.02] [--show 10]
+  python run_diff.py tree <cũ> <mới> [--show 10]
+  python run_diff.py files <thư mục> <ra.jsonl> [--skip <đường>]...
   python run_diff.py selftest
 
-<cũ>, <mới>: JSON (mảng object, hay object chứa mảng ở `--rows`) hoặc JSONL. Đường trong một hàng: `got.1` là phần tử 1
-của mảng `got`. Thoát 0 khi không gì đổi, 1 khi có đổi, 2 khi không so được.
+`compare`: <cũ>, <mới> là JSON (mảng object, hay object chứa mảng ở `--rows`) hoặc JSONL. Đường trong một hàng: `got.1` là
+phần tử 1 của mảng `got`. `tree`: hai file JSON, JSONL dạng bất kỳ, hay hai thư mục ghép file theo tên; so mọi giá trị.
+`files`: ghi mỗi file của thư mục một hàng {path, kind, bytes, sha256} cho `compare`, khi việc sửa thẳng trên thư mục đó.
+Thoát 0 khi không gì đổi, 1 khi có đổi, 2 khi không so được.
 """
 import argparse
 import collections
+import concurrent.futures
+import contextlib
+import hashlib
+import io
 import json
 import math
 import os
+import pathlib
+import re
 import statistics
 import sys
 import tempfile
@@ -136,6 +146,117 @@ def compare(old, new, keys, values, truth=None, by=(), noise=0.0, show=10):
     return int(changed), lines
 
 
+def read_tree(path):
+    """Cây giá trị của một file JSON, JSONL. `1.0` đọc như `1`: hai thư viện ghi khác nhau, giá trị thì một."""
+    def real(text):
+        x = float(text)
+        return int(x) if x.is_integer() else x
+    try:
+        with open(path, encoding='utf-8-sig') as f:
+            return ([json.loads(line, parse_float=real) for line in f if line.strip()] if path.endswith('.jsonl')
+                    else json.load(f, parse_float=real))
+    except ValueError as error:
+        raise ValueError(f'{path}: {error}') from error
+
+
+def canon(x):
+    """Chữ để so hai giá trị: thứ tự khoá không tính, `true` khác `1`, NaN bằng NaN."""
+    return json.dumps(x, sort_keys=True, ensure_ascii=False)
+
+
+def leaves(x):
+    """Số giá trị của một cây; mảng, object rỗng là một giá trị."""
+    return sum(map(leaves, x.values() if isinstance(x, dict) else x)) if isinstance(x, (dict, list)) and x else 1
+
+
+def spelled(path, group=False):
+    """Chữ của một đường. `group`: chỉ số mảng thành `[]`, khoá không phải một tên (`scope/a-b`, `2026-12`) là dữ liệu nên
+    thành `{}`; không gộp thì một object dùng làm bảng tra ra mỗi khoá một nhóm."""
+    return ''.join(('[]' if group else f'[{p}]') if isinstance(p, int)
+                   else '{}' if group and not re.fullmatch(r'[^\W\d]\w*', p) else f'.{p}' for p in path)
+
+
+def apart(a, b, path=()):
+    """Mọi chỗ hai cây khác nhau: (loại, đường, lời). Mảng khác số phần tử thì đếm phần tử bớt, thêm, không so từng cặp: một
+    phần tử chèn ở đầu làm mọi cặp sau nó khác nhau."""
+    brief = lambda x: (lambda s: s if len(s) <= 80 else s[:77] + '...')(canon(x))  # noqa: E731
+    if canon(a) == canon(b):
+        return
+    if isinstance(a, dict) and isinstance(b, dict):
+        for k in [*a, *(k for k in b if k not in a)]:
+            if k not in b:
+                yield 'mất', (*path, k), brief(a[k])
+            elif k not in a:
+                yield 'thêm', (*path, k), brief(b[k])
+            else:
+                yield from apart(a[k], b[k], (*path, k))
+    elif isinstance(a, list) and isinstance(b, list):
+        old, new = (collections.Counter(map(canon, side)) for side in (a, b))
+        gone, extra = list((old - new).elements()), list((new - old).elements())
+        if not gone and not extra:
+            yield 'thứ tự', path, f'{len(a)} phần tử như cũ, đổi chỗ'
+        elif len(a) == len(b):
+            for i, (x, y) in enumerate(zip(a, b)):
+                yield from apart(x, y, (*path, i))
+        else:
+            yield 'độ dài', path, (f'{len(a)} → {len(b)} phần tử, bớt {len(gone)}, thêm {len(extra)}'
+                                   + ''.join(f' · {sign} {brief(json.loads(side[0]))}' for sign, side in (('bớt', gone), ('thêm', extra)) if side))
+    else:
+        yield 'đổi', path, f'{brief(a)} → {brief(b)}'
+
+
+def paired(old, new):
+    """{tên: (file cũ, file mới)}, None ở lượt không có file ấy. Hai thư mục ghép theo đường dẫn bên trong."""
+    if not os.path.isdir(old):
+        return {os.path.basename(new): (old, new)}
+    found = [{os.path.relpath(os.path.join(folder, n), root).replace(os.sep, '/'): os.path.join(folder, n)
+              for folder, _, names in os.walk(root) for n in names if n.endswith(('.json', '.jsonl'))} for root in (old, new)]
+    return {name: (found[0].get(name), found[1].get(name)) for name in sorted({*found[0], *found[1]})}
+
+
+def tree(old, new, show=10):
+    """(mã, các dòng) khi so mọi giá trị của hai file hay hai thư mục."""
+    try:
+        files = paired(old, new)
+        both = {n: tuple(map(read_tree, p)) for n, p in files.items() if all(p)}
+    except (OSError, ValueError) as error:
+        return 2, [str(error)]
+    alone = [[n for n, p in files.items() if p[1 - side] is None] for side in (0, 1)]
+    lines = [f'ghép {len(both)} file · chỉ lượt cũ có {len(alone[0])} · chỉ lượt mới có {len(alone[1])}']
+    lines += [f'  chỉ {name}: ' + ' · '.join(names) for name, names in zip(('cũ', 'mới'), alone) if names]
+    if not both:
+        return 2, lines + ['không file nào ghép được']
+    changed = bool(alone[0] or alone[1])
+    for name, (a, b) in both.items():
+        groups = collections.defaultdict(list)
+        for kind, path, text in apart(a, b):
+            groups[kind, spelled(path, group=True)].append((spelled(path), text))
+        changed |= bool(groups)
+        lines.append(f'{name}: {leaves(a)} giá trị · {sum(map(len, groups.values()))} chỗ khác')
+        ranked = sorted(groups.items(), key=lambda g: -len(g[1]))
+        lines += [f'  {kind:6} {shape or "(gốc)"} ×{len(held)}: ' + (f'{held[0][0]}: ' if shape != held[0][0] else '') + held[0][1]
+                  for (kind, shape), held in ranked[:show]]
+        lines += [f'  … còn {len(ranked) - show} nhóm'] if len(ranked) > show else []
+    return int(changed), lines
+
+
+def files(root, skip=()):
+    """Mỗi file dưới `root` một hàng, theo thứ tự đường dẫn; `skip` là đường tính từ `root`, file hay cả thư mục."""
+    skip = {os.path.normpath(s) for s in skip}
+    inside = lambda folder, name: os.path.relpath(os.path.join(folder, name), root)  # noqa: E731
+    found = []
+    for folder, folders, names in os.walk(root):
+        folders[:] = [d for d in folders if inside(folder, d) not in skip]
+        found += [p for p in (inside(folder, n) for n in names) if p not in skip]
+
+    def row(path):
+        with open(os.path.join(root, path), 'rb') as f:
+            digest = hashlib.file_digest(f, 'sha256').hexdigest()
+            return {'path': path.replace(os.sep, '/'), 'kind': os.path.splitext(path)[1].lower(), 'bytes': f.tell(), 'sha256': digest}
+    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+        return list(pool.map(row, sorted(found)))
+
+
 def selftest():
     fails = []
     check = lambda ok, name: ok or fails.append(name)  # noqa: E731
@@ -186,6 +307,63 @@ def selftest():
             check(False, 'object không có --rows phải báo')
         except ValueError as error:
             check('--rows' in str(error), f'lỗi nêu --rows: {error}')
+
+        def two(a, b, **k):
+            """(mã, chữ) của `tree` trên hai chuỗi JSON đã ghi ra file."""
+            pair = [os.path.join(folder, n) for n in ('old.json', 'new.json')]
+            for path, text in zip(pair, (a, b)):
+                with open(path, 'w', encoding='utf-8') as f:
+                    f.write(text)
+            code, lines = tree(*pair, **k)
+            return code, '\n'.join(lines)
+        code, text = two('{"a": 1.0, "b": [NaN, {}]}', '\ufeff{"b": [NaN, {}], "a": 1}')
+        check(code == 0 and 'new.json: 3 giá trị · 0 chỗ khác' in text, f'cây: thứ tự khoá, 1.0 và 1, NaN, BOM không phải là đổi: {text}')
+        check(two('{"a": 1}', '{"a": true}')[0] == 1, 'cây: 1 và true là hai giá trị')
+        code, text = two('{"a": null, "c": {}}', '{"b": null, "c": []}')
+        check(code == 1 and all(t in text for t in ('mất    .a ×1: null', 'thêm   .b ×1: null', 'đổi    .c ×1: {} → []')), f'cây: khoá mang null mất đi vẫn là mất: {text}')
+        code, text = two('[{"x": 1}, {"x": 2}, {"x": 3}]', '[{"x": 1}, {"x": 5}, {"x": 6}]')
+        check(code == 1 and '2 chỗ khác' in text and 'đổi    [].x ×2: [1].x: 2 → 5' in text, f'cây: gộp theo đường, ví dụ mang chỉ số thật: {text}')
+        text = two('{"in/a-b": {"x": 1}, "2026": {"x": 1}}', '{"in/a-b": {"x": 2}, "2026": {"x": 2}}')[1]
+        check('đổi    {}.x ×2: .in/a-b.x: 1 → 2' in text, f'cây: khoá là dữ liệu thì gộp một nhóm: {text}')
+        code, text = two('{"r": [1, 2, 3]}', '{"r": [3, 1, 2]}')
+        check(code == 1 and '1 chỗ khác' in text and 'thứ tự .r ×1: 3 phần tử như cũ, đổi chỗ' in text, f'cây: chỉ đổi chỗ thì nói đổi chỗ: {text}')
+        code, text = two('[{"a": 1, "b": 2}, 3, 3]', '[9, {"b": 2, "a": 1}, 3, 3]')
+        check(code == 1 and '1 chỗ khác' in text and 'độ dài (gốc) ×1: 3 → 4 phần tử, bớt 0, thêm 1 · thêm 9' in text, f'cây: chèn đầu mảng là một chỗ khác, không phải mọi cặp sau: {text}')
+        text = two('{"a": 1, "r": [1, 1]}', '{"a": 2, "r": [2, 2]}', show=1)[1]
+        check('[] ×2' in text and '.a ×1' not in text and '… còn 1 nhóm' in text, f'cây: nhóm nhiều chỗ in trước, phần còn lại đếm: {text}')
+        code, text = two('{"a": 1}', '{"a": ')
+        check(code == 2 and 'new.json' in text, f'cây: file hỏng thì thoát 2, nêu tên file: {text}')
+
+        sides = [os.path.join(folder, n) for n in ('before', 'after')]
+        for side, names in zip(sides, (('in/x.json', 'gone.jsonl'), ('in/x.json', 'log.txt'))):
+            for n in names:
+                os.makedirs(os.path.dirname(os.path.join(side, n)), exist_ok=True)
+                with open(os.path.join(side, n), 'w', encoding='utf-8') as f:
+                    f.write('[1]\n')
+        code, lines = tree(*sides)
+        check(code == 1 and lines[:2] == ['ghép 1 file · chỉ lượt cũ có 1 · chỉ lượt mới có 0', '  chỉ cũ: gone.jsonl'] and lines[2] == 'in/x.json: 1 giá trị · 0 chỗ khác',
+              f'thư mục: ghép theo đường bên trong, file thiếu một bên là đổi: {lines}')
+        os.makedirs(os.path.join(folder, 'none'))
+        check(tree(sides[0], os.path.join(folder, 'none'))[0] == 2 and tree(sides[0], paths[1])[0] == 2, 'không file nào ghép được, file với thư mục: mã 2')
+
+        kept = os.path.join(folder, 'kept')
+        for n, data in (('a/x.PNG', b'\0\1'), ('a/y.txt', b'mot'), ('cache/z.txt', b'z'), ('a/skip.txt', b's')):
+            os.makedirs(os.path.dirname(os.path.join(kept, n)), exist_ok=True)
+            with open(os.path.join(kept, n), 'wb') as f:
+                f.write(data)
+        rows = files(kept, ['cache', 'a/skip.txt'])
+        check(rows == [{'path': 'a/x.PNG', 'kind': '.png', 'bytes': 2, 'sha256': hashlib.sha256(b'\0\1').hexdigest()},
+                       {'path': 'a/y.txt', 'kind': '.txt', 'bytes': 3, 'sha256': hashlib.sha256(b'mot').hexdigest()}], f'files: mỗi file một hàng, bỏ --skip: {rows}')
+        with open(os.path.join(kept, 'a', 'y.txt'), 'wb') as f:
+            f.write(b'hai')
+        out = os.path.join(folder, 'now.jsonl')
+        with contextlib.redirect_stdout(io.StringIO()):
+            codes = [main(['files', kept, out]), main(['files', os.path.join(folder, 'none'), out + '2']), main(['files', kept, os.path.join(kept, 'in.jsonl')])]
+        check(codes == [0, 2, 2] and not os.path.exists(out + '2') and not os.path.exists(os.path.join(kept, 'in.jsonl')),
+              f'files: thư mục không có file nào, file ra nằm trong thư mục đang băm thì mã 2, không ghi: {codes}')
+        code, lines = compare(rows, load(out), ['path'], ['sha256'], by=['kind'])
+        check(code == 1 and lines[0] == 'ghép 2 hàng · chỉ lượt cũ có 0 · chỉ lượt mới có 2' and any(t.startswith('[.txt]') and 'đổi 1 ' in t for t in lines)
+              and any(t.startswith('[.png]') and 'đổi 0 ' in t for t in lines), f'files rồi compare: byte đổi cùng cỡ vẫn thấy, đếm theo đuôi: {lines}')
     print('\n'.join('FAIL ' + f for f in fails) or 'selftest: xanh')
     return int(bool(fails))
 
@@ -204,10 +382,34 @@ def main(argv=None):
     p.add_argument('--rows', help='đường tới mảng hàng khi file là một object')
     p.add_argument('--noise', type=float, default=0.0, help='đổi không quá mức này thì đếm riêng, không tính là đổi')
     p.add_argument('--show', type=int, default=10)
+    p = sub.add_parser('tree')
+    p.add_argument('old')
+    p.add_argument('new')
+    p.add_argument('--show', type=int, default=10, help='số nhóm đường in ra mỗi file, nhiều chỗ khác nhất trước')
+    p = sub.add_parser('files')
+    p.add_argument('root')
+    p.add_argument('out')
+    p.add_argument('--skip', action='append', default=[], help='file hay thư mục không băm, tính từ thư mục gốc; lặp lại được')
     sub.add_parser('selftest')
     args = parser.parse_args(argv)
     if args.command == 'selftest':
         return selftest()
+    if args.command == 'files':
+        if pathlib.Path(args.out).resolve().is_relative_to(pathlib.Path(args.root).resolve()):  # relpath ném lỗi khi khác ổ đĩa
+            print(f'{args.out} nằm trong thư mục đang băm: lượt sau sẽ thấy nó là file mới; đặt ra ngoài')
+            return 2
+        rows = files(args.root, args.skip)
+        if not rows:
+            print(f'{args.root}: không có file nào')
+            return 2
+        with open(args.out, 'w', encoding='utf-8', newline='\n') as f:
+            f.writelines(json.dumps(r, ensure_ascii=False) + '\n' for r in rows)
+        print(f'{len(rows)} file · {sum(r["bytes"] for r in rows) / 1e6:.1f} MB → {args.out}')
+        return 0
+    if args.command == 'tree':
+        code, lines = tree(args.old, args.new, args.show)
+        print('\n'.join(lines))
+        return code
     try:
         old, new = load(args.old, args.rows), load(args.new, args.rows)
     except (OSError, ValueError) as error:
