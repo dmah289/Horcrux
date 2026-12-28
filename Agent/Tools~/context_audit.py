@@ -13,7 +13,7 @@
     python -X utf8 -I context_audit.py grep     <regex> [--session <id | file.jsonl>] [--harness claude|agy|all] [--last 20] [--width 160] [--transcripts <dir>]
     python -X utf8 -I context_audit.py rule     <script.py>:<hàm> [--match <regex>] [--last 20] [--width 160] [--transcripts <dir>]
     python -X utf8 -I context_audit.py commit   <hash> [--repo <dir>] [--harness claude|agy|all] [--transcripts <dir>]
-    python -X utf8 -I context_audit.py timeline [--session <id | file.jsonl>] [--rows <a-b>] [--top 10] [--width 110] [--transcripts <dir>]
+    python -X utf8 -I context_audit.py timeline [--session <id | file.jsonl>] [--harness claude|agy|all] [--rows <a-b>] [--top 10] [--width 110] [--transcripts <dir>]
     python -X utf8 -I context_audit.py selftest
 
 plan      mỗi hàng bảng chỉ dẫn: nền (mọi phiên đọc) + Bắt buộc, và khi chạm hết cột Thêm khi chạm. Hàng việc tạo, sửa
@@ -103,12 +103,12 @@ commit    phiên nào trên máy này đã làm ra một commit của `--repo` (
           do lệnh shell, Editor hay người ghi thì không thấy: dòng cuối đếm chúng. Không phiên nào khớp → mã 1; dòng
           đầu nói hỏi ở đâu: mục reflog sớm nhất là lệnh commit → làm trên máy này, người commit tay hay phiên đã xoá · là
           `pull`, `fetch`, `clone`, hay reflog không có → tới từ máy khác (reflog cũ quá hạn thì cũng mất mục).
-timeline  một phiên Claude Code mất thời gian vào đâu, để trả lời "sao lâu vậy" bằng số trước khi nêu nguyên nhân. Mỗi
-          lời developer mở một chặng, dài tới lời kế: phút = model (nghĩ, viết, nén ngữ cảnh) + lệnh (công cụ chạy, lệnh
-          song song tính một lần) + chờ nền (agent đã kết lượt, lệnh nền chưa xong) + chờ developer. Lời gõ giữa lượt
-          hiện thành dòng `+`, không mở chặng. `--rows 7-10` cộng riêng các chặng của một task; dưới cùng là `--top`
-          lệnh lâu nhất của các chặng đó. Lệnh nền không có lời báo kết thúc (server chạy mãi) không tính là đang chờ;
-          thời gian một lệnh gồm cả lúc nó đứng chờ developer bấm cho phép, transcript không tách được.
+timeline  một phiên Claude Code hay Antigravity mất thời gian vào đâu, để trả lời "sao lâu vậy" bằng số trước khi nêu
+          nguyên nhân. Mỗi lời developer mở một chặng, dài tới lời kế: phút = model (nghĩ, viết, nén ngữ cảnh) + lệnh
+          (công cụ chạy, lệnh song song tính một lần) + chờ nền (agent đã kết lượt, lệnh nền/subagent chưa xong) + chờ
+          developer. Lời gõ giữa lượt hiện thành dòng `+`, không mở chặng. `--rows 7-10` cộng riêng các chặng của một
+          task; dưới cùng là `--top` lệnh lâu nhất của các chặng đó. Lệnh nền không có lời báo kết thúc (server chạy mãi)
+          không tính là đang chờ; thời gian một lệnh gồm cả lúc nó đứng chờ developer bấm cho phép, transcript không tách được.
 
 Token = byte ÷ tỉ lệ byte/token đo trên chính transcript: lượt chỉ đọc một file .md ≥ 8 KB, lấy phần context tăng ở lượt
 sau so với byte kết quả. Dưới 3 mẫu thì dùng 2.3 (tài liệu tiếng Việt của Horcrux, 2026-11). Ước lượng, lệch cỡ ±10%.
@@ -240,7 +240,7 @@ def kb(nbytes):
 
 # ---------- plan: theo bảng chỉ dẫn ----------
 
-NON_CREATE_UNITS = {"lessons", "changelog", "build-size", "compile-check"}
+NON_CREATE_UNITS = {"lessons", "changelog", "build-size", "compile-check", "merge-audit"}
 
 
 def _parse_routing_col(col, known):
@@ -2895,25 +2895,140 @@ def session_timeline(path):
     return {"said": said, "mid": mid, "calls": calls, "tools": tools, "idle": idle, "asked": asked, "end": last}
 
 
+AGY_ASK_TOOLS = ("ask_question",)
+AGY_USER_REQ_RE = re.compile(r"</?USER_REQUEST>")
+AGY_BG_END_ANY_RE = re.compile(r'Task id "([^"]+)" (?:finished|was canceled)')
+AGY_SENDER_RE = re.compile(r"\bsender=([^\s]+)")
+
+
+def _agy_user_speech(raw):
+    cleaned = AGY_USER_REQ_RE.sub("", AGY_META_RE.sub("", str(raw or "")))
+    return " ".join(cleaned.split())
+
+
+def agy_timeline(path):
+    """Một transcript Antigravity → cùng cấu trúc `session_timeline` để `timeline` chạy đồng nhất trên cả hai harness."""
+    said, mid, calls, tools, gaps, ask_spans = [], [], [], [], [], []
+    queue = collections.deque()
+    bg_waiting, bg_spans = {}, []
+    full_map = None
+    last = None
+    with path.open(encoding="utf-8", errors="replace") as f:
+        for line in f:
+            if not line.strip():
+                continue
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            t = d.get("type")
+            when = epoch_opt(d.get("created_at") or d.get("timestamp"))
+            if t == "USER_INPUT":
+                speech = _agy_user_speech(d.get("content"))
+                if when is not None and speech:
+                    gaps.append((last if last is not None else when, when, False))
+                    if (when, speech) not in said:
+                        said.append((when, speech))
+                    last = max(last, when) if last is not None else when
+                queue.clear()
+            elif t == "SYSTEM_MESSAGE" or (t == "GENERIC" and d.get("source") == "SYSTEM"):
+                text = str(d.get("content") or "")
+                done_ids = set(AGY_BG_END_ANY_RE.findall(text))
+                if "[Message]" in text and ("finished with result" in text or "was canceled" in text or "Subagent" in text):
+                    done_ids.update(AGY_SENDER_RE.findall(text))
+                matched_bg = False
+                for tid in done_ids:
+                    if tid in bg_waiting and when is not None:
+                        t0, bname, bwhat = bg_waiting.pop(tid)
+                        end_t = max(t0, when)
+                        bg_spans.append((t0, end_t))
+                        calls.append((t0, end_t, True, bname, bwhat))
+                        matched_bg = True
+                if when is not None and (matched_bg or "Background command is still running" in text):
+                    if last is not None and when > last:
+                        gaps.append((last, when, True))
+                    last = max(last, when) if last is not None else when
+            elif t == "CHECKPOINT":
+                if when is not None:
+                    last = max(last, when) if last is not None else when
+                queue.clear()
+            elif t == "PLANNER_RESPONSE":
+                queue.clear()
+                for tc in d.get("tool_calls") or []:
+                    name = tc.get("name", "?")
+                    cargs = _decode_args(tc.get("args"))
+                    what = [cargs.get(k) for k in ("toolSummary", "CommandLine", "command", "Path", "file_path",
+                                                   "Role", "Prompt", "Query", "Pattern", "focus") if cargs.get(k)]
+                    summary = " · ".join(" ".join(str(w).split()) for w in what[:2])
+                    queue.append((name, summary, when))
+                if when is not None:
+                    last = max(last, when) if last is not None else when
+            elif t == "GENERIC" and d.get("source") != "SYSTEM":
+                content = str(d.get("content") or "")
+                if "content" in (d.get("truncated_fields") or []):
+                    if full_map is None:
+                        full_map = _full_step_contents(path)
+                    content = str(full_map.get(d.get("step_index"), content))
+                name, summary, call_ts = queue.popleft() if queue else ("tool", "", when)
+                cm1, cm2 = AGY_CREATED_RE.search(content), AGY_COMPLETED_RE.search(content)
+                t0 = (epoch_opt(cm1.group(1)) if cm1 else None) or call_ts or when
+                t1 = (epoch_opt(cm2.group(1)) if cm2 else None) or epoch_opt(d.get("completed_at")) or when or t0
+                if t0 is None or t1 is None:
+                    continue
+                t1 = max(t0, t1)
+                if name in AGY_ASK_TOOLS:
+                    ask_spans.append((t0, t1))
+                else:
+                    bgm = AGY_BG_START_RE.search(content)
+                    subm = AGY_SUBAGENT_RE.search(content) if name == "invoke_subagent" else None
+                    if bgm:
+                        bg_waiting[bgm.group(1)] = (t0, name, summary)
+                        tools.append((t0, t1))
+                    elif subm:
+                        bg_waiting[subm.group(1)] = (t0, name, summary)
+                        tools.append((t0, t1))
+                    else:
+                        tools.append((t0, t1))
+                        calls.append((t0, t1, False, name, summary))
+                last = max(last, t1) if last is not None else t1
+    idle = [(start, w) for start, w, other in gaps if other]
+    asked = list(ask_spans)
+    for start, w, other in gaps:
+        if not other:
+            free = min(w, max((b for a, b in bg_spans if a <= start < b), default=start))
+            idle.append((start, free))
+            asked.append((free, w))
+    return {"said": said, "mid": mid, "calls": calls, "tools": tools, "idle": idle, "asked": asked, "end": last}
+
+
 def timeline_rows(t):
     """[(bắt đầu, xong, model, lệnh, chờ nền, chờ developer, lời)] theo giây; bốn cột giữa cộng lại đúng bằng độ dài chặng."""
-    rows, starts = [], [when for when, _ in t["said"]] + [t["end"]]
+    if not t["said"] or t["end"] is None:
+        return []
+    rows, starts = [], [when for when, _ in t["said"]] + [max(t["end"], t["said"][-1][0])]
     for (start, text), end in zip(t["said"], starts[1:]):
         asked = covered(t["asked"], start, end)
         idle = covered(t["asked"] + t["idle"], start, end) - asked
         tools = covered(t["asked"] + t["idle"] + t["tools"], start, end) - asked - idle
-        rows.append((start, end, end - start - asked - idle - tools, tools, idle, asked, text))
+        rows.append((start, end, max(0.0, end - start - asked - idle - tools), tools, idle, asked, text))
     return rows
 
 
 def cmd_timeline(args):
+    harness = getattr(args, "harness", "all")
     given = args.session if args.session and os.path.isfile(args.session) else None
-    path = pathlib.Path(given) if given else _pick_digest_transcript(
-        transcript_files(args.transcripts, project_dir(), 200, "claude"), args.session)
-    if path is None or detect_format(path) == "agy":
-        print("không thấy transcript Claude Code của phiên này (timeline chưa đọc Antigravity)")
+    path = pathlib.Path(given) if given else None
+    if path is None and args.session and harness in ("agy", "all"):
+        path = _find_agy_session(args.session, project_dir(),
+                                 _agy_brain_roots(args.transcripts) if args.transcripts else None)
+    if path is None:
+        path = _pick_digest_transcript(transcript_files(args.transcripts, project_dir(), 200, harness), args.session)
+    if path is None:
+        print("không thấy transcript nào khớp phiên này")
         return 1
-    t = session_timeline(path)
+    is_agy = detect_format(path) == "agy"
+    t = agy_timeline(path) if is_agy else session_timeline(path)
+    sid = session_id_of(path) if is_agy else path.stem
     rows = list(enumerate(timeline_rows(t), 1))
     if args.rows:
         first, _, final = args.rows.partition("-")
@@ -2923,7 +3038,8 @@ def cmd_timeline(args):
         return 1
     clock = lambda when, form="%H:%M:%S": datetime.datetime.fromtimestamp(when).strftime(form)
     minutes = lambda values: "".join(f"{v / 60:>9.1f}" for v in values)
-    print(f"phiên {path.stem} · giờ máy này · đơn vị phút")
+    h_label = "Antigravity" if is_agy else "Claude Code"
+    print(f"phiên {sid} ({h_label}) · giờ máy này · đơn vị phút")
     print(f"{'#':>4} {'bắt đầu':14}{'dài':>9}{'model':>9}{'lệnh':>9}{'chờ nền':>9}{'chờ dev':>9}  lời developer")
     for n, (start, end, *parts, text) in rows:
         print(f"{n:>4} {clock(start, '%d/%m %H:%M:%S'):14}{minutes([end - start, *parts])}  {text[:args.width]}")
@@ -2973,6 +3089,25 @@ def selftest_timeline():
         user(2410, "lời máy tự chèn", isMeta=True), user(2410, "<command-name>/compact</command-name>"),
     ]
     want = [(20, 120, 0, 600), (19, 1, 180, 0), (39, 1, 530, 900), (30, 0, 0, 0)]
+    agy_steps = [
+        {"step_index": 0, "type": "USER_INPUT", "created_at": stamp(0),
+         "content": "<USER_REQUEST>\nmerge Horcrux\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nt\n</ADDITIONAL_METADATA>"},
+        {"step_index": 1, "type": "PLANNER_RESPONSE", "created_at": stamp(10),
+         "tool_calls": [{"name": "run_command", "args": {"toolSummary": "\"plan\"", "CommandLine": "\"git fetch\""}},
+                        {"name": "run_command", "args": {"toolSummary": "\"treo\"", "CommandLine": "\"agent_hooks.py -h\""}}]},
+        {"step_index": 2, "type": "GENERIC", "created_at": stamp(40),
+         "content": f"Created At: {stamp(10)}\nCompleted At: {stamp(40)}\nOK"},
+        {"step_index": 3, "type": "GENERIC", "created_at": stamp(42),
+         "content": f"Created At: {stamp(40)}\nTool is running as a background task with task id: agy-bg-1"},
+        {"step_index": 4, "type": "PLANNER_RESPONSE", "created_at": stamp(50), "tool_calls": []},
+        {"step_index": 5, "type": "USER_INPUT", "created_at": stamp(650), "content": "lâu vậy"},
+        {"step_index": 6, "type": "PLANNER_RESPONSE", "created_at": stamp(660),
+         "tool_calls": [{"name": "ask_question", "args": {"question": "\"chọn?\""}}]},
+        {"step_index": 7, "type": "SYSTEM_MESSAGE", "source": "SYSTEM", "created_at": stamp(665),
+         "content": 'Task id "agy-bg-1" was canceled with result:\nTool execution was canceled'},
+        {"step_index": 8, "type": "GENERIC", "created_at": stamp(780),
+         "content": f"Created At: {stamp(660)}\nCompleted At: {stamp(780)}\nChọn A"},
+    ]
     with tempfile.TemporaryDirectory() as d:
         path = pathlib.Path(d) / "time-sess-1.jsonl"
         path.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in lines) + "\n", encoding="utf-8")
@@ -2980,8 +3115,17 @@ def selftest_timeline():
         rows = timeline_rows(t)
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            cmd_timeline(argparse.Namespace(session="time-sess", transcripts=d, rows="2-3", top=2, width=60))
+            cmd_timeline(argparse.Namespace(session="time-sess", transcripts=d, rows="2-3", top=2, width=60, harness="claude"))
         out = [" ".join(line.split()) for line in buf.getvalue().splitlines()]
+        agy_p = pathlib.Path(d) / "agy-time-1" / ".system_generated" / "logs" / "transcript.jsonl"
+        agy_p.parent.mkdir(parents=True)
+        agy_p.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in agy_steps) + "\n", encoding="utf-8")
+        at_agy = agy_timeline(agy_p)
+        agy_rows = [tuple(round(v) for v in r[2:6]) for r in timeline_rows(at_agy)]
+        abuf = io.StringIO()
+        with contextlib.redirect_stdout(abuf):
+            arc = cmd_timeline(argparse.Namespace(session="agy-time-1", transcripts=d, rows=None, top=2, width=60, harness="agy"))
+        aout = [" ".join(line.split()) for line in abuf.getvalue().splitlines()]
     got = [tuple(round(v) for v in r[2:6]) for r in rows]
     slow = sorted(((round(b - a), behind, what) for a, b, behind, _, what in t["calls"]), reverse=True)
     fails = []
@@ -2994,7 +3138,10 @@ def selftest_timeline():
              f"timeline: lệnh nền dài tới lời báo xong, hộp hỏi không phải lệnh chậm ({slow})"),
             (any(line.startswith("cộng 27.8 1.0 0.0 11.8 15.0") for line in out)
              and [line.split()[0] for line in out[out.index(next(x for x in out if x.startswith("lệnh lâu"))) + 1:]] == ["490", "245"],
-             f"timeline: --rows cộng riêng các chặng chọn, --top cắt danh sách lệnh ({out})")):
+             f"timeline: --rows cộng riêng các chặng chọn, --top cắt danh sách lệnh ({out})"),
+            (arc == 0 and agy_rows == [(18, 32, 600, 0), (10, 0, 0, 120)] and "Antigravity" in aout[0]
+             and any("625" in line and "nền" in line and "treo" in line for line in aout),
+             f"timeline Antigravity: tách đúng chờ nền (kể cả lệnh bị huỷ) và ask_question ({arc}, {agy_rows}, {aout})")):
         print(("ok   " if ok else "FAIL ") + name)
         if not ok:
             fails.append(name)
@@ -3589,7 +3736,8 @@ def main():
     p.add_argument("--transcripts")
     p.add_argument("--harness", choices=("claude", "agy", "all"), default="all")
     p = sub.add_parser("timeline")
-    p.add_argument("--session", help="id phiên (đầu tên file) hay đường dẫn .jsonl; mặc định phiên ghi gần nhất")
+    p.add_argument("--session", help="id phiên (đầu tên file/conversationId) hay đường dẫn .jsonl; mặc định phiên ghi gần nhất")
+    p.add_argument("--harness", choices=("claude", "agy", "all"), default="all")
     p.add_argument("--transcripts")
     p.add_argument("--rows", help="chỉ các chặng này, vd. 7-10; cộng và lệnh lâu nhất cũng tính trong đó")
     p.add_argument("--top", type=int, default=10)
