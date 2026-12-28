@@ -34,7 +34,7 @@
 
 ## Quy ước code
 
-**Sổ tay** — `*.Editor.cs` partial bọc `#if UNITY_EDITOR` · `IInitializable<T>` khi base không phải `MonoBehaviour<T>` ·
+**Sổ tay** — `partial` chỉ dùng nơi không có OOP để vi phạm (Editor tool `*.Editor.cs` bọc `#if UNITY_EDITOR` và Debug của một đối tượng · static class extension · khối field serialize kèm property; class phải chia file mới đọc nổi là ôm nhiều trách nhiệm → tách class) · `IInitializable<T>` khi base không phải `MonoBehaviour<T>` ·
 không service locator trong hệ; object sinh lúc chạy tự nhận service qua `Init`, không truyền qua nơi `Instantiate` ·
 extension ở `<Type>Extensions.<Nhóm>.cs`, namespace **của class gốc** (theo thư mục thì IDE sinh class thứ hai cùng tên,
 compile vẫn sạch) · hệ không tự `new GameObject`, host kéo tay vào scene · `[Splitter("References")]` trước
@@ -151,8 +151,7 @@ Bốn bất biến chuyên biệt, cùng gốc "một trạng thái = một cử
 
 ## Naming
 
-- **Trần tên:** 5 từ dài, 6–7 từ ngắn vẫn đạt; viết tắt quen mắt: `curr`, `prev`, `max`, `min`, `Utc`. Thẻ XML khác
-  `<summary>` trần 15 từ.
+**Sổ tay — trần độ dài và tiền tố:** tên tối đa **5 từ dài** (6–7 từ ngắn vẫn đạt; vượt trần là khái niệm chưa tách đủ; viết tắt quen mắt: `curr`, `prev`, `max`, `min`, `Utc`) · tiền tố interface `I…`, abstract `A…` · API public có XML doc · trần **17–20 từ** cho comment và tooltip, **35 từ** cho `<summary>`, **15 từ** cho thẻ XML khác (chạm trần thì sửa gốc hoặc dời vào tài liệu).
 - **Tên mang đủ ngữ nghĩa:** *lúc nào* `curr`/`last`/`prev`/`next` · *đếm hay vị trí* `Amount`/`Index` · *tổng* `total` ·
   *khoá* `Name` chuỗi, `Id` số · *đã xảy ra* quá khứ phân từ (`collected`), không từ mờ (`introDone`) · tính từ trước danh
   từ · đại lượng hình học theo hai đầu mút (`pivotToTopViewDist`).

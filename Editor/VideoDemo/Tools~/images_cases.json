@@ -1,0 +1,9 @@
+[
+ {"name": "bỏ vùng riêng của ảnh", "file": "video_demo.py", "old": "parse_roi(region or args.roi,", "new": "parse_roi(args.roi,"},
+ {"name": "tên file có @ bị cắt làm vùng", "file": "video_demo.py", "old": "if at and not os.path.exists(source) else", "new": "if at else"},
+ {"name": "vạch không trừ mép vùng cắt", "file": "video_demo.py", "old": "p = int(round((at - start) * scale))", "new": "p = int(round(at * scale))"},
+ {"name": "vạch đếm từ mép vùng, không từ bội của N", "file": "video_demo.py", "old": "range(-(-start // every) * every, start + size, every)", "new": "range(start, start + size, every)"},
+ {"name": "không kẻ trục dọc", "file": "video_demo.py", "old": "for start, size, across in ((x, w, True), (y, h, False)):", "new": "for start, size, across in ((x, w, True),):"},
+ {"name": "số trục dọc đè góc", "file": "video_demo.py", "old": "if across or p >= 24:", "new": "if True:"},
+ {"name": "cờ --ruler không tới", "file": "video_demo.py", "old": "        if args.ruler:\n", "new": "        if False:\n"}
+]

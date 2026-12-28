@@ -26,6 +26,8 @@
   python text_edit.py selftest
 """
 import argparse
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -207,10 +209,10 @@ def read_spec(path):
     return parse_patch(text) if first.startswith("@@@ ") else parse_blocks(text)
 
 
-def write_file(path, data):
+def write_file(path, data, retries=40, delay=0.05):
     """Ghi `data`, thử lại chừng hai giây. Tiến trình khác đang ánh xạ file vào bộ nhớ thì Windows từ chối mở để ghi
     (`OSError 22`, đo 2026-12-25), nội dung cũ còn nguyên; bên giữ thường nhả ngay."""
-    for left in range(40, -1, -1):
+    for left in range(retries, -1, -1):
         try:
             with open(path, "wb") as f:
                 f.write(data)
@@ -218,10 +220,10 @@ def write_file(path, data):
         except OSError:
             if not left:
                 raise
-            time.sleep(0.05)
+            time.sleep(delay)
 
 
-def apply(spec_path, root, dry_run):
+def apply(spec_path, root, dry_run, retries=40, delay=0.05):
     try:
         spec = read_spec(spec_path)
     except (OSError, ValueError) as e:
@@ -249,7 +251,7 @@ def apply(spec_path, root, dry_run):
     for done, (rel, path, out, n, mixed, notes) in enumerate(planned):
         if not dry_run:
             try:
-                write_file(path, out)
+                write_file(path, out, retries=retries, delay=delay)
             except OSError as e:
                 print(f"LỖI {rel}: không ghi được: {e.strerror}\ndừng giữa chừng: đã ghi {done} file đầu, còn "
                       f"{len(planned) - done} file chưa ghi; bỏ các file đã ghi khỏi spec rồi chạy lại")
@@ -273,12 +275,27 @@ def selftest():
     def read(name):
         return open(os.path.join(tmp, name), "rb").read()
 
-    def run(spec, *flags):
-        with open(os.path.join(tmp, "spec"), "w", encoding="utf-8", newline="") as f:
+    def run(spec, *flags, cli=False, retries=40, delay=0.05):
+        spec_path = os.path.join(tmp, "spec")
+        with open(spec_path, "w", encoding="utf-8", newline="") as f:
             f.write(spec if isinstance(spec, str) else json.dumps(spec, ensure_ascii=False))
-        r = subprocess.run([sys.executable, "-X", "utf8", "-I", me, "apply", os.path.join(tmp, "spec"),
-                            "--root", tmp, *flags], capture_output=True, text=True, encoding="utf-8")
-        return r.returncode, r.stdout + r.stderr
+        if cli:
+            r = subprocess.run([sys.executable, "-X", "utf8", "-I", me, "apply", spec_path,
+                                "--root", tmp, *flags], capture_output=True, text=True, encoding="utf-8")
+            return r.returncode, r.stdout + r.stderr
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            try:
+                code = apply(spec_path, tmp, "--dry-run" in flags, retries=retries, delay=delay)
+            except SystemExit as e:
+                if isinstance(e.code, int):
+                    code = e.code
+                elif e.code is None:
+                    code = 0
+                else:
+                    print(e.code)
+                    code = 1
+        return code, buf.getvalue()
 
     def case(name, ok):
         print(("ok   " if ok else "ĐỎ   ") + name)
@@ -288,13 +305,14 @@ def selftest():
     try:
         write("crlf.md", "a\r\nb\r\nc\r\n".encode())
         write("lf.md", BOM + "x\ny".encode())
-        code, _ = run({"crlf.md": [["a\nb", "A\nB"], ["A\nB\nc", "A\nB\nC"]], "lf.md": [["", "z\n"]]})
-        case("CRLF giữ CRLF, cặp sau thấy kết quả cặp trước", code == 0 and read("crlf.md") == b"A\r\nB\r\nC\r\n")
+        code, out = run({"crlf.md": [["a\nb", "A\nB"], ["A\nB\nc", "A\nB\nC"]], "lf.md": [["", "z\n"]]}, cli=True)
+        case("CRLF giữ CRLF, cặp sau thấy kết quả cặp trước",
+             code == 0 and "đã ghi: 2 file" in out and read("crlf.md") == b"A\r\nB\r\nC\r\n")
         case("nối cuối file thêm xuống dòng, giữ BOM", read("lf.md") == BOM + b"x\ny\nz\n")
 
         write("one.md", b"q\n")
         before = read("crlf.md")
-        code, out = run({"crlf.md": [["C", "D"]], "one.md": [["missing", "w"]]})
+        code, out = run({"crlf.md": [["C", "D"]], "one.md": [["missing", "w"]]}, cli=True)
         case("chuỗi vắng: thoát 1, không file nào ghi", code == 1 and read("crlf.md") == before and "0 lần" in out)
 
         write("two.md", b"k k\n")
@@ -309,20 +327,32 @@ def selftest():
         case("file không UTF-8: lỗi", code == 1 and "UTF-8" in out)
 
         if os.name == "nt":
-            hold = ("import mmap, sys, time\nf = open(sys.argv[1], 'rb')\nm = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)\n"
-                    "print('giữ', flush=True)\ntime.sleep(float(sys.argv[2]))\n")
-            for held, want, told in ((0.6, (0, b"R\n", b"P\n"), "đã ghi: 2 file"),
-                                     (30, (1, b"R\n", b"p\n"), "đã ghi 1 file đầu, còn 1 file chưa ghi")):
-                write("free.md", b"r\n")
-                write("held.md", b"p\n")
-                holder = subprocess.Popen([sys.executable, "-X", "utf8", "-I", "-c", hold, os.path.join(tmp, "held.md"), str(held)],
-                                          stdout=subprocess.PIPE)
-                holder.stdout.readline()
-                code, out = run({"free.md": [["r", "R"]], "held.md": [["p", "P"]]})
-                got = (code, read("free.md"), read("held.md"))
+            hold = ("import mmap, sys, time\n"
+                    "for line in sys.stdin:\n"
+                    "    path, sec = line.strip().split('\\t')\n"
+                    "    f = open(path, 'rb')\n"
+                    "    m = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)\n"
+                    "    print('giữ', flush=True)\n"
+                    "    time.sleep(float(sec))\n"
+                    "    m.close()\n"
+                    "    f.close()\n")
+            holder = subprocess.Popen([sys.executable, "-X", "utf8", "-I", "-c", hold],
+                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
+            try:
+                for i, (held, want, told) in enumerate(((0.03, (0, b"R\n", b"P\n"), "đã ghi: 2 file"),
+                                                        (5, (1, b"R\n", b"p\n"), "đã ghi 1 file đầu, còn 1 file chưa ghi"))):
+                    held_name = f"held{i}.md"
+                    write("free.md", b"r\n")
+                    write(held_name, b"p\n")
+                    holder.stdin.write(f"{os.path.join(tmp, held_name)}\t{held}\n")
+                    holder.stdin.flush()
+                    holder.stdout.readline()
+                    code, out = run({"free.md": [["r", "R"]], held_name: [["p", "P"]]}, retries=6, delay=0.01)
+                    got = (code, read("free.md"), read(held_name))
+                    case(f"file bị tiến trình khác ánh xạ {held} s: {told}", got == want and told in out)
+            finally:
                 holder.kill()
                 holder.communicate()
-                case(f"file bị tiến trình khác ánh xạ {held} s: {told}", got == want and told in out)
 
         write("raw.py", b'a = "x\\n"\r\nb = 2\r\nc = 3\r\n')
         code, out = run('=== raw.py\n<<<<\na = "x\\n"\nb = 2\n====\na = \'\\\\\'\n>>>>\n\n<<<<\nc = 3\n\n====\n>>>>\n'

@@ -5,11 +5,13 @@ Tài liệu: docs/Editor/RunDiff.md.
                              [--by group] [--rows rows] [--noise 0.02] [--show 10]
   python run_diff.py tree <cũ> <mới> [--show 10]
   python run_diff.py files <thư mục> <ra.jsonl> [--skip <đường>]...
+  python run_diff.py records <file trong git>... --key id [--rows facts] [--from HEAD] [--to <commit>] [--value text]...
   python run_diff.py selftest
 
 `compare`: <cũ>, <mới> là JSON (mảng object, hay object chứa mảng ở `--rows`) hoặc JSONL. Đường trong một hàng: `got.1` là
 phần tử 1 của mảng `got`. `tree`: hai file JSON, JSONL dạng bất kỳ, hay hai thư mục ghép file theo tên; so mọi giá trị.
 `files`: ghi mỗi file của thư mục một hàng {path, kind, bytes, sha256} cho `compare`, khi việc sửa thẳng trên thư mục đó.
+`records`: file dữ liệu trong git giữa hai commit, hay giữa một commit và đĩa: bản ghi nào đổi (khoá nào), thêm, bớt, đếm tổng.
 Thoát 0 khi không gì đổi, 1 khi có đổi, 2 khi không so được.
 """
 import argparse
@@ -24,6 +26,7 @@ import os
 import pathlib
 import re
 import statistics
+import subprocess
 import sys
 import tempfile
 
@@ -33,7 +36,7 @@ MISSING = object()
 def at(item, path):
     """Giá trị ở đường `a.b.1`; MISSING khi đường không có trong hàng."""
     for part in path.split('.'):
-        if isinstance(item, list) and part.isdigit() and int(part) < len(item):
+        if isinstance(item, list) and re.fullmatch(r'-?\d+', part) and -len(item) <= int(part) < len(item):
             item = item[int(part)]
         elif isinstance(item, dict) and part in item:
             item = item[part]
@@ -257,6 +260,61 @@ def files(root, skip=()):
         return list(pool.map(row, sorted(found)))
 
 
+def version(path, rev=None):
+    """Chữ của file ở commit `rev`, None: trên đĩa. File chưa có ở lượt ấy là '': mọi bản ghi của lượt kia là thêm hay bớt."""
+    if rev is None:
+        return pathlib.Path(path).read_text(encoding='utf-8-sig') if os.path.isfile(path) else ''
+    folder, name = os.path.split(os.path.abspath(path))
+    git = lambda *a: subprocess.run(['git', '-C', folder, *a], capture_output=True)  # noqa: E731
+    if git('rev-parse', '--verify', '-q', rev + '^{commit}').returncode:
+        raise ValueError(f'{rev}: không phải commit của repo chứa {path}')
+    got = git('show', f'{rev}:./{name}')
+    return got.stdout.decode('utf-8-sig') if not got.returncode else ''
+
+
+def listed(text, path, inside, key):
+    """{khoá: bản ghi} theo thứ tự trong file. `key` là `#`: khoá là số thứ tự, cho mảng mà bản ghi không mang id."""
+    if not text:
+        return {}
+    rows = [json.loads(line) for line in text.splitlines() if line.strip()] if path.endswith('.jsonl') else json.loads(text)
+    rows = at(rows, inside) if inside else rows
+    if not isinstance(rows, list):
+        raise ValueError(f'{path}: cần một mảng' + (f' ở `{inside}`' if inside else '; mảng nằm trong object thì thêm --rows'))
+    keys = list(range(len(rows))) if key == '#' else [value(r, key) for r in rows]
+    twice = [k for k, n in collections.Counter(map(canon, keys)).items() if n > 1 or k == 'null']
+    if twice:
+        raise ValueError(f'{path}: `{key}` thiếu hay trùng: {", ".join(twice[:3])}; không bản ghi nào mang id thì --key "#"')
+    return dict(zip(keys, rows))
+
+
+def records(paths, key, inside=None, old=None, new=None, values=(), show=None):
+    """(mã, các dòng): mỗi file bản ghi nào đổi, thêm, bớt giữa hai lượt, rồi tổng của mọi file."""
+    lines, total = [], collections.Counter()
+    for path in paths:
+        try:
+            before, now = (listed(version(path, rev), path, inside, key) for rev in (old or 'HEAD', new))
+        except ValueError as error:
+            return 2, [str(error)]
+        if not before and not now:
+            return 2, [f'{path}: không lượt nào có bản ghi']
+        both = [k for k in before if k in now]
+        moved = [k for k in both if canon(before[k]) != canon(now[k])]
+        extra, gone = [k for k in now if k not in before], [k for k in before if k not in now]
+        turned = both != [k for k in now if k in before]
+        total.update(đổi=len(moved), thêm=len(extra), bớt=len(gone), chỗ=turned)
+        lines.append(f'{path}: {len(before)} → {len(now)} bản ghi · đổi {len(moved)} · thêm {len(extra)} · bớt {len(gone)}' + (' · đổi thứ tự' if turned else ''))
+        told = []
+        for k in moved:
+            a, b = before[k], now[k]
+            names = [n for n in dict.fromkeys([*a, *b]) if n not in a or n not in b or canon(a[n]) != canon(b[n])] if isinstance(a, dict) and isinstance(b, dict) else []
+            told.append([f'  ~ {k}: {", ".join(names)}'] + [line for v in values if value(a, v) != value(b, v)
+                                                            for line in (f'      {v}: {value(a, v)}', f'      {" " * len(v)}→ {value(b, v)}')])
+        told += [[f'  {sign} {k}'] + [f'      {v}: {value(side[k], v)}' for v in values] for sign, ks, side in (('+', extra, now), ('-', gone, before)) for k in ks]
+        lines += [line for one in told[:show] for line in one] + ([f'  … còn {len(told) - show}'] if show is not None and len(told) > show else [])
+    lines.append(f'{len(paths)} file: đổi {total["đổi"]} · thêm {total["thêm"]} · bớt {total["bớt"]}')
+    return int(any(total.values())), lines
+
+
 def selftest():
     fails = []
     check = lambda ok, name: ok or fails.append(name)  # noqa: E731
@@ -364,6 +422,44 @@ def selftest():
         code, lines = compare(rows, load(out), ['path'], ['sha256'], by=['kind'])
         check(code == 1 and lines[0] == 'ghép 2 hàng · chỉ lượt cũ có 0 · chỉ lượt mới có 2' and any(t.startswith('[.txt]') and 'đổi 1 ' in t for t in lines)
               and any(t.startswith('[.png]') and 'đổi 0 ' in t for t in lines), f'files rồi compare: byte đổi cùng cỡ vẫn thấy, đếm theo đuôi: {lines}')
+        repo = os.path.join(folder, 'repo')
+        data = os.path.join(repo, 'in', 'data.json')
+        os.makedirs(os.path.dirname(data))
+        git = lambda *a: subprocess.run(['git', '-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', *a], capture_output=True, check=True)  # noqa: E731
+
+        def kept_as(*rows, path=data):
+            with open(path, 'w', encoding='utf-8') as f:
+                json.dump({'sets': [[], list(rows)]}, f)
+
+        def told(*paths, key='id', inside='sets.-1', **k):
+            code, lines = records(paths or (data,), key, inside, **k)
+            return code, '\n'.join(lines)
+        a, b, c = {'id': 'a', 't': 'một', 'n': None}, {'id': 'b', 't': 'hai'}, {'id': 'c', 't': 'ba'}
+        git('init', '-q')
+        kept_as(a, b, c)
+        git('add', '.'), git('commit', '-qm', '1')
+        check(told()[0] == 0 and told()[1].endswith('1 file: đổi 0 · thêm 0 · bớt 0'), f'records: không đổi thì mã 0: {told()}')
+        kept_as(b, a, c)
+        check(told()[0] == 1 and 'đổi 0 · thêm 0 · bớt 0 · đổi thứ tự' in told()[1], f'records: chỉ đổi chỗ thì nói đổi chỗ: {told()}')
+        kept_as({'id': 'a', 't': 'mốt'}, b, {'id': 'd', 't': 'tư'})
+        want = ['3 → 3 bản ghi · đổi 1 · thêm 1 · bớt 1', '  ~ a: t, n', '      t: một', '       → mốt', '  + d', '      t: tư', '  - c', '      t: ba', '1 file: đổi 1 · thêm 1 · bớt 1']
+        code, text = told(values=['t'])
+        check(code == 1 and text.split(': ', 1)[1].split('\n') == want, f'records: đĩa so với HEAD, khoá mang null mất đi vẫn là đổi: {text}')
+        git('commit', '-qam', '2')
+        kept_as(a)
+        check(told(old='HEAD~1', new='HEAD', values=['t'])[1].split(': ', 1)[1].split('\n') == want, 'records: giữa hai commit, không đọc đĩa')
+        text = told(old='HEAD~1', new='HEAD', show=1)[1]
+        check('~ a' in text and '+ d' not in text and '… còn 2' in text, f'records: --show cắt thì đếm phần còn lại: {text}')
+        text = told(key='#', old='HEAD~1', new='HEAD')[1]
+        check('đổi 2 · thêm 0 · bớt 0' in text and '~ 0: t, n' in text and '~ 2: id, t' in text, f'records: khoá là số thứ tự: {text}')
+        other = os.path.join(repo, 'in', 'other.json')
+        kept_as(b, path=other)
+        code, text = told(other, data, old='HEAD')
+        check(code == 1 and 'other.json: 0 → 1 bản ghi' in text and text.endswith('2 file: đổi 1 · thêm 1 · bớt 2'), f'records: file mới là mọi bản ghi thêm, tổng cộng mọi file: {text}')
+        check([told(old='khong-co')[0], told(os.path.join(repo, 'x.json'))[0], told(inside='sets.0')[0], told(inside=None)[0]] == [2] * 4, 'records: sai commit, sai tên file, mảng rỗng, không phải mảng: mã 2')
+        for rows in ((b, b), (b, {'t': 'không id'})):
+            kept_as(*rows)
+            check(told()[0] == 2 and 'thiếu hay trùng' in told()[1], f'records: id trùng hay thiếu thì từ chối: {told()}')
     print('\n'.join('FAIL ' + f for f in fails) or 'selftest: xanh')
     return int(bool(fails))
 
@@ -390,10 +486,22 @@ def main(argv=None):
     p.add_argument('root')
     p.add_argument('out')
     p.add_argument('--skip', action='append', default=[], help='file hay thư mục không băm, tính từ thư mục gốc; lặp lại được')
+    p = sub.add_parser('records')
+    p.add_argument('files', nargs='+')
+    p.add_argument('--key', required=True, help='đường của id trong một bản ghi; `#` là số thứ tự trong mảng')
+    p.add_argument('--rows', help='đường tới mảng bản ghi khi file là một object, `-1` là phần tử cuối')
+    p.add_argument('--from', dest='old', help='commit của lượt cũ, mặc định HEAD')
+    p.add_argument('--to', dest='new', help='commit của lượt mới, bỏ trống là file trên đĩa')
+    p.add_argument('--value', action='append', default=[], help='in cũ → mới của đường này ở mỗi bản ghi; lặp lại được')
+    p.add_argument('--show', type=int, help='số bản ghi in ra mỗi file, bỏ trống là mọi bản ghi')
     sub.add_parser('selftest')
     args = parser.parse_args(argv)
     if args.command == 'selftest':
         return selftest()
+    if args.command == 'records':
+        code, lines = records(args.files, args.key, args.rows, args.old, args.new, args.value, args.show)
+        print('\n'.join(lines))
+        return code
     if args.command == 'files':
         if pathlib.Path(args.out).resolve().is_relative_to(pathlib.Path(args.root).resolve()):  # relpath ném lỗi khi khác ổ đĩa
             print(f'{args.out} nằm trong thư mục đang băm: lượt sau sẽ thấy nó là file mới; đặt ra ngoài')

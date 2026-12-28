@@ -50,8 +50,8 @@
  {
   "name": "--workers không tới pool",
   "file": "mutate_check.py",
-  "old": "ThreadPoolExecutor(max_workers=workers)",
-  "new": "ThreadPoolExecutor(max_workers=1)"
+  "old": "ThreadPoolExecutor(max_workers=workers) as pool:\n            results = ",
+  "new": "ThreadPoolExecutor(max_workers=1) as pool:\n            results = "
  },
  {
   "name": "báo cáo theo thứ tự xong",

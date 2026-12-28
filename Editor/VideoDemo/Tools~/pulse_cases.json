@@ -17,8 +17,8 @@
  {"name": "không chia đoạn ở cắt cảnh", "file": "video_demo.py", "old": "    small, e = np.array(small), np.array(e)\n    cuts = find_cuts(e)", "new": "    small, e = np.array(small), np.array(e)\n    cuts = []"},
  {"name": "dò cắt cảnh trong vùng đo", "file": "video_demo.py", "old": "        grays.append(small_gray(frame, (0, 0, v.w, v.h)))", "new": "        grays.append(small_gray(frame, roi))"},
  {"name": "chu kỳ tính qua cắt cảnh", "file": "video_demo.py", "old": "beats[-1]['stretch'] == s and ", "new": ""},
- {"name": "mốc nhịp quên đầu đoạn đo", "file": "video_demo.py", "old": "(a + s + k) / v.fps", "new": "(s + k) / v.fps"},
- {"name": "mốc cắt cảnh quên đầu đoạn đo", "file": "video_demo.py", "old": "cuts=[(a + k) / v.fps for k in cuts]", "new": "cuts=[k / v.fps for k in cuts]"},
- {"name": "lần đổi ngắn hơn một frame", "file": "video_demo.py", "old": "max(1.0, spans[k][1] - spans[k][0])", "new": "(spans[k][1] - spans[k][0])"},
+ {"name": "mốc nhịp quên đầu đoạn đo", "file": "video_demo.py", "old": "else v.at(a + s + k)", "new": "else v.at(s + k)"},
+ {"name": "mốc cắt cảnh quên đầu đoạn đo", "file": "video_demo.py", "old": "cuts=[v.at(a + k) for k in cuts]", "new": "cuts=[v.at(k) for k in cuts]"},
+ {"name": "lần đổi ngắn hơn một frame", "file": "video_demo.py", "old": "sec(max(spans[k][0] + 1.0, spans[k][1]))", "new": "sec(spans[k][1])"},
  {"name": "frame lặp đếm lệch đoạn", "file": "video_demo.py", "old": "moved = e[s + int(i) + 1:s + int(math.ceil(j)) + 1]", "new": "moved = e[int(i) + 1:int(math.ceil(j)) + 1]"}
 ]

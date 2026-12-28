@@ -129,9 +129,11 @@ báo lỗi; `--dry-run` không ghi. Đối chứng bằng `MutateCheck.md`: bỏ
 nhiều lần, bỏ xuống dòng khi nối, bỏ giữ BOM, `--dry-run` vẫn ghi — đỏ 6/6. Hai dạng chữ và chỗ ghi file: 28 ca bỏ bước ở
 `Tools~/text_edit_cases.json`, đỏ 28/28; 11 spec JSON thật viết lại thành khối `=== ` đọc ra đúng cặp cũ (2026-12-25). Bản vá
 `@@@ `: thay, xoá, nối trên file CRLF; dòng mở khớp hai dòng hay lệch thụt lề, dòng kế đứng trước, thiếu `===`, đầu khối
-thiếu phần, chữ trước khối đầu đều dừng mà không ghi. Hai ca file bị giữ chỉ chạy trên Windows: một tiến trình ánh xạ file
-0,6 s thì ghi được sau khi nó nhả, giữ quá 2 s thì thoát 1. Từ gốc Horcrux:
+thiếu phần, chữ trước khối đầu đều dừng mà không ghi. Hai ca file bị giữ chỉ chạy trên Windows: `write_file(path, data, retries=40, delay=0.05)` mặc định chờ tối đa 2 s, riêng
+`selftest` chạy 2 ca CLI thật qua tiến trình con, các ca còn lại chạy trong tiến trình và hai ca `mmap` dùng `retries=6, delay=0.01`
+(ánh xạ 0,03 s thì ghi được sau khi nhả, giữ 5 s thì thoát 1) nên `selftest` xong dưới 0,7 s, 28 ca đối chứng xong dưới 5 s.
+Từ gốc Horcrux:
 
 ```bash
-python -X utf8 -I Editor/MutateCheck/Tools~/mutate_check.py run --root Editor/TextEdit/Tools~ --cases Editor/TextEdit/Tools~/text_edit_cases.json --workers 3 --show "^ĐỎ" -- {python} -X utf8 -I {root}/text_edit.py selftest
+python -X utf8 -I Editor/MutateCheck/Tools~/mutate_check.py run --root Editor/TextEdit/Tools~ --cases Editor/TextEdit/Tools~/text_edit_cases.json --workers 4 --show "^ĐỎ" -- {python} -X utf8 -I {root}/text_edit.py selftest
 ```

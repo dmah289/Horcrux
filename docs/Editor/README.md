@@ -8,7 +8,8 @@ không theo ngôn ngữ hay miền của việc: công cụ trả lời có th�
 |---|---|
 | code vừa sửa còn compile, test EditMode còn xanh không; sau khi nâng Unity CLI hay gói điều khiển Editor, script nào gọi lệnh, cờ đã bỏ | `CompileCheck.md` |
 | phép kiểm vừa viết có đỏ khi bỏ từng bước không; mỗi bản sửa của một đợt có ca kiểm đỏ trên code chưa sửa không; chạy đối chứng mà không gọi được dịch vụ ngoài | `MutateCheck.md` |
-| hai lượt đo của cùng một tập, trước và sau khi sửa: giá trị nào đổi, mất, có lại; có đáp án thì lượt nào gần hơn; đổi format, chỗ chứa mà hai file JSON, hai thư mục kết quả có còn y nguyên không | `RunDiff.md` |
+| bước này của một phép đo, thuật toán còn việc không: bỏ nó thì số nào trên dữ liệu thật đổi | `MutateCheck.md` (`effect`) |
+| hai lượt đo của cùng một tập, trước và sau khi sửa: giá trị nào đổi, mất, có lại; có đáp án thì lượt nào gần hơn; đổi format, chỗ chứa mà hai file JSON, hai thư mục kết quả có còn y nguyên không; file dữ liệu trong git giữa hai commit: bản ghi nào đổi, thêm, bớt, bao nhiêu | `RunDiff.md` |
 | commit đúng phần của mình khi cây có sửa dở của người khác | `PartialCommit.md` |
 | hook của dự án chặn hay cho qua một lời gọi, không chạy lời gọi đó; phiên cũ nào đã viết cùng một script, làm ra một commit | `Agent/Tools~/context_audit.py -h` (`hook-ask`, `grep`, `commit`) |
 | sửa vài chục chỗ chữ trên nhiều file một lượt, không dừng giữa chừng khi một chỗ không khớp | `TextEdit.md` |
@@ -29,11 +30,11 @@ không theo ngôn ngữ hay miền của việc: công cụ trả lời có th�
 | hạt trên canvas không hiện hay thành ô đen | `ParticleCanvasMaterials.md` |
 | skeleton Spine có xương, anim, event gì; atlas straight hay PMA | `SpineJson.md` |
 | chữ TMP chuyển sang UniText mà giữ viền, bóng | `TmpToUniText.md` |
-| dựng, soát, chụp prefab UI theo demo; lệch so với ảnh demo theo khối, theo lớp | `UIReskin.md` (`DemoCompare`) |
-| xem nhiều ảnh chụp trong một ảnh lưới có nhãn, cắt cùng một vùng ở mọi ảnh; hai bộ ảnh cùng các màn đặt cạnh nhau | `VideoDemo.md` (`images`) |
-| video demo thành khung hình, đoạn động, đường vị trí kèm ease; lệch nhịp với bản quay | `VideoDemo.md` |
-| thư mục ảnh thành atlas; màn nạp atlas nào, texture nào lẻ, thứ gì chép vào nhiều bundle | `SpriteAtlasBuilder.md` |
-| trạng thái nội bộ, số đo, bố cục, ảnh chụp, chữ đang hiện trong Play; chữ nào không qua bảng dịch | `Probe.md` |
+| cây, override, wiring prefab (`PrefabDump`, `PrefabAudit`); sửa, tạo variant, chụp ngoài Play, kiểm chữ tràn/đổi khung (`PrefabEdit`, `UICapture`, `TextFit`, `TextFrameDiff`); dò dải màu, tách lớp chữ art, đo lệch với demo | `Probe.md`, `UIReskin.md` (`DemoCompare`) |
+| xem nhiều ảnh chụp trong một ảnh lưới có nhãn, cắt cùng một vùng ở mọi ảnh hay mỗi ảnh một vùng; phóng tới từng pixel kèm vạch toạ độ để đọc số bằng mắt; hai bộ ảnh cùng các màn đặt cạnh nhau | `VideoDemo.md` (`images`) |
+| video demo thành khung hình, đoạn động, đường vị trí kèm ease, mốc màu xuất hiện; quay bản Unity (`FrameRecorder`) so lệch nhịp | `VideoDemo.md`, `Probe.md` |
+| thư mục ảnh thành atlas; soát atlas thiếu, trùng, trang thưa, art cũ trên object tắt (`AtlasAudit`, `HiddenArt`); màn nạp atlas nào, texture nào lẻ | `SpriteAtlasBuilder.md`, `UIReskin.md` |
+| trạng thái nội bộ, số đo, khung object trên nhiều cỡ màn / Simulator (`playrun.sh` `SIZES`, `ScreenBox`), ảnh chụp, chữ đang hiện trong Play | `Probe.md` |
 | ảnh một cửa sổ Editor, Inspector khi Unity bị che; bấm nút, tìm chữ bị cắt, in khung bố cục của cửa sổ đó từ eval, test | `Probe.md` (`WindowShot`, `WindowProbe`) |
 | đo GC (byte, số lần cấp phát) và thời gian mỗi lần repaint của một EditorWindow kèm đối chứng | `Probe.md` (`WindowBench`) |
 | chi phí mean/p95 và phần từng marker, số lần cấp phát, bộ nhớ native và GPU của một đoạn code trong Play | `Probe.md` (`CostMeter`) |

@@ -38,10 +38,7 @@ bỏ tính nào thì ghi tại chỗ kèm giá, và developer duyệt.
 
 ## Kịch bản bắt buộc
 
-Kịch bản đã chốt (NT1) và bảng case của hệ ghi dữ liệu có đủ các hàng: chết giữa hai phần của một thao tác · chết giữa
-lúc giao và lúc xoá khỏi hàng chờ · ném khi dựng bản ghi · hai thao tác chồng nhau · bản ghi sai hợp đồng · hệ nhận
-chưa sẵn sàng, hay không bao giờ sẵn sàng · hàng chờ tràn · phiên sau gặp dữ liệu dở dang. Hàng cố ý không bảo đảm
-thì ghi vào Không làm kèm giá.
+Kịch bản đã chốt (NT1) và bảng case rà qua 8 tình huống dưới, **chỉ đưa vào những tình huống thật sự có trong kiến trúc của hệ** (hệ không có hàng chờ hay SDK ngoài thì bỏ qua nhóm đó, không viết dòng miễn trừ cho thành phần không tồn tại): chết giữa hai phần của một thao tác · chết giữa lúc giao và lúc xoá khỏi hàng chờ · ném khi dựng bản ghi · hai thao tác chồng nhau · bản ghi sai hợp đồng · hệ nhận chưa sẵn sàng, hay không bao giờ sẵn sàng · hàng chờ tràn · phiên sau gặp dữ liệu dở dang. Tình huống **có thật trong hệ** mà cố ý không bảo đảm mới ghi vào Không làm kèm giá.
 
 ## Kiểm
 

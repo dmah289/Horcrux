@@ -5,8 +5,7 @@ description: Dùng khi dựng hoặc reskin UI hay art world (SpriteRenderer tr�
 
 # ui-reskin — prefab UI theo demo
 
-Thao tác Editor: `editor-first` › Agent thao tác Editor qua công cụ. Chọn công cụ dựng, soát, chụp: `feel-tune` › tra cứu › Công cụ
-hình, bố cục. So với demo ở Game view và máy giả lập: `demo-compare`.
+Thao tác Editor: `editor-first` › Agent thao tác Editor qua công cụ. Chọn công cụ dựng, soát, chụp: `docs/Editor/README.md`. So với demo ở Game view và máy giả lập: `demo-compare`.
 
 ## Tư tưởng
 

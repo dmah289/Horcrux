@@ -1,0 +1,12 @@
+[
+ {"name": "vật mất không tính là đổi", "file": "mutate_check.py", "old": "for pair in zip_longest(before, after)", "new": "for pair in zip(before, after)"},
+ {"name": "không đo bản nguyên vẹn hai lượt", "file": "mutate_check.py", "old": "            if shaky:", "new": "            if False:"},
+ {"name": "lệnh đo không in gì vẫn chạy", "file": "mutate_check.py", "old": "('' if before else 'lệnh đo không in dòng nào ra stdout')", "new": "''"},
+ {"name": "bản nguyên vẹn đo hỏng vẫn chạy", "file": "mutate_check.py", "old": "why = broken(first) or broken(second) or ", "new": "why = "},
+ {"name": "lệnh đo chết tính là đổi", "file": "mutate_check.py", "old": "        if broken(result):", "new": "        if False:"},
+ {"name": "có bước thừa vẫn thoát 0", "file": "mutate_check.py", "old": "    return (1 if idle else 0), report\n", "new": "    return 0, report\n"},
+ {"name": "bước thừa in như bước có đổi", "file": "mutate_check.py", "old": "        if not moved:", "new": "        if False:"},
+ {"name": "không đếm dòng quá trần", "file": "mutate_check.py", "old": "if more > 0 else ''))\n    report.append(f'bỏ đi", "new": "if False else ''))\n    report.append(f'bỏ đi"},
+ {"name": "effect chạy như run", "file": "mutate_check.py", "old": "runner=run_effect", "new": "runner=run_cases"},
+ {"name": "bản sao không mang đột biến", "file": "mutate_check.py", "old": "    if case:\n", "new": "    if False:\n"}
+]

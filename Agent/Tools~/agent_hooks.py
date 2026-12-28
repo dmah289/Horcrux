@@ -15,9 +15,10 @@ cảnh báo không chặn sau tool (`eol-churn`, `editor-setting`, `graphify-nud
 tiêm `systemMessage` mà giữ nguyên output gốc của tool. Hook hỏng (ngoại lệ) thì fail-open để không chặn việc.
 
 Đối chứng (`docs/Editor/MutateCheck.md` › Bộ ca của `Agent/`): `agent_hooks_cases.json` bỏ từng bước của `check-pipe`,
-`hand-replace` (biến gán trong lệnh, biến môi trường đứng trước `python`), lệnh chỉ đọc mà `post_eol` bỏ qua, mốc lời gọi
-shell để `post_eol` chỉ quy file lệnh ấy có thể đã ghi, luật git, chọn lệnh kiểm theo pathspec, mốc dừng lượt, chặn sửa file
-khi chưa đọc lại nền sau compact, lời nhắc shell lúc mở phiên và sau compact.
+`hand-replace` (biến gán trong lệnh, biến môi trường đứng trước `python`, đường dẫn tạm/scratchpad), `eol-churn` trước
+`git add`/`stage`/`commit` và `partial_commit.py commit`, `install-drift` khi commit dự án chủ, `graphify-nudge` lọc tài
+liệu và giới hạn mỗi chặng, luật git, chọn lệnh kiểm theo pathspec, mốc dừng lượt, chặn sửa file khi chưa đọc lại nền sau
+compact, lời nhắc shell lúc mở phiên và sau compact.
 """
 import hashlib
 import importlib.util
@@ -99,7 +100,7 @@ def normalize_event(raw):
             "transcript_path": raw.get("transcriptPath") or "", "source": "",
             "stop_active": bool(raw.get("continuationActive")), "termination_reason": raw.get("terminationReason") or "",
             "tool_kind": tool_kind, "raw_tool": raw_tool, "mcp_label": mcp_label, "tool_id": tc.get("id") or "",
-            "shell_command": args.get("CommandLine") or "", "file_path": _resolve_hook_path(args.get("Path"), cwd),
+            "tool_args": args, "shell_command": args.get("CommandLine") or "", "file_path": _resolve_hook_path(args.get("Path"), cwd),
             "edit_ops": edit_ops, "write_content": args.get("Content") or "", "write_append": bool(args.get("Append")),
         }
     raw_tool = raw.get("tool_name") or ""
@@ -285,6 +286,7 @@ def check_agy_compact(ev):
     if checkpoints > prev_cp:
         log_event(ev, "compact-reread", f"checkpoint {prev_cp}->{checkpoints}")
         mark_reread_pending(ev)
+        clear_first_time(ev, "graphify-nudge")
         _queue_agy_notice(ev, compact_notice(project_dir(ev), checkpoints))
 
 
@@ -332,7 +334,7 @@ def emit_session_start(ev, msg, show_user=True, agent_only=""):
     """`agent_only`: phần chỉ agent đọc, nối sau `msg` trong context của Claude Code; developer không thấy."""
     context = "\n".join(x for x in (msg, agent_only) if x)
     if ev["harness"] == "antigravity":
-        print(json.dumps({"injectSteps": [{"systemMessage": {"systemMessage": msg}}]}, ensure_ascii=False))
+        print(json.dumps({"injectSteps": [{"systemMessage": {"systemMessage": context}}]}, ensure_ascii=False))
     elif show_user:
         print(json.dumps({"systemMessage": msg, "hookSpecificOutput": {
             "hookEventName": "SessionStart", "additionalContext": context}}, ensure_ascii=False))
@@ -506,6 +508,78 @@ def agent_errors(top, paths, command):
 PYTHON = re.compile(r"(^|[\s;&|(/\\])(python3?|py)(\.exe)?\s", re.I)
 STR_REPLACE = re.compile(r"\.replace\(\s*(?![bB]['\"])")
 FILE_WRITE = re.compile(r"\.write_text\(|\.write_bytes\(|\.write\(")
+REPLACE_ARGS_RE = re.compile(r"\.replace\(\s*(?:[rRbBuU]?(['\"])(?:\\.|(?!\1).)*\1\s*,\s*){1,2}")
+PATH_CALL_RE = re.compile(r"\b(?:(?:Pure|Posix|Windows)?Path|open|join)\(\s*[rRuU]?(['\"])([^'\"]+)\1")
+VAR_STR_RE = re.compile(r"(?:^|[;\n])\s*([A-Za-z_]\w*)\s*=\s*(?:[\w.]*Path\(\s*)?[rRuU]?(['\"])([^'\"\n]+)\2")
+ENVIRON_VAR_RE = re.compile(r"\bos\.environ(?:\.get)?\(\s*['\"](\w+)['\"]")
+TEMPFILE_API_RE = re.compile(r"\btempfile\.(?:gettempdir|mkdtemp|NamedTemporaryFile|TemporaryDirectory)\b")
+
+
+def _segments_with_heredocs(command):
+    """Tách lệnh thành các đoạn token như `segments`, nhưng đánh số từng heredoc `\x01H0\x01`… để gắn với biến và `cd`."""
+    heredocs = []
+
+    def sub_hd(m):
+        heredocs.append(m.group(0))
+        return f" \x01H{len(heredocs) - 1}\x01 "
+
+    text = PS_HERE.sub(sub_hd, HEREDOC.sub(sub_hd, command))
+    quoted = []
+
+    def keep(m):
+        quoted.append(m.group(0)[1:-1])
+        return f"\x00{len(quoted) - 1}\x00"
+
+    text = QUOTED.sub(keep, text)
+    restore = lambda tok: re.sub(r"\x00(\d+)\x00", lambda m: quoted[int(m.group(1))], tok)
+    return [[restore(t) for t in seg.split()] for seg in SEP.split(text) if seg.strip()], heredocs
+
+
+def _python_runs(command, cwd="."):
+    """[(code, effective_cwd, values, extra_args, cd_temp)] cho mỗi đoạn Python viết thẳng (`-c`, heredoc) hay script `.py` ở thư mục tạm."""
+    temp = pathlib.Path(tempfile.gettempdir()).resolve()
+    here, values, out = pathlib.Path(cwd), {}, []
+    cd_temp = any(s.lower() in ("scratchpad", "scratch") for s in here.parts)
+    segs, heredocs = _segments_with_heredocs(command)
+    for seg in segs:
+        toks = unwrap(strip_assigns(seg, values))
+        if not toks:
+            continue
+        low0 = pathlib.PurePath(toks[0]).name.lower()
+        if low0 in SHELLS:
+            at = next((i for i, t in enumerate(toks) if re.fullmatch(r"-[a-z]*c", t)), None)
+            if at is not None and at + 1 < len(toks):
+                out.extend(_python_runs(toks[at + 1], here))
+            continue
+        if toks[0] in ("cd", "Set-Location", "pushd") and len(toks) > 1:
+            cd_arg = toks[-1]
+            here = (here / native(os.path.expandvars(fill_vars(cd_arg, values)))).resolve()
+            cd_temp = _is_temp_str(cd_arg, values) or any(s.lower() in ("scratchpad", "scratch") for s in here.parts)
+            continue
+        if not PYTHON.search(" " + toks[0] + " "):
+            continue
+        snap = dict(values)
+        if "-c" in toks[:-1]:
+            ci = toks.index("-c")
+            out.append((toks[ci + 1], here, snap, toks[ci + 2:], cd_temp))
+        h_idxs = [int(m.group(1)) for t in toks[1:] for m in [re.fullmatch(r"\x01H(\d+)\x01", t)] if m]
+        if h_idxs:
+            extra = [t for t in toks[1:] if t != "-" and not t.startswith("-") and not re.fullmatch(r"\x01H\d+\x01", t)]
+            for hi in h_idxs:
+                out.append((heredocs[hi], here, snap, extra, cd_temp))
+            continue
+        if "-c" in toks[:-1]:
+            continue
+        name = next((t for t in toks[1:] if t.endswith(".py")), None)
+        if name is None:
+            continue
+        si = toks.index(name, 1)
+        path = (here / native(os.path.expandvars(fill_vars(name, snap)))).resolve()
+        if temp in path.parents and path.is_file():
+            code = path.read_text(encoding="utf-8", errors="replace")
+            if r"\r\n" in code:
+                out.append((code, here, snap, toks[si + 1:], cd_temp))
+    return out
 
 
 def inline_python(command):
@@ -513,18 +587,18 @@ def inline_python(command):
     codes = [m.group(0) for m in HEREDOC.finditer(command)
              if PYTHON.search(command[command.rfind("\n", 0, m.start()) + 1:m.start()] + " ")]
     for toks in segments(command):
+        toks = unwrap(strip_assigns(toks, {}))
         if toks and PYTHON.search(" " + toks[0] + " ") and "-c" in toks[:-1]:
             codes.append(toks[toks.index("-c") + 1])
     return codes
 
 
 def script_python(command, cwd):
-    """Mã của script `.py` trong thư mục tạm mà lệnh chạy, chỉ lấy script tự xử lý CRLF: đo 2026-12 trên 10 script tạm
-    thay chuỗi, 6 script sửa file thật đều có, 4 script test và đột biến đều không. Script trong repo có chủ nên để qua."""
+    """Mã của script `.py` trong thư mục tạm mà lệnh chạy, chỉ lấy script tự xử lý CRLF."""
     temp = pathlib.Path(tempfile.gettempdir()).resolve()
-    codes, values = [], {}  # values: biến gán ngay trong lệnh (`S=<thư mục>; python $S/x.py`)
+    codes, values = [], {}
     for toks in segments(command):
-        toks = strip_assigns(toks, values)
+        toks = unwrap(strip_assigns(toks, values))
         if not (toks and PYTHON.search(" " + toks[0] + " ")):
             continue
         name = next((t for t in toks[1:] if t.endswith(".py")), None)
@@ -537,11 +611,95 @@ def script_python(command, cwd):
     return codes
 
 
-CHECK_TOOL_FILES = (r"(?:verify\.sh|check_agent\.py|agent_evals\.py|agent_hooks\.py|context_audit\.py|repo_audit\.py|"
-                    r"plan_check\.py|mutate_check\.py|selftests?\.py)")
-CHECK_TOOL_RE = re.compile(rf"\b{CHECK_TOOL_FILES}\b|\bselftest\b")
+def _in_repo_or_project(norm_path):
+    """Đường dẫn nằm trong một repo git hoặc dự án Unity (kể cả repo dựng tạm trong `%TEMP%`)."""
+    try:
+        cur = pathlib.Path(norm_path)
+    except OSError:
+        return False
+    sys_tmp = pathlib.Path(tempfile.gettempdir()).resolve()
+    check_dir = cur if cur.is_dir() else cur.parent
+    for d in (check_dir, *check_dir.parents):
+        if (d / ".git").exists() or (d / "ProjectSettings").is_dir():
+            return True
+        if d == sys_tmp:
+            break
+    return False
+
+
+def _is_temp_str(raw_p, values):
+    """Đường dẫn `raw_p` (sau khi thế biến gán trong lệnh) nằm rõ ràng trong thư mục tạm hoặc scratchpad (ngoài repo)."""
+    expanded = fill_vars(str(raw_p or "").strip(), values)
+    low_raw = expanded.replace("\\", "/").lower()
+    if low_raw.startswith(("$temp/", "$tmp/", "${temp}/", "${tmp}/", "%temp%/", "%tmp%/")) or low_raw in (
+            "$temp", "$tmp", "${temp}", "${tmp}", "%temp%", "%tmp%"):
+        return ".." not in low_raw.split("/")
+    expanded = os.path.expandvars(expanded)
+    norm = native(expanded).replace("\\", "/").rstrip("/")
+    parts = [p for p in norm.split("/") if p and p != "."]
+    if ".." in parts:
+        return False
+    low_parts = [p.lower() for p in parts]
+    low = norm.lower()
+    if "/.gemini/antigravity/brain/" in (low + "/") or "/.gemini/antigravity-cli/brain/" in (low + "/"):
+        return True
+    is_abs = norm.startswith("/") or bool(re.match(r"^[A-Za-z]:/", norm))
+    if is_abs and any(seg in ("scratchpad", "scratch") for seg in low_parts):
+        return True
+    if is_abs and _in_repo_or_project(norm):
+        return False
+    sys_tmp = pathlib.Path(tempfile.gettempdir()).resolve().as_posix().lower().rstrip("/")
+    if low == sys_tmp or low.startswith(sys_tmp + "/"):
+        return True
+    if low in ("/tmp", "/var/tmp") or low.startswith(("/tmp/", "/var/tmp/")):
+        return True
+    if "/appdata/local/temp/" in (low + "/"):
+        return True
+    return False
+
+
+def _is_temp_target(raw_p, here, values, cd_temp=False):
+    expanded = os.path.expandvars(fill_vars(str(raw_p or "").strip(), values))
+    norm = native(expanded).replace("\\", "/")
+    if ".." in norm.split("/"):
+        return False
+    if _is_temp_str(raw_p, values):
+        return True
+    if cd_temp and not norm.startswith("/") and not re.match(r"^[A-Za-z]:", norm):
+        if _is_temp_str(here.as_posix(), values):
+            return not _in_repo_or_project((here / norm).as_posix())
+    return False
+
+
+def _only_writes_temp(code, here, values, extra_args, cd_temp=False):
+    """True khi mọi đường dẫn đích trong đoạn mã Python đều nằm rõ ràng ở thư mục tạm / scratchpad."""
+    scrubbed = REPLACE_ARGS_RE.sub(".replace(", code)
+    if re.search(r"\bsys\.argv\b", scrubbed):
+        if not extra_args or not all(_is_temp_target(a, here, values, cd_temp) for a in extra_args):
+            return False
+    targets = [m.group(2) for m in PATH_CALL_RE.finditer(scrubbed)]
+    for m in VAR_STR_RE.finditer(scrubbed):
+        var, val = m.group(1), m.group(3)
+        if "/" in val or "\\" in val or val.startswith(("$", "%")) or re.search(
+                rf"\b(?:(?:Pure|Posix|Windows)?Path|open|join)\(\s*{re.escape(var)}\b", scrubbed):
+            targets.append(val)
+    for m in ENVIRON_VAR_RE.finditer(scrubbed):
+        var = m.group(1)
+        targets.append(values[var] if var in values else f"${var}")
+    if TEMPFILE_API_RE.search(scrubbed) and not targets:
+        targets.append(tempfile.gettempdir())
+    return bool(targets) and all(_is_temp_target(t, here, values, cd_temp) for t in targets)
+
+
+CHECK_TOOL_FILES = (r"(?:verify\.sh|check_agent\.py|agent_evals\.py|plan_check\.py|mutate_check\.py|"
+                    r"mutate\.py|selftests?\.py)")
+MULTI_TOOL_FILES = r"(?:agent_hooks\.py|context_audit\.py|repo_audit\.py)"
+MULTI_CHECK_RE = (r"\bagent_hooks\.py\b[^|;&\n]*(?:(?<=\s)--check(?=\s|$)|\bselftest\b)"
+                  r"|\brepo_audit\.py\b[^|;&\n]*\b(?:selftest|vocab|pages|commands)\b"
+                  r"|\bcontext_audit\.py\b[^|;&\n]*\bselftest\b")
+CHECK_TOOL_RE = re.compile(rf"\b{CHECK_TOOL_FILES}\b|{MULTI_CHECK_RE}|\bselftest\b")
 # cả cặp nháy là một đường dẫn tới công cụ kiểm (đường có dấu cách, có biến): giữ lại khi xoá các chuỗi trong nháy
-QUOTED_TOOL_RE = re.compile(rf"^(?:[^|;&\n`]*[/\\])?{CHECK_TOOL_FILES}$")
+QUOTED_TOOL_RE = re.compile(rf"^(?:[^|;&\n`]*[/\\])?(?:{CHECK_TOOL_FILES}|{MULTI_TOOL_FILES})$")
 HELP_FLAG_RE = re.compile(r"(?:^|\s)(?:--help|-h)(?=\s|$)")
 RUNS_AFTER_RE = re.compile(r"\s-(?:exec|execdir|ok|okdir)\s+(.*)", re.S)
 PIPE_FILTER_RE = re.compile(r"^\s*(?:tail|head|grep|egrep|fgrep|Select-Object|Select-String)\b", re.I)
@@ -586,8 +744,9 @@ REPLAY = {"check-pipe": check_pipe_hits}
 
 
 def hand_replace(command, cwd="."):
-    """Script tay thay chuỗi trên str rồi ghi file — việc `text_edit.py` làm sẵn. Thay trên bytes (sửa xuống dòng) để qua."""
-    return [c for c in inline_python(command) + script_python(command, cwd) if STR_REPLACE.search(c) and FILE_WRITE.search(c)]
+    """Script tay thay chuỗi trên str rồi ghi file — việc `text_edit.py` làm sẵn. Thay trên bytes hay ghi file tạm/scratchpad để qua."""
+    return [c for c, here, values, extra, cd_temp in _python_runs(command, cwd)
+            if STR_REPLACE.search(c) and FILE_WRITE.search(c) and not _only_writes_temp(c, here, values, extra, cd_temp)]
 
 
 def first_time(data, kind, key):
@@ -601,6 +760,125 @@ def first_time(data, kind, key):
     with seen_file.open("a", encoding="utf-8") as f:
         f.write(digest + "\n")
     return True
+
+
+def clear_first_time(data, kind):
+    seen_file = state_dir(data) / kind / f"{data.get('session_id', 'unknown')}.txt"
+    try:
+        seen_file.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def partial_commit_calls(command, cwd):
+    """(thư mục chạy, danh sách đường dẫn hoặc None) cho mỗi lần gọi `partial_commit.py commit`."""
+    here, values = pathlib.Path(cwd), {}
+    for seg in segments(command):
+        toks = unwrap(strip_assigns(seg, values))
+        if not toks:
+            continue
+        if pathlib.PurePath(toks[0]).name.lower() in SHELLS:
+            at = next((i for i, t in enumerate(toks) if re.fullmatch(r"-[a-z]*c", t)), None)
+            if at is not None and at + 1 < len(toks):
+                yield from partial_commit_calls(toks[at + 1], here)
+            continue
+        if toks[0] in ("cd", "Set-Location", "pushd") and len(toks) > 1:
+            here = (here / native(fill_vars(toks[-1], values))).resolve()
+            continue
+        idx = next((i for i, t in enumerate(toks) if pathlib.PurePath(t).name.lower() == "partial_commit.py"), None)
+        if idx is None:
+            continue
+        tail = [a.rstrip(")") if a.strip(")") else a for a in toks[idx + 1:]]
+        if "commit" not in tail or "--help" in tail or "-h" in tail:
+            continue
+        where = here
+        for j, tok in enumerate(tail):
+            if tok in ("-C", "--repo") and j + 1 < len(tail):
+                where = (here / native(fill_vars(tail[j + 1], values))).resolve()
+            elif tok.startswith("--repo="):
+                where = (here / native(fill_vars(tok.split("=", 1)[1], values))).resolve()
+        named = [p for p in tail[tail.index("--") + 1:] if p != ")"] if "--" in tail else []
+        paths = [where / native(fill_vars(p, values)) for p in named] if named else None
+        yield where, paths
+
+
+def pre_eol_churn(ev, top, paths=None):
+    """Chặn `git add`/`stage`/`commit` (và `partial_commit.py commit`) khi file sắp đưa vào commit có ≥ 10 dòng đổi chỉ vì CR."""
+    top = pathlib.Path(top).resolve()
+    rel_paths = None
+    if paths is not None:
+        rel_paths = []
+        for p in paths:
+            rp = p.resolve()
+            if rp == top:
+                rel_paths = None
+                break
+            try:
+                rel_paths.append(rp.relative_to(top).as_posix())
+            except ValueError:
+                continue
+        if rel_paths is not None and not rel_paths:
+            return False
+    base = "HEAD" if git(top, "rev-parse", "--verify", "HEAD") else None
+    churn = eol_churn(top, rel_paths, base=base)
+    if not churn:
+        return False
+    fresh = {}
+    for p, n in sorted(churn.items()):
+        fp = top / p
+        stamp = str(fp.stat().st_mtime_ns) if fp.exists() else "idx"
+        if first_time(ev, "eol-churn", f"{fp.resolve()}:{stamp}"):
+            fresh[p] = n
+    if not fresh:
+        return False
+    listed = ", ".join(f"{pathlib.Path(p).name} ({n // 2} dòng)" for p, n in list(fresh.items())[:5]) + (" …" if len(fresh) > 5 else "")
+    return deny(
+        ev, "eol-churn", " ".join(str(top / p) for p in fresh),
+        f"Git ghi nhận dòng đổi chỉ vì CR cuối dòng: {listed}. Trả lại kiểu xuống dòng gốc bằng Python "
+        "`read_bytes`/`write_bytes` (hoặc `sed -i -b`), kiểm `git diff --numstat` khớp "
+        "`git diff --numstat --ignore-cr-at-eol` trước khi stage/commit; nếu chủ đích chuẩn hoá EOL thì chạy lại nguyên lệnh này để qua.")
+
+
+def _touches_agent_install(proj, paths):
+    proj = proj.resolve()
+    agent_r = AGENT.resolve()
+    try:
+        ext_roots = [root.resolve() for root, _ in registered(proj)[0]]
+    except (OSError, ValueError, KeyError):
+        ext_roots = []
+    anchors = [agent_r, *ext_roots]
+    for p in paths:
+        rp = p.resolve()
+        if rp.name in ("SKILL.md", "extension.json", "agent_hooks.py", "AGENTS.md", "CLAUDE.md", ".horcrux.json"):
+            return True
+        if "Skills" in rp.parts:
+            return True
+        if rp != proj and any(rp == a or rp in a.parents or a in rp.parents for a in anchors):
+            return True
+    return False
+
+
+def pre_install_drift(ev, top, paths):
+    """Chặn commit dự án chủ dời submodule / sửa cấu hình Agent khi `.claude/` hoặc `.agents/` còn lệch `install`."""
+    proj = project_dir(ev).resolve()
+    if pathlib.Path(top).resolve() != proj:
+        return False
+    if not ((proj / ".claude").exists() or (proj / ".agents").exists() or check_agent.registry_path(proj)):
+        return False
+    if not _touches_agent_install(proj, paths):
+        return False
+    try:
+        acts, _ = plan(proj)
+    except (OSError, ValueError, KeyError):
+        return False
+    if not acts:
+        return False
+    what = ", ".join(f"{v} {p.relative_to(proj).as_posix()}" for v, p, _ in acts[:4]) + (" …" if len(acts) > 4 else "")
+    return deny(
+        ev, "install-drift", what,
+        f"Bộ Agent của dự án chủ đang lệch Horcrux ({len(acts)} mục: {what}). Chạy "
+        f"`python -X utf8 -I {agent_rel(proj)}/Tools~/agent_hooks.py install` và đưa phần đổi ở `.claude/`, `.agents/` "
+        "(cùng `.horcrux.json` nếu có) vào commit này.")
 
 
 def pre_shell(data):
@@ -620,6 +898,11 @@ def pre_shell(data):
                     "đầu, `....`, dòng cuối); tool soát mọi cặp khớp đúng một lần "
                     "rồi mới ghi, giữ CRLF, BOM, sửa nhiều file một lệnh. Sửa vài chỗ một file thì dùng tool sửa file. Cần regex hay "
                     "logic tool không làm được thì chạy lại nguyên lệnh này: lần hai sẽ qua.")
+    if "partial_commit.py" in command:
+        for where, pc_paths in partial_commit_calls(command, ev["cwd"]):
+            top = git(where, "rev-parse", "--show-toplevel")
+            if top and pre_eol_churn(ev, pathlib.Path(top), pc_paths):
+                return True
     if "git" not in command:
         return False
     for where, sub, args in git_calls(command, ev["cwd"]):
@@ -631,6 +914,12 @@ def pre_shell(data):
                 return deny(ev, "git-add-all", command,
                             f"`git add {' '.join(bad)}` gom cả file developer đang sửa. Add từng file: "
                             "`git add -- <file mới>` (workflow › tra cứu › Git).")
+            if not ("--dry-run" in args or short_flags([a for a in args if not a.startswith("--")], "n")):
+                named_add = [p for p in (args[args.index("--") + 1:] if "--" in args else [a for a in args if not a.startswith("-")])
+                             if p != ")"]
+                top = git(where, "rev-parse", "--show-toplevel") if named_add else None
+                if top and pre_eol_churn(ev, pathlib.Path(top), [where / native(p) for p in named_add]):
+                    return True
         if sub != "commit":
             continue
         if "--all" in args or short_flags([a for a in args if not a.startswith("--")], "a"):
@@ -650,6 +939,12 @@ def pre_shell(data):
                         "Commit không pathspec lấy cả index, kể cả file developer đã stage. Ghi rõ phần của việc: "
                         "`git commit -m … -- <paths>` (workflow › tra cứu › Git).")
         top = git(where, "rev-parse", "--show-toplevel")
+        if top:
+            top_path = pathlib.Path(top)
+            if pre_eol_churn(ev, top_path, paths):
+                return True
+            if pre_install_drift(ev, top_path, paths):
+                return True
         check = agent_check_command(pathlib.Path(top), paths) if top else None
         if check:
             errs = agent_errors(pathlib.Path(top), paths, check)
@@ -713,8 +1008,8 @@ def pre_reread(ev):
     pending.write_text(str(denied + 1), encoding="utf-8")
     return deny(ev, "compact-unread", ev["file_path"],
                 f"Phiên đã compact mà chưa đọc lại trọn `{agent_rel(project_dir(ev))}/horcrux.md`: nội dung luật trong context "
-                "chỉ còn bản tóm tắt. Đọc trọn file đó (không offset, limit) và rule, skill, memory hàng bảng chỉ dẫn của "
-                "việc đang làm, rồi ở lượt sau chạy lại lệnh sửa này.")
+                "chỉ còn bản tóm tắt. Đọc trọn file đó (không offset, limit) và chỉ rule, skill (kèm memory) của đúng miền "
+                "đang sửa tiếp, rồi ở lượt sau chạy lại lệnh sửa này.")
 
 
 def pre_edit(data):
@@ -759,11 +1054,11 @@ def post_edit(data):
 EOL_CHURN_MIN_LINES = 10
 
 
-def numstat(repo, paths, *extra):
+def numstat(repo, paths, *extra, base=None):
     """{đường dẫn trong repo: dòng thêm + bớt} của file tracked đang sửa; file nhị phân bỏ qua."""
     # quotepath=false: tên có dấu không bị git đổi thành chuỗi bát phân trong nháy.
     out = git(repo, "-c", "core.quotepath=false", "diff", "--numstat", *extra,
-              *(["--", *paths] if paths else [])) or ""
+              *([base] if base else []), *(["--", *paths] if paths else [])) or ""
     counts = {}
     for line in out.splitlines():
         added, deleted, path = line.split("\t", 2)
@@ -772,145 +1067,38 @@ def numstat(repo, paths, *extra):
     return counts
 
 
-def eol_churn(repo, paths=None):
+def eol_churn(repo, paths=None, base=None):
     """{đường dẫn: số dòng git ghi đổi chỉ vì CR cuối dòng}. Đo trên diff, không trên byte: `core.autocrlf=true`
     chuẩn hoá CR nên đổi kiểu xuống dòng không thành diff; `autocrlf=false` hay file `-text` thì thành diff cả file."""
-    raw = numstat(repo, paths)
+    raw = numstat(repo, paths, base=base)
     if not any(n >= EOL_CHURN_MIN_LINES for n in raw.values()):
         return {}
-    real = numstat(repo, paths, "--ignore-cr-at-eol")
+    real = numstat(repo, paths, "--ignore-cr-at-eol", base=base)
     return {p: n - real.get(p, 0) for p, n in raw.items() if n - real.get(p, 0) >= EOL_CHURN_MIN_LINES}
 
 
-def project_repos(project):
-    """Repo dự án và các submodule khai trong `.gitmodules`."""
-    repos = [project]
-    out = git(project, "config", "--file", ".gitmodules", "--get-regexp", r"submodule\..*\.path") or ""
-    repos += [project / line.split(" ", 1)[1] for line in out.splitlines() if " " in line]
-    return [r for r in repos if (r / ".git").exists()]
-
-
-# Lệnh không ghi được file nào, dù với cờ gì. Lệnh vừa đọc vừa ghi (`sed`, `find`, `sort`, `git`) xét cờ ở `writes_nothing`.
-NO_WRITE = {"cd", "pwd", "ls", "cat", "head", "tail", "grep", "egrep", "fgrep", "wc", "echo", "printf", "true", "cut", "tr", "diff",
-            "stat", "which", "date", "basename", "dirname", "sleep", "du", "nproc", "findstr", "select-string", "get-content",
-            "get-childitem"}
-GIT_NO_WRITE = {"status", "log", "diff", "show", "rev-parse", "ls-files", "ls-tree", "blame", "grep", "cat-file", "describe",
-                "merge-base", "shortlog", "rev-list"}
-HARMLESS_REDIRECT = re.compile(r"\d?>&\d|&?\d?>>?\s*(?:/dev/null|\$null)\b")
-SED_PRINT = re.compile(r"[\d,$;p\s]+")
-
-
-def writes_nothing(command):
-    """Chắc chắn mọi câu của lệnh shell chỉ đọc. Lệnh lạ, trình thông dịch, heredoc, thay thế lệnh, chuyển hướng ra file
-    đều là không chắc: trả False."""
-    if re.search(r"<<|`|\$\(|[<>]\(", command):
-        return False
-    clean = HARMLESS_REDIRECT.sub(" ", command)
-    if ">" in QUOTED.sub('""', clean):
-        return False
-    for words in segments(clean):
-        while words and re.match(r"\w+=", words[0]):
-            words = words[1:]
-        if not words:
-            continue
-        name, args = words[0].lower().removesuffix(".exe"), words[1:]
-        if name == "git":
-            while args[:1] == ["-C"]:
-                args = args[2:]
-            if not args or args[0] not in GIT_NO_WRITE or any(a.startswith("--output") for a in args):
-                return False
-        elif name == "sed":
-            if args[:1] != ["-n"] or len(args) < 2 or not SED_PRINT.fullmatch(args[1]) or any(a[:1] == "-" for a in args[2:]):
-                return False
-        elif name == "find":
-            if any(re.match(r"-(?:exec|ok|delete|fprint|fls)", a) for a in args):
-                return False
-        elif name == "sort":
-            if any(re.match(r"-\w*o|--o", a) for a in args):
-                return False
-        elif name not in NO_WRITE:
-            return False
-    return True
-
-
-# Mốc sống quá chừng này là của lời gọi không tới hook sau lệnh: lệnh hỏng, bị hook khác hay người dùng từ chối.
-SHELL_MARK_KEEP_S = 24 * 3600
-
-
-def shell_mark(ev):
-    """File mốc của một lời gọi shell: hook trước lệnh tạo nó, mtime của nó là lúc lệnh bắt đầu, cùng đồng hồ với mtime
-    của file lệnh ghi. Lời gọi không mang id thì không có mốc."""
-    if not ev["tool_id"]:
-        return None
-    return state_dir(ev) / "shell-start" / re.sub(r"[^\w.-]", "_", ev["tool_id"])
-
-
-def mark_shell_start(data):
-    """Trước một lệnh shell có thể ghi file: đặt mốc cho `post_eol`, dọn mốc cũ không hook sau lệnh nào nhận."""
-    ev = _ensure_ev(data)
-    mark = shell_mark(ev)
-    if mark is None or writes_nothing(ev["shell_command"]):
-        return False  # `post_eol` bỏ qua lệnh chỉ đọc nên không ai xoá mốc của nó
-    try:
-        mark.parent.mkdir(parents=True, exist_ok=True)
-        mark.write_bytes(b"")
-        stale = mark.stat().st_mtime - SHELL_MARK_KEEP_S
-        for old in os.scandir(mark.parent):
-            if old.stat().st_mtime < stale:
-                os.unlink(old.path)
-    except OSError:  # hook của lời gọi song song dọn cùng một mốc cũ; thiếu mốc thì `post_eol` không lọc theo giờ
-        pass
-    return False
-
-
-def shell_started(ev):
-    """Lúc lệnh shell này bắt đầu (mtime của mốc, ns), nhận xong thì xoá mốc; None khi hook trước lệnh không để lại mốc."""
-    mark = shell_mark(ev)
-    if mark is None or not mark.exists():
-        return None
-    started = mark.stat().st_mtime_ns
-    mark.unlink(missing_ok=True)
-    return started
-
-
-def written_since(path, started):
-    """Lệnh shell bắt đầu lúc `started` có thể đã ghi file này: file còn trên đĩa và mtime từ `started` trở đi. Không có
-    mốc (None) thì chỉ hỏi file còn trên đĩa."""
-    try:
-        mtime = path.stat().st_mtime_ns
-    except OSError:
-        return False
-    return started is None or mtime >= started
-
-
 def post_eol(data):
+    """Sau công cụ sửa/ghi file: xét ngay riêng file vừa sửa (~20 ms). Lệnh shell không quét sau từng lệnh mà kiểm ở
+    `pre_shell` lúc `git add`/`stage`/`commit` và `partial_commit.py commit`."""
     ev = _ensure_ev(data)
-    if ev["tool_kind"] == "shell" and writes_nothing(ev["shell_command"]):
-        return False  # không file nào đổi: khỏi chạy git trên từng repo
-    if ev["tool_kind"] in ("edit", "write"):
-        path = pathlib.Path(ev["file_path"])
-        top = git(path.parent, "rev-parse", "--show-toplevel") if path.parent.is_dir() else None
-        if not top:
-            return False
-        churn = {pathlib.Path(top) / p: n for p, n in eol_churn(top, [str(path)]).items()}
-    else:
-        # Quét trọn repo nên thấy cả file phiên khác, developer đã ghi từ trước (2026-12: 6 lần quy oan trong 7 lần báo):
-        # chỉ quy cho lệnh này file nó có thể đã ghi. File có trong diff mà không còn trên đĩa là index, cây làm việc
-        # đổi giữa hai lượt `numstat`.
-        started, churn = shell_started(ev), {}
-        for repo in project_repos(project_dir(ev)):
-            churn.update({repo / p: n for p, n in eol_churn(repo).items() if written_since(repo / p, started)})
+    if ev["tool_kind"] not in ("edit", "write"):
+        return False
+    path = pathlib.Path(ev["file_path"])
+    top = git(path.parent, "rev-parse", "--show-toplevel") if path.parent.is_dir() else None
+    if not top:
+        return False
+    churn = {pathlib.Path(top) / p: n for p, n in eol_churn(top, [str(path)]).items()}
     if not churn:
         return False
-    # Mỗi file báo một lần cho mỗi lần sửa (mtime), không lặp lại sau mọi lệnh shell kế tiếp.
+    # Mỗi file báo một lần cho mỗi lần sửa (mtime), không lặp lại.
     seen_file = state_dir(ev) / "eol-reported" / f"{ev['session_id']}.json"
     seen = json.loads(seen_file.read_text(encoding="utf-8")) if seen_file.exists() else {}
     fresh = {}
-    for path, lines in churn.items():
-        stamp = str(path.stat().st_mtime) if path.exists() else ""
-        if seen.get(str(path)) != stamp:
-            fresh[path] = lines
-            seen[str(path)] = stamp
+    for p, lines in churn.items():
+        stamp = str(p.stat().st_mtime) if p.exists() else ""
+        if seen.get(str(p)) != stamp:
+            fresh[p] = lines
+            seen[str(p)] = stamp
     if not fresh:
         return False
     seen_file.parent.mkdir(parents=True, exist_ok=True)
@@ -996,38 +1184,185 @@ def post_mcp(data):
         + "\nTrả lại trước khi báo xong; vào Play để kiểm thì runner của Probe tự trả.")
 
 
-GRAPHIFY_SEP = re.compile(r"&&|\|\||[;|\n]")
+GRAPHIFY_STMT_SEP = re.compile(r"&&|\|\||[;\n]")
+GRAPHIFY_PIPE_SEP = re.compile(r"\|(?![|])")
 GRAPHIFY_SEARCH_CMDS = {"rg", "grep", "egrep", "fgrep", "ag", "ack", "fd", "findstr", "select-string", "sls"}
 GRAPHIFY_LIST_CMDS = {"get-childitem", "gci", "ls", "dir"}
+CODE_EXTS = {".py", ".cs", ".js", ".ts", ".jsx", ".tsx", ".shader", ".hlsl", ".cginc", ".sh", ".ps1", ".c", ".cpp", ".h"}
+NON_CODE_EXTS = {".md", ".json", ".jsonl", ".txt", ".yaml", ".yml", ".meta", ".uss", ".uxml", ".asset", ".prefab",
+                 ".unity", ".mat", ".png", ".jpg", ".jpeg", ".wav", ".mp3", ".ttf", ".otf", ".xml", ".csv"}
+NON_CODE_DIRS = {"agent", "docs", "games", "gamemaker", "plans", ".agents", ".claude", "memory", "library",
+                 "projectsettings", "logs"}
+CLI_SKIP_VAL_FLAGS = {"-e", "--regexp", "-f", "--file", "-m", "--max-count", "-a", "-b", "-c", "--context",
+                      "--after-context", "--before-context", "--max-depth", "--threads", "-j", "--color", "--encoding"}
+PS_SKIP_VAL_FLAGS = {"-pattern", "-context", "-encoding", "-exclude", "-depth", "-erroraction"}
+PS_PATH_FLAGS = {"-path", "-literalpath"}
+PS_FILTER_FLAGS = {"-filter", "-include"}
+
+
+def _is_non_code_one(p):
+    p = str(p or "").strip("'\"").replace("\\", "/").strip()
+    if not p:
+        return False
+    ext = pathlib.PurePosixPath(p).suffix.lower()
+    if ext in CODE_EXTS:
+        return False
+    if ext in NON_CODE_EXTS:
+        return True
+    parts = [s.lower() for s in p.split("/") if s and s not in (".", "*", "**")]
+    if any(s.endswith("~") for s in parts):
+        return False
+    return any(s in NON_CODE_DIRS for s in parts)
+
+
+def _is_non_code_target(raw):
+    if isinstance(raw, list):
+        return bool(raw) and all(_is_non_code_target(x) for x in raw)
+    parts = [x for x in str(raw or "").split(",") if x.strip()]
+    return bool(parts) and all(_is_non_code_one(x) for x in parts)
+
+
+def _shell_pipelines(cmd):
+    """[[toks_stage_0, toks_stage_1, ...], ...] giữ nguyên chuỗi trong nháy như một token và biết đoạn nào đứng sau pipe."""
+    text = PS_HERE.sub(" H ", HEREDOC.sub(" H ", cmd))
+    quoted = []
+
+    def keep(m):
+        quoted.append(m.group(0)[1:-1])
+        return f"\x00{len(quoted) - 1}\x00"
+
+    text = QUOTED.sub(keep, text)
+    restore = lambda tok: re.sub(r"\x00(\d+)\x00", lambda m: quoted[int(m.group(1))], tok)
+    pipes = []
+    for stmt in GRAPHIFY_STMT_SEP.split(text):
+        if not stmt.strip():
+            continue
+        stages = [[restore(t) for t in st.split()] for st in GRAPHIFY_PIPE_SEP.split(stmt) if st.strip()]
+        if stages:
+            pipes.append(stages)
+    return pipes
 
 
 def _shell_searches_code(cmd):
-    """True khi lệnh shell gọi công cụ tìm kiếm/quét đệ quy mã nguồn (không tính chữ trong nháy, heredoc, hay lệnh gọi graphify)."""
+    """True khi lệnh shell tìm kiếm/quét mã nguồn (bỏ qua lệnh gọi graphify và lệnh chỉ nhắm tài liệu, dữ liệu)."""
     if not cmd:
         return False
-    stripped = QUOTED.sub(" ", PS_HERE.sub(" ", HEREDOC.sub(" ", cmd)))
-    segs = [s.split() for s in GRAPHIFY_SEP.split(stripped) if s.strip()]
-    for toks in segs:
-        if toks and re.sub(r"\.exe$", "", pathlib.Path(toks[0]).name.lower()) == "graphify":
-            return False
-    for toks in segs:
-        i = 0
-        while i < len(toks) and ("=" in toks[i] and not toks[i].startswith("-") or toks[i].lower() in ("env", "sudo", "timeout")):
-            i += 1
-        if i >= len(toks):
-            continue
-        head = re.sub(r"\.exe$", "", pathlib.Path(toks[i]).name.lower())
-        rest = [t.lower() for t in toks[i + 1:]]
-        if head in GRAPHIFY_SEARCH_CMDS:
-            return True
-        if head in GRAPHIFY_LIST_CMDS and any(t in ("-recurse", "-r") or t.startswith("-rec") for t in rest):
-            return True
+    pipelines = _shell_pipelines(cmd)
+    for stages in pipelines:
+        for toks in stages:
+            if toks and re.sub(r"\.exe$", "", pathlib.PurePath(toks[0]).name.lower()) == "graphify":
+                return False
+    for stages in pipelines:
+        for stage_idx, toks in enumerate(stages):
+            i = 0
+            while i < len(toks):
+                low_i = toks[i].lower()
+                if ("=" in toks[i] and not toks[i].startswith("-")) or low_i in ("env", "sudo"):
+                    i += 1
+                elif low_i == "timeout":
+                    i += 2 if i + 1 < len(toks) else 1
+                else:
+                    break
+            if i >= len(toks):
+                continue
+            head = re.sub(r"\.exe$", "", pathlib.PurePath(toks[i]).name.lower())
+            rest = toks[i + 1:]
+            piped_in = stage_idx > 0
+            if head in GRAPHIFY_LIST_CMDS:
+                if not any(t.lower() in ("-recurse", "-r") or t.lower().startswith("-rec") for t in rest):
+                    continue
+                paths, filters, k = [], [], 0
+                while k < len(rest):
+                    t, low = rest[k], rest[k].lower()
+                    if low in PS_PATH_FLAGS and k + 1 < len(rest):
+                        paths.append(rest[k + 1]); k += 2
+                    elif low in PS_FILTER_FLAGS and k + 1 < len(rest):
+                        filters.append(rest[k + 1]); k += 2
+                    elif low in PS_SKIP_VAL_FLAGS and k + 1 < len(rest):
+                        k += 2
+                    elif not t.startswith("-"):
+                        paths.append(t); k += 1
+                    else:
+                        k += 1
+                if filters and all(_is_non_code_target(f) for f in filters):
+                    continue
+                if paths and all(_is_non_code_target(p) for p in paths):
+                    continue
+                return True
+            if head in GRAPHIFY_SEARCH_CMDS:
+                is_ps = head in ("select-string", "sls")
+                paths, filters, pos, has_pat, after_dd, k = [], [], [], False, False, 0
+                while k < len(rest):
+                    t, low = rest[k], rest[k].lower()
+                    if after_dd:
+                        pos.append(t); k += 1; continue
+                    if t == "--":
+                        after_dd = True; k += 1; continue
+                    if is_ps:
+                        if low == "-pattern" and k + 1 < len(rest):
+                            has_pat = True; k += 2
+                        elif low in PS_PATH_FLAGS and k + 1 < len(rest):
+                            paths.append(rest[k + 1]); k += 2
+                        elif low in PS_FILTER_FLAGS and k + 1 < len(rest):
+                            filters.append(rest[k + 1]); k += 2
+                        elif low in PS_SKIP_VAL_FLAGS and k + 1 < len(rest):
+                            k += 2
+                        elif t.startswith("-"):
+                            k += 1
+                        else:
+                            pos.append(t); k += 1
+                    else:
+                        if head == "fd" and low in ("-e", "--extension") and k + 1 < len(rest):
+                            filters.append("*." + rest[k + 1].lstrip(".")); k += 2
+                        elif low in ("-e", "--regexp", "-f", "--file") and k + 1 < len(rest):
+                            has_pat = True; k += 2
+                        elif low.startswith(("--regexp=", "--file=")):
+                            has_pat = True; k += 1
+                        elif low in ("-g", "--glob", "--iglob") and k + 1 < len(rest):
+                            if not rest[k + 1].startswith("!"):
+                                filters.append(rest[k + 1])
+                            k += 2
+                        elif low.startswith(("--glob=", "--iglob=", "--include=")):
+                            val = t.split("=", 1)[1]
+                            if not val.startswith("!"):
+                                filters.append(val)
+                            k += 1
+                        elif low in ("-t", "--type") and k + 1 < len(rest):
+                            filters.append("*." + rest[k + 1].lstrip(".")); k += 2
+                        elif low.startswith("--type="):
+                            filters.append("*." + t.split("=", 1)[1].lstrip(".")); k += 1
+                        elif low in CLI_SKIP_VAL_FLAGS and k + 1 < len(rest):
+                            k += 2
+                        elif t.startswith("-"):
+                            k += 1
+                        else:
+                            pos.append(t); k += 1
+                paths.extend(pos if has_pat else pos[1:])
+                if piped_in and not paths and not filters:
+                    continue
+                if filters and all(_is_non_code_target(f) for f in filters):
+                    continue
+                if paths and all(_is_non_code_target(p) for p in paths):
+                    continue
+                return True
     return False
 
 
+def _search_tool_targets_code(ev):
+    args = ev.get("tool_args") or {}
+    filters = [args[k] for k in ("Includes", "Extensions", "Pattern") if args.get(k)]
+    if filters and all(_is_non_code_target( (["*." + str(x).lstrip(".") for x in f] if isinstance(f, list) and k == "Extensions" else f) )
+                       for k in ("Includes", "Extensions", "Pattern") for f in ([args[k]] if args.get(k) else [])):
+        return False
+    paths = [args[k] for k in ("SearchPath", "SearchDirectory") if args.get(k)]
+    if paths and all(_is_non_code_target(p) for p in paths):
+        return False
+    return True
+
+
 def post_graphify_nudge(data):
-    """Trên Antigravity, nhắc dùng `graphify query/path/explain` khi dự án có `graphify-out/graph.json` và `## graphify`
-    trong `AGENTS.md`, tương đương `graphify hook-guard` trên Claude Code (không chặn, xếp hàng đợi `PostInvocation`)."""
+    """Trên Antigravity, nhắc dùng `graphify query/path/explain` tối đa một lần mỗi chặng khi dự án có `graphify-out/graph.json`
+    và `## graphify` trong `AGENTS.md`, tương đương `graphify hook-guard` trên Claude Code (không chặn, xếp hàng đợi `PostInvocation`)."""
     ev = _ensure_ev(data)
     if ev["harness"] != "antigravity":
         return False
@@ -1037,11 +1372,13 @@ def post_graphify_nudge(data):
     agents_md = project / "AGENTS.md"
     if not agents_md.is_file() or not re.search(r"(?m)^## graphify\b", agents_md.read_text(encoding="utf-8", errors="replace")):
         return False
-    if ev["tool_kind"] == "search":
+    if ev["tool_kind"] == "search" and _search_tool_targets_code(ev):
         detail = ev["raw_tool"]
     elif ev["tool_kind"] == "shell" and _shell_searches_code(ev["shell_command"]):
         detail = ev["shell_command"]
     else:
+        return False
+    if not first_time(ev, "graphify-nudge", "stretch"):
         return False
     return emit_post_notice(
         ev, "graphify-nudge", detail,
@@ -1132,8 +1469,8 @@ def stop(data):
 
 HOOKS = [  # (sự kiện, matcher, timeout giây); mọi sự kiện gọi cùng một lệnh cho Claude Code
     ("SessionStart", "startup|compact", 10),
-    ("PreToolUse", "Bash|PowerShell|Edit|Write|mcp__.*[Uu]nity.*", 30),
-    ("PostToolUse", "Bash|PowerShell|Edit|Write|mcp__.*[Uu]nity.*", 10),
+    ("PreToolUse", "Bash|PowerShell|Edit|MultiEdit|Write|mcp__.*[Uu]nity.*", 30),
+    ("PostToolUse", "Edit|MultiEdit|Write|mcp__.*[Uu]nity.*", 10),
     ("Stop", None, 10),
 ]
 AGY_TOOL_MATCHER = "run_command|edit_file|write_file|call_mcp_tool|mcp_.*[Uu]nity.*"
@@ -1459,9 +1796,9 @@ def compact_notice(project, count):
     """Lời nhắc sau compact, chung cho hai harness. `count`: số lần compact của phiên tính cả lần này; từ lần thứ hai
     thêm một câu, vì compact lặp lại là dấu hiệu phiên đã dài và mỗi lần lại trả giá đọc lại nền. Kết bằng lời nhắc
     shell: bản tóm sau compact không giữ nó."""
-    msg = ("Phiên vừa compact: nội dung luật đọc đầu phiên chỉ còn bản tóm tắt. Trước bước tiếp, đọc lại trọn "
+    msg = ("Phiên vừa compact: nội dung luật trong context chỉ còn bản tóm tắt. Trước bước tiếp, đọc lại trọn "
            + ", ".join(f"`{f}`" for f in reread_list(project))
-           + ", và rule, skill, memory hàng bảng chỉ dẫn của việc đang làm.")
+           + ", và chỉ rule, skill (kèm memory) của đúng miền đang sửa tiếp (không đọc lại miền của các bước trước đã xong).")
     if count >= 2:
         msg += (f" Phiên đã compact {count} lần: ở cổng ra kế tiếp, phần còn lại nhiều lượt thì đề xuất phiên mới kèm "
                 "brief (`workflow` › Chia phiên).")
@@ -1509,11 +1846,32 @@ def session_start(data):
     if shown_adv:
         log_event(ev, "setup-advisory", ", ".join(code for code, _ in shown_adv))
         parts.extend(msg for _, msg in shown_adv)
-    # phiên nối lại còn giữ lời nhắc của lần mở; Antigravity 14 ngày chỉ 3 lần chặn nên chưa nhắc ở lúc mở phiên
-    hint = shell_hint() if ev["harness"] == "claude" and ev["source"] != "resume" else ""
+    # Claude bỏ qua phiên resume; Antigravity dùng first_time để không tiêm lặp nếu SessionStart phát lại trong cùng phiên.
+    want_hint = (ev["source"] != "resume") if ev["harness"] == "claude" else first_time(ev, "shell-hint", "start")
+    hint = shell_hint() if want_hint else ""
     if parts:
         return emit_session_start(ev, "\n".join(parts), show_user=True, agent_only=hint)
     return emit_session_start(ev, hint, show_user=False) if hint else False
+
+
+def _rmtree(path):
+    """Xoá cây thư mục tạm kể cả file `.git/objects/*` mang cờ read-only trên Windows."""
+    import shutil
+    p = pathlib.Path(path)
+    if not p.exists():
+        return
+
+    def _clear_ro(func, target, _exc):
+        try:
+            os.chmod(target, 0o700)
+            func(target)
+        except OSError:
+            pass
+
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(p, onexc=_clear_ro)
+    else:
+        shutil.rmtree(p, onerror=_clear_ro)
 
 
 def selftest():
@@ -1569,8 +1927,8 @@ def selftest():
             bad.append("commit file ngoài Agent/ chứa tên dự án không bị chặn")
         bad += selftest_git_rules(top, leak_doc)
         leak_doc.unlink()
-        bad += selftest_hand_replace() + selftest_writes_nothing(project) + selftest_check_pipe(project) + selftest_editor_setting(project) + selftest_stop(project)
-        bad += selftest_eol_blame(tmp)
+        bad += selftest_hand_replace() + selftest_check_pipe(project) + selftest_editor_setting(project) + selftest_stop(project)
+        bad += selftest_eol_churn(tmp) + selftest_install_drift_commit(tmp)
         bad += selftest_git_dir(top)
         bad += selftest_antigravity_pre_shell(project) + selftest_antigravity_dev_only(top, project)
         bad += selftest_antigravity_post_queue(project) + selftest_antigravity_compact(project) + selftest_antigravity_stop(project)
@@ -1579,7 +1937,7 @@ def selftest():
         bad += selftest_antigravity_graphify_nudge(tmp)
         bad += selftest_dual_install_and_advisories(tmp)
     finally:
-        shutil.rmtree(tmp, ignore_errors=True)
+        _rmtree(tmp)
     for b in bad:
         print("SAI", b)
     print("selftest:", "OK" if not bad else f"{len(bad)} ca sai")
@@ -1775,7 +2133,19 @@ def selftest_check_pipe(project):
         ("python -X utf8 -I Agent/Tools~/context_audit.py digest --help 2>&1 | head -30", False),
         ("python check_agent.py -h | head -20", False),
         ("python check_agent.py all | tail -1 && python context_audit.py -h", True),
-        ("python -X utf8 -I Agent/Tools~/context_audit.py plan --harness claude | tail -3", True),
+        ("python -X utf8 -I Agent/Tools~/agent_evals.py load --harness claude | tail -3", True),
+        # công cụ đa năng: lệnh truy vấn, báo cáo, cài đặt được nối pipe; chỉ lệnh kiểm mới chặn; thêm mutate.py
+        ("python -X utf8 -I Agent/Tools~/context_audit.py plan --harness claude | tail -3", False),
+        ("python -X utf8 -I Agent/Tools~/context_audit.py digest --session abc | head -30", False),
+        ("python -X utf8 -I Agent/Tools~/context_audit.py grep foo | Select-Object -First 10", False),
+        ("python -X utf8 -I Agent/Tools~/agent_hooks.py install | tail -5", False),
+        ("python -X utf8 -I Agent/Tools~/agent_hooks.py install --check | tail -5", True),
+        ("python -X utf8 -I repo_audit.py dupes Assets | head -20", False),
+        ("python -X utf8 -I repo_audit.py commands | tail -10", True),
+        ("python -X utf8 -I repo_audit.py vocab | head -10", True),
+        ("python -X utf8 -I repo_audit.py pages | tail -10", True),
+        ("python -X utf8 -I Tools~/mutate.py selftest | tail -5", True),
+        ("python -X utf8 -I Tools~/mutate.py run | tail -5", True),
     ]
     for cmd, want in cases:
         if bool(check_pipe_hits(cmd)) != want:
@@ -1851,7 +2221,7 @@ SHELL_MARK = "không nối `| tail`"  # câu của lời nhắc shell, để ca 
 
 
 def selftest_shell_hint(project):
-    """Lời nhắc shell: phiên Claude mới và sau compact nhận, phiên nối lại không nhận lần hai."""
+    """Lời nhắc shell: phiên Claude/Antigravity mới và sau compact nhận, phiên nối lại hoặc phát lại không nhận lần hai."""
     bad = []
 
     def start(source):
@@ -1861,6 +2231,10 @@ def selftest_shell_hint(project):
     os.environ["CLAUDE_PROJECT_DIR"] = str(project)
     try:
         opened, resumed, compacted = start("startup"), start("resume"), start("compact")
+        agy1 = _run_hook({"hookEventName": "SessionStart", "conversationId": "hint-agy", "cwd": str(project),
+                          "workspacePaths": [str(project)]})
+        agy2 = _run_hook({"hookEventName": "SessionStart", "conversationId": "hint-agy", "cwd": str(project),
+                          "workspacePaths": [str(project)]})
     finally:
         if old_env is None:
             os.environ.pop("CLAUDE_PROJECT_DIR", None)
@@ -1872,6 +2246,8 @@ def selftest_shell_hint(project):
         bad.append("lời nhắc shell: phiên nối lại nhận lần hai")
     if SHELL_MARK not in compacted or "horcrux.md" not in compacted:
         bad.append(f"lời nhắc shell: sau compact phải đi cùng lời nhắc đọc lại: {compacted[-200:]}")
+    if SHELL_MARK not in agy1 or SHELL_MARK in agy2:
+        bad.append(f"lời nhắc shell Antigravity: lần 1 phải có, lần 2 phải im lặng: {agy1[:120]} | {agy2[:120]}")
     return bad
 
 
@@ -2038,16 +2414,23 @@ def selftest_dual_install_and_advisories(tmp):
             bad.append(f".agents/hooks.json sai key: {sorted(agy_hooks)}")
         if "PreInvocation" not in agy_hooks.get("horcrux-ext-ext1", {}):
             bad.append(f"antigravity_event không sinh PreInvocation cho ext1: {agy_hooks.get('horcrux-ext-ext1')}")
+        # Không còn đăng ký `PostToolUseFailure` hay `Bash|PowerShell` ở `PostToolUse` của Claude Code.
+        cl_hooks = json.loads((proj / ".claude" / "settings.json").read_text(encoding="utf-8"))["hooks"]
+        if "PostToolUseFailure" in cl_hooks:
+            bad.append(f"install vẫn đăng ký PostToolUseFailure: {cl_hooks['PostToolUseFailure']}")
+        post_own = [g for g in cl_hooks.get("PostToolUse", []) if any("Tools~/agent_hooks.py" in h.get("command", "") for h in g.get("hooks", []))]
+        if len(post_own) != 1 or re.search(post_own[0].get("matcher", ""), "Bash"):
+            bad.append(f"PostToolUse Claude vẫn móc vào lệnh shell: {post_own}")
         # install --check phải trả 0 dù còn advisory (thiếu @AGENTS.md ở CLAUDE.md + graphify conflict)
         chk = io.StringIO()
         with contextlib.redirect_stdout(chk):
             rc2 = install(True)
         if rc2 != 0 or "lệch: 0" not in chk.getvalue() or "cảnh báo:" not in chk.getvalue():
             bad.append(f"install --check sai với advisory: rc={rc2} out={chk.getvalue()[:200]}")
-        # SessionStart Antigravity phải báo graphify conflict; Claude cũng báo thiếu @AGENTS.md + graphify conflict
+        # SessionStart Antigravity phải báo graphify conflict kèm lời nhắc shell lần đầu; Claude cũng báo thiếu @AGENTS.md + graphify conflict
         ss_agy = _run_hook({"hookEventName": "SessionStart", "conversationId": "ss1", "cwd": str(proj), "workspacePaths": [str(proj)]})
-        if "graphify" not in ss_agy:
-            bad.append(f"SessionStart agy không báo graphify conflict: {ss_agy[:160]}")
+        if "graphify" not in ss_agy or SHELL_MARK not in ss_agy:
+            bad.append(f"SessionStart agy thiếu graphify conflict hoặc lời nhắc shell: {ss_agy[:200]}")
         ss_cl = _run_hook({"hook_event_name": "SessionStart", "session_id": "ss-cl", "cwd": str(proj)})
         if "@AGENTS.md" not in ss_cl or "graphify" not in ss_cl:
             bad.append(f"SessionStart claude không báo thiếu @AGENTS.md + graphify: {ss_cl[:200]}")
@@ -2073,7 +2456,7 @@ def selftest_dual_install_and_advisories(tmp):
                 bad.append(f"SessionStart claude không cảnh báo nào: thiếu lời nhắc shell cho agent: {ss_legacy[:160]}")
         finally:
             os.environ["CLAUDE_PROJECT_DIR"] = str(proj)
-            shutil.rmtree(cl_only, ignore_errors=True)
+            _rmtree(cl_only)
         # Gỡ ext1 khỏi .horcrux.json -> install xoá cả horcrux-ext-ext1.md lẫn key horcrux-ext-ext1 trong .agents/hooks.json
         (proj / ".horcrux.json").write_text(json.dumps({"extensions": ["Assets/ext2/Agent"]}), "utf-8")
         with contextlib.redirect_stdout(io.StringIO()):
@@ -2110,12 +2493,11 @@ def selftest_dual_install_and_advisories(tmp):
             os.environ.pop("CLAUDE_PROJECT_DIR", None)
         else:
             os.environ["CLAUDE_PROJECT_DIR"] = old_env
-        shutil.rmtree(proj, ignore_errors=True)
+        _rmtree(proj)
     return bad
 
 
 def selftest_antigravity_graphify_nudge(tmp):
-    import shutil
     bad = []
     proj = tmp / "agy-graphify"
     (proj / "ProjectSettings").mkdir(parents=True)
@@ -2123,9 +2505,11 @@ def selftest_antigravity_graphify_nudge(tmp):
     (proj / "AGENTS.md").write_text("# Rules\n\n## graphify\nUse graphify.\n", "utf-8")
     (proj / "graphify-out").mkdir()
     (proj / "graphify-out" / "graph.json").write_text("{}", "utf-8")
+    tpath = proj / "g_transcript.jsonl"
+    tpath.write_text(json.dumps({"step_index": 0, "type": "USER_INPUT", "content": "hi"}) + "\n", encoding="utf-8")
     try:
-        def run_case(cid, tool, args):
-            base = {"conversationId": cid, "cwd": str(proj), "workspacePaths": [str(proj)]}
+        def run_case(cid, tool, args, tp=""):
+            base = {"conversationId": cid, "cwd": str(proj), "workspacePaths": [str(proj)], "transcriptPath": tp}
             _run_hook({**base, "hookEventName": "PostToolUse", "toolCall": {"id": "t1", "name": tool, "args": args}})
             return _run_hook({**base, "hookEventName": "PostInvocation"})
 
@@ -2138,31 +2522,52 @@ def selftest_antigravity_graphify_nudge(tmp):
             ("g6", "run_command", {"CommandLine": 'graphify query "Foo"'}, False),
             ("g7", "run_command", {"CommandLine": 'git commit -m "avoid grep" -- a.cs'}, False),
             ("g8", "run_command", {"CommandLine": "git status --short"}, False),
+            ("g10", "run_command", {"CommandLine": 'Select-String -Path "Assets/Horcrux/Agent/Rules/workflow/reference.md" -Pattern "^## "'}, False),
+            ("g11", "run_command", {"CommandLine": 'Select-String -Path "Assets/App/Editor/Window/SamplePane.cs" -Pattern "Load"'}, True),
+            ("g12", "run_command", {"CommandLine": "rg Foo docs/"}, False),
+            ("g13", "run_command", {"CommandLine": "Get-ChildItem Assets -Recurse -Filter *.meta"}, False),
         ):
             out = run_case(cid, tool, args)
             got = "graphify query" in out
             if got != want:
                 bad.append(f"agy graphify-nudge {cid} ({tool}) {'sót' if want else 'nhắc nhầm'}: {out[:140]}")
+        # Cùng một chặng chỉ nhắc tối đa 1 lần; sau CHECKPOINT mới nhắc lại tối đa 1 lần.
+        if "graphify query" not in run_case("g-rate", "run_command", {"CommandLine": "rg Foo Assets"}, str(tpath)):
+            bad.append("agy graphify-nudge không nhắc lần đầu trong chặng")
+        if "graphify query" in run_case("g-rate", "run_command", {"CommandLine": "rg Bar Assets"}, str(tpath)):
+            bad.append("agy graphify-nudge spam lặp trong cùng chặng")
+        with tpath.open("a", encoding="utf-8") as f:
+            f.write(json.dumps({"step_index": 1, "source": "SYSTEM", "type": "CHECKPOINT", "content": "# compact"}) + "\n")
+        _run_hook({"conversationId": "g-rate", "cwd": str(proj), "workspacePaths": [str(proj)],
+                   "transcriptPath": str(tpath), "hookEventName": "PostInvocation"})
+        if "graphify query" not in run_case("g-rate", "run_command", {"CommandLine": "rg Baz Assets"}, str(tpath)):
+            bad.append("agy graphify-nudge không reset sau CHECKPOINT")
         (proj / "graphify-out" / "graph.json").unlink()
         out_missing = run_case("g9", "run_command", {"CommandLine": "rg Foo Assets"})
         if "graphify query" in out_missing:
             bad.append(f"agy graphify-nudge vẫn nhắc khi không có graph.json: {out_missing[:140]}")
     finally:
-        shutil.rmtree(proj, ignore_errors=True)
+        _rmtree(proj)
     return bad
 
 
 def selftest_hand_replace():
     edit = "p.write_text(p.read_text().re" + "place('a', 'b'))"  # nối chuỗi: tự file này không thành mẫu bị bắt
+    td = pathlib.Path(tempfile.gettempdir()).resolve().as_posix()
+    c_users = "C:/" + "Users/u/AppData/Local/Temp/claude/s/1/scratchpad"
     cases = [  # (lệnh, phải bắt)
         (f"cd x && python -X utf8 - <<'EOF'\nimport pathlib\np = pathlib.Path('f')\n{edit}\nEOF", True),
         (f'python3 -c "import pathlib; p = pathlib.Path(1); {edit}"', True),
+        (f'python -c "import pathlib; p=pathlib.Path(\'Tools~/core/x.py\'); {edit}"', True),
+        (f'python -c "import pathlib; p=pathlib.Path(r\'{td}/scratchpad/draft.py\'); {edit}"', False),
+        (f'S="{c_users}"; python - <<\'E\'\nimport pathlib\np=pathlib.Path(r\'$S/a.py\')\n{edit}\nE', False),
+        (f"cd \"{td}/scratchpad\" && python - <<'E'\ns=open('draft.py').read().re" + "place('a','b')\nopen('draft.py','w').write(s)\nE", False),
         (f"python - <<'EOF'\np.write_bytes(p.read_bytes().re" + "place(b'\\r\\n', b'\\n'))\nEOF", False),  # sửa xuống dòng
         (f"python - <<'EOF'\nprint('x'.re" + "place('a', 'b'))\nEOF", False),  # không ghi file
         (f"cat > f.txt <<'EOF'\n{edit}\nEOF", False),  # heredoc không đưa vào python
         ("python -X utf8 -I text_edit.py apply spec.json", False),
     ]
-    bad = [f"hand-replace {'sót' if want else 'bắt nhầm'}: {cmd[:50]!r}"
+    bad = [f"hand-replace {'sót' if want else 'bắt nhầm'}: {cmd[:60]!r}"
            for cmd, want in cases if bool(hand_replace(cmd)) != want]
     crlf = "s = s.re" + r"place('\r\n', '\n')" + "\n"
     with tempfile.TemporaryDirectory() as tmp:
@@ -2170,43 +2575,18 @@ def selftest_hand_replace():
             (pathlib.Path(tmp) / name).write_text(code, encoding="utf-8")
             folder = pathlib.Path(tmp).as_posix()
             for cmd in (f"python -X utf8 -I {name}", f'python "{folder}/{name}" x', f'S="{folder}"; python -I $S/{name} && ls',
-                        f'S={folder}\npython "${{S}}/{name}"', f'S="{folder}"; PYTHONUTF8=1 python "$S/{name}"'):
+                        f'S={folder}\npython "${{S}}/{name}"', f'S="{folder}"; PYTHONUTF8=1 python "$S/{name}"',
+                        f'S="{folder}" python "$S/{name}"'):
                 if bool(hand_replace(cmd, tmp)) != want:
                     bad.append(f"hand-replace {'sót' if want else 'bắt nhầm'} script tạm: {cmd[:60]!r}")
     return bad
 
 
-def selftest_writes_nothing(project):
-    """`post_eol` bỏ qua đúng lệnh chỉ đọc: bỏ nhầm một lệnh ghi là mất cảnh báo đổi kiểu xuống dòng của lệnh ấy."""
-    cases = [  # (lệnh, chắc chắn không ghi)
-        ('cd /d/x && grep -rn "a > b" src | head -5; git -C sub status --short', True),
-        ("S=/c/x; sed -n '1,40p' $S/a.md; git log --oneline -3 2>/dev/null", True),
-        ("find . -name '*.md' | sort | uniq -c", False),  # `uniq` nhận file ra ở đối số thứ hai
-        ("find . -name '*.md' | sort -u | wc -l 2>&1", True),
-        ("ls > files.txt", False), ("cat a >> b", False), ("grep x a &> log", False), ("cat a | tee b", False),
-        ("sed -i 's/a/b/' f", False), ("sed -n 's/a/b/w out' f", False), ("sed -n 1p f -i", False),
-        ("find . -name '*.tmp' -delete", False), ("find . -exec dos2unix {} +", False), ("sort -o f f", False),
-        ("git checkout -- f", False), ("git diff --output=f", False), ("git -c core.pager=cat commit -m x", False),
-        ("python build.py", False), ("./run.sh", False), ("echo $(make)", False), ("cat <<'E' > f\nx\nE", False),
-        ("for f in *; do unix2dos $f; done", False), ("grep x a && npm run fmt", False),
-    ]
-    bad = [f"chỉ đọc {'sót' if want else 'nhầm lệnh ghi'}: {cmd[:60]!r}" for cmd, want in cases if writes_nothing(cmd) != want]
-    asked, real = [], project_repos
-    globals()["project_repos"] = lambda where: asked.append(where) or []
-    try:
-        for cmd in ("git status", "python build.py"):
-            post_eol({"hook_event_name": "PostToolUse", "tool_name": "Bash", "cwd": str(project), "tool_input": {"command": cmd}})
-    finally:
-        globals()["project_repos"] = real
-    return bad + ([] if len(asked) == 1 else [f"post_eol hỏi git {len(asked)} lần cho một lệnh đọc và một lệnh ghi"])
-
-
-def selftest_eol_blame(tmp):
-    """Sau lệnh shell, `eol-churn` chỉ quy file lệnh ấy có thể đã ghi. Hai ca gốc (2026-12): một phiên commit 9 file, hook
-    quy cho lệnh ấy 11 file phiên khác đã ghi 17 phút trước; một lệnh chỉ đọc bị quy file phiên khác vừa gỡ khỏi git, không
-    còn trên đĩa. Giờ của file đặt bằng `os.utime` theo mốc; dự án giả riêng nên không dòng nào vào hook-log thật."""
+def selftest_eol_churn(tmp):
+    """`PostToolUse` chỉ xét công cụ sửa/ghi file (0 lần gọi git trên mọi lệnh shell); `PreToolUse` chặn `eol-churn` ở
+    `git add`/`stage`/`commit` và `partial_commit.py commit` đúng trên file sắp commit, miễn lần thử lại chủ đích."""
     proj = tmp / "eolproj"
-    names = ["other/refs.jsonl", "own.txt", "edge.txt", "nomark.txt", "agy.txt"]
+    names = ["other/refs.jsonl", "own.txt", "stage.txt", "pc.txt", "edit.txt", "clean.txt"]
     for d in ("ProjectSettings", "Assets", "other"):
         (proj / d).mkdir(parents=True)
     for n in names:
@@ -2214,93 +2594,112 @@ def selftest_eol_blame(tmp):
     for args in (["init", "-q"], ["config", "core.autocrlf", "false"], ["add", "--", *names],
                  ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "eol"]):
         subprocess.run(["git", "-C", str(proj), *args], check=True, capture_output=True)
-    state, long_ago = proj / "Library" / "HorcruxVerify", 10 ** 9  # năm 2001: trước mọi mốc
-    marks = state / "shell-start"
-
-    def to_crlf(name, at_ns):
-        (proj / name).write_bytes(b"".join(f"line {i}\r\n".encode() for i in range(15)))
-        os.utime(proj / name, ns=(at_ns, at_ns))
-
-    def hook(event, tid, command="python tool.py commit", session="eol-blame"):
-        out = _run_hook({"hook_event_name": event, "session_id": session, "tool_use_id": tid, "tool_name": "Bash",
-                         "cwd": str(proj), "tool_input": {"command": command}})
-        return json.loads(out).get("reason", "") if out else ""
-
-    def started(tid):  # lúc lệnh bắt đầu theo mốc hook trước lệnh vừa đặt
-        return (marks / tid).stat().st_mtime_ns if (marks / tid).exists() else time.time_ns()
-
-    bad, old_env, real_numstat = [], os.environ.get("CLAUDE_PROJECT_DIR"), numstat
+    bad, old_env = [], os.environ.get("CLAUDE_PROJECT_DIR")
     os.environ["CLAUDE_PROJECT_DIR"] = str(proj)
     try:
-        to_crlf("other/refs.jsonl", long_ago * 10 ** 9)
-        # Payload không mang id lời gọi thì không có mốc: báo mọi file như khi chưa có mốc.
-        hook("PreToolUse", "", session="eol-noid")
-        said = hook("PostToolUse", "", session="eol-noid")
-        if "refs.jsonl (15 dòng)" not in said:
-            bad.append(f"eol-churn: lời gọi không có id phải báo như cũ: {said[:90] or 'im lặng'}")
-        # Ca gốc thứ nhất: file phiên khác ghi từ trước, lệnh này không ghi nó.
-        hook("PreToolUse", "t1")
-        if not (marks / "t1").exists():
-            bad.append("eol-churn: hook trước một lệnh có thể ghi file không đặt mốc")
-        said = hook("PostToolUse", "t1")
-        if said:
-            bad.append(f"eol-churn: file ghi trước khi lệnh bắt đầu bị quy cho lệnh: {said[:90]}")
-        if (marks / "t1").exists():
-            bad.append("eol-churn: hook sau lệnh không xoá mốc")
-        # File lệnh ghi sau mốc, rồi file ghi đúng lúc mốc: vẫn báo, không kèm file của phiên khác.
-        for tid, name, later in (("t2", "own.txt", 60), ("t3", "edge.txt", 0)):
-            hook("PreToolUse", tid)
-            to_crlf(name, started(tid) + later * 10 ** 9)
-            said = hook("PostToolUse", tid)
-            if f"{name} (15 dòng)" not in said or "refs.jsonl" in said:
-                bad.append(f"eol-churn: file lệnh ghi {later} s sau mốc phải được báo, chỉ nó: {said[:90] or 'im lặng'}")
-        # Lời gọi không có mốc (hook trước lệnh không chạy): báo mọi file như khi chưa có mốc.
-        to_crlf("nomark.txt", long_ago * 10 ** 9)
-        said = hook("PostToolUse", "t4")
-        if "nomark.txt (15 dòng)" not in said or "refs.jsonl (15 dòng)" not in said:
-            bad.append(f"eol-churn: thiếu mốc phải báo như cũ: {said[:120] or 'im lặng'}")
-        # Ca gốc thứ hai: index đổi giữa hai lượt numstat, lượt đầu còn thấy file đã gỡ, lượt sau không. Có mốc, rồi không mốc.
-        globals()["numstat"] = lambda repo, paths, *extra: {} if extra else {"refs/gone.png.meta": 143}
-        hook("PreToolUse", "t5")
-        said = hook("PostToolUse", "t5") + hook("PostToolUse", "t6")
-        globals()["numstat"] = real_numstat
-        if said:
-            bad.append(f"eol-churn: file không còn trên đĩa bị quy cho lệnh: {said[:90]}")
-        # Lệnh chỉ đọc và lệnh bị chặn không để lại mốc. Mốc cũ không ai nhận bị dọn, mốc của lệnh bắt đầu một giờ trước thì giữ.
-        hook("PreToolUse", "t7", "git status --short")
-        hook("PreToolUse", "t9", "git add -A")
-        if (marks / "t7").exists() or (marks / "t9").exists():
-            bad.append("eol-churn: lệnh chỉ đọc hay lệnh bị chặn để lại mốc không hook nào xoá")
-        marks.mkdir(parents=True, exist_ok=True)
-        for name, at in (("stale", long_ago), ("running", time.time() - 3600)):
-            (marks / name).write_bytes(b"")
-            os.utime(marks / name, (at, at))
-        hook("PreToolUse", "t8")
-        left = sorted(p.name for p in marks.iterdir())
-        if left != ["running", "t8"]:
-            bad.append(f"eol-churn: sau khi dọn phải còn mốc của lệnh đang chạy và mốc mới, đang còn {left}")
-        # Antigravity: mốc theo `toolCall.id`; bốn file trên giờ đều cũ hơn mốc, phiên này chưa từng báo file nào.
-        for name in ("own.txt", "edge.txt"):
-            os.utime(proj / name, (long_ago, long_ago))
-        agy = {"conversationId": "agy-eol", "cwd": str(proj), "workspacePaths": [str(proj)]}
-        call = {"toolCall": {"id": "a1", "name": "run_command", "args": {"CommandLine": "python tool.py build"}}}
-        _run_hook({**agy, **call, "hookEventName": "PreToolUse"})
-        to_crlf("agy.txt", started("a1"))
-        _run_hook({**agy, **call, "hookEventName": "PostToolUse"})
-        steps = json.loads(_run_hook({**agy, "hookEventName": "PostInvocation"}) or "{}").get("injectSteps") or []
-        said = steps[0].get("systemMessage", {}).get("systemMessage", "") if steps else ""
-        if "agy.txt (15 dòng)" not in said or any(n in said for n in ("refs.jsonl", "own.txt", "edge.txt", "nomark.txt")):
-            bad.append(f"eol-churn: Antigravity phải báo đúng file lệnh ghi: {said[:120] or 'im lặng'}")
-        log = state / "hook-log.jsonl"
-        told = sum(json.loads(line)["rule"] == "eol-churn" for line in log.read_text(encoding="utf-8").splitlines()) if log.exists() else 0
-        if told != 5:  # không id, file ghi sau mốc, đúng lúc mốc, thiếu mốc, Antigravity; ba lượt im lặng không ghi dòng nào
-            bad.append(f"eol-churn: hook-log của dự án giả phải có 5 dòng, đang có {told}")
+        for n in ("other/refs.jsonl", "own.txt", "stage.txt", "pc.txt", "edit.txt"):
+            (proj / n).write_bytes(b"".join(f"line {i}\r\n".encode() for i in range(15)))
+        (proj / "clean.txt").write_bytes(b"".join(f"line {i}\n".encode() for i in range(14)) + b"changed 14\n")
+        # 1. PostToolUse trên lệnh shell (cả đọc lẫn ghi) không gọi numstat lần nào.
+        calls, real_numstat = [], numstat
+        globals()["numstat"] = lambda *a, **kw: calls.append(a) or {}
+        try:
+            for cmd in ("git status", "python build.py"):
+                _run_hook({"hook_event_name": "PostToolUse", "tool_name": "Bash", "cwd": str(proj),
+                           "tool_input": {"command": cmd}})
+                _run_hook({"hookEventName": "PostToolUse", "conversationId": "sh-0", "cwd": str(proj),
+                           "workspacePaths": [str(proj)],
+                           "toolCall": {"id": "s1", "name": "run_command", "args": {"CommandLine": cmd}}})
+        finally:
+            globals()["numstat"] = real_numstat
+        if calls:
+            bad.append(f"PostToolUse của lệnh shell vẫn gọi git diff --numstat {len(calls)} lần")
+        # 2. PostToolUse trên Edit báo ngay cho file vừa sửa.
+        edit_out = _run_hook({"hook_event_name": "PostToolUse", "session_id": "eol-ed", "tool_name": "Edit",
+                              "cwd": str(proj), "tool_input": {"file_path": str(proj / "edit.txt")}})
+        if "edit.txt (15 dòng)" not in edit_out or "refs.jsonl" in edit_out:
+            bad.append(f"PostToolUse Edit không báo đúng file vừa sửa: {edit_out[:120]}")
+        # 3. File khác trong repo (`other/refs.jsonl`) bị đổi CR không chặn lệnh add/commit file sạch (`clean.txt`).
+        for cmd in ("git add -- clean.txt", "git commit -m ok -- clean.txt"):
+            if _denied({"hook_event_name": "PreToolUse", "session_id": "eol-pre", "tool_name": "Bash",
+                        "cwd": str(proj), "tool_input": {"command": cmd}}):
+                bad.append(f"eol-churn chặn oan file sạch vì file khác trong repo: {cmd}")
+        # 4. git add, git stage, git commit, partial_commit.py commit chặn lần đầu, chạy lại lần hai (chủ đích) thì qua.
+        for sid, cmd, expect_name in (
+            ("eol-add", "git add -- own.txt", "own.txt"),
+            ("eol-stg", "git stage -- stage.txt", "stage.txt"),
+            ("eol-cmt", "git commit -m x -- own.txt", "own.txt"),
+            ("eol-pc", "python Tools~/partial_commit.py commit -m x -- pc.txt", "pc.txt"),
+        ):
+            payload = {"hook_event_name": "PreToolUse", "session_id": sid, "tool_name": "Bash",
+                       "cwd": str(proj), "tool_input": {"command": cmd}}
+            o1 = _run_hook(payload)
+            o2 = _run_hook(payload)
+            if '"deny"' not in o1 or f"{expect_name} (15 dòng)" not in o1 or '"deny"' in o2:
+                bad.append(f"pre_shell eol-churn sai cho {cmd!r}: lần 1={o1[:100]} | lần 2={o2[:80]}")
+        # Waive ở `git add` rồi chạy tiếp `git commit` trên cùng bản sửa không bị chặn lần hai; sửa mới (đổi mtime) thì chặn lại.
+        if _denied({"hook_event_name": "PreToolUse", "session_id": "eol-add", "tool_name": "Bash",
+                    "cwd": str(proj), "tool_input": {"command": "git commit -m norm -- own.txt"}}):
+            bad.append("eol-churn đã waive ở git add mà vẫn chặn lại ở git commit cùng mtime")
+        os.utime(proj / "own.txt", ns=((proj / "own.txt").stat().st_mtime_ns + 1_000_000,
+                                       (proj / "own.txt").stat().st_mtime_ns + 1_000_000))
+        if not _denied({"hook_event_name": "PreToolUse", "session_id": "eol-add", "tool_name": "Bash",
+                        "cwd": str(proj), "tool_input": {"command": "git commit -m norm -- own.txt"}}):
+            bad.append("eol-churn không chặn lại khi file bị ghi mới (mtime mới)")
     finally:
-        globals()["numstat"] = real_numstat
         if old_env is None:
             os.environ.pop("CLAUDE_PROJECT_DIR", None)
         else:
             os.environ["CLAUDE_PROJECT_DIR"] = old_env
+    return bad
+
+
+def selftest_install_drift_commit(tmp):
+    """Commit trong submodule không bị khoá chéo; commit dự án chủ dời submodule / sửa cấu hình khi `install` lệch thì chặn."""
+    import contextlib
+    import io
+    bad = []
+    proj = tmp / "driftproj"
+    sub = proj / "Assets" / "Ext"
+    (proj / "ProjectSettings").mkdir(parents=True)
+    (sub / "Agent" / "Skills" / "ext-sk").mkdir(parents=True)
+    (sub / "Agent" / "Skills" / "ext-sk" / "SKILL.md").write_text("---\nname: ext-sk\ndescription: v1\n---\n", "utf-8")
+    (sub / "Agent" / "entry.md").write_text("# ext\n", "utf-8")
+    (sub / "Agent" / "extension.json").write_text(json.dumps({"name": "ext", "entry": "entry.md"}), "utf-8")
+    (proj / ".horcrux.json").write_text(json.dumps({"extensions": ["Assets/Ext/Agent"]}), "utf-8")
+    (proj / "AGENTS.md").write_text("# rules\n", "utf-8")
+    (proj / "Assets" / "Play.cs").write_text("// ok\n", "utf-8")
+    for repo in (sub, proj):
+        for args in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init"]):
+            subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
+    old_env = os.environ.get("CLAUDE_PROJECT_DIR")
+    os.environ["CLAUDE_PROJECT_DIR"] = str(proj)
+    try:
+        # 1. Submodule commit không bị khoá dù dự án chủ chưa chạy `install`.
+        if _denied({"hook_event_name": "PreToolUse", "session_id": "dr-1", "tool_name": "Bash", "cwd": str(sub),
+                    "tool_input": {"command": "git commit -m sub -- Agent/Skills/ext-sk/SKILL.md"}}):
+            bad.append("install-drift khoá chéo commit bên trong submodule")
+        # 2. Commit code gameplay không liên quan ở dự án chủ không bị chặn.
+        if _denied({"hook_event_name": "PreToolUse", "session_id": "dr-2", "tool_name": "Bash", "cwd": str(proj),
+                    "tool_input": {"command": "git commit -m code -- Assets/Play.cs"}}):
+            bad.append("install-drift chặn oan commit gameplay không chạm Agent/submodule")
+        # 3. Commit dự án chủ chạm AGENTS.md hay thư mục submodule khi chưa chạy `install` -> phải chặn.
+        out = _run_hook({"hook_event_name": "PreToolUse", "session_id": "dr-3", "tool_name": "Bash", "cwd": str(proj),
+                         "tool_input": {"command": "git commit -m host -- AGENTS.md"}})
+        if '"deny"' not in out or "agent_hooks.py install" not in out:
+            bad.append(f"install-drift không chặn commit dự án chủ khi chưa install: {out[:140]}")
+        # 4. Sau khi chạy `install`, commit dự án chủ được phép qua.
+        with contextlib.redirect_stdout(io.StringIO()):
+            install(False)
+        if _denied({"hook_event_name": "PreToolUse", "session_id": "dr-4", "tool_name": "Bash", "cwd": str(proj),
+                    "tool_input": {"command": "git commit -m host -- AGENTS.md .claude .agents"}}):
+            bad.append("install-drift vẫn chặn sau khi đã chạy agent_hooks.py install")
+    finally:
+        if old_env is None:
+            os.environ.pop("CLAUDE_PROJECT_DIR", None)
+        else:
+            os.environ["CLAUDE_PROJECT_DIR"] = old_env
+        _rmtree(proj)
     return bad
 
 
@@ -2470,15 +2869,13 @@ def handle_event(raw):
     event, kind = ev["event"], ev["tool_kind"]
     emitted = False
     if event == "PreToolUse" and kind == "shell":
-        emitted = bool(pre_shell(ev)) or bool(mark_shell_start(ev))  # lệnh bị chặn không chạy, không đặt mốc
+        emitted = bool(pre_shell(ev))
     elif event == "PreToolUse" and kind in ("edit", "write"):
         emitted = bool(pre_reread(ev)) or bool(pre_edit(ev))
     elif event == "PostToolUse" and kind in ("edit", "write"):
         post_edit(ev)
         emitted = bool(post_eol(ev))
-    elif event == "PostToolUse" and kind == "shell":
-        emitted = bool(post_eol(ev)) or bool(post_graphify_nudge(ev))
-    elif event == "PostToolUse" and kind == "search":
+    elif event == "PostToolUse" and kind in ("shell", "search"):
         emitted = bool(post_graphify_nudge(ev))
     elif event == "PreToolUse" and kind == "unity_mcp":
         emitted = bool(pre_mcp(ev))

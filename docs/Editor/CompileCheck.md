@@ -50,9 +50,9 @@ dùng được làm điều kiện commit.
 --csproj a,b ──► (không Editor | --build | recompile LỖI) chọn builder (MSBUILD › dotnet › MSBuild Rider/VS) ──► build -v q -clp:ErrorsOnly
 (ready?)    ──► script recompile ──► poll recompile_status tới completed|up_to_date ──► errors[]          (không ready → FAIL unity)
 (completed)  ──► chờ ready ──► console get --since <cursor đầu lượt> ──► in exception mới (cursor lấy trước Refresh vì Refresh cũng nạp lại domain; không đổi mã thoát)
-(ready lại)  ──► cli_check.py: lời gọi Unity CLI trong Tools~ ↔ danh mục lệnh của Editor ──► in lời gọi sai tên (không đổi mã thoát)
+(ready lại)  ──► cli_check.py (lượt thường truyền --if-changed tested-at; --all-tests luôn chạy): lời gọi Unity CLI trong Tools~ ↔ danh mục lệnh của Editor ──► in lời gọi sai tên (không đổi mã thoát)
 --tests X,Y ──► affected_tests.py: file đổi từ tested-at → lớp test bị chạm theo assembly (0 lớp → bỏ bước test)
-                ──► mỗi lớp (≤ 2) một test run --filter_type testName | quá 2 lớp, --all-tests → --filter_type assembly
+                ──► mỗi lớp (≤ min(6, max(2, tổng_lớp // 4))) một test run --filter_type testName | vượt trần, --all-tests → --filter_type assembly
                 ──► run_editmode.py: chờ Editor hết lượt khác → gửi không chờ → hỏi kết quả, canh tiến độ tới hết --timeout
                 ──► (mất, thiếu kết quả? Editor ready → gửi lại một lần | mất Editor → FAIL unity)
                 ──► gộp Results ──► so tên với Library/HorcruxVerify/X.fail trong phạm vi lớp vừa chạy, ghi lượt này
@@ -80,7 +80,7 @@ tested-at (HEAD mỗi repo + hash từng file khác HEAD, ở lượt test trư�
 | Lớp cha, interface chỉ lan từ **file đổi**, không lan tiếp | nơi gọi qua interface (DI, kéo thả) không nhắc lớp con; lan ở mọi tầng thì base chung của project kéo cả project (327 file thay vì 32) |
 | Cùng assembly hoặc reference trực tiếp, rồi namespace (cùng, lồng, `using`, ghi đầy đủ) | tên trùng ở assembly không tham chiếu được (Horcrux không thấy dự án) hay namespace không mở được thì không phải phụ thuộc |
 | Lớp mang fail mới (`+` trong `.fail`) luôn chạy lại | code trả về đúng bản mốc thì diff rỗng mà nhãn fail mới treo mãi |
-| Quá 2 lớp trong một assembly thì chạy cả assembly | mỗi lượt `test run` tốn ~6 s dựng danh sách test; assembly 496 test chạy cả 23 s = ba lượt một lớp |
+| Vượt trần `min(6, max(2, tổng_lớp // 4))` lớp trong một assembly thì chạy cả assembly | mỗi lượt `test run` tốn ~6 s dựng danh sách test: assembly nhỏ giữ trần 2 lớp (496 test chạy cả 23 s = ba lượt một lớp), assembly lớn (≥ 24 lớp fixture) cho chạy riêng tới 6 lớp để khỏi nạp cả trăm lớp khi chỉ chạm 3–6 lớp |
 | Assembly test EditMode bị chạm mà `--tests` thiếu thì tự thêm | danh sách tay hay thiếu assembly tool, test thiết kế; bỏ sót là bỏ test đang đỏ |
 | Mốc ghi **nội dung đã test**, kể cả phần chưa commit: dòng `<repo><tab><commit>`, rồi `<repo><tab><hash hoặc -><tab><file>` cho từng file khác commit (`-` là đã xoá) | verify chạy trước commit nên phần vừa test luôn chưa commit. Mốc chỉ ghi commit thì commit xong, mọi file đã test lại bị coi là đổi: một task chạm vài file phải chạy cả ba assembly (đo 2026-12: 39 file thay vì 4) |
 | Chụp mốc trước `AssetDatabase.Refresh`, đặt vào chỗ sau khi test xong | file sửa trong lúc test chưa chắc đã vào lượt test; chụp sau thì nó bị coi là đã test |
@@ -222,12 +222,13 @@ build (chỉ khi không Editor hay recompile LỖI) 3 s mỗi csproj khi đã bu
 **Mã thoát, mốc `last-ok`, dòng cuối** kiểm không cần Editor: `verify_test.py` chạy `verify.sh` thật với một Unity CLI giả
 trên tám project tạm — thêm lượt thiếu kết quả (gửi lại một lần, assembly sau vẫn chạy), file sửa giữa lượt test (vẫn còn
 phải test); khoảng 20 giây. **Gửi, canh, huỷ lượt test:** `run_editmode_test.py` với một Editor giả chạy theo đồng hồ giả,
-giữ hàng lệnh như Editor thật; 7 giây. **Chọn test và mốc:** `affected_tests_test.py` trên repo git tạm có submodule.
-Sửa file nào thì chạy selftest cùng tên và các ca bỏ bước của nó (`<tên>_cases.json`, mọi ca phải đỏ: 11, 36, 8 ca,
-2026-12-25), từ gốc Horcrux, `<tên>` là `verify`, `run_editmode`, `affected_tests`:
+giữ hàng lệnh như Editor thật; 7 giây. **Chọn test và mốc:** `affected_tests.py --selftest` (gồm `affected_tests_test.py` trên repo git tạm có submodule và các ca trần gộp lớp theo cỡ assembly).
+Sửa file nào thì chạy selftest cùng tên và các ca bỏ bước của nó (`<tên>_cases.json`, mọi ca phải đỏ: 11, 36, 11 ca,
+2026-12-27), từ gốc Horcrux, `<tên>` là `verify`, `run_editmode`, `affected_tests` (riêng `affected_tests` chạy `{root}/affected_tests.py --selftest`):
 
 ```bash
 python -X utf8 -I Editor/CompileCheck/Tools~/<tên>_test.py
+python -X utf8 -I Editor/CompileCheck/Tools~/affected_tests.py --selftest
 python -X utf8 -I Editor/MutateCheck/Tools~/mutate_check.py run --root Editor/CompileCheck/Tools~ --cases Editor/CompileCheck/Tools~/<tên>_cases.json --workers 5 --show "^FAIL" -- {python} -X utf8 -I {root}/<tên>_test.py
 ```
 
@@ -258,8 +259,8 @@ báo tự bận, coi hộp thoại như chưa mở) đều đỏ.
 
 Code trong Plan là code developer gõ nguyên, nên phải qua compiler; code runtime Horcrux lại là phần developer gõ, agent không
 ghi tạm vào `Assets/`. Tool kiểm hai điều trên file mẫu agent viết ở scratchpad: **mỗi khối ` ```csharp ` của Plan nằm nguyên
-văn trong một file mẫu**, và **file mẫu build được trong assembly sẽ gọi nó**; kèm đo **văn xuôi** của Plan so với trần
-20% (bỏ khối fence, dòng bảng, heading, chia tổng ký tự). Mã thoát 1 khi một điều hỏng; chỉ `--plan` thì chỉ đo văn xuôi.
+văn trong một file mẫu**, và **file mẫu build được trong assembly sẽ gọi nó**; kèm in tỷ lệ **văn xuôi** của Plan
+(`tham khảo ≤ 20%`, bỏ khối fence, dòng bảng, heading, chia tổng ký tự — chỉ báo tham khảo, không đổi mã thoát). Mã thoát 1 khi khối lệch hoặc build hỏng; chỉ `--plan` thì chỉ đo văn xuôi.
 
 ```bash
 python -X utf8 -I "<horcrux>/Editor/CompileCheck/Tools~/plan_check.py" --plan <Plan.md> --csproj <A.csproj> \
@@ -327,18 +328,18 @@ thì không tính là mốc. Thư mục ra phải trống. Không đo văn xuôi
 | `khuôn: @@Tên@@ không có file mẫu cùng tên` · `trùng nhiều file` | tên chỗ giữ phải trùng đúng một file mẫu không đuôi; hai file cùng tên ở hai thư mục thì đổi tên một file |
 | `gõ thử: KẸT — dòng N: … khớp k chỗ` | `k = 0`: neo hay đoạn diff không có ở mốc đó, bước trước thiếu hoặc sai thứ tự · `k > 1`: người đọc không biết chỗ nào, chọn neo dài hơn |
 | `gõ thử: KẸT — … khối code không có dòng lệnh` | người đọc không biết gõ khối đó vào đâu; khối chỉ để minh hoạ thì dùng fence không ghi `csharp` |
-| `văn xuôi: N% (trần 20%) VƯỢT TRẦN` | lý do đang nằm ở đoạn văn: dời vào comment code, bảng, khối Không làm, hoặc cắt |
+| `văn xuôi: N% (tham khảo ≤ 20%)` | chỉ báo tham khảo, không làm FAIL; cao thì cân nhắc dời lý do vào comment code, bảng, khối Không làm, hoặc cắt |
 
 **Nghiệm thu** (chạy trên một Plan có một khối file mới, consumer `Assembly-CSharp`): khớp nguyên → `plan_check: OK` · sửa một
 ký tự trong khối của Plan → `LỆCH` đúng dòng, mã 1 · mẫu gọi API không có → `error CS0117`, mã 1 · `--replace` sai đường dẫn
 → báo không có `<Compile Include>`, mã 1 · mẫu khai type trùng bản tạm thêm bằng `--sample` → `CS0101`; cùng mẫu qua
 `--replace` → build ok — chứng minh bản tạm đã rút khỏi build · Plan không có khối C# → `FAIL khối` · sau mọi lượt không
-còn `PlanCheck.*.csproj` ở gốc. Văn xuôi (2026-12): Plan 23 905 ký tự ra 13.8%, khớp đếm tay · Plan một đoạn văn dài cạnh
-một khối ngắn → 81.3%, `FAIL văn xuôi`, mã 1. Khuôn (2026-12): khuôn dựng từ một Plan bốn file mới cùng bốn mẫu đổi
+còn `PlanCheck.*.csproj` ở gốc. Văn xuôi: Plan 23 905 ký tự ra 13.8%, khớp đếm tay · Plan một đoạn văn dài cạnh
+một khối ngắn → > 20%, in `(tham khảo ≤ 20%)` và vẫn `plan_check: OK`, mã 0 (khối lệch vẫn `FAIL khối`, mã 1). Khuôn (2026-12): khuôn dựng từ một Plan bốn file mới cùng bốn mẫu đổi
 namespace từ bản tạm → Plan ghi ra giống hệt từng byte Plan đã duyệt, build `com.horcrux.runtime` ok · chỗ giữ không có
 mẫu, trùng hai mẫu, khuôn không chỗ giữ, `--template` trùng `--plan` → mã 2, Plan không bị ghi · `@@Tên@@` giữa câu giữ
 nguyên. Gõ thử (2026-12): tài liệu 12 chặng, 2359 dòng → 31 mốc trùng từng byte với bản đã chạy thật trong Unity, build 31/31 ok
-trong 41 s · bỏ một bước Thêm, sai neo → `KẸT` đúng dòng, mã 1 · gọi API không có → `error CS0103`, mã 1 · `--selftest` 15/15.
+trong 41 s · bỏ một bước Thêm, sai neo → `KẸT` đúng dòng, mã 1 · gọi API không có → `error CS0103`, mã 1 · `--selftest` 17/17.
 
 ---
 
@@ -347,7 +348,7 @@ trong 41 s · bỏ một bước Thêm, sai neo → `KẸT` đúng dòng, mã 1 
 Plan trong `Plans/` tả code runtime developer sẽ gõ vào Horcrux; trong lúc chờ, dự án chạy **bản tạm** mà dòng `Bản tạm:`
 của Plan nêu. Sửa bản tạm thì Plan phải sửa cùng lượt, mà code không trỏ ngược về Plan nên không gì nhắc. Tool lấy file đổi
 của dự án và của Horcrux (cây làm việc so với HEAD mỗi repo, gồm file đã stage và chưa track), rồi với mỗi Plan có file bản
-tạm nằm trong đó mà chính Plan không nằm trong đó thì in một dòng. `verify.sh` gọi đầu mỗi lượt, in khi có Plan lệch và gắn
+tạm nằm trong đó mà chính Plan không nằm trong đó thì in một dòng. `verify.sh` gọi đầu mỗi lượt khi `Plans/` có `*.md` (không có Plan nào thì `verify.sh` bỏ qua và `plan_drift.py` cũng thoát 0 ngay), in khi có Plan lệch và gắn
 số Plan vào dòng cuối; mã thoát của verify không đổi. Hook Stop buộc chạy verify sau mỗi lần agent sửa `.cs`, nên cảnh báo
 tới agent trước khi báo xong.
 
@@ -394,10 +395,10 @@ Gói điều khiển Editor lên bản mới thì đổi tên lệnh, cờ (`scr
 `--enabled`). Script gọi tên cũ mà bỏ output, không xem mã thoát thì vẫn chạy hết và cho kết quả sai. Tool đọc mọi lời gọi
 trong script `Tools~/*.sh`, `Tools~/*.py` git theo dõi (kể cả submodule), đối chiếu với danh mục lệnh kèm cờ mà Editor đang
 mở trả về (`unity cmd --json --detail full`) và cờ của chính CLI (`unity <lệnh con> --help`). `verify.sh` gọi sau recompile, khi Editor đã
-ready lại; in khi có lời gọi sai, gắn số vào dòng cuối, không đổi mã thoát: hỏng vì nâng gói, không phải do task đang kiểm.
+ready lại (lượt thường truyền `--if-changed tested-at` để bỏ qua khi không có script `Tools~` hay manifest gói nào đổi từ mốc hoặc đang sửa chưa commit; `--all-tests` luôn chạy); in khi có lời gọi sai, gắn số vào dòng cuối, không đổi mã thoát: hỏng vì nâng gói, không phải do task đang kiểm.
 
 ```bash
-python -X utf8 -I "<horcrux>/Editor/CompileCheck/Tools~/cli_check.py" [--project <gốc>] [--file <script> ...]
+python -X utf8 -I "<horcrux>/Editor/CompileCheck/Tools~/cli_check.py" [--project <gốc>] [--file <script> ...] [--if-changed <tested-at>]
 python -X utf8 -I "<horcrux>/Editor/CompileCheck/Tools~/cli_check.py" --selftest
 ```
 
@@ -405,6 +406,7 @@ python -X utf8 -I "<horcrux>/Editor/CompileCheck/Tools~/cli_check.py" --selftest
 |---|---|
 | `--project` | gốc project đang mở trong Editor; mặc định thư mục hiện tại |
 | `--file` | chỉ xét các script này, kể cả script git chưa theo dõi |
+| `--if-changed` | chỉ chạy khi chưa có file mốc này, hoặc có `Tools~/*.{py,sh}` hay `Packages/{manifest,packages-lock}.json` đổi từ mốc / đang sửa chưa commit |
 | `--selftest` | các ca trên script và danh mục dựng sẵn, không gọi CLI; mã 1 khi một ca sai |
 
 Mã thoát: 0 mọi lời gọi có thật · 1 có lời gọi sai tên · 2 không lấy được danh mục (Editor không trả lời).

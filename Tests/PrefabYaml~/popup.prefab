@@ -42,6 +42,7 @@ GameObject:
 --- !u!224 &111
 RectTransform:
   m_GameObject: {fileID: 110}
+  m_LocalScale: {x: 1, y: 1, z: 1}
   m_Children: []
   m_Father: {fileID: 101}
   m_AnchorMin: {x: 0, y: 0}
@@ -65,6 +66,7 @@ GameObject:
 --- !u!224 &121
 RectTransform:
   m_GameObject: {fileID: 120}
+  m_LocalScale: {x: 1, y: 1, z: 1}
   m_Children:
   - {fileID: 131}
   - {fileID: 141}
@@ -96,6 +98,7 @@ GameObject:
 --- !u!224 &131
 RectTransform:
   m_GameObject: {fileID: 130}
+  m_LocalScale: {x: 1, y: 1, z: 1}
   m_Children: []
   m_Father: {fileID: 121}
   m_AnchorMin: {x: 0, y: 1}
@@ -118,6 +121,7 @@ GameObject:
 --- !u!224 &141
 RectTransform:
   m_GameObject: {fileID: 140}
+  m_LocalScale: {x: 1, y: 1, z: 1}
   m_Children:
   - {fileID: 146}
   m_Father: {fileID: 121}
@@ -142,6 +146,7 @@ GameObject:
 --- !u!224 &146
 RectTransform:
   m_GameObject: {fileID: 145}
+  m_LocalScale: {x: 1, y: 1, z: 1}
   m_Children: []
   m_Father: {fileID: 141}
   m_AnchorMin: {x: 0.5, y: 0.5}
@@ -158,6 +163,7 @@ GameObject:
 Transform:
   m_GameObject: {fileID: 150}
   m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
   m_Children: []
   m_Father: {fileID: 121}
 --- !u!1001 &170
@@ -190,6 +196,7 @@ GameObject:
 --- !u!4 &201
 Transform:
   m_GameObject: {fileID: 200}
+  m_LocalScale: {x: 1, y: 1, z: 1}
   m_Children:
   - {fileID: 211}
   - {fileID: 231}
@@ -203,6 +210,7 @@ GameObject:
 --- !u!224 &211
 RectTransform:
   m_GameObject: {fileID: 210}
+  m_LocalScale: {x: 1, y: 1, z: 1}
   m_Children:
   - {fileID: 221}
   m_Father: {fileID: 201}
@@ -223,6 +231,7 @@ GameObject:
 --- !u!224 &221
 RectTransform:
   m_GameObject: {fileID: 220}
+  m_LocalScale: {x: 1, y: 1, z: 1}
   m_Children: []
   m_Father: {fileID: 211}
   m_AnchorMin: {x: 0, y: 1}
@@ -262,6 +271,7 @@ GameObject:
 --- !u!224 &241
 RectTransform:
   m_GameObject: {fileID: 240}
+  m_LocalScale: {x: 1, y: 1, z: 1}
   m_Children: []
   m_Father: {fileID: 231}
   m_AnchorMin: {x: 0, y: 0}

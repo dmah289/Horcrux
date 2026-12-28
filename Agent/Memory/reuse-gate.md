@@ -1,19 +1,26 @@
 # reuse-gate — kinh nghiệm
 
 ### Field lưu chạy ở bản tạm lớp con, dời lên partial lớp gốc thì không lưu
-`2026-12` · vấp 2 · đọc tài liệu · đúng với collection quét field bằng reflection trên type thật (`GetType().GetFields(NonPublic | Instance)`)
-**Thấy:** Plan chép nguyên field `private` từ partial lớp con (bản tạm) sang partial lớp gốc abstract; compile sạch, `plan_check` xanh, nhưng sau khi dời entry không được nạp: `Value` null, hệ ném ở lần dùng đầu. Gặp ở hai Plan liền nhau. **Vì:** reflection trên type con không trả field `private` của lớp cha; ở bản tạm field nằm ngay type con nên chạy. **Làm:** dời member từ lớp con lên lớp gốc thì soát mọi chỗ đọc nó bằng reflection, serialize, `SerializedObject` theo tên; field lưu ở lớp gốc dùng đúng mức truy cập các partial gốc có sẵn đang dùng (`protected internal`), comment vì sao. Đang nâng ① sửa gốc: `Plans/Horcrux_PersistenceBaseScan_Plan.md`; gõ xong thì xoá khối.
+`2026-12` · vấp 2 · đọc tài liệu · đúng với collection quét `GetType().GetFields(NonPublic | Instance)`
+**Thấy:** dời field `private` từ con lên `abstract` base thì compile xanh nhưng runtime không nạp. **Vì:** `GetFields(NonPublic)` trên type con không thấy `private` của cha.
+**Làm:** soát reflection/serialize trước khi nâng lên base; dùng `protected internal` như các partial gốc sẵn có (`Plans/Horcrux_PersistenceBaseScan_Plan.md`).
 
 ### Khảo sát báo chưa có công cụ, sau mới thấy tài liệu tool đã có đúng hàm đó
-`2026-12` · vấp 1 · đã đo · đúng với lệnh khảo sát nối `| head -<n>` sau bộ lọc
-**Thấy:** grep bảng API của tài liệu tool tìm hàm chụp vật world, nối `head -12`, không thấy nên viết eval chụp tay (preview scene, camera, RenderTexture); hàm cần tìm nằm ở dòng thứ 14 của kết quả. **Vì:** `head` cắt sau khi lọc, kết quả rỗng và kết quả bị cắt trông như nhau.
-**Làm:** lệnh khảo sát để kết luận "chưa có" thì không cắt dòng (hoặc in số dòng trước khi cắt); grep đúng tên member cần (`World(`, `Capture`). Nơi giao việc nêu lệnh kèm cờ hay dùng; công cụ in bản rút gọn thì in luôn cờ lấy bản đầy đủ ngay trong output.
+`2026-12` · vấp 1 · đã đo · đúng với lệnh khảo sát nối `| head -<n>`
+**Thấy:** grep tài liệu nối `head -12` không thấy nên viết lại hàm chụp đã có ở dòng 14. **Vì:** `head` cắt bớt làm đầu ra trông như không có.
+**Làm:** không cắt đuôi lệnh khảo sát khi tìm công cụ và grep theo động từ/tên member (`World(`, `Capture`).
 
 ### `Select-String -Path ".../**/*.cs"` trên PowerShell 5.1 bỏ sót file ở thư mục sâu hơn một tầng
 `2026-12` · vấp 1 · đã đo · đúng với Windows PowerShell 5.1
-**Thấy:** khảo sát tìm chuỗi bằng `Select-String -Path "dir/**/*.cs"` chỉ trả kết quả ở độ sâu 1, bỏ lọt file đúng ở độ sâu 2+ mà không báo lỗi. **Vì:** PowerShell 5.1 không có globstar `**`; nó mở rộng `**` như `*` một tầng thư mục.
-**Làm:** duyệt đệ quy bằng `Get-ChildItem -Path <thư mục> -Recurse -Filter "*.cs" | Select-String -Pattern <mẫu>` trước khi kết luận chưa có.
+**Thấy:** `Select-String -Path "dir/**/*.cs"` bỏ lọt file từ tầng sâu ≥ 2. **Vì:** PowerShell 5.1 không hỗ trợ globstar `**` mà coi như `*`.
+**Làm:** dùng `Get-ChildItem -Path <thư mục> -Recurse -Filter "*.cs" | Select-String -Pattern <mẫu>`.
 
 ### Hai kho ở hai repo cùng giữ một loại tri thức, mỗi lần đổi phải sửa cả hai
-`2026-12` · vấp 1 · đã đo · đúng với hai hệ khác repo mà một bên đọc, trích hay trỏ vào bên kia
-**Thấy:** bên đọc chép nguyên văn câu của bên kia rồi dựng phép kiểm đỏ khi lệch, giữ selftest "hợp đồng đọc" trên kho thật của bên kia, trỏ sang bằng tiêu đề khối, soi lại tên vai trò và tên nhóm; hơn 40 file của bên đọc nhắc tới bên kia. Developer: *"mất công phải đồng bộ với nhau mà đây là điều tối kỵ, không nên làm cho các hệ thống"*. **Vì:** lúc thiết kế chọn "một bộ đọc, hai chỗ ghi" để khỏi dời tri thức; giá đồng bộ trả ở mọi lần đổi sau. **Làm:** phép kiểm canh hai bản khớp nhau là dấu hiệu đang có hai bản. Ở Thiết kế hỏi *kho nào giữ loại tri thức này*, chọn một, dời phần kia vào rồi xoá; không dựng bộ đọc chung hay phép kiểm khớp để giữ cả hai. Hai bản code buộc khớp ở runtime là ca khác (`horcrux.md` › Phân xử NT6 × NT2).
+`2026-12` · vấp 1 · đã đo · đúng với hai repo chép tri thức kèm test canh khớp
+**Thấy:** chép tri thức sang repo thứ hai kèm test canh khớp làm hơn 40 file dính chéo, tốn công đồng bộ mãi. **Vì:** giữ hai nơi ghi thay vì một chủ sở hữu.
+**Làm:** cần test canh hai kho khớp là dấu hiệu nhân bản — chọn một kho duy nhất rồi xoá bản kia (khác code buộc khớp runtime ở `horcrux.md` › Phân xử NT6 × NT2).
+
+### Công cụ mới dính đúng giới hạn mà một bên gọi khác đã biết và né từ trước
+`2026-12` · vấp 1 · đã đo · đúng với hàm/công cụ dùng chung nhiều caller
+**Thấy:** một caller tự lách lỗi VFR của công cụ đọc video ở chỗ riêng, để ba caller khác vẫn ghi sai giây. **Vì:** vá cục bộ làm tưởng xong mà quên rà caller chung giả định.
+**Làm:** thấy giới hạn ở công cụ chung thì kê ngay mọi caller để đo mức sai; chạm nặng thì sửa tận gốc và gỡ đoạn né cũ (`workflow` › tra cứu › Đo trước–sau).

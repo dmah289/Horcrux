@@ -2,42 +2,58 @@
 
   python mutate_check.py run --root <thư mục> --cases <cases.json> [--timeout <giây>] [--sealed [--allow <tên>]...]
                             [--show <regex>] [--workers <n>] -- <lệnh kiểm>...
-      Chạy lệnh trên một bản sao nguyên vẹn của <thư mục> (phải xanh), rồi mỗi ca trên một bản sao mới: thay đúng một
-      đoạn `old` bằng `new` trong `file`, chạy lại lệnh. {root} trong lệnh = bản sao, {python} = Python đang chạy tool;
+      Chạy lệnh trên bản nguyên vẹn của <thư mục> (phải xanh), rồi mỗi ca mượn một bản sao trong hồ tối đa --workers
+      bản sao (slot0..): thay đúng một đoạn `old` bằng `new` trong `file`, chạy lại lệnh với PYTHONDONTWRITEBYTECODE=1,
+      khôi phục nguyên byte và dọn file phát sinh. {root} trong lệnh = bản sao, {python} = Python đang chạy tool;
       lệnh chạy với thư mục hiện tại là bản sao. Thoát 0: mọi ca đỏ · 1: có ca xanh · 2: dữ liệu ca
       hỏng hoặc bản nguyên vẹn đã đỏ.
       --sealed: lệnh chạy với PATH chỉ thư mục Python (cộng thư mục của từng chương trình --allow) và proxy HTTP(S)
       trỏ vào cổng chết, để bản đột biến bỏ mất chốt chặn không gọi được dịch vụ ngoài trên máy.
       Cột lý do: dòng cuối của stdout, kèm dòng cuối của stderr khi có; ca đỏ mà stderr có traceback không phải của
       `assert` thì mở bằng `ném lỗi`, đếm riêng ở dòng tổng. --show: thay bằng các dòng output khớp regex (dòng báo lỗi).
-      --workers: số ca chạy cùng lúc, mỗi ca vẫn một bản sao riêng, thứ tự in không đổi.
+      --workers: số ca chạy cùng lúc (mặc định theo số nhân và RAM trống, trần 4), mỗi ca vẫn một bản sao riêng, thứ tự in không đổi.
   python mutate_check.py revert --root <repo> [--base HEAD] [--file <f>]... [--only <tên>]... [--emit <cases.json>]
                                [--timeout] [--sealed [--allow <tên>]...] [--show <regex>] [--workers <n>]
                                -- <lệnh kiểm>...
       Phép kiểm đỏ-trước của một đợt sửa: mỗi hàm Python đã đổi so với --base thành một ca trả hàm đó về bản cũ;
       lệnh kiểm phải đỏ ở mọi ca. Ca xanh: bản sửa chưa có ca kiểm nào bắt, hoặc hàm chỉ đổi cách viết.
+  python mutate_check.py effect --root <thư mục> --cases <cases.json> [--only <tên>]... [--timeout] [--workers <n>]
+                               [--sealed [--allow <tên>]...] -- <lệnh đo>...
+      Hỏi về bước, không hỏi về phép kiểm: lệnh đo in mỗi vật thật một dòng ra stdout; mỗi ca bỏ một bước rồi đo lại, báo
+      dòng nào đổi, số cũ → số mới. Thoát 0: bước nào bỏ cũng đổi số · 1: có bước bỏ đi không đổi dòng nào · 2: lệnh đo
+      hỏng, không in gì, hay hai lượt trên bản nguyên vẹn đã khác nhau.
   python mutate_check.py selftest
 
 cases.json: [{"name": "...", "file": "<đường dẫn trong thư mục>", "old": "<đoạn có đúng một lần>", "new": "..."}]
 """
 import argparse
 import ast
+import contextlib
+import glob
 import hashlib
 import json
 import os
+import queue
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 from concurrent.futures import ThreadPoolExecutor
+from itertools import zip_longest
 
 CASE_KEYS = ('name', 'file', 'old', 'new')
-COPY_IGNORE = shutil.ignore_patterns('.git', '__pycache__', '*.meta')
+COPY_IGNORE = shutil.ignore_patterns('.git', '__pycache__', '*.meta', '.venv', 'venv', 'node_modules',
+                                     'models', '*.part', '.agent-state', 'Library', 'Temp')
 DEAD_PROXY = 'http://127.0.0.1:9'  # cổng discard: kết nối bị từ chối ngay, không chờ hết giờ
 INTACT_TAIL = 40  # số dòng cuối mỗi luồng in ra khi bản nguyên vẹn đỏ: lượt đỏ chập chờn chạy lại có thể xanh, mất bằng chứng
-SHOW_LIMIT = 5  # số dòng khớp --show in cho một ca; phần còn lại thành số đếm, để ca đỏ cả loạt không tràn báo cáo
+SHOW_LIMIT = 5  # số dòng khớp --show, hay dòng đổi của `effect`, in cho một ca; phần còn lại thành số đếm, để ca đỏ cả loạt không tràn báo cáo
 CRASHED = 'ném lỗi · '  # đầu lý do của ca đỏ mà lệnh kiểm chết giữa chừng: phép kiểm sau chỗ đó không chạy
+# hỏi về bước trước, không bảo viết lại ca: ca xanh hay là bước thừa
+GREEN = 'XANH (bước này còn cần không? chạy lệnh `effect` trên dữ liệu thật, gồm cả đầu vào nó canh: không số nào đổi → xoá bước lẫn ca; có đổi → vật đó là ca còn thiếu)'
+COPIES = 'mutate_check_'  # đầu tên thư mục giữ bản sao của một lượt
+OWNER = 'owner'  # dấu chủ trong thư mục đó: có chữ mà không ai giữ khoá là lượt đã chết
 
 
 def git_shell(git):
@@ -143,8 +159,80 @@ def crashed(stderr):
     return 'Traceback (most recent call last):' in stderr and not re.search(r'^AssertionError\b', stderr, re.M)
 
 
-def run_command(command, copy_root, timeout, env=None, show=None, tail=0):
-    """Trả (đỏ?, lý do theo `reason_of`); quá giờ tính là đỏ, có ghi rõ. Có `env` thì chương trình đầu của lệnh cũng
+def is_reparse(path):
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    return os.path.islink(path) or bool(getattr(st, 'st_file_attributes', 0) & 0x400)
+
+
+def unlink_reparse(path):
+    with contextlib.suppress(OSError):
+        try:
+            os.rmdir(path)
+        except OSError:
+            os.unlink(path)
+
+
+def remove_tree(path):
+    """Xoá cây tạm kể cả file chỉ đọc trên Windows; gặp junction hay symlink thì gỡ liên kết, không đi vào đích."""
+    if not os.path.lexists(path):
+        return
+    if is_reparse(path):
+        unlink_reparse(path)
+        return
+    for dirpath, dirnames, _ in os.walk(path):
+        kept = []
+        for name in dirnames:
+            sub = os.path.join(dirpath, name)
+            if is_reparse(sub):
+                unlink_reparse(sub)
+            else:
+                kept.append(name)
+        dirnames[:] = kept
+
+    def clear(func, target, _):
+        with contextlib.suppress(OSError):
+            os.chmod(target, 0o700)
+            func(target)
+
+    with contextlib.suppress(OSError):
+        shutil.rmtree(path, onerror=clear)
+
+
+def available_ram_gib():
+    """RAM vật lý còn trống (GiB); None khi hệ điều hành không báo được."""
+    if os.name == 'nt':
+        import ctypes
+
+        class MemoryStatusEx(ctypes.Structure):
+            _fields_ = [('length', ctypes.c_ulong), ('load', ctypes.c_ulong),
+                        ('total_phys', ctypes.c_ulonglong), ('avail_phys', ctypes.c_ulonglong),
+                        ('total_page', ctypes.c_ulonglong), ('avail_page', ctypes.c_ulonglong),
+                        ('total_virt', ctypes.c_ulonglong), ('avail_virt', ctypes.c_ulonglong),
+                        ('avail_ext', ctypes.c_ulonglong)]
+
+        status = MemoryStatusEx(length=ctypes.sizeof(MemoryStatusEx))
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+            return status.avail_phys / (1 << 30)
+    elif os.path.isfile('/proc/meminfo'):
+        with contextlib.suppress(OSError), open('/proc/meminfo', encoding='utf-8') as handle:
+            for line in handle:
+                if line.startswith('MemAvailable:'):
+                    return int(line.split()[1]) / (1 << 20)
+    return None
+
+
+def ram_workers(cap=4, per_worker_gib=2.0):
+    """Số worker vừa theo nửa số nhân vừa theo RAM vật lý trống: tối thiểu 1, tối đa `cap`."""
+    avail = available_ram_gib()
+    by_ram = cap if avail is None else (int(avail // per_worker_gib) or 1)
+    return max(1, min(cap, (os.cpu_count() or 2) // 2, by_ram))
+
+
+def execute(command, copy_root, timeout, env=None):
+    """Kết quả của một lượt chạy trên bản sao, None khi quá giờ. Có `env` thì chương trình đầu của lệnh cũng
     tìm trên PATH của nó: Windows tìm chương trình theo PATH của tiến trình cha, không theo `env`. Thư mục tạm của lệnh là
     một thư mục riêng cạnh bản sao: bản đột biến chết giữa chừng không để rác lại máy, hai ca không thấy file tạm của nhau,
     lệnh quét thư mục cha của thư mục tạm nó tạo không quét cả thư mục tạm của máy."""
@@ -154,13 +242,24 @@ def run_command(command, copy_root, timeout, env=None, show=None, tail=0):
         if found is None:
             raise FileNotFoundError(f'{argv[0]} không có trên PATH bịt')
         argv[0] = found
-    with tempfile.TemporaryDirectory(prefix='tmp-', dir=os.path.dirname(copy_root), ignore_cleanup_errors=True) as scratch:
-        env = {**(os.environ if env is None else env), **dict.fromkeys(('TMP', 'TEMP', 'TMPDIR'), scratch)}
+    scratch = tempfile.mkdtemp(prefix='tmp-', dir=os.path.dirname(copy_root))
+    try:
+        env = {**(os.environ if env is None else env), 'PYTHONDONTWRITEBYTECODE': '1',
+               **dict.fromkeys(('TMP', 'TEMP', 'TMPDIR'), scratch)}
         try:
-            result = subprocess.run(argv, cwd=copy_root, capture_output=True, text=True, encoding='utf-8',
-                                    errors='replace', timeout=timeout, env=env)
+            return subprocess.run(argv, cwd=copy_root, capture_output=True, text=True, encoding='utf-8',
+                                  errors='replace', timeout=timeout, env=env)
         except subprocess.TimeoutExpired:
-            return True, f'quá giờ {timeout} s'
+            return None
+    finally:
+        remove_tree(scratch)
+
+
+def run_command(command, copy_root, timeout, env=None, show=None, tail=0):
+    """Trả (đỏ?, lý do theo `reason_of`); quá giờ tính là đỏ, có ghi rõ."""
+    result = execute(command, copy_root, timeout, env)
+    if result is None:
+        return True, f'quá giờ {timeout} s'
     red = result.returncode != 0
     crash = CRASHED if red and crashed(result.stderr) else ''
     reason = crash + reason_of(result.stdout, result.stderr, result.returncode, show)
@@ -170,33 +269,203 @@ def run_command(command, copy_root, timeout, env=None, show=None, tail=0):
     return red, reason
 
 
+def hold(handle):
+    """Giữ khoá của hệ điều hành trên file tới khi đóng nó hay tiến trình chết; OSError khi nơi khác đang giữ."""
+    if os.name == 'nt':
+        import msvcrt
+        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+def discard(temp):
+    """Xoá bản sao trước, dấu chủ sau cùng: còn file bị giữ hay bị giết giữa chừng thì dấu còn đó cho lượt sau dọn nốt."""
+    def unlock(func, path, _):  # Windows không xoá file chỉ đọc, như object git mà lệnh kiểm tạo
+        if func in (os.unlink, os.rmdir):
+            with contextlib.suppress(OSError):
+                os.chmod(path, 0o700)
+                func(path)
+
+    with contextlib.suppress(OSError):  # lượt khác có thể đang dọn cùng thư mục
+        for name in os.listdir(temp):
+            if name != OWNER:
+                shutil.rmtree(os.path.join(temp, name), onerror=unlock)
+        if os.listdir(temp) == [OWNER]:
+            shutil.rmtree(temp, onerror=unlock)
+
+
+def sweep():
+    """Dọn bản sao của những lượt đã chết. Còn khoá: đang chạy. Dấu chủ trống: vừa mở, chưa kịp giữ khoá."""
+    for mark in glob.glob(os.path.join(glob.escape(tempfile.gettempdir()), COPIES + '*', OWNER)):
+        try:
+            if os.path.getsize(mark) == 0:
+                continue
+            with open(mark, 'rb', buffering=0) as owner:
+                hold(owner)
+        except OSError:
+            continue
+        discard(os.path.dirname(mark))
+
+
+@contextlib.contextmanager
+def copies_folder(root):
+    """Thư mục giữ bản sao của một lượt, xoá khi xong; lượt bị giết thì lượt sau dọn (`sweep`)."""
+    sweep()
+    temp = tempfile.mkdtemp(prefix=COPIES)
+    try:
+        with open(os.path.join(temp, OWNER), 'xb', buffering=0) as owner:
+            hold(owner)
+            owner.write(os.path.abspath(root).encode('utf-8'))  # sau khi giữ khoá: có chữ nghĩa là khoá đã từng được giữ
+            yield temp
+    finally:
+        discard(temp)
+
+
+def apply_case(copy_root, case):
+    if case:
+        path = os.path.join(copy_root, case['file'])
+        write_text(path, read_text(path).replace(case['old'], case['new'], 1))
+
+
+class WorkerSlot:
+    """Một bản sao tái sử dụng của `root`: giữ manifest `(size, mtime_ns)` và byte gốc để dọn sạch sau mỗi ca."""
+
+    def __init__(self, root, temp, index):
+        self.source = root
+        # keeps the folder name: a command that finds its files by `<name>/...` works on the copy as it does in place
+        self.root = os.path.join(temp, f'slot{index}', os.path.basename(os.path.abspath(root)))
+        shutil.copytree(root, self.root, ignore=COPY_IGNORE)
+        self.files, self.dirs, self.originals = {}, {''}, {}
+        self._index_dir(self.root, '')
+
+    def _index_dir(self, folder, rel_dir):
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                rel = entry.name if not rel_dir else os.path.join(rel_dir, entry.name)
+                st = entry.stat(follow_symlinks=False)
+                if entry.is_symlink() or bool(getattr(st, 'st_file_attributes', 0) & 0x400):
+                    continue
+                if entry.is_dir(follow_symlinks=False):
+                    self.dirs.add(rel)
+                    self._index_dir(entry.path, rel)
+                else:
+                    self.files[rel] = (st.st_size, st.st_mtime_ns)
+
+    def cache_original(self, rel):
+        if rel not in self.originals:
+            with open(os.path.join(self.source, rel), 'rb') as handle:
+                self.originals[rel] = handle.read()
+        return self.originals[rel]
+
+    def restore_file(self, rel):
+        full = os.path.join(self.root, rel)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        data = self.cache_original(rel)
+        try:
+            with open(full, 'wb') as handle:
+                handle.write(data)
+        except PermissionError:
+            os.chmod(full, 0o700)
+            with open(full, 'wb') as handle:
+                handle.write(data)
+        st = os.lstat(full)
+        self.files[rel] = (st.st_size, st.st_mtime_ns)
+
+    def _clean_dir(self, folder, rel_dir, mutated, seen):
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                rel = entry.name if not rel_dir else os.path.join(rel_dir, entry.name)
+                st = entry.stat(follow_symlinks=False)
+                if entry.is_symlink() or bool(getattr(st, 'st_file_attributes', 0) & 0x400):
+                    if rel not in self.files and rel not in self.dirs:
+                        unlink_reparse(entry.path)
+                elif entry.is_dir(follow_symlinks=False):
+                    if rel not in self.dirs:
+                        remove_tree(entry.path)
+                    else:
+                        self._clean_dir(entry.path, rel, mutated, seen)
+                elif rel not in self.files:
+                    try:
+                        os.unlink(entry.path)
+                    except PermissionError:
+                        os.chmod(entry.path, 0o700)
+                        os.unlink(entry.path)
+                else:
+                    seen.add(rel)
+                    if rel != mutated and (st.st_size, st.st_mtime_ns) != self.files[rel]:
+                        self.restore_file(rel)
+
+    def reset(self, mutated=None):
+        seen = set()
+        if os.path.isdir(self.root):
+            self._clean_dir(self.root, '', mutated, seen)
+        for rel_dir in self.dirs:
+            if rel_dir:
+                os.makedirs(os.path.join(self.root, rel_dir), exist_ok=True)
+        for rel in ({mutated} if mutated else set()) | (self.files.keys() - seen):
+            self.restore_file(rel)
+
+
+class SlotPool:
+    """Hồ tối đa `limit` bản sao (`O(workers)` trên đĩa), cấp qua `SimpleQueue`."""
+
+    def __init__(self, root, temp, limit):
+        self.root, self.temp, self.limit = root, temp, max(1, limit)
+        self.free = queue.SimpleQueue()
+        self.created = 0
+        self.lock = threading.Lock()
+
+    @contextlib.contextmanager
+    def use(self, case=None):
+        try:
+            slot = self.free.get_nowait()
+        except queue.Empty:
+            with self.lock:
+                if self.created < self.limit:
+                    index = self.created
+                    self.created += 1
+                else:
+                    index = None
+            if index is not None:
+                try:
+                    slot = WorkerSlot(self.root, self.temp, index)
+                except BaseException:
+                    with self.lock:
+                        self.created -= 1
+                    raise
+            else:
+                slot = self.free.get()
+        target = os.path.normpath(case['file']) if case else None
+        if target:
+            slot.cache_original(target)
+        try:
+            apply_case(slot.root, case)
+            yield slot.root
+        finally:
+            slot.reset(target)
+            self.free.put(slot)
+
+
 def run_cases(root, cases, command, timeout, env=None, show=None, workers=1):
     """Trả (mã thoát, các dòng báo cáo); không bao giờ sửa thư mục gốc. `env`: môi trường của lệnh kiểm (`sealed_env`).
-    `workers` ca chạy cùng lúc, mỗi ca trên bản sao riêng; báo cáo theo thứ tự ca, không theo thứ tự xong."""
+    `workers` ca chạy cùng lúc trên hồ tối đa `min(workers, len(cases))` bản sao; báo cáo theo thứ tự ca."""
     errors = case_errors(root, cases)
     if errors:
         return 2, [f'LỖI | {error}' for error in errors]
-    with tempfile.TemporaryDirectory(prefix='mutate_check_', ignore_cleanup_errors=True) as temp:
-        # a fresh copy per case: no mutation or bytecode cache of one case can leak into the next
-        def fresh_copy(label):
-            # keeps the folder name: a command that finds its files by `<name>/...` works on the copy as it does in place
-            copy_root = os.path.join(temp, label, os.path.basename(os.path.abspath(root)))
-            shutil.copytree(root, copy_root, ignore=COPY_IGNORE)
-            return copy_root
-
+    with copies_folder(root) as temp:
+        slots = SlotPool(root, temp, min(workers, len(cases)))
         try:
-            red, last = run_command(command, fresh_copy('intact'), timeout, env, show, INTACT_TAIL)
+            with slots.use() as intact_root:
+                red, last = run_command(command, intact_root, timeout, env, show, INTACT_TAIL)
         except OSError as error:
             return 2, [f'LỖI | không chạy được lệnh kiểm: {error}']
         if red:
             return 2, [f'NGUYÊN VẸN ĐÃ ĐỎ | {last}']
 
         def run_case(number):
-            case = cases[number - 1]
-            copy_root = fresh_copy(f'case{number}')
-            path = os.path.join(copy_root, case['file'])
-            write_text(path, read_text(path).replace(case['old'], case['new'], 1))
-            return run_command(command, copy_root, timeout, env, show)
+            with slots.use(cases[number - 1]) as copy_root:
+                return run_command(command, copy_root, timeout, env, show)
 
         # luồng chỉ chờ tiến trình con của lệnh kiểm; map trả kết quả theo thứ tự ca
         with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -204,10 +473,66 @@ def run_cases(root, cases, command, timeout, env=None, show=None, workers=1):
         report, green = [], 0
         for case, (red, last) in zip(cases, results):
             green += not red
-            report.append(f'{"ĐỎ" if red else "XANH (ca này không bắt được bước bị bỏ)"} | {case["name"]} | {last}')
+            report.append(f'{"ĐỎ" if red else GREEN} | {case["name"]} | {last}')
         died = sum(red and last.startswith(CRASHED) for red, last in results)
         report.append(f'đỏ {len(cases) - green}/{len(cases)}' + (f' · {died} ca đỏ vì ném lỗi' if died else ''))
         return (1 if green else 0), report
+
+
+def moved_lines(before, after):
+    """[(dòng cũ, dòng mới)] những dòng khác nhau theo vị trí; bên thiếu dòng thì là None."""
+    return [pair for pair in zip_longest(before, after) if pair[0] != pair[1]]
+
+
+def run_effect(root, cases, command, timeout, env=None, workers=1):
+    """Trả (mã thoát, các dòng báo cáo): bỏ từng bước thì dòng nào của lệnh đo đổi. Bản nguyên vẹn đo hai lượt trước:
+    lệnh đo tự nó chập chờn thì ca nào cũng thành 'đổi'."""
+    errors = case_errors(root, cases)
+    if errors:
+        return 2, [f'LỖI | {error}' for error in errors]
+
+    def broken(result):
+        if result is None:
+            return f'quá giờ {timeout} s'
+        return reason_of(result.stdout, result.stderr, result.returncode) if result.returncode else ''
+
+    with copies_folder(root) as temp:
+        slots = SlotPool(root, temp, min(workers, max(2, len(cases))))
+
+        def measure(case):
+            with slots.use(case) as copy_root:
+                return execute(command, copy_root, timeout, env)
+
+        try:
+            with ThreadPoolExecutor(max_workers=min(workers, 2)) as pool:
+                first, second = pool.map(measure, (None, None))
+            before = first.stdout.splitlines() if first else []
+            why = broken(first) or broken(second) or ('' if before else 'lệnh đo không in dòng nào ra stdout')
+            if why:
+                return 2, [f'NGUYÊN VẸN ĐO HỎNG | {why}']
+            shaky = moved_lines(before, second.stdout.splitlines())
+            if shaky:
+                return 2, [f'LỆNH ĐO CHẬP CHỜN | hai lượt trên bản nguyên vẹn khác nhau {len(shaky)}/{len(before)} dòng | '
+                           f'{shaky[0][0]} → {shaky[0][1]}']
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                outcomes = list(pool.map(measure, cases))
+        except OSError as error:
+            return 2, [f'LỖI | không chạy được lệnh đo: {error}']
+    report, idle = [], 0
+    for case, result in zip(cases, outcomes):
+        if broken(result):
+            report.append(f'ĐO HỎNG | {case["name"]} | {broken(result)}')
+            continue
+        moved = moved_lines(before, result.stdout.splitlines())
+        if not moved:
+            idle += 1
+            report.append(f'KHÔNG ĐỔI DÒNG NÀO | {case["name"]} | {len(before)} dòng')
+            continue
+        more = len(moved) - SHOW_LIMIT
+        report.append(f'ĐỔI {len(moved)}/{len(before)} | {case["name"]} | ' + ' ¦ '.join(f'{a} → {b}' for a, b in moved[:SHOW_LIMIT])
+                      + (f' ¦ (+{more} dòng)' if more > 0 else ''))
+    report.append(f'bỏ đi không đổi dòng nào: {idle}/{len(cases)} bước')
+    return (1 if idle else 0), report
 
 
 def py_units(source):
@@ -295,7 +620,7 @@ def command_and_env(args):
         return None, None, '--allow chỉ đi cùng --sealed'
     if args.workers < 1:
         return None, None, '--workers phải từ 1'
-    options = {'timeout': args.timeout, 'env': None, 'show': None, 'workers': args.workers}
+    options = {'timeout': args.timeout, 'env': None, 'workers': args.workers}
     if args.show:
         try:
             options['show'] = re.compile(args.show)
@@ -309,6 +634,7 @@ def command_and_env(args):
 
 
 def cmd_run(args):
+    """`run` và `effect`: cùng file ca, khác câu hỏi (`args.runner`)."""
     command, options, error = command_and_env(args)
     if error:
         print(f'LỖI | {error}')
@@ -324,7 +650,7 @@ def cmd_run(args):
     if error:
         print(f'LỖI | {error}')
         return 2
-    code, report = run_cases(os.path.abspath(args.root), cases, command, **options)
+    code, report = args.runner(os.path.abspath(args.root), cases, command, **options)
     print('\n'.join(report))
     return code
 
@@ -551,6 +877,13 @@ sys.exit(1)
 '''
 
 
+GAUGE = '''FLOOR = 1
+SPARE = 1
+for n in range(7):
+    print(f'vật {n}: {max(FLOOR, n + 3)}')
+'''
+
+
 def selftest_report(check):
     """Cột lý do (hai luồng đọc riêng, --show) và --workers (chạy cùng lúc thật, thứ tự in theo ca, bản sao riêng)."""
     check('lý do: chỉ stdout → dòng cuối stdout', reason_of('a\nb\n', '', 1) == 'b')
@@ -598,6 +931,25 @@ def selftest_report(check):
         check('ném lỗi: nhãn đứng trước cả khi --show không khớp dòng nào', code == 0 and reasons(report) == [
             'ném lỗi · không dòng nào khớp --show · IndexError: list index out of range'])
 
+        write_text(os.path.join(root, 'gauge.py'), GAUGE)
+        steps = [case('đổi một vật', 'FLOOR = 1', 'FLOOR = 4', 'gauge.py'), case('bước thừa', 'SPARE = 1', 'SPARE = 2', 'gauge.py'),
+                 case('đo chết', 'FLOOR = 1', 'FLOOR = None', 'gauge.py'), case('mất một vật', 'range(7)', 'range(6)', 'gauge.py'),
+                 case('đổi cả', 'FLOOR = 1', 'FLOOR = 40', 'gauge.py')]
+        gauge = ['{python}', '-X', 'utf8', '-I', '{root}/gauge.py']
+        code, report = run_effect(root, steps, gauge, 30, workers=2)
+        check('effect: dòng đổi kèm số cũ, mới; bước thừa nói rõ, thoát 1; lệnh đo chết không tính là đổi; vật mất là một dòng đổi',
+              code == 1 and report[:2] == ['ĐỔI 1/7 | đổi một vật | vật 0: 3 → vật 0: 4', 'KHÔNG ĐỔI DÒNG NÀO | bước thừa | 7 dòng']
+              and report[2].startswith('ĐO HỎNG | đo chết | ') and report[3] == 'ĐỔI 1/7 | mất một vật | vật 6: 9 → None'
+              and report[5] == 'bỏ đi không đổi dòng nào: 1/5 bước')
+        check('effect: quá trần thì đếm phần còn lại', report[4].count(' → ') == SHOW_LIMIT and report[4].endswith(' ¦ (+2 dòng)'))
+        check('effect: bước nào bỏ cũng đổi số → thoát 0', run_effect(root, steps[:1], gauge, 30)[0] == 0)
+        for label, text, start in (('hai lượt nguyên vẹn khác nhau', 'import os\nprint(os.getpid())\n', 'LỆNH ĐO CHẬP CHỜN'),
+                                   ('không in gì', 'pass\n', 'NGUYÊN VẸN ĐO HỎNG'),
+                                   ('bản nguyên vẹn đo hỏng', "print('1')\nraise SystemExit(3)\n", 'NGUYÊN VẸN ĐO HỎNG')):
+            write_text(os.path.join(root, 'odd.py'), text)
+            code, report = run_effect(root, steps[:1], ['{python}', '-X', 'utf8', '-I', '{root}/odd.py'], 30)
+            check(f'effect: {label} → thoát 2', code == 2 and len(report) == 1 and report[0].startswith(start))
+
         code, report = run_cases(root, noisy[:1], ['{python}', '-I', '-c', 'import os, sys; sys.exit(os.path.basename(os.getcwd()) != "src")'], 30)
         check('bản sao mang tên thư mục được chép', code == 1)
 
@@ -614,13 +966,15 @@ def selftest_report(check):
         check('--workers 2: hai ca chạy cùng lúc, mỗi ca một bản sao, in theo thứ tự ca dù ca sau xong trước',
               code == 0 and report == ['ĐỎ | ca A | gặp A', 'ĐỎ | ca B | gặp B', 'đỏ 2/2'])
 
-        def cli(cases, flags, command):
+        def cli(cases, flags, command, mode='run'):
             cases_path = os.path.join(temp, 'cases.json')
             with open(cases_path, 'w', encoding='utf-8') as handle:
                 json.dump(cases, handle, ensure_ascii=False)
-            return subprocess.run([sys.executable, '-X', 'utf8', '-I', os.path.abspath(__file__), 'run', '--root', root,
+            return subprocess.run([sys.executable, '-X', 'utf8', '-I', os.path.abspath(__file__), mode, '--root', root,
                                    '--cases', cases_path, *flags, '--', *command],
                                   capture_output=True, text=True, encoding='utf-8')
+        ran = cli(steps, ['--only', 'bước thừa'], gauge, 'effect')
+        check('CLI effect tới run_effect', ran.returncode == 1 and ran.stdout.startswith('KHÔNG ĐỔI DÒNG NÀO | bước thừa'))
         ran = cli(noisy, ['--show', '^✗'], command)
         check('CLI --show tới run_cases',
               ran.returncode == 0 and ran.stdout.splitlines() == ['ĐỎ | bỏ A | ✗ bước A', 'ĐỎ | bỏ B | ✗ bước B', 'đỏ 2/2'])
@@ -630,6 +984,61 @@ def selftest_report(check):
         check('CLI --workers tới run_cases', ran.returncode == 0 and ran.stdout.strip().endswith('đỏ 2/2'))
         check('CLI --show không phải regex → thoát 2', cli(noisy, ['--show', '['], command).returncode == 2)
         check('CLI --workers 0 → thoát 2', cli(noisy, ['--workers', '0'], command).returncode == 2)
+
+
+# một lượt chết giữa chừng: thoát không qua bước dọn nào, để lại một bản sao có file chỉ đọc
+DIES = '''import os, sys
+sys.path.insert(0, sys.argv[1])
+import mutate_check
+with mutate_check.copies_folder(sys.argv[2]) as temp:
+    os.makedirs(os.path.join(temp, 'case1'))
+    path = os.path.join(temp, 'case1', 'kept.txt')
+    open(path, 'w').close()
+    os.chmod(path, 0o400)
+    print(temp, flush=True)
+    os._exit(0)
+'''
+
+
+def selftest_copies(check):
+    """Bản sao sót lại, trong một thư mục tạm riêng: của lượt đã chết thì mất, của lượt đang chạy hay không rõ chủ thì còn."""
+    with tempfile.TemporaryDirectory() as home:
+        root, spot = os.path.join(home, 'src'), os.path.join(home, 'tmp')
+        unmarked, starting = (os.path.join(spot, COPIES + name) for name in ('unmarked', 'starting'))
+        for folder in (root, os.path.join(unmarked, 'case1'), os.path.join(starting, 'case1')):
+            os.makedirs(folder)
+        write_text(os.path.join(root, 'calc.py'), SAMPLE)
+        write_text(os.path.join(starting, OWNER), '')
+
+        def dead_run():
+            env = {**os.environ, **dict.fromkeys(('TMP', 'TEMP', 'TMPDIR'), spot)}
+            return subprocess.run([sys.executable, '-X', 'utf8', '-I', '-B', '-c', DIES, os.path.dirname(os.path.abspath(__file__)), root],
+                                  capture_output=True, text=True, encoding='utf-8', env=env).stdout.strip()
+
+        def kept(folder):
+            return os.path.isdir(os.path.join(folder, 'case1'))
+
+        saved, tempfile.tempdir = tempfile.tempdir, spot
+        try:
+            with copies_folder(root) as live:
+                os.makedirs(os.path.join(live, 'case1'))
+                dead = dead_run()
+                left = kept(dead)
+                code, _ = run_cases(root, [{'name': 'a', 'file': 'calc.py', 'old': 'return a + b', 'new': 'return a'}],
+                                    ['{python}', '-X', 'utf8', '-I', '{root}/calc.py'], 30)
+                check('bản sót của lượt đã chết: lượt sau dọn, cả file chỉ đọc', left and code == 0 and not os.path.exists(dead))
+                check('bản của lượt đang chạy: lượt khác không dọn', kept(live))
+                check('dấu chủ trống, không có dấu chủ: không dọn', kept(starting) and kept(unmarked))
+            check('xong lượt thì thư mục bản sao của nó mất', sorted(os.listdir(spot)) == [COPIES + 'starting', COPIES + 'unmarked'])
+            if os.name == 'nt':  # POSIX xoá được file đang mở
+                dead = dead_run()
+                with open(os.path.join(dead, 'case1', 'kept.txt')):
+                    sweep()
+                    marked = os.path.isfile(os.path.join(dead, OWNER))
+                sweep()
+                check('file còn bị giữ lúc dọn: dấu chủ ở lại, lượt sau dọn nốt', marked and not os.path.exists(dead))
+        finally:
+            tempfile.tempdir = saved
 
 
 def tree_digest(root):
@@ -695,6 +1104,32 @@ def cmd_selftest(_):
         check('mỗi ca một thư mục tạm riêng, trống lúc bắt đầu, mất cùng lượt chạy',
               [count for _, count in spots] == ['0', '0'] and spots[0][0] != spots[1][0]
               and not any(os.path.exists(spot) for spot, _ in spots))
+
+        # tái sử dụng slot: 1 worker chỉ dựng 1 bản sao, không rò file mới, file nền bị sửa/xoá, hay .pyc sang ca sau;
+        # COPY_IGNORE bỏ qua thư mục nặng như models, .venv, Library, Temp
+        os.makedirs(os.path.join(root, 'models'), exist_ok=True)
+        write_text(os.path.join(root, 'models', 'heavy.bin'), 'x')
+        write_text(os.path.join(root, 'data.txt'), 'gốc')
+        write_text(os.path.join(root, 'slot_probe.py'),
+                   "import os, sys\nSLOT = 0\n"
+                   "assert not os.path.exists('models'), 'chép nhầm models'\n"
+                   "assert not os.path.exists('leaked.txt'), 'rò file mới'\n"
+                   "assert not os.path.exists('__pycache__'), 'rò pycache'\n"
+                   "assert open('data.txt', encoding='utf-8').read() == 'gốc', 'rò file nền'\n"
+                   "assert os.environ.get('PYTHONDONTWRITEBYTECODE') == '1'\n"
+                   "open('leaked.txt', 'w').write('1')\n"
+                   "os.chmod('leaked.txt', 0o400)\n"
+                   "open('data.txt', 'w', encoding='utf-8').write('bẩn') if SLOT == 1 else os.remove('data.txt') if SLOT == 2 else None\n"
+                   "slots = [n for n in os.listdir(os.path.dirname(os.path.dirname(os.getcwd()))) if n.startswith('slot')]\n"
+                   "print(len(slots))\nsys.exit(1 if SLOT else 0)\n")
+        slot_cases = [case(f'slot-{i}', 'SLOT = 0', f'SLOT = {i}', file='slot_probe.py') for i in (1, 2, 3)]
+        code, report = run_cases(root, slot_cases, ['{python}', '-X', 'utf8', '-I', '{root}/slot_probe.py'], 30, workers=1)
+        check('slot pool: 1 worker tái sử dụng đúng 1 slot, bỏ qua models/, dọn file mới chỉ đọc và khôi phục file nền bị sửa/xoá',
+              code == 0 and [line.rsplit(' | ', 1)[1] for line in report[:-1]] == ['1', '1', '1'])
+        shutil.rmtree(os.path.join(root, 'models'))
+        os.remove(os.path.join(root, 'data.txt'))
+        os.remove(os.path.join(root, 'slot_probe.py'))
+        check('ram_workers: trong khoảng 1..cap', 1 <= ram_workers() <= 4 and ram_workers(cap=1) == 1)
 
         bad = [
             ('old không có', [case('a', 'không có', 'x')]),
@@ -780,6 +1215,7 @@ def cmd_selftest(_):
         check('CLI --allow thiếu --sealed → thoát 2', ran.returncode == 2)
 
     selftest_report(check)
+    selftest_copies(check)
     if shutil.which('git'):
         selftest_revert(check)
     else:
@@ -797,11 +1233,13 @@ def main():
     run = commands.add_parser('run', help='bỏ từng bước trên bản sao, chạy lệnh kiểm, mong đỏ')
     revert = commands.add_parser('revert', help='mỗi hàm Python đã sửa so với --base trả về bản cũ trên bản sao, '
                                                'chạy lệnh kiểm, mong đỏ: ca kiểm của bản sửa đỏ trên code chưa sửa')
-    run.add_argument('--cases', required=True, help='file JSON danh sách ca')
+    effect = commands.add_parser('effect', help='bỏ từng bước trên bản sao, chạy lệnh đo trên dữ liệu thật, báo dòng nào đổi')
+    for sub in (run, effect):
+        sub.add_argument('--cases', required=True, help='file JSON danh sách ca')
     revert.add_argument('--base', default='HEAD', help='commit giữ bản chưa sửa; mặc định HEAD')
     revert.add_argument('--file', action='append', default=[], help='chỉ file này (tính từ --root); lặp được')
     revert.add_argument('--emit', help='ghi ca ra file JSON cho lệnh run, không chạy')
-    for sub in (run, revert):
+    for sub in (run, revert, effect):
         sub.add_argument('--root', required=True, help='thư mục chép ra bản sao; file của ca tính từ đây')
         sub.add_argument('--only', action='append', default=[], metavar='TÊN', help='chỉ ca tên này; lặp được')
         sub.add_argument('--timeout', type=float, default=300, help='giây mỗi lần chạy lệnh; quá giờ tính là đỏ')
@@ -809,13 +1247,16 @@ def main():
                          help='PATH chỉ thư mục Python, proxy HTTP(S) chết: lệnh kiểm không gọi được dịch vụ ngoài')
         sub.add_argument('--allow', action='append', default=[], metavar='TÊN',
                          help='với --sealed: thêm thư mục của chương trình này vào PATH (vd git); lặp được')
-        sub.add_argument('--show', metavar='REGEX',
-                         help='cột lý do là các dòng output của lệnh kiểm khớp mẫu này (vd dòng báo lỗi "^HỎNG"), '
-                              'thay cho dòng cuối')
-        sub.add_argument('--workers', type=int, default=1, metavar='N',
-                         help='số ca chạy cùng lúc, mặc định 1; lệnh kiểm phải chạy song song được với chính nó')
+        if sub is not effect:
+            sub.add_argument('--show', metavar='REGEX',
+                             help='cột lý do là các dòng output của lệnh kiểm khớp mẫu này (vd dòng báo lỗi "^HỎNG"), '
+                                  'thay cho dòng cuối')
+        sub.add_argument('--workers', type=int, default=ram_workers(), metavar='N',
+                         help='số ca chạy cùng lúc, mặc định theo số nhân và RAM trống (ram_workers); '
+                              'lệnh kiểm dùng chung thứ ngoài {root} thì đặt --workers 1')
         sub.add_argument('command', nargs=argparse.REMAINDER, help='-- rồi lệnh kiểm; {root}, {python} được thay')
-    run.set_defaults(handler=cmd_run)
+    run.set_defaults(handler=cmd_run, runner=run_cases)
+    effect.set_defaults(handler=cmd_run, runner=run_effect, show=None)
     revert.set_defaults(handler=cmd_revert)
     commands.add_parser('selftest').set_defaults(handler=cmd_selftest)
     args = parser.parse_args()

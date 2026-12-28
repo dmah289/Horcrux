@@ -62,7 +62,7 @@ python -X utf8 -I "<horcrux>/Editor/PartialCommit/Tools~/partial_commit.py" self
 | `locate <file>` | in một dòng `--hunks …` với số hiện tại của các hunk đã lưu, để dán vào `commit` hay bước soát trước commit. Một hunk đã sửa, đã commit, dính hunk liền cạnh hay có thêm bản giống hệt thì thoát 1, nêu hunk đó và số của phần còn tìm thấy |
 | `-m <chuỗi>` · `-m @<file>` | message; `@file` cho message nhiều dòng (UTF-8) |
 | `--hunks <path>:<n,n-m>` | các hunk đã chọn của file đó, theo số của `list` chạy trên cùng working tree |
-| `--whole <path>` | cả file: thêm, sửa, **xoá** (path không còn trên đĩa), hoặc con trỏ submodule (lấy `HEAD` của submodule) |
+| `--whole <path>` | cả file: thêm, sửa, **xoá** (path không còn trên đĩa), hoặc con trỏ submodule (lấy `HEAD` của submodule lúc commit: phiên khác commit vào đó sau lượt kiểm thì commit này mang luôn, nên đọc `git ls-tree HEAD <path>` rồi mới ghi số hiệu vào báo cáo) |
 | `--whole @<file>` | danh sách path cho `--whole`, mỗi dòng một path, bỏ dòng trống và dòng `#`; thường là đầu ra của `changed` đã soát |
 | `--untrack <path>` · `--untrack @<file>` | file rời git, vẫn nằm trên đĩa. Từ chối khi `.gitignore` chưa che nó, khi `HEAD` không có nó (thư mục thì kê từng file), khi nó cũng ở `--whole`, `--hunks`. Danh sách lấy bằng lệnh `git ls-files` ở trên (thiếu `core.quotePath=false` thì tên có dấu bị bọc ngoặc), đọc trước khi commit: nó gồm cả file người khác cố ý giữ bằng `git add -f`. Máy khác `git pull` commit này, hay máy này về commit cũ rồi quay lại, thì git **xoá file khỏi đĩa**: có sẵn lệnh dựng lại hay bản sao, báo người dùng chung repo trước |
 | `changed [--exclude <path>]...` | in mọi path khác `HEAD`: sửa, xoá, mới chưa track (từng file, cả trong thư mục mới), con trỏ submodule đã đổi commit (cây submodule bẩn thì không). File dời ra **hai** path, tên cũ và tên mới: danh sách dò rename chỉ mang tên mới, tên cũ ở lại cây commit. `--exclude` bỏ đúng path đó hoặc cả thư mục đó — file, con trỏ của người khác |
@@ -90,6 +90,7 @@ và khi một path có phần đã stage riêng (index giữ nguyên, `git statu
 | `changed` ghi file rồi commit không soát | phiên khác tạo file giữa hai lệnh thì file đó không vào danh sách (an toàn), nhưng file phiên khác đã có từ trước vào nếu quên `--exclude`; đọc danh sách trước `commit` |
 | Một file vừa `--hunks` vừa `--patch` | hunk `-U0` không có ngữ cảnh, hunk áp trước làm trôi số dòng của hunk sau; tool từ chối, gom mọi hunk của file đó vào một patch |
 | `--whole` trên file người khác cũng đang sửa | file lấy nguyên lúc commit, kể cả phần họ ghi sau lần soát; dùng `--hunks`, và soát số dòng mỗi file trong `--stat` tool in ra |
+| Gán dòng `locate` in ra vào một biến rồi truyền `$H` | dấu nháy trong dòng ấy thành ký tự, tool dừng ở `ValueError`; dán thẳng `--hunks "<path>:…"` vào lệnh `commit` |
 | File mới chưa track đưa vào `--hunks` | diff với `HEAD` của file chưa track rỗng; file mới dùng `--whole` |
 | Commit trong submodule mà quên con trỏ ở dự án | dự án vẫn trỏ bản cũ; chạy thêm một lần ở dự án với `--whole <đường dẫn submodule>` |
 | `save` ghi file vào trong repo | file ấy hiện `??` trong `git status`, `changed` kéo nó vào commit; để ở thư mục tạm của phiên |

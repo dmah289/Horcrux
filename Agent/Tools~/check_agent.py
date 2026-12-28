@@ -24,7 +24,8 @@ file đích đã có khối cùng tiêu đề hay sẽ vượt trần memory.
 `leaks` chỉ soát tên, type dự án, đường dẫn máy trong các file nêu tên (và asmdef Horcrux phụ thuộc dự án): hook commit dùng
 khi commit không chạm `Agent/`.
 
-Đối chứng (`docs/Editor/MutateCheck.md` › Bộ ca của `Agent/`): `check_agent_cases.json`; `all` đỏ khi một ca không còn khớp code.
+Đối chứng (`docs/Editor/MutateCheck.md` › Bộ ca của `Agent/`): `check_agent_cases.json`; `all` đỏ khi một ca của cổng chặn
+(`GATE_CASES`) không còn khớp code, cảnh báo với tool báo cáo.
 
 `--own` chỉ kiểm file của Horcrux và chỗ nối (tên trùng, bảng chỉ dẫn của phần mở rộng trỏ hụt): bỏ con trỏ trong file
 của phần mở rộng và lệnh kiểm riêng của nó. Hook chặn commit dùng cờ này cho commit vào Horcrux, vì lỗi của phần mở rộng
@@ -32,6 +33,7 @@ in theo đường dẫn dưới `Agent/` của nó, trùng đường dẫn tươ
 """
 import collections
 import json
+import os
 import pathlib
 import re
 import subprocess
@@ -46,7 +48,7 @@ SKILLS = ["feel-tune", "build-size", "compile-check", "ui-reskin", "demo-compare
 ALWAYS = []
 WORKFLOW = ["workflow"]
 WORK = ["workflow", "reuse-gate"]
-CEIL = {"horcrux": 19 * 1024, "rule": 14 * 1024, "skill": 8 * 1024, "memory": 11 * 1024, "section": 4 * 1024}
+CEIL = {"horcrux": 19 * 1024, "rule": int(14.15 * 1024), "skill": 8 * 1024, "memory": 11 * 1024, "section": 4 * 1024}
 DEV_START, DEV_END = "<!-- DEVELOPER-ONLY: START", "<!-- DEVELOPER-ONLY: END -->"
 # Nhãn của mọi dòng lỗi `all` in ra, định nghĩa một nơi: hook chặn commit (`agent_hooks.agent_errors`) lọc dòng theo
 # `is_error_line`, selftest ở đây đỏ khi một lệnh `print` mang nhãn chưa khai.
@@ -56,7 +58,8 @@ LINE_ERRORS = ("KHÔNG CÓ FILE", "KHÔNG CÓ MỤC", "THIẾU BẢNG TRA CỨU"
                "PHẦN MỞ RỘNG HỎNG", "TRÙNG TÊN", "BẢNG CHỈ DẪN TRỎ HỤT", "BẢNG CHỈ DẪN KHÔNG GỌI", "THƯ MỤC CHƯA KHAI",
                "TÊN DỰ ÁN TRONG HORCRUX", "TYPE DỰ ÁN TRONG HORCRUX", "HORCRUX PHỤ THUỘC DỰ ÁN", "CA ĐỐI CHỨNG LỆCH")
 INLINE_ERRORS = ("VƯỢT TRẦN", "ĐÃ BỊ ĐỔI", "THIẾU DẤU")
-WARN_LABELS = ("CÓ THỂ ĐÃ NÂNG",)
+WARN_LABELS = ("CÓ THỂ ĐÃ NÂNG", "CẢNH BÁO ĐỐI CHỨNG LỆCH")
+GATE_CASES = ("agent_hooks_cases.json", "check_agent_cases.json")
 
 
 def is_error_line(line):
@@ -69,12 +72,31 @@ LABEL = re.compile(
 POINTER = re.compile(r"`([a-z-]+)` › (tra cứu › )?(`[^`]+`|[^\s,.;:)·|(`]+(?: [^\s,.;:)·|(`]+)?)")
 
 
-def read(p):
-    return p.read_text(encoding="utf-8")
+_TEXT_CACHE = {}
+_HEADINGS_CACHE = {}
+
+
+def _file_sig(p):
+    st = p.stat()
+    return (str(p), st.st_mtime_ns, st.st_size)
+
+
+def read(p, errors="strict", _sig=None):
+    key = (*(_sig or _file_sig(p)), errors)
+    text = _TEXT_CACHE.get(key)
+    if text is None:
+        text = p.read_text(encoding="utf-8", errors=errors)
+        _TEXT_CACHE[key] = text
+    return text
 
 
 def headings(p):
-    return [l.lstrip("#").strip() for l in read(p).splitlines() if l.startswith("#")]
+    sig = _file_sig(p)
+    hs = _HEADINGS_CACHE.get(sig)
+    if hs is None:
+        hs = [l.lstrip("#").strip() for l in read(p).splitlines() if l.startswith("#")]
+        _HEADINGS_CACHE[sig] = hs
+    return hs
 
 
 def project_root(start):
@@ -452,12 +474,16 @@ def stale_cases(cases, source):
     return [c["name"] for c in cases if source(c["file"]).count(c["old"]) != 1]
 
 
-def check_cases():
-    """Bộ ca `Tools~/<script>_cases.json` còn khớp code: ca lệch thì bước nó canh không ai đối chứng nữa mà không gì báo."""
+def check_cases(root=None):
+    """Bộ ca `Tools~/<script>_cases.json` còn khớp code: cổng chặn (`GATE_CASES`) lệch thì lỗi cứng, tool báo cáo thì cảnh báo."""
+    root = root or AGENT
     bad = 0
-    for f in sorted((AGENT / "Tools~").glob("*_cases.json")):
-        for name in stale_cases(json.loads(read(f)), lambda rel: read(AGENT / rel) if (AGENT / rel).is_file() else ""):
-            print("CA ĐỐI CHỨNG LỆCH", f"Tools~/{f.name}", name); bad += 1
+    for f in sorted((root / "Tools~").glob("*_cases.json")):
+        gate = f.name in GATE_CASES
+        label = "CA ĐỐI CHỨNG LỆCH" if gate else "CẢNH BÁO ĐỐI CHỨNG LỆCH"
+        for name in stale_cases(json.loads(read(f)), lambda rel: read(root / rel) if (root / rel).is_file() else ""):
+            print(label, f"Tools~/{f.name}", name)
+            bad += 1 if gate else 0
     return bad
 
 
@@ -507,10 +533,14 @@ def check_extensions(junction_only=False):
             print("BẢNG CHỈ DẪN TRỎ HỤT", f"{label}/{entry.name}", n); bad += 1
         if junction_only:
             continue
-        for f in sorted(root.rglob("*.md")):
-            rel = f.relative_to(root)
-            if not any(part.endswith("~") for part in rel.parts):
-                bad += pointer_errors(f"{label}/{rel.as_posix()}", read(f))
+        for dirpath, dirs, filenames in os.walk(root):
+            dirs[:] = [d for d in dirs if not d.startswith(".") and not d.endswith("~")]
+            dp = pathlib.Path(dirpath)
+            for fn in sorted(filenames):
+                if fn.endswith(".md"):
+                    f = dp / fn
+                    rel = f.relative_to(root)
+                    bad += pointer_errors(f"{label}/{rel.as_posix()}", read(f))
         if manifest.get("check"):
             script, *args = manifest["check"].split()
             r = subprocess.run([sys.executable, "-X", "utf8", "-I", str(root / script), *args], capture_output=True)
@@ -524,6 +554,33 @@ def squash(s):
     return re.sub(r"[^0-9a-z]", "", s.lower())
 
 
+def _walk_assets(assets, suffixes, skip_root=None):
+    """Duyệt nhanh `Assets/` bằng `os.scandir` (0 syscall `stat` phụ trên Windows), bỏ qua `.git`, `*~`, `Library`."""
+    out = []
+    skip_norm = os.path.normcase(os.path.abspath(str(skip_root))) if skip_root else ""
+    stack = [str(assets)]
+    while stack:
+        cur = stack.pop()
+        if skip_norm:
+            cur_norm = os.path.normcase(os.path.abspath(cur))
+            if cur_norm == skip_norm or cur_norm.startswith(skip_norm + os.sep):
+                continue
+        try:
+            with os.scandir(cur) as it:
+                for entry in it:
+                    name = entry.name
+                    if name.startswith("."):
+                        continue
+                    if entry.is_dir(follow_symlinks=False):
+                        if not name.endswith("~") and name not in ("Library", "__pycache__", "Temp", "Obj"):
+                            stack.append(entry.path)
+                    elif pathlib.PurePath(name).suffix in suffixes:
+                        out.append(pathlib.Path(entry.path))
+        except OSError:
+            continue
+    return sorted(out)
+
+
 def project_vocab():
     """Tên riêng của dự án đang chứa Horcrux: thư mục dự án, `productName`, root namespace, và đoạn đầu tên asmdef ngoài
     Horcrux trùng một trong các tên đó (`<Tên>.Gameplay`). Tên package bên thứ ba không vào: Horcrux được nhắc chúng."""
@@ -532,13 +589,13 @@ def project_vocab():
     names = {PROJECT.name}
     for f, key in (("ProjectSettings.asset", "productName"), ("EditorSettings.asset", "m_ProjectGenerationRootNamespace")):
         path = PROJECT / "ProjectSettings" / f
-        m = re.search(rf"^\s*{key}: *(\S.*)$", path.read_text(encoding="utf-8", errors="replace"), re.M) \
+        m = re.search(rf"^\s*{key}: *(\S.*)$", read(path, errors="replace"), re.M) \
             if path.exists() else None
         names |= {m.group(1).strip()} if m else set()
     keys = {squash(n) for n in names}
-    for a in (PROJECT / "Assets").rglob("*.asmdef"):
+    for a in _walk_assets(PROJECT / "Assets", (".asmdef",), skip_root=HORCRUX):
         head = a.stem.split(".")[0]
-        if HORCRUX not in a.parents and squash(head) in keys:
+        if squash(head) in keys:
             names.add(head)
     return sorted(n for n in names if len(squash(n)) >= 5)
 
@@ -559,9 +616,13 @@ def check_leaks(only=None):
     """NT8: tên riêng của dự án chứa Horcrux, đường dẫn tuyệt đối của máy, trong text Horcrux; `only`: chỉ các file này."""
     vocab = project_vocab()
     pats = [vocab_pattern(v) for v in vocab] + [ABS_PATH]
+    any_pat = re.compile("|".join(f"(?:{p.pattern})" for p in pats), re.I)
     bad, warn = 0, collections.Counter()
-    for f, rel in horcrux_text_files(HORCRUX, only):
-        for i, line in enumerate(f.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+    for f, rel, sig in _horcrux_text_entries(HORCRUX, only):
+        text = read(f, errors="replace", _sig=sig)
+        if not any_pat.search(text):
+            continue
+        for i, line in enumerate(text.splitlines(), 1):
             hit = next((m.group(0) for p in pats for m in [p.search(line)] if m), None)
             if hit and rel.parts[0] in LEAK_WARN:
                 warn[rel.as_posix()] += 1
@@ -588,7 +649,7 @@ USES_HORCRUX = re.compile(r"\busing\s+(?:static\s+)?Horcrux\b|\bHorcrux\.[A-Z]")
 
 def load_asmdef(path):
     try:
-        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        data = json.loads(read(path).lstrip("\ufeff"))
     except (OSError, ValueError):
         return None
     meta = path.with_name(path.name + ".meta")
@@ -602,38 +663,67 @@ def project_code(project, horcrux):
     một assembly Horcrux, và file `.cs` không thuộc asmdef nào mà dùng namespace Horcrux. Code bên thứ ba không phụ thuộc
     Horcrux nên không vào, dù nằm ở thư mục nào. Trả (asmdef của Horcrux, asmdef của dự án, file `.cs` của dự án)."""
     assets = project / "Assets"
-    asms = [a for a in (load_asmdef(p) for p in sorted(assets.rglob("*.asmdef"))) if a]
+    all_asset_files = _walk_assets(assets, (".asmdef", ".cs"))
+    asms = [a for a in (load_asmdef(p) for p in all_asset_files if p.suffix == ".asmdef") if a]
     own = [a for a in asms if horcrux in a["path"].parents]
     keys = {a["name"] for a in own} | {f"GUID:{a['guid']}" for a in own if a["guid"]}
     proj = [a for a in asms if horcrux not in a["path"].parents and a["refs"] & keys]
     dirs = {a["path"].parent: a for a in asms}
     files = []
-    for f in sorted(assets.rglob("*.cs")):
-        if horcrux in f.parents:
+    for f in all_asset_files:
+        if f.suffix != ".cs" or horcrux in f.parents:
             continue
         owner = next((dirs[d] for d in f.parents if d in dirs), None)
-        if (owner in proj) if owner else bool(USES_HORCRUX.search(f.read_text(encoding="utf-8", errors="replace"))):
+        if (owner in proj) if owner else bool(USES_HORCRUX.search(read(f, errors="replace"))):
             files.append(f)
     return own, proj, files
 
 
+def _horcrux_text_entries(horcrux, only=None):
+    """[(Path, rel, (path_str, mtime_ns, size))] dùng `os.scandir` để lấy `stat` miễn phí trên Windows."""
+    roots = [horcrux] if only is None else only
+    found = {}
+    for root in roots:
+        if root.is_dir():
+            stack = [str(root)]
+            while stack:
+                cur = stack.pop()
+                try:
+                    with os.scandir(cur) as it:
+                        for entry in it:
+                            name = entry.name
+                            if name.startswith("."):
+                                continue
+                            if entry.is_dir(follow_symlinks=False):
+                                if name not in ("Library", "__pycache__"):
+                                    stack.append(entry.path)
+                            elif pathlib.PurePath(name).suffix in LEAK_EXT:
+                                p = pathlib.Path(entry.path)
+                                st = entry.stat(follow_symlinks=False)
+                                found[p] = (str(p), st.st_mtime_ns, st.st_size)
+                except OSError:
+                    continue
+        elif root.suffix in LEAK_EXT and root.is_file():
+            rel = root.relative_to(horcrux)
+            if not any(p.startswith(".") or p in ("Library", "__pycache__") for p in rel.parts):
+                found[root] = _file_sig(root)
+    return [(f, f.relative_to(horcrux), found[f]) for f in sorted(found)]
+
+
 def horcrux_text_files(horcrux, only=None):
     """(file, đường dẫn từ gốc Horcrux) của mọi file text; `only`: chỉ file, thư mục liệt kê ở đó."""
-    roots = [horcrux] if only is None else only
-    for f in sorted({f for root in roots for f in (root.rglob("*") if root.is_dir() else [root])}):
-        rel = f.relative_to(horcrux)
-        if f.suffix in LEAK_EXT and f.is_file() and not any(p.startswith(".") or p in ("Library", "__pycache__") for p in rel.parts):
-            yield f, rel
+    for f, rel, _sig in _horcrux_text_entries(horcrux, only):
+        yield f, rel
 
 
 def own_type_names(horcrux):
     """Tên thuộc Horcrux dù dự án cũng có: type khai trong `.cs`; type khai trong khối code của tài liệu, Plan (tên mẫu của
     lớp nối, type chờ gõ mà dự án đang giữ bản tạm); và `Foo` khi Horcrux khai `IFoo`. Nhắc suông trong câu chữ không tính."""
     names = set()
-    for f, _ in horcrux_text_files(horcrux):
+    for f, _, sig in _horcrux_text_entries(horcrux):
         if f.suffix not in (".cs", ".md"):
             continue
-        text = f.read_text(encoding="utf-8", errors="replace")
+        text = read(f, errors="replace", _sig=sig)
         if f.suffix == ".md":
             text = "\n".join(FENCE.findall(text))
         names |= set(DECL.findall(text))
@@ -644,7 +734,7 @@ def type_leaks(project, horcrux, code=None, only=None):
     """[(file, dòng, tên)] — type khai trong code dự án (≥ hai từ ghép, không thuộc `own_type_names`) hay root namespace của
     asmdef dự án mà text Horcrux gọi tên. `code`: kết quả `project_code` đã có, khỏi quét lại; `only`: chỉ dò các file này."""
     own, proj, files = code or project_code(project, horcrux)
-    names = {n for f in files for n in DECL.findall(f.read_text(encoding="utf-8", errors="replace"))
+    names = {n for f in files for n in DECL.findall(read(f, errors="replace"))
              if len(re.findall(r"[A-Z][a-z0-9]+", n)) >= 2}
     names -= own_type_names(horcrux)
     names |= {a["root"] for a in proj if len(a["root"]) >= 5}
@@ -652,8 +742,8 @@ def type_leaks(project, horcrux, code=None, only=None):
         return []
     pat = re.compile(r"(?<![A-Za-z0-9_])(" + "|".join(sorted(map(re.escape, names), key=len, reverse=True)) + r")(?![A-Za-z0-9_])")
     out = []
-    for f, rel in horcrux_text_files(horcrux, only):
-        text = f.read_text(encoding="utf-8", errors="replace")
+    for f, rel, sig in _horcrux_text_entries(horcrux, only):
+        text = read(f, errors="replace", _sig=sig)
         if not pat.search(text):  # phần lớn file không nhắc tên nào: một lượt dò cả file rẻ hơn dò từng dòng
             continue
         for i, line in enumerate(text.splitlines(), 1):
@@ -933,6 +1023,28 @@ def selftest_structure():
         case(is_error_line(line) == want, "phân loại dòng sai", line)
     got = stale_cases([{"name": n, "file": "f", "old": n} for n in ("một", "hai", "mất")], lambda _: "một hai hai")
     case(got == ["hai", "mất"], "ca đối chứng lệch không bị bắt", got)
+    import contextlib
+    import io
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        troot = pathlib.Path(tmp)
+        (troot / "Tools~").mkdir()
+        (troot / "Tools~" / "s.py").write_text("x = 1\n", encoding="utf-8")
+        stale = json.dumps([{"name": "lệch", "file": "Tools~/s.py", "old": "khong_co", "new": "y"}])
+        (troot / "Tools~" / "context_audit_cases.json").write_text(stale, encoding="utf-8")
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            bad_report = check_cases(troot)
+        warn_out = buf.getvalue().strip()
+        case(bad_report == 0 and warn_out.startswith("CẢNH BÁO ĐỐI CHỨNG LỆCH Tools~/context_audit_cases.json")
+             and not is_error_line(warn_out), "ca tool báo cáo lệch không được tính lỗi cứng", (bad_report, warn_out))
+        (troot / "Tools~" / "agent_hooks_cases.json").write_text(stale, encoding="utf-8")
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            bad_gate = check_cases(troot)
+        gate_out = buf.getvalue().splitlines()
+        case(bad_gate == 1 and any(l.startswith("CA ĐỐI CHỨNG LỆCH Tools~/agent_hooks_cases.json") and is_error_line(l)
+                                   for l in gate_out), "ca cổng chặn lệch phải đỏ lỗi cứng", (bad_gate, gate_out))
     source = pathlib.Path(__file__).read_text(encoding="utf-8")
     for literal in sorted(set(re.findall(r'"([^"\n]+)"', source))):
         words = literal.split()

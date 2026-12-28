@@ -23,10 +23,11 @@ nhịp ở mọi quãng, chuyển động bị ngắt giữa chừng đi tiếp 
 
 ## Cho hiểu sâu
 
-Người đọc phải **hiểu hiện tượng** · **tin công thức suy ra được** · **kiểm lại được** bằng tay. Mạch dưới cho công thức
-**không hiển nhiên**:
+Người đọc phải **hiểu hiện tượng** · **tin công thức suy ra được** · **kiểm lại được** bằng tay.
 
-| # | Người đọc hỏi | Phải trả lời | Sổ tay — dạng |
+**Sổ tay** — mạch dẫn giải cho công thức **không hiển nhiên** (chỉ chọn các bước cần để người đọc kiểm chứng được, công thức gọn không ép đủ 6 mục):
+
+| # | Người đọc hỏi | Trả lời khi cần | Dạng gợi ý |
 |---|---|---|---|
 | 1 | mô tả hiện tượng gì? | mô hình thực tế, map sang mục đích | bảng "thành phần → vai trò" |
 | 2 | vì sao mô hình đúng? | định luật, định lý gốc | diagram |

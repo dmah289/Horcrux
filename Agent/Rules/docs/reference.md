@@ -55,7 +55,7 @@ thị tĩnh. Trang: header → mục lục trỏ `id` → `<main>` → footer gh
 
 ## Plan
 
-**Bảy khối, thứ tự cố định**; khảo sát nằm ở đề xuất trong chat, không ở Plan.
+**Sổ tay — bảy khối theo thứ tự** (Plan nhỏ chỉ giữ khối cần thiết; khối không có nội dung thì bỏ, không ghi "không"; khảo sát nằm ở đề xuất trong chat, không ở Plan):
 
 | Khối | Chứa | Không chứa |
 |---|---|---|
@@ -67,7 +67,7 @@ thị tĩnh. Trang: header → mục lục trỏ `id` → `<main>` → footer gh
 | **Chuyển dự án (agent)** | file dự án chuyển, bản tạm xoá, tài liệu hệ, mỗi hành vi đổi một dòng | đoạn cũ → mới, kịch bản chơi thử riêng |
 | **Không làm · Mở rộng sau** | mỗi dòng một phương án bỏ hoặc để sau — vì sao trong một câu | |
 
-Khối không có nội dung thì bỏ, không ghi "không". Tên dự án nguồn chỉ ở dòng mở và Chuyển dự án.
+Tên dự án nguồn chỉ ở dòng mở và Chuyển dự án.
 
 ## Thứ trích trong Plan
 
@@ -83,15 +83,14 @@ Khối không có nội dung thì bỏ, không ghi "không". Tên dự án ngu�
 - **Theo luồng:** mỗi giai đoạn xuyên qua mọi file chặng đó cần, kết ở một mốc compile sạch và một commit; trong giai đoạn,
   call site trước, phần được gọi sau. Thứ tự theo luồng, không theo cây phụ thuộc type — lá trước gốc là gõ class chưa biết
   ai dùng. Developer gõ lệch Plan là bình thường.
-- **Lý do ở hai chỗ:** comment *vì sao* trong đoạn code, chỗ code làm điều trái trực giác (trần `code-design` › Naming) —
+- **Lý do ở hai chỗ:** comment *vì sao* trong đoạn code, chỗ code làm điều trái trực giác (trần `code-design` › tra cứu › Naming) —
   developer gõ luôn vào code thật · phương án bỏ ở khối cuối. Câu developer hỏi lặp lại thì ghi ngược vào một trong hai chỗ.
 - **File đã có thì chỉ chỗ thêm, không chép lại:** neo `File` › region › member có thật, không số dòng, kèm vài dòng có sẵn
   quanh chỗ thêm; đoạn code của code đã tồn tại khớp nguyên văn file thật. Hệ đang có code: chỗ đổi viết đoạn cũ → đoạn
   mới. File mới thì khung đủ nhưng chỉ chứa thứ giai đoạn đó dùng. Code tạm để chặng đầu chạy chỉ khi vài dòng và giai đoạn
   thay nó nói vì sao thay.
 - **Code trong Plan đã qua compiler, thuật toán đã qua bản mẫu** cùng thuật toán, ngôn ngữ nào cũng được, vét cạn các bảo
-  đảm — developer gõ nguyên và tin. Kết quả kiểm khác ghi trong báo cáo chat, không ghi vào Plan. Code runtime Horcrux là
-  phần developer gõ nên không ghi tạm vào `Assets/`: viết file mẫu ở scratchpad, mỗi giai đoạn một lần
+  đảm — developer gõ nguyên và tin. Kết quả kiểm khác ghi trong báo cáo chat, không ghi vào Plan. Khi ưu tiên tiến độ (`reuse-gate` › Đặt ở đâu), không viết hay đồng bộ `Plans/*.md` song song lúc bản tạm ở dự án còn đang lặp thử — chỉ xuất Plan vào `Plans/` một lần khi bản tạm đã kiểm ổn định. Lúc kiểm biên dịch Plan (chưa developer gõ vào Horcrux), đặt file mẫu ở scratchpad, mỗi giai đoạn một lần
   `Editor/CompileCheck/Tools~/plan_check.py` (cách dùng ở `docs/Editor/CompileCheck.md`).
 - **Plan chạm cả Horcrux lẫn consumer thì phần Horcrux chỉ thêm** (member mới mang mặc định, API cũ giữ); xoá API cũ là việc
   riêng. Sau mỗi giai đoạn developer gõ, agent compile, so code với Plan, phân loại chỗ lệch: *lỗi* → báo kèm bằng chứng ·
@@ -111,6 +110,6 @@ thay nguyên khối từ file mẫu, chạy lại tới 0 khối lệch. Văn xu
 khi chưa có mẫu): bỏ khối code, sơ đồ, dòng bảng, heading; phần còn lại chia tổng ký tự. Plan hay tài liệu gõ lại tạo mọi file từ đầu thì
 gõ thử cả Plan bằng `plan_check.py --type`: bắt bước thiếu, neo trùng mà so khối không thấy.
 
-**Nghiệm thu Plan:** đủ khối theo thứ tự · văn xuôi ≤ 20% · đọc giai đoạn nào cũng trả lời được "code này ai gọi" từ sơ đồ
+**Nghiệm thu Plan:** các khối có mặt đi đúng thứ tự (văn xuôi tham khảo ≤ 20%) · đọc giai đoạn nào cũng trả lời được "code này ai gọi" từ sơ đồ
 · không member nào có trước giai đoạn có caller của nó · không đoạn văn quyết định ngoài comment và khối cuối · không đoạn
 nào chép lại cả file đã có · mọi neo trỏ member có thật · đúng công thức, đúng nhịp, self-document.

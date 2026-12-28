@@ -4,6 +4,7 @@
 Dùng:
   python -X utf8 -I affected_tests.py --project <gốc> --tests <Asm1,Asm2>   in lựa chọn, mỗi dòng một lệnh cho verify.sh
   python -X utf8 -I affected_tests.py --project <gốc> --snapshot <file>     ghi nội dung đang có trên đĩa ra <file>
+  python -X utf8 -I affected_tests.py --selftest                            kiểm mốc đã test và trần gộp lớp theo cỡ assembly
 
 Dòng in ra (cách nhau tab):
   note   <chữ>                  thông tin cho người đọc
@@ -32,8 +33,10 @@ import subprocess
 import sys
 
 # Mỗi lượt `test run` tốn ~6 s dựng danh sách test và khởi động runner dù chỉ một lớp. Đo 2026-11 trên assembly 496 test
-# (5 s là thời gian test thật): cả assembly 23 s một lượt, ba lớp ba lượt cũng 23 s. Quá 2 lớp thì chạy cả assembly.
+# (5 s là thời gian test thật): cả assembly 23 s một lượt, ba lớp ba lượt cũng 23 s. Assembly nhỏ giữ trần 2 lớp; assembly
+# lớn (≥ 12 lớp fixture) cho chạy riêng tới 1/4 tổng số lớp fixture, kẹp trần 6 lớp, để khỏi nạp cả trăm lớp khi chỉ chạm 3–6 lớp.
 MAX_CLASS_RUNS = 2
+MAX_CLASS_CAP = 6
 GLOBAL_FILES = re.compile(r'(\.asmdef|\.asmref|csc\.rsp|^Packages/manifest\.json|^ProjectSettings/.*)$')
 YAML_EXT = ('.asset', '.prefab', '.unity', '.controller', '.overrideController', '.playable', '.mat')
 
@@ -106,9 +109,9 @@ def snapshot(project, path):
     path.write_text("\n".join(lines) + "\n", encoding="utf8")
 
 
-def changed_files(project):
+def changed_files(project, base=None):
     """{đường dẫn từ gốc project: (repo, đường dẫn trong repo, commit mốc)}; None khi thiếu mốc (chạy cả assembly)."""
-    path = base_path(project)
+    path = pathlib.Path(base) if base else base_path(project)
     if not path.exists():
         return None, "chưa có mốc lượt test trước"
     commits, tested = {}, collections.defaultdict(dict)
@@ -117,9 +120,10 @@ def changed_files(project):
             tested[key][name[0]] = value
         else:
             commits[key] = value
-    subs = set(repos(project)) - {""}
+    all_repos = repos(project)
+    subs = set(all_repos) - {""}
     out = {}
-    for rel in repos(project):
+    for rel in all_repos:
         repo, key = project / rel, rel or "."
         commit = commits.get(key)
         if not commit or git(repo, "cat-file", "-e", commit + "^{commit}")[0] != 0:
@@ -277,6 +281,23 @@ def describe_change(entry):
     return "%s từ mốc %s @%s, %s commit" % (name, day, commit[:8], count)
 
 
+def fixture_classes(text, namespaces):
+    """Các lớp fixture ngoài cùng không abstract trong một file test; rỗng khi file không mang attribute test."""
+    if not TEST_ATTR.search(text):
+        return set()
+    ns = sorted(namespaces)
+    prefix = (ns[0] + ".") if ns else ""
+    outer = [(len(m.group(1).expandtabs(4)), m.group(2)) for m in TOP_CLASS.finditer(text)]
+    depth = min((d for d, _ in outer), default=0)
+    abstract = set(ABSTRACT.findall(text))
+    return {prefix + cls for d, cls in outer if d == depth and cls not in abstract}
+
+
+def max_class_runs(total_asm_classes):
+    """Trần số lượt chạy theo lớp của một assembly: giữ 2 cho assembly nhỏ, nới theo 1/4 tổng lớp fixture tới trần 6."""
+    return min(MAX_CLASS_CAP, max(MAX_CLASS_RUNS, total_asm_classes // 4))
+
+
 def select(project, tests):
     changed, why = changed_files(project)
     if changed is None:
@@ -326,19 +347,17 @@ def select(project, tests):
         if index.asm[p] in index.editmode_tests and any(re.search(r'\b' + re.escape(s) + r'\b', t) for s in asset_stems):
             seen.add(p)
 
+    asm_classes = collections.defaultdict(set)
+    for p, text in index.text.items():
+        a = index.asm[p]
+        if a in index.editmode_tests:
+            asm_classes[a] |= fixture_classes(text, index.ns[p])
     by_asm = collections.defaultdict(set)
     for p in seen:
         a = index.asm[p]
-        if a not in index.editmode_tests or not TEST_ATTR.search(index.text[p]):
-            continue
-        # Lớp fixture là lớp ngoài cùng không abstract; lớp lồng (fake, helper) không có test riêng mà vẫn tốn một lượt chạy.
-        ns = sorted(index.ns[p])
-        outer = [(len(m.group(1).expandtabs(4)), m.group(2)) for m in TOP_CLASS.finditer(index.text[p])]
-        depth = min((d for d, _ in outer), default=0)
-        abstract = set(ABSTRACT.findall(index.text[p]))
-        for d, cls in outer:
-            if d == depth and cls not in abstract:
-                by_asm[a].add((ns[0] + "." if ns else "") + cls)
+        if a in index.editmode_tests:
+            # Lớp fixture là lớp ngoài cùng không abstract; lớp lồng (fake, helper) không có test riêng mà vẫn tốn một lượt chạy.
+            by_asm[a] |= fixture_classes(index.text[p], index.ns[p])
     # Fail mới chưa qua lại (dòng "+" verify.sh ghi) luôn chạy lại: code có thể đã trả về đúng bản mốc, diff rỗng, mà
     # nhãn fail mới vẫn treo.
     pending = 0
@@ -356,11 +375,78 @@ def select(project, tests):
         classes = sorted(by_asm.get(a, ()))
         if not classes:
             continue
-        if len(classes) > MAX_CLASS_RUNS:
+        if len(classes) > max_class_runs(len(asm_classes.get(a, ()))):
             out.append(("all", a))
         else:
             out += [("class", a, c) for c in classes]
     return out
+
+
+def selftest():
+    import importlib.util
+    import tempfile
+    red = 0
+    sibling = pathlib.Path(__file__).resolve().with_name("affected_tests_test.py")
+    if sibling.is_file():
+        spec = importlib.util.spec_from_file_location("affected_tests_test", sibling)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        red += int(bool(mod.main()))
+    with tempfile.TemporaryDirectory(prefix="affected_select_", ignore_cleanup_errors=True) as tmp:
+        root = pathlib.Path(tmp).resolve()
+        (root / ".gitignore").write_text("/Library/\n", encoding="utf8")
+        asmdef = root / "Assets/Tests/Tests.asmdef"
+        asmdef.parent.mkdir(parents=True, exist_ok=True)
+        asmdef.write_text(json.dumps({"name": "G.Tests", "references": ["G.Code"], "includePlatforms": ["Editor"],
+                                      "defineConstraints": ["UNITY_INCLUDE_TESTS"]}), encoding="utf8")
+        (root / "Assets/Tests/Helper.cs").write_text(
+            "namespace G {\npublic abstract class BaseT { [Test] public void B() {} }\npublic class Helper {}\n}\n", encoding="utf8")
+        code_dir = root / "Assets/Code"
+        code_dir.mkdir(parents=True, exist_ok=True)
+        (code_dir / "Code.asmdef").write_text(json.dumps({"name": "G.Code"}), encoding="utf8")
+        for k in range(10):
+            (code_dir / f"P{k}.cs").write_text(f"namespace G {{\npublic class P{k} {{}}\n}}\n", encoding="utf8")
+
+        def set_fixtures(total):
+            for i in range(total):
+                ref = f"P{i} x;" if i < 8 else ""
+                (root / f"Assets/Tests/T{i}.cs").write_text(
+                    f"namespace G {{\npublic class T{i} {{\n    {ref}\n    [Test] public void Run() {{}}\n}}\n}}\n", encoding="utf8")
+
+        def g(*gargs):
+            subprocess.run(["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t", *gargs],
+                           check=True, capture_output=True)
+
+        set_fixtures(8)
+        g("init", "-q")
+        g("add", "-A")
+        g("commit", "-q", "-m", "init")
+        ver = 0
+
+        def check_select(label, touched_count, want_kind, want_len):
+            nonlocal red, ver
+            ver += 1
+            snapshot(root, base_path(root))
+            for i in range(touched_count):
+                (code_dir / f"P{i}.cs").write_text(f"namespace G {{\npublic class P{i} {{ int v{ver}; }}\n}}\n", encoding="utf8")
+            rows = [r for r in select(root, ["G.Tests"]) if r[0] != "note"]
+            ok = len(rows) == want_len and all(r[0] == want_kind for r in rows)
+            red += not ok
+            print("%s %s: %s" % ("ok  " if ok else "FAIL", label, rows))
+
+        check_select("assembly 8 lớp, chạm 2 lớp → chạy từng lớp", 2, "class", 2)
+        check_select("assembly 8 lớp, chạm 3 lớp → gộp chạy cả assembly", 3, "all", 1)
+        set_fixtures(24)
+        g("add", "-A")
+        g("commit", "-q", "-m", "24")
+        check_select("assembly 24 lớp, chạm 5 lớp → chạy từng lớp", 5, "class", 5)
+        check_select("assembly 24 lớp, chạm 6 lớp → chạy từng lớp", 6, "class", 6)
+        check_select("assembly 24 lớp, chạm 7 lớp → gộp chạy cả assembly", 7, "all", 1)
+        set_fixtures(40)
+        g("add", "-A")
+        g("commit", "-q", "-m", "40")
+        check_select("assembly 40 lớp, chạm 7 lớp → vẫn kẹp trần 6, gộp cả assembly", 7, "all", 1)
+    return 1 if red else 0
 
 
 def main():
@@ -368,7 +454,10 @@ def main():
     ap.add_argument("--project", default=".")
     ap.add_argument("--tests", default="")
     ap.add_argument("--snapshot", type=pathlib.Path)
+    ap.add_argument("--selftest", action="store_true")
     args = ap.parse_args()
+    if args.selftest:
+        sys.exit(selftest())
     project = pathlib.Path(args.project).resolve()
     if args.snapshot:
         snapshot(project, args.snapshot)

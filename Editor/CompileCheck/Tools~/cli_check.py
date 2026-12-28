@@ -4,12 +4,13 @@ Editor đổi tên lệnh hay cờ thì script gọi tên cũ, bỏ output, khô
 kiểm này nêu đúng dòng gọi. `verify.sh` gọi khi Editor ready; chạy riêng được.
 
 Dùng:
-  python -X utf8 -I cli_check.py [--project <gốc project>] [--file <script> ...]
+  python -X utf8 -I cli_check.py [--project <gốc project>] [--file <script> ...] [--if-changed <tested-at>]
   python -X utf8 -I cli_check.py --selftest
 
-  --project  gốc project Unity đang mở trong Editor; mặc định thư mục hiện tại. Danh mục lệnh lấy từ Editor đó.
-  --file     chỉ xét các script này; bỏ trống thì mọi `.sh`, `.py` git theo dõi dưới một `Tools~/`, kể cả submodule.
-  --selftest chạy các ca trên danh mục và script dựng sẵn, không gọi CLI.
+  --project     gốc project Unity đang mở trong Editor; mặc định thư mục hiện tại. Danh mục lệnh lấy từ Editor đó.
+  --file        chỉ xét các script này; bỏ trống thì mọi `.sh`, `.py` git theo dõi dưới một `Tools~/`, kể cả submodule.
+  --if-changed  chỉ chạy khi chưa có file mốc này, hoặc có script `Tools~` (`.py`/`.sh`) hay manifest gói đổi từ mốc / chưa commit.
+  --selftest    chạy các ca trên danh mục và script dựng sẵn, không gọi CLI.
 
 Lời gọi cố ý dùng tên của bản cũ (nhánh đỡ) mang comment `unity-cli: bản cũ` ở cùng dòng hay dòng ngay trên.
 Mã thoát: 0 mọi lời gọi có thật · 1 có lời gọi sai tên · 2 không lấy được danh mục. `verify.sh` chỉ in, không tính là FAIL.
@@ -19,6 +20,7 @@ import ast
 import concurrent.futures
 import difflib
 import functools
+import importlib.util
 import json
 import os
 import pathlib
@@ -26,6 +28,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 
 OLD_MARK = "unity-cli: bản cũ"
 PIPE = ("cmd", "command")
@@ -253,15 +256,48 @@ def scripts(project):
     return [p for p in out.split("\0") if p]
 
 
+CLI_WATCH_FILES = ("Packages/manifest.json", "Packages/packages-lock.json")
+
+
+def cli_touched(path):
+    return path in CLI_WATCH_FILES or ("/Tools~/" in "/" + path and path.endswith((".py", ".sh")))
+
+
+def _load_affected_tests():
+    target = pathlib.Path(__file__).resolve().with_name("affected_tests.py")
+    spec = importlib.util.spec_from_file_location("affected_tests", target)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def cli_check_needed(project, tested_at):
+    """Cần đối chiếu lại CLI khi chưa có mốc tested-at, hoặc script Tools~ (.py/.sh) hay manifest gói đổi từ mốc / chưa commit."""
+    proj, marker = pathlib.Path(project), pathlib.Path(tested_at)
+    if not marker.is_file():
+        return True
+    for parts in (line.split("\t") for line in marker.read_text(encoding="utf8").splitlines()):
+        if len(parts) == 3 and parts[1] != "-":
+            rel = "" if parts[0] == "." else parts[0]
+            if cli_touched(f"{rel}/{parts[2]}" if rel else parts[2]):
+                return True
+    aff = _load_affected_tests()
+    changed, _ = aff.changed_files(proj, marker)
+    return changed is None or any(cli_touched(p) for p in changed)
+
+
 def main():
     ap = argparse.ArgumentParser(add_help=True)
     ap.add_argument("--project", default=".")
     ap.add_argument("--file", action="append")
+    ap.add_argument("--if-changed", metavar="TESTED_AT")
     ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args()
     if a.selftest:
         return selftest()
     project = os.path.abspath(a.project)
+    if a.if_changed and not cli_check_needed(project, a.if_changed):
+        return 0
     sources = {}
     for name in a.file or scripts(project):
         path = pathlib.Path(project, name)
@@ -348,7 +384,43 @@ def selftest():
     ok = counts == (3, 1, 1)  # lời gọi · nhánh bản cũ · tên tính lúc chạy: đếm sai thì dòng tổng che lời gọi chưa kiểm
     bad += not ok
     print("%s đếm lời gọi%s" % ("ok  " if ok else "SAI ", "" if ok else " — cần (3, 1, 1), ra %s" % (counts,)))
-    print("cli_check selftest: %d/%d ca đúng" % (len(cases) + 1 - bad, len(cases) + 1))
+    extra = 0
+    for label_ic, got_ic, want_ic in (
+        ("nhận đường dẫn Tools~ và manifest gói",
+         all(map(cli_touched, ("Tools~/a.sh", "Assets/Hx/Tools~/b.py", "Packages/manifest.json", "Packages/packages-lock.json"))), True),
+        ("bỏ qua code C# và file ngoài Tools~",
+         any(map(cli_touched, ("Assets/A.cs", "Tools~/readme.md", "Assets/MyTools~Extra/a.py"))), False),
+    ):
+        ok_ic = got_ic is want_ic
+        bad += not ok_ic
+        extra += 1
+        print("%s --if-changed: %s" % ("ok  " if ok_ic else "SAI ", label_ic))
+    if shutil.which("git"):
+        aff = _load_affected_tests()
+        with tempfile.TemporaryDirectory(prefix="cli_check_", ignore_cleanup_errors=True) as tmp:
+            root = pathlib.Path(tmp).resolve()
+            marker = aff.base_path(root)
+            for rel, txt in ((".gitignore", "/Library/\n"), ("Assets/A.cs", "class A {}\n"), ("Tools~/x.sh", "echo 1\n")):
+                p = root / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(txt, encoding="utf-8")
+            for gargs in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "init"]):
+                subprocess.run(["git", "-C", str(root), *gargs], check=True, capture_output=True)
+            missing_ok = cli_check_needed(root, marker) is True
+            aff.snapshot(root, marker)
+            (root / "Assets/A.cs").write_text("class A2 {}\n", encoding="utf-8")
+            cs_only_ok = cli_check_needed(root, marker) is False
+            (root / "Tools~/x.sh").write_text("echo 2\n", encoding="utf-8")
+            aff.snapshot(root, marker)
+            dirty_tool_ok = cli_check_needed(root, marker) is True
+            for label_ic, ok_ic in (("chưa có mốc tested-at thì chạy", missing_ok),
+                                    ("mốc sạch hoặc chỉ sửa .cs thì bỏ qua", cs_only_ok),
+                                    ("Tools~ đang sửa chưa commit vẫn chạy", dirty_tool_ok)):
+                bad += not ok_ic
+                extra += 1
+                print("%s --if-changed: %s" % ("ok  " if ok_ic else "SAI ", label_ic))
+    total = len(cases) + 1 + extra
+    print("cli_check selftest: %d/%d ca đúng" % (total - bad, total))
     return 1 if bad else 0
 
 

@@ -10,14 +10,14 @@
 - **Trước script đo đầu tiên** mở tài liệu của công cụ mà bảng chọn công cụ chỉ, ghi nó thiếu gì cho phép đo này; thiếu thì mở
   rộng công cụ. Mẫu "viết file, chạy entry point" của skill điều khiển Editor không thay bước này. Kịch bản đo đặt vào dự án
   ngay từ script đầu: thư mục tạm bị dọn, số của vòng sau chỉ so được khi chạy cùng một script.
+- **Công cụ dùng chung hỏng vì thứ bên ngoài đổi:** `git fetch` rồi xem `git log HEAD..@{upstream} -- <file>` trước khi sửa — máy khác có thể đã vá, tự viết tiếp là đẻ bản thứ hai.
+- **Việc nhiều đợt, nhiều phiên:** kết bằng một lượt soát chéo bản trùng (`workflow` › tra cứu › Subagent); script Python quét trước bằng `repo_audit.py dupes --py` (`docs/Editor/RepoAudit.md` — công cụ bắt bản chép, còn một khái niệm tính hai cách phải soát người/agent).
+- **Bê khuôn có sẵn hay port hệ từ dự án khác:** soi chỗ khuôn cũ *cố ý* làm xem lý do gốc còn đúng không (hết đúng thì đảo và ghi lý do); khi port hệ thì diff với **bản nguồn hiện tại** (cả giá trị mặc định trong scene), hỏi nhánh nào là lõi trước khi tối giản, và kiểm cả package dự án nguồn cài xem dự án đích đã có sẵn chưa.
 - **Trùng tên với Horcrux** (CS0121 giữa hai extension cùng tên khi file `using` cả hai namespace): sửa `using` ở chính file
   đó — giữ bản Horcrux, bỏ `using` namespace dự án nếu file không cần gì khác từ đó; không alias, không đụng file extension;
   gộp hai bản là đề xuất riêng.
 - **Đường di sản song song** (hệ cũ còn sống cạnh hệ mới): đếm call site đường cũ trước khi thêm vào đường mới — nhánh sót
   lại vẫn chạy, chỉ lệch cấu hình.
-- **Hệ port từ dự án khác** thì diff với **bản nguồn hiện tại** (kể cả giá trị mặc định trong scene), hỏi nhánh nào là lõi
-  trước khi tối giản. Thứ developer nhớ là của dự án nguồn có thể nằm trong package nó cài: tìm cả package, rồi soát dự án
-  đích đã cài sẵn chưa.
 - **Tìm mã nguồn package UPM:** định vị thư mục trước theo glob (`Packages/*<tên>*`, `Library/PackageCache/*<tên>*`, hoặc đường `file:` trong `Packages/manifest.json`), kiểm kết quả không rỗng rồi mới grep — không `grep -r` cả `Library/PackageCache`.
 
 ## Dữ liệu có kiểu

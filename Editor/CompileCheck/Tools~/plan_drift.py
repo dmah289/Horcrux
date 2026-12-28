@@ -125,6 +125,9 @@ def collect(project, base):
 
 def run(project, base):
     plans = {p.name: p.read_text(encoding="utf-8-sig") for p in sorted(PLANS.glob("*.md"))}
+    if not plans:
+        print("plan_drift: OK — không có Plan nào trong Plans/")
+        return 0
     try:
         changed = collect(project, base)
     except RuntimeError as e:

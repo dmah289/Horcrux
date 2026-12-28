@@ -1,0 +1,50 @@
+[
+ {
+  "name": "lượt sau không dọn bản sót",
+  "file": "mutate_check.py",
+  "old": "    sweep()\n    temp = tempfile.mkdtemp(prefix=COPIES)",
+  "new": "    temp = tempfile.mkdtemp(prefix=COPIES)"
+ },
+ {
+  "name": "lượt chạy không giữ khoá",
+  "file": "mutate_check.py",
+  "old": "            hold(owner)\n            owner.write(",
+  "new": "            owner.write("
+ },
+ {
+  "name": "dọn mà không hỏi khoá",
+  "file": "mutate_check.py",
+  "old": "            with open(mark, 'rb', buffering=0) as owner:\n                hold(owner)",
+  "new": "            pass"
+ },
+ {
+  "name": "dọn cả lượt chưa kịp giữ khoá",
+  "file": "mutate_check.py",
+  "old": "            if os.path.getsize(mark) == 0:",
+  "new": "            if False:"
+ },
+ {
+  "name": "thư mục không có dấu chủ cũng dọn",
+  "file": "mutate_check.py",
+  "old": "    for mark in glob.glob(",
+  "new": "    for folder in glob.glob(os.path.join(glob.escape(tempfile.gettempdir()), COPIES + '*')):\n        if not os.path.exists(os.path.join(folder, OWNER)):\n            shutil.rmtree(folder)\n    for mark in glob.glob("
+ },
+ {
+  "name": "file chỉ đọc không bỏ cờ",
+  "file": "mutate_check.py",
+  "old": "                os.chmod(path, 0o700)\n                func(path)",
+  "new": "                func(path)"
+ },
+ {
+  "name": "dấu chủ mất dù bản sao còn",
+  "file": "mutate_check.py",
+  "old": "        if os.listdir(temp) == [OWNER]:",
+  "new": "        if True:"
+ },
+ {
+  "name": "xong lượt không xoá bản sao",
+  "file": "mutate_check.py",
+  "old": "    finally:\n        discard(temp)",
+  "new": "    finally:\n        pass"
+ }
+]

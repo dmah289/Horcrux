@@ -19,9 +19,10 @@
 #   chạy tới cuối (kể cả FAIL) ghi last-run: agent đã có kết quả để báo, hook không ép chạy lại.
 #   UNITY_CLI ép đường dẫn unity.exe (mặc định tìm `unity` trên PATH). Chạy từ gốc project hoặc đặt --project.
 #   --print-builder  in builder sẽ dùng (`dotnet` hoặc đường dẫn Windows của MSBuild.exe) rồi thoát; không có builder thì mã 1.
-#   Mỗi lượt chạy trước tiên plan_drift.py: file bản tạm của một Plan Horcrux đổi mà Plan không đổi thì in tên Plan và file,
+#   Mỗi lượt có Plans/*.md chạy trước tiên plan_drift.py: file bản tạm của một Plan Horcrux đổi mà Plan không đổi thì in tên Plan và file,
 #   dòng cuối kèm `· cảnh báo: n Plan lệch bản tạm`. Chỉ cảnh báo, không đổi mã thoát.
-#   Editor ready thì chạy thêm cli_check.py: script Tools~ gọi lệnh, cờ Unity CLI không còn có thì in dòng gọi, dòng cuối kèm
+#   Editor ready thì chạy thêm cli_check.py (lượt thường chỉ khi chưa có mốc tested-at hoặc script Tools~ / manifest gói đổi;
+#   --all-tests luôn chạy): script Tools~ gọi lệnh, cờ Unity CLI không còn có thì in dòng gọi, dòng cuối kèm
 #   `· cảnh báo: n lời gọi Unity CLI sai tên`. Cũng chỉ cảnh báo.
 #   --selftest  kiểm phần chờ Editor và câu báo không ready trên trạng thái, cửa sổ giả; không chạm Editor.
 set -u
@@ -96,11 +97,13 @@ fi
 # Bản tạm lệch Plan: hook Stop buộc chạy verify sau mỗi lần agent sửa .cs, mà bản tạm luôn là code, nên đây là chỗ chắc
 # chắn chạy trước khi báo xong. Chạy đầu tiên vì rẻ (<1 s) và các bước sau có thể dừng sớm; dòng cuối mang số Plan lệch.
 if [ $SELFTEST -eq 0 ]; then
-DRIFT_OUT="$(python -X utf8 -I "$HERE/plan_drift.py" --project "$PROJECT" 2>&1)"
-case $? in
-  1) echo "$DRIFT_OUT"; DRIFT=" · cảnh báo: $(echo "$DRIFT_OUT" | grep -c '^plan_drift: Plans/') Plan lệch bản tạm" ;;
-  2) echo "$DRIFT_OUT" ;;
-esac
+if compgen -G "$HERE/../../../Plans/*.md" >/dev/null; then
+  DRIFT_OUT="$(python -X utf8 -I "$HERE/plan_drift.py" --project "$PROJECT" 2>&1)"
+  case $? in
+    1) echo "$DRIFT_OUT"; DRIFT=" · cảnh báo: $(echo "$DRIFT_OUT" | grep -c '^plan_drift: Plans/') Plan lệch bản tạm" ;;
+    2) echo "$DRIFT_OUT" ;;
+  esac
+fi
 
 # Dấu lượt đang chạy cho hook Stop: verify chạy nền thì file .cs sửa trước giờ bắt đầu sẽ có mốc khi lượt xong, hook không
 # ép agent trả lời giữa lúc chờ. Dòng: <pid> <giờ bắt đầu epoch>; pid Windows khi có (/proc/$$/winpid của Git Bash) để
@@ -276,7 +279,9 @@ for i in $(seq 1 30); do "$U" status --project-path "$W" 2>&1 | grep -q "ready" 
 
 # Script Tools~ gọi lệnh, cờ mà gói điều khiển Editor đã bỏ thì vẫn chạy tiếp và ra kết quả sai. Chỉ cảnh báo: hỏng vì nâng
 # gói, không phải do task đang kiểm.
-CLI_OUT="$(python -X utf8 -I "$HERE/cli_check.py" --project "$PROJECT" 2>&1)"
+CLI_FLAGS=()
+[ $ALL_TESTS -eq 0 ] && CLI_FLAGS=(--if-changed "$PROJECT/Library/HorcruxVerify/tested-at")
+CLI_OUT="$(python -X utf8 -I "$HERE/cli_check.py" --project "$PROJECT" "${CLI_FLAGS[@]}" 2>&1)"
 case $? in
   0) ;;
   1) echo "$CLI_OUT"; DRIFT="$DRIFT · cảnh báo: $(echo "$CLI_OUT" | grep -cE '^cli_check: .+:[0-9]+: ') lời gọi Unity CLI sai tên" ;;

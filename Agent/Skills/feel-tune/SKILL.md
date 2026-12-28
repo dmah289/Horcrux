@@ -23,5 +23,4 @@ Khi nào được vào Play, khi nào giao developer chơi thử:
 | Chạm | Mục |
 |---|---|
 | chọn công cụ đo feeling, dò luồng Play, đo trên máy thật | Chọn công cụ |
-| chọn công cụ dựng, soát, chụp prefab, đo demo, video demo, chữ, atlas, nhiều cỡ màn | Công cụ hình, bố cục |
 | tối ưu CPU, bộ nhớ, phần vẽ của một hệ mà hành vi đã chốt | Tối ưu giữ nguyên hành vi |
