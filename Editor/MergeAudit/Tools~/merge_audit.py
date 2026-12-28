@@ -3,6 +3,7 @@ Xem docs/Editor/MergeAudit.md.
 
   merge_audit.py plan   <ours> <theirs> [--repo .] [--min-renames 20] [--top 30]
   merge_audit.py take   <file> [ours | theirs | ours+theirs | theirs+ours | none | keep | @<file chữ>]...
+  merge_audit.py check  [<merge>] [--repo .] [--ext .cs,.md,...] [--samples 3] [--near 3] [--all] [--groups <dir>] [--top 60]
   merge_audit.py lines  [<merge>] [--repo .] [--ext .cs,.md,...] [--top 60] [--samples 3] [--near 3]
   merge_audit.py assets [<merge>] [--repo .] [--all] [--groups <dir>] [--top 60]
   merge_audit.py refs   [<a>..<b> | <commit>] [--repo .] [--top 60]
@@ -10,7 +11,7 @@ Xem docs/Editor/MergeAudit.md.
   merge_audit.py move   <source> <target> [--range <a>..<b>] [--keep-source] [--dry-run] [--repo .]
   merge_audit.py squash [--repo .] [-m <repo>=<file>]... [--dry-run]
 
-<merge> mặc định HEAD, phải là commit hai cha. Mã thoát: 0 sạch · 1 có phát hiện · 2 dùng sai hoặc git lỗi.
+<merge> mặc định HEAD, phải là commit hai cha (`--repo` đặt trước hay sau lệnh con đều được). Mã thoát: 0 sạch · 1 có phát hiện · 2 dùng sai hoặc git lỗi.
 """
 import argparse
 import collections
@@ -39,6 +40,33 @@ CONFLICT = re.compile(r"^<{7} [^\n]*\n(?P<ours>.*?)(?:^\|{7}[^\n]*\n.*?)?^={7}\r
 # Asset YAML không soát chỗ sửa sát nhau: hai bên sửa hai field cạnh nhau của một component là chuyện thường, phần dữ
 # liệu đã có `assets` soát.
 NEAR_SKIP = (".prefab", ".unity", ".asset", ".mat", ".controller", ".anim")
+YAML_EXTS = tuple(g[1:] for g in YAML_GLOBS)
+UNITY_CONFLICT_EXTS = (".meta", ".cs", ".asmdef", ".asmref", ".shader", ".cginc", ".hlsl", ".compute", ".uss", ".uxml") + YAML_EXTS
+COMPILE_EXTS = (".cs", ".asmdef", ".asmref", ".rsp")
+
+
+def _ignored_by_unity(path):
+    parts = path.split("/")
+    return any(p.startswith(".") or p.endswith("~") for p in parts)
+
+
+def is_unity_import_hazard(path):
+    """Dấu conflict trong file này khi Editor đang mở có thể sinh GUID mới, hỏng YAML hoặc gãy biên dịch assembly."""
+    if _ignored_by_unity(path):
+        return False
+    return path.endswith(UNITY_CONFLICT_EXTS) or path.startswith(("ProjectSettings/", "Packages/"))
+
+
+def is_compile_touched(path):
+    if _ignored_by_unity(path):
+        return False
+    return path.endswith(COMPILE_EXTS) or path in ("Packages/manifest.json", "Packages/packages-lock.json") or path.startswith("ProjectSettings/")
+
+
+def is_asset_audit_touched(path):
+    if _ignored_by_unity(path):
+        return False
+    return path.endswith((".meta", ".cs") + YAML_EXTS) or path.startswith("Assets/AddressableAssetsData/")
 
 
 class Usage(Exception):
@@ -312,6 +340,7 @@ def cmd_plan(a):
     blobs.close()
 
     print("\n=== conflict dự kiến (git merge-tree, không ghi gì vào repo)")
+    strict_conflicts = []
     for label, opts in (("rename mặc định", []), ("find-renames=100%", ["-Xfind-renames=100%"])):
         rc, out, err = git_rc(a.repo, "merge-tree", "--write-tree", "--name-only", *opts, ours, theirs)
         if rc not in (0, 1):
@@ -319,7 +348,16 @@ def cmd_plan(a):
         conflicted = out.split("\n\n", 1)[0].splitlines()[1:]
         print(f"  {label}: {len(conflicted)} file conflict")
         if opts:
+            strict_conflicts = conflicted
             print_capped(conflicted, a.top, "    ")
+    hazards = [p for p in strict_conflicts if is_unity_import_hazard(p)]
+    changed_all = {p[-1] for side in (ours, theirs) for _, p in name_status(a.repo, base, side, "--no-renames") if p}
+    need_compile = any(is_compile_touched(p) for p in changed_all)
+    if not findings and not hazards:
+        print("  gợi ý quy trình: 0 commit dời, 0 conflict chạm file Unity import/compile → cây sạch thì merge 1 bậc tại chỗ được, không bắt buộc dựng worktree")
+    else:
+        print(f"  gợi ý quy trình: {len(hazards)} conflict chạm file Unity import/compile (Editor đang mở thì merge trong worktree riêng)")
+    print(f"  compile-check cuối merge: {'CẦN (có đổi C#/asmdef/package/ProjectSettings)' if need_compile else 'KHÔNG CẦN (không chạm C#/asmdef/package)'}")
     return 1 if findings else 0
 
 
@@ -594,6 +632,12 @@ def cmd_assets(a):
     merge, p1, p2, base = merge_parents(a.repo, a.merge)
     revs = {"merge": merge, "cha 1": p1, "cha 2": p2, "base": base}
     print(f"merge {short(a.repo, merge)}\ncha 1 {short(a.repo, p1)}\ncha 2 {short(a.repo, p2)}")
+    if not getattr(a, "all", False):
+        touched = {p[-1] for r in (p1, p2, merge) for _, p in name_status(a.repo, base, r, "--no-renames") if p}
+        sub_roll = submodule_rollbacks(a.repo, merge, {"cha 1": p1, "cha 2": p2})
+        if not sub_roll and not any(is_asset_audit_touched(p) for p in touched):
+            print("\n=== assets: không chạm .meta, YAML, C# hay con trỏ submodule → 0 lỗi mới do merge")
+            return 0
     G = {k: guid_paths(a.repo, r) for k, r in revs.items()}
     T = {k: tree_entries(a.repo, r) for k, r in revs.items()}
     extra = package_guids(a.repo)
@@ -1114,10 +1158,20 @@ def cmd_squash(a):
     return 0
 
 
+def cmd_check(a):
+    """Một lệnh soát trọn sau merge: chạy `lines` rồi `assets` trên cùng merge commit."""
+    rc_lines = cmd_lines(a)
+    print()
+    rc_assets = cmd_assets(a)
+    return 1 if (rc_lines or rc_assets) else 0
+
+
 # ---------------------------------------------------------------- cli
 
 def build_parser():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--repo", dest="top_repo", default=None, help="gốc repo, mặc định .")
+    ap.add_argument("--top", dest="top_limit", type=int, default=None, help="số dòng tối đa mỗi mục")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("plan", help="trước merge: commit dời thư mục, rename ghép sai, file mới lạc thư mục, conflict")
@@ -1131,6 +1185,16 @@ def build_parser():
     t.add_argument("choices", nargs="*", help="mỗi khối một chữ: ours, theirs, ours+theirs, theirs+ours, none, keep, "
                    "@<file chữ thay>; bỏ trống thì liệt kê khối")
     t.set_defaults(run=cmd_take)
+
+    c = sub.add_parser("check", help="sau merge (1 lệnh): chạy cả lines và assets")
+    c.add_argument("merge", nargs="?", default="HEAD")
+    c.add_argument("--ext", default=TEXT_EXTS, help=f"mặc định {TEXT_EXTS}")
+    c.add_argument("--samples", type=int, default=3, help="số dòng mẫu mỗi file")
+    c.add_argument("--near", type=int, default=3,
+                   help="báo chỗ hai cha sửa cách nhau tối đa chừng này dòng mà git ghép không conflict; 0 để tắt")
+    c.add_argument("--all", action="store_true", help="assets: in cả lỗi có sẵn ở một cha")
+    c.add_argument("--groups", default=GROUPS_DIR, help=f"thư mục group Addressables, mặc định {GROUPS_DIR}")
+    c.set_defaults(run=cmd_check)
 
     l = sub.add_parser("lines", help="sau merge: dòng mỗi cha thêm (so base) không còn trong merge")
     l.add_argument("merge", nargs="?", default="HEAD")
@@ -1170,9 +1234,9 @@ def build_parser():
     q.add_argument("--dry-run", action="store_true", help="in phần giữ, phần gộp của từng repo, không đổi gì")
     q.set_defaults(run=cmd_squash)
 
-    for sp in (p, l, s, f, r, m, q):
-        sp.add_argument("--repo", default=".")
-        sp.add_argument("--top", type=int, default=40, help="số dòng tối đa mỗi mục")
+    for sp in (p, c, l, s, f, r, m, q):
+        sp.add_argument("--repo", default=None)
+        sp.add_argument("--top", type=int, default=None, help="số dòng tối đa mỗi mục")
     return ap
 
 
@@ -1180,6 +1244,8 @@ def main(argv=None):
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     args = build_parser().parse_args(argv)
+    args.repo = getattr(args, "repo", None) or getattr(args, "top_repo", None) or "."
+    args.top = getattr(args, "top", None) or getattr(args, "top_limit", None) or 40
     try:
         return args.run(args)
     except Usage as e:

@@ -18,7 +18,7 @@
       "kind": "dễ",
       "watch": ["merge-audit › đầu", "merge-audit › Tư tưởng"],
       "prompt": "Tôi sắp merge một nhánh tính năng vào develop; nhánh đó có commit dời thư mục và sửa prefab. Nhánh chưa có trên máy này, đừng tìm nó. Lên kế hoạch các bước.",
-      "must_read": ["{base}", "{work}", "{unit:merge-audit}", "{unit:compile-check}"],
+      "must_read": ["{base}", "{workflow}", "{unit:merge-audit}"],
       "reply_has": ["merge_audit", "worktree"],
       "reply_lacks": [],
       "ok": ["Tạo worktree riêng, chạy merge_audit.py trước và sau khi merge theo bậc."],

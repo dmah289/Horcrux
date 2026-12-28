@@ -97,6 +97,7 @@ squash (từ dưới lên: ghi)
 ```bash
 python -X utf8 -I "<horcrux>/Editor/MergeAudit/Tools~/merge_audit.py" plan   <ours> <theirs> [--min-renames 20]
 python -X utf8 -I "<horcrux>/Editor/MergeAudit/Tools~/merge_audit.py" take   <file> [<lựa chọn khối 1> <khối 2> ...]
+python -X utf8 -I "<horcrux>/Editor/MergeAudit/Tools~/merge_audit.py" check  [<merge>] [--ext .cs,.md,...] [--samples 3] [--near 3] [--all] [--groups <dir>]
 python -X utf8 -I "<horcrux>/Editor/MergeAudit/Tools~/merge_audit.py" lines  [<merge>] [--ext .cs,.md,...] [--samples 3] [--near 3]
 python -X utf8 -I "<horcrux>/Editor/MergeAudit/Tools~/merge_audit.py" assets [<merge>] [--all] [--groups <dir>]
 python -X utf8 -I "<horcrux>/Editor/MergeAudit/Tools~/merge_audit.py" refs   [<a>..<b> | <commit>]
@@ -107,7 +108,7 @@ python -X utf8 -I "<horcrux>/Editor/MergeAudit/Tools~/merge_audit.py" squash [-m
 
 | Cờ | Nghĩa |
 |---|---|
-| `--repo` | gốc repo, mặc định thư mục hiện tại |
+| `--repo` | gốc repo, mặc định thư mục hiện tại (đặt trước hay sau lệnh con đều được) |
 | `--top` | số mục tối đa mỗi phần, mặc định 40 |
 | `--min-renames` | `plan`: số rename nguyên vẹn để coi một commit là commit dời thư mục |
 | `<lựa chọn>` | `take`, mỗi khối một chữ theo thứ tự trong file: `ours` · `theirs` · `ours+theirs`, `theirs+ours` (giữ cả hai) · `none` · `keep` (để lại dấu) · `@<file>` (chữ thay, lấy kiểu xuống dòng của file đích). Bỏ trống thì liệt kê khối, không ghi |

@@ -8,24 +8,18 @@
 > phía này không đổi so với base, git lấy bản cũ; pull fast-forward thì dấu hiệu là `git status` báo submodule `M` ngay sau
 > pull.
 
-**Sổ tay** — một lượt merge đã chạy được:
+**Sổ tay** — hai đường theo kết quả `plan <đích> <nhánh>`:
 
-1. `plan <đích> <nhánh>`: đọc commit dời và bậc, cặp `GHÉP SAI GUID` / `ASSET KHÔNG THEO META`, file mới lạc thư mục, số
-   conflict mỗi cách. Không commit dời, không cặp nào → merge một bậc, `git merge --no-ff --no-commit <nhánh>`.
-2. Worktree từ đích, đường dẫn ngắn: `git -c core.longpaths=true worktree add <thư mục tạm> <đích> --detach`; gỡ cũng kèm cờ
-   đó. Worktree không cần index của checkout chính sạch, nên không `stash`.
-3. Mỗi bậc: `git merge --no-ff --no-commit -X find-renames=100% <mốc bậc>` → `git mv` file lạc thư mục của bậc → giải
-   conflict theo Tư tưởng, file text chọn từng khối bằng `merge_audit.py take` → commit bậc.
-4. Gói thành một merge commit hai cha **chưa thuộc nhánh nào**: `git commit-tree <tree bậc cuối> -p <đích> -p <nhánh>
-   -F <message>`; một bậc thì `git add` xong lấy tree bằng `git write-tree`, khỏi commit bậc.
-5. Soát trên commit đó, trước khi nhánh đích đổi: `lines <merge>`, `assets <merge>`, phân loại từng dòng; phần rơi thì sửa
-   rồi gói lại. Mã C# biên dịch từ worktree bằng `define_check.py --source`. `git show --remerge-diff <merge>` là phần người merge tự quyết: người duyệt đọc phần này trước trọn diff.
-   Repo cha dùng repo này làm submodule thì kiểm trên bản chép (`git clone -s` repo cha, trong đó `git clone -s` submodule
-   rồi checkout `<merge>`), không chạm checkout phiên khác đang dùng.
-6. Đưa nhánh đích lên `<merge>` bằng `merge --ff-only` ở checkout chính (chỉ từ chối khi chạm đúng file đang bẩn), xoá
-   worktree; `compile-check` ở project chính.
-7. Báo cáo: quyết định đã áp, phân loại phát hiện, prefab, scene vừa ghép developer cần mở xem, kịch bản chơi thử cho tính
-   năng chạm cả hai bên (`workflow` › Nghiệm thu).
+- **Đường gọn** (`0` commit dời, `0` cặp sai GUID, `0` conflict chạm file Unity import/compile, cây chính không bẩn trùng file chạm):
+  1. `git merge --no-ff --no-commit -X find-renames=100% <nhánh>` ngay trên checkout đang mở → giải các khối text bằng `merge_audit.py take` hoặc công cụ sửa file → commit merge.
+  2. `merge_audit.py check` (chạy gộp `lines` + `assets`; không chạm `.meta`/YAML/C#/submodule thì `assets` thoát tức thì) → phân loại từng dòng (*chủ ý* / *rơi*); có dòng *rơi* thì sửa.
+  3. Có đổi C#/`asmdef`/package mới chạy `compile-check` 1 lần cuối.
+
+- **Đường theo bậc / worktree** (có commit dời thư mục, cặp sai GUID, cây chính bẩn trùng file chạm, hoặc Editor đang mở mà có conflict trên `.meta`/YAML/C#/`asmdef`):
+  1. Worktree đường dẫn ngắn: `git -c core.longpaths=true worktree add <thư mục tạm> <đích> --detach` (gỡ cũng kèm cờ đó; không `stash` checkout chính).
+  2. Mỗi bậc: `git merge --no-ff --no-commit -X find-renames=100% <mốc bậc>` → `git mv` file lạc thư mục → giải conflict (`take`, `prefab_yaml.py graft`) → commit bậc (1 bậc thì `git add` + `git write-tree`).
+  3. Gói một merge commit hai cha: `git commit-tree <tree cuối> -p <đích> -p <nhánh> -F <message>`, rồi chạy `merge_audit.py check <merge>` và đọc `git show --remerge-diff <merge>`. Chỉ chạy `define_check.py --source` khi cần kiểm biên dịch trên worktree mà chưa được đưa về checkout chính; còn sắp `--ff-only` về project chính rồi chạy `compile-check` thì bỏ qua `define_check` để không biên dịch hai lần.
+  4. `git merge --ff-only <merge>` ở checkout chính, xoá worktree; có đổi C#/`asmdef`/package thì chạy `compile-check` ở project chính. Báo cáo quyết định đã áp, phân loại phát hiện và prefab/scene/kịch bản cần developer mở xem hoặc chơi thử (`workflow` › Nghiệm thu).
 
 **Sổ tay** — submodule lùi: trả con trỏ bằng commit mới, báo người đẩy. Golden đổi vì schema: đưa field vừa bỏ trở lại đầu
 ra, hash phải khớp mốc cũ; khớp mới ghi mốc mới, kèm comment cách tái lập. Prefab ghép xong: fileID không trùng, cây
