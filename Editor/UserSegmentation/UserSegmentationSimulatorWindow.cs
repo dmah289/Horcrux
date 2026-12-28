@@ -189,7 +189,7 @@ namespace Horcrux.Editor.UserSegmentation
             _idField = UserSegmentationSimulatorCore.FindIdField(_configType, UserSegmentationSimulatorCore.IntFieldsOf(_configType));
         }
 
-        // Int columns may inherit; string columns (a segment name) only help reading the grid.
+        // Int columns may inherit; string and bool columns only help reading the grid.
         private static FieldInfo[] ColumnsOf(Type configType)
         {
             FieldInfo[] all = configType.GetFields(BindingFlags.Public | BindingFlags.Instance);
@@ -197,7 +197,8 @@ namespace Horcrux.Editor.UserSegmentation
 
             for (int i = 0; i < all.Length; i++)
             {
-                if (all[i].FieldType == typeof(int) || all[i].FieldType == typeof(string))
+                Type type = all[i].FieldType;
+                if (type == typeof(int) || type == typeof(string) || type == typeof(bool))
                     columns.Add(all[i]);
             }
 
