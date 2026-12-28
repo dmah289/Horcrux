@@ -1193,6 +1193,7 @@ NON_CODE_EXTS = {".md", ".json", ".jsonl", ".txt", ".yaml", ".yml", ".meta", ".u
                  ".unity", ".mat", ".png", ".jpg", ".jpeg", ".wav", ".mp3", ".ttf", ".otf", ".xml", ".csv"}
 NON_CODE_DIRS = {"agent", "docs", "games", "gamemaker", "plans", ".agents", ".claude", "memory", "library",
                  "projectsettings", "logs"}
+GENERATED_NON_CODE_DIRS = {"library", "temp", "obj", "logs", "projectsettings", "graphify-out"}
 CLI_SKIP_VAL_FLAGS = {"-e", "--regexp", "-f", "--file", "-m", "--max-count", "-a", "-b", "-c", "--context",
                       "--after-context", "--before-context", "--max-depth", "--threads", "-j", "--color", "--encoding"}
 PS_SKIP_VAL_FLAGS = {"-pattern", "-context", "-encoding", "-exclude", "-depth", "-erroraction"}
@@ -1204,12 +1205,14 @@ def _is_non_code_one(p):
     p = str(p or "").strip("'\"").replace("\\", "/").strip()
     if not p:
         return False
+    parts = [s.lower() for s in p.split("/") if s and s not in (".", "*", "**")]
+    if any(s in GENERATED_NON_CODE_DIRS for s in parts):
+        return True
     ext = pathlib.PurePosixPath(p).suffix.lower()
     if ext in CODE_EXTS:
         return False
     if ext in NON_CODE_EXTS:
         return True
-    parts = [s.lower() for s in p.split("/") if s and s not in (".", "*", "**")]
     if any(s.endswith("~") for s in parts):
         return False
     return any(s in NON_CODE_DIRS for s in parts)
@@ -1936,6 +1939,7 @@ def selftest():
         bad += selftest_claude_reread(project) + selftest_antigravity_reread(project)
         bad += selftest_antigravity_graphify_nudge(tmp)
         bad += selftest_dual_install_and_advisories(tmp)
+        bad += selftest_cli_invocation()
     finally:
         _rmtree(tmp)
     for b in bad:
@@ -2526,6 +2530,7 @@ def selftest_antigravity_graphify_nudge(tmp):
             ("g11", "run_command", {"CommandLine": 'Select-String -Path "Assets/App/Editor/Window/SamplePane.cs" -Pattern "Load"'}, True),
             ("g12", "run_command", {"CommandLine": "rg Foo docs/"}, False),
             ("g13", "run_command", {"CommandLine": "Get-ChildItem Assets -Recurse -Filter *.meta"}, False),
+            ("g14", "run_command", {"CommandLine": "Get-ChildItem Library/PackageCache -Recurse -Filter *.cs"}, False),
         ):
             out = run_case(cid, tool, args)
             got = "graphify query" in out
@@ -2892,16 +2897,47 @@ def handle_event(raw):
     return emitted
 
 
+def selftest_cli_invocation():
+    """Gọi CLI với `-h`, `--help` hay tham số lạ phải thoát ngay kể cả khi stdin mở chờ (không treo đọc JSON hook)."""
+    bad = []
+    script = str(pathlib.Path(__file__).resolve())
+    for args, want_rc, want_out in ((["-h"], 0, "agent_hooks.py install"),
+                                    (["--help"], 0, "agent_hooks.py selftest"),
+                                    (["lenh-la"], 2, "agent_hooks: tham số lạ")):
+        p = subprocess.Popen([sys.executable, "-X", "utf8", "-I", script, *args],
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        try:
+            out, _ = p.communicate(timeout=5)
+            txt = out.decode("utf-8", "replace")
+            if p.returncode != want_rc or want_out not in txt:
+                bad.append(f"CLI {args}: rc={p.returncode} (mong {want_rc}), out={txt[:120]!r}")
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.communicate()
+            bad.append(f"CLI {args}: treo chờ stdin quá 5 s")
+        finally:
+            if p.stdin and not p.stdin.closed:
+                p.stdin.close()
+    return bad
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
+    if {"-h", "--help"} & set(sys.argv[1:]):
+        print(__doc__)
+        sys.exit(0)
     if sys.argv[1:2] == ["selftest"]:
         sys.exit(selftest())
     if sys.argv[1:2] == ["install"]:
-        if {"-h", "--help"} & set(sys.argv):
-            print(__doc__)
-            sys.exit(0)
         add = sys.argv[sys.argv.index("--extension") + 1] if "--extension" in sys.argv else None
         sys.exit(install("--check" in sys.argv, add))
+    if len(sys.argv) > 1:
+        print(f"agent_hooks: tham số lạ {' '.join(sys.argv[1:])!r} — dùng: install [--check] [--extension <dir>] | selftest | -h",
+              file=sys.stderr)
+        sys.exit(2)
+    if sys.stdin.isatty():
+        print(__doc__)
+        sys.exit(0)
     raw_data = {}
     try:
         raw_data = json.loads(sys.stdin.buffer.read().decode("utf-8") or "{}")

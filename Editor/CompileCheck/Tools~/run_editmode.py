@@ -122,14 +122,14 @@ class Editor:
             if "no parameter --filter_type" not in raw:
                 return Sent(self, reply, raw)
             self.rows = True
-        return self.wait_for([*self.base, "--format", "json", "test", "run", "--mode", "editor", "--filter-type", kind,
+        return self.wait_for([*self.base, "--format", "json", "test", "run", "--mode", "editor", "--filter-type", kind,  # unity-cli: ≥1.0
                               "--filter", name, "--timeout", str(timeout)], timeout + 30)
 
     def run_file(self, name):
         """Chạy một file .cs cạnh script này trong Editor, trả {"success", "result"} hay object lỗi của CLI. com.unity.pipeline
         1.0 bỏ `script eval_file`, thay bằng `script eval --file` và in trần giá trị trả về; bản cũ không nhận `--file`."""
         path = str(HERE / name)
-        obj, raw = self.ask("script", "eval", "--file", path)
+        obj, raw = self.ask("script", "eval", "--file", path)  # unity-cli: ≥1.0
         if "INVALID_COMMAND_ARGS" in raw or "no parameter --file" in raw:
             return self.ask("script", "eval_file", "--file", path)[0]  # unity-cli: bản cũ
         try:

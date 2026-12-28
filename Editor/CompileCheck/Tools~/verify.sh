@@ -206,16 +206,16 @@ selftest() {
 }
 [ $SELFTEST -eq 1 ] && { selftest; exit $?; }
 
-# 0. Editor mở thì Refresh trước build: file mới từ pull, merge chỉ vào csproj khi Editor nạp chúng — build csproj cũ báo CS0246 giả.
-# Editor không focus cũng chưa thấy file sửa từ ngoài: recompile trả up_to_date trên bản cũ.
+# 0. Editor mở thì chụp mốc trước khi recompile: `script recompile` tự gọi `AssetDatabase.Refresh()` và ghi trạng thái vào
+# `Temp/pipeline_recompile_status.json` trước khi domain reload cắt kết nối (gọi `AssetDatabase.Refresh()` qua `script eval`
+# làm domain reload cắt đứt chính request eval đang mở, treo hết `--timeout 300` và làm `script recompile` sau đó báo `up_to_date`).
 EDITOR_READY=0; CONSOLE_FROM=""
 if [ $UNITY -eq 1 ] && wait_ready; then
   EDITOR_READY=1
   # Chụp trước khi Editor nạp file: sửa trong lúc verify chạy thì khác bản chụp, lượt sau xét lại.
   [ $RUN_TESTS -eq 1 ] && [ -n "$TESTS" ] && python -X utf8 -I "$HERE/affected_tests.py" --project "$PROJECT" --snapshot "$SNAPSHOT"
-  # mốc console lấy trước Refresh: Refresh thấy file đổi là đã biên dịch và nạp lại domain
+  # mốc console lấy trước recompile/Refresh để bắt exception lúc nạp lại domain
   CONSOLE_FROM="$("$U" cmd --project-path "$W" --result-only console get --tail 1 2>/dev/null | jfield cursor)"
-  "$U" cmd --project-path "$W" --result-only --timeout 300 script eval --code "UnityEditor.AssetDatabase.Refresh(); return 0;" >/dev/null 2>&1
 fi
 
 # 1. Build csproj khi không có Editor (hoặc --build): chỉ dòng lỗi, bỏ dòng trùng (MSBuild in mỗi lỗi hai lần).
@@ -240,8 +240,8 @@ run_builds() {
     else echo "build $proj: ok ($((SECONDS - step)) s)"; fi
   done
 }
-if [ -n "$CSPROJ" ] && [ $EDITOR_READY -eq 1 ] && [ $FORCE_BUILD -eq 0 ]; then
-  echo "build: bỏ, Editor mở — recompile là phép kiểm biên dịch"
+if [ -n "$CSPROJ" ] && [ $EDITOR_READY -eq 1 ]; then
+  [ $FORCE_BUILD -eq 0 ] && echo "build: bỏ, Editor mở — recompile là phép kiểm biên dịch"
 else
   run_builds
 fi
@@ -272,7 +272,10 @@ import json, sys
 for e in json.loads(sys.stdin.read() or "[]")[:40]:
     print("  " + (e if isinstance(e, str) else json.dumps(e, ensure_ascii=False)))'
   FAIL="$FAIL recompile"
-else echo "recompile: $status ($((SECONDS - step)) s)"; fi
+else
+  echo "recompile: $status ($((SECONDS - step)) s)"
+  [ -n "$CSPROJ" ] && [ $EDITOR_READY -eq 1 ] && [ $FORCE_BUILD -eq 1 ] && run_builds
+fi
 
 # Recompile xong còn domain reload: Pipeline ngắt vài giây, lệnh gửi lúc đó trả EDITOR_NOT_RUNNING. Đợi ready lại.
 for i in $(seq 1 30); do "$U" status --project-path "$W" 2>&1 | grep -q "ready" && break; sleep 2; done

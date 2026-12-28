@@ -56,5 +56,7 @@
  {"name": "nhac-shell-khong-hien-cho-developer", "file": "Tools~/agent_hooks.py", "old": "print(json.dumps({\"systemMessage\": msg, \"hookSpecificOutput\": {", "new": "print(json.dumps({\"systemMessage\": context, \"hookSpecificOutput\": {"},
  {"name": "nhac-shell-sau-compact", "file": "Tools~/agent_hooks.py", "old": "return msg + \"\\n\" + shell_hint()", "new": "return msg"},
  {"name": "nhac-shell-phien-noi-lai", "file": "Tools~/agent_hooks.py", "old": "(ev[\"source\"] != \"resume\") if ev[\"harness\"] == \"claude\"", "new": "True if ev[\"harness\"] == \"claude\""},
- {"name": "nhac-shell-antigravity-mot-lan", "file": "Tools~/agent_hooks.py", "old": "else first_time(ev, \"shell-hint\", \"start\")", "new": "else True"}
+ {"name": "nhac-shell-antigravity-mot-lan", "file": "Tools~/agent_hooks.py", "old": "else first_time(ev, \"shell-hint\", \"start\")", "new": "else True"},
+ {"name": "cli-co-tro-giup-treo-stdin", "file": "Tools~/agent_hooks.py", "old": "if {\"-h\", \"--help\"} & set(sys.argv[1:]):", "new": "if False:"},
+ {"name": "cli-lenh-la-treo-stdin", "file": "Tools~/agent_hooks.py", "old": "if len(sys.argv) > 1:", "new": "if False:"}
 ]

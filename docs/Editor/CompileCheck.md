@@ -32,7 +32,7 @@ dùng được làm điều kiện commit.
 | Editor mở thì bỏ build csproj ở đường xanh, chỉ build khi recompile LỖI (`--build` ép build) | recompile đã chứng minh biên dịch; build lặp lại việc đó tốn 20–40 s trong mỗi lượt verify 50–130 s (đo 2026-11 trên 12 phiên). Builder vẫn đáng ở đường lỗi: báo đủ mọi lỗi của một assembly trong một lần, Unity dừng ở assembly đầu tiên hỏng |
 | Đọc JSON của Unity CLI bằng `raw_decode`, không `json.load` | CLI in thêm một dòng hint của plugin sau JSON; `json.load` ném "Extra data" |
 | Lỗi build lọc bằng `sort -u` | MSBuild in mỗi lỗi hai lần (một của compiler, một của tổng kết) |
-| `AssetDatabase.Refresh` qua `script eval` **trước recompile** khi Editor mở | Editor không focus thì chưa nạp file sửa từ ngoài: recompile trả `up_to_date` trên bản cũ và báo xanh giả; file mới từ pull, merge chưa vào csproj nên build báo `CS0246` giả |
+| Gọi thẳng `script recompile` (không gọi `AssetDatabase.Refresh` qua `script eval` trước đó) | `RecompileCommand.Recompile` của `com.unity.pipeline` tự gọi `AssetDatabase.Refresh()` và ghi `Temp/pipeline_recompile_status.json` trước khi domain reload cắt kết nối; gọi `Refresh()` đồng bộ trong `script eval` làm domain reload huỷ chính request eval đang mở, treo hết `--timeout 300` (5 phút) và khiến `script recompile` sau đó trả `up_to_date`, bỏ sót exception lúc nạp lại domain. Khi truyền `--build`, build csproj chạy *sau* `script recompile` để csproj đã được Editor sinh lại |
 | Editor đang bận (import sau pull) thì chờ tới `--ready-wait`, không báo `FAIL unity` | import vài chục file mất vài phút, lệnh gửi lúc đó timeout; không Editor nào mở project thì không chờ |
 | `unity status` trống mà có cửa sổ `Opening project...`, hay tiêu đề chứa `(busy for 27s)`, `(busy for 02:09)`, thì cũng chờ tới `--ready-wait` | Editor đang nạp project, hay luồng chính tự bận (gặp ngay sau merge mang file C# về), thì status trống y như không có Editor nhưng tự xong; hộp thoại chờ bấm không có hậu tố đó và không tự xong nên báo ngay. Không thấy cửa sổ bận thì hỏi lại status một lần trước khi kết luận: Editor có thể vừa hết bận giữa hai lần hỏi (2026-12) |
 | Ghi tên test fail vào `Library/HorcruxVerify/<assembly>.fail`; fail mới ghi `+tên<tab>lượt` và giữ nhãn `(mới, sau lượt <giờ> @<commit>)` tới khi pass; lượt ghi kèm là lượt cuối chưa thấy nó fail | fail có sẵn trước task chỉ phân biệt được với fail task gây ra bằng tên, không bằng số; ghi đè thẳng thì lượt chạy lại thứ hai coi fail mới là có sẵn. `Library` không vào git, mỗi máy một mốc; xoá file để đặt lại mốc |
@@ -46,10 +46,10 @@ dùng được làm điều kiện commit.
 ## Luồng dữ liệu
 
 ```
---project   ──► unity status: ready | bận, hoặc trống mà cửa sổ tự bận → chờ tới --ready-wait | không Editor ──► (ready) AssetDatabase.Refresh — Editor sinh lại csproj
---csproj a,b ──► (không Editor | --build | recompile LỖI) chọn builder (MSBUILD › dotnet › MSBuild Rider/VS) ──► build -v q -clp:ErrorsOnly
-(ready?)    ──► script recompile ──► poll recompile_status tới completed|up_to_date ──► errors[]          (không ready → FAIL unity)
-(completed)  ──► chờ ready ──► console get --since <cursor đầu lượt> ──► in exception mới (cursor lấy trước Refresh vì Refresh cũng nạp lại domain; không đổi mã thoát)
+--project   ──► unity status: ready | bận, hoặc trống mà cửa sổ tự bận → chờ tới --ready-wait | không Editor ──► (ready) chụp tested-at.next + cursor console
+--csproj a,b ──► (không Editor) chọn builder (MSBUILD › dotnet › MSBuild Rider/VS) ──► build -v q -clp:ErrorsOnly
+(ready?)    ──► script recompile (tự AssetDatabase.Refresh + sinh lại csproj) ──► poll recompile_status tới completed|up_to_date ──► errors[] (--build hoặc recompile LỖI → build csproj)
+(completed)  ──► chờ ready ──► console get --since <cursor đầu lượt> ──► in exception mới (không đổi mã thoát)
 (ready lại)  ──► cli_check.py (lượt thường truyền --if-changed tested-at; --all-tests luôn chạy): lời gọi Unity CLI trong Tools~ ↔ danh mục lệnh của Editor ──► in lời gọi sai tên (không đổi mã thoát)
 --tests X,Y ──► affected_tests.py: file đổi từ tested-at → lớp test bị chạm theo assembly (0 lớp → bỏ bước test)
                 ──► mỗi lớp (≤ min(6, max(2, tổng_lớp // 4))) một test run --filter_type testName | vượt trần, --all-tests → --filter_type assembly

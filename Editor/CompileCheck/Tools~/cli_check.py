@@ -12,7 +12,8 @@ Dùng:
   --if-changed  chỉ chạy khi chưa có file mốc này, hoặc có script `Tools~` (`.py`/`.sh`) hay manifest gói đổi từ mốc / chưa commit.
   --selftest    chạy các ca trên danh mục và script dựng sẵn, không gọi CLI.
 
-Lời gọi cố ý dùng tên của bản cũ (nhánh đỡ) mang comment `unity-cli: bản cũ` ở cùng dòng hay dòng ngay trên.
+Lời gọi thuộc cặp tương thích hai đời `com.unity.pipeline` gắn comment `unity-cli: bản cũ` (trước 1.0) hoặc `unity-cli: ≥1.0`
+(từ 1.0) ở cùng dòng hay dòng ngay trên: tool tự nhận đời gói của Editor đang mở để kiểm đúng nhánh Editor đó chạy và bỏ qua nhánh đời kia.
 Mã thoát: 0 mọi lời gọi có thật · 1 có lời gọi sai tên · 2 không lấy được danh mục. `verify.sh` chỉ in, không tính là FAIL.
 """
 import argparse
@@ -31,6 +32,7 @@ import sys
 import tempfile
 
 OLD_MARK = "unity-cli: bản cũ"
+NEW_MARK = "unity-cli: ≥1.0"
 PIPE = ("cmd", "command")
 UNITY_VAR = re.compile(r"\b(\w+)=\"?(?:\$\{?UNITY_CLI|\$\(command -v unity\)|[^\"\n]*/unity\.exe)")
 HELP_OPTION = re.compile(r"^\s+(?:-\w, )?(--[\w-]+)( [<\[]\S+)?", re.M)
@@ -207,23 +209,29 @@ def calls_in(name, source):
         return []
 
 
+def is_legacy_catalog(catalog):
+    """True khi Editor đang mở dùng `com.unity.pipeline` trước 1.0 (`script eval_file`, chưa có `script eval --file`)."""
+    return "script eval_file" in catalog and "file" not in catalog.get("script eval", ())
+
+
 def check(name, source, catalog, options):
-    """(số lời gọi, số nhánh bản cũ, số lời gọi tên tính lúc chạy, dòng lỗi) của một script."""
+    """(số lời gọi, số nhánh đời kia bỏ qua, số lời gọi tên tính lúc chạy, dòng lỗi) của một script."""
     calls = calls_in(name, source)
-    lines, old, computed, out = source.splitlines(), 0, 0, []
+    lines, skipped, computed, out = source.splitlines(), 0, 0, []
+    skip_mark = NEW_MARK if is_legacy_catalog(catalog) else OLD_MARK
     for number, words in calls:
         if not words or words[0] is ANY:
             computed += 1
             continue
         above = lines[number - 2].strip() if number > 1 else ""
-        if OLD_MARK in lines[number - 1] or (above.startswith("#") and OLD_MARK in above):
-            old += 1
+        if skip_mark in lines[number - 1] or (above.startswith("#") and skip_mark in above):
+            skipped += 1
             continue
         found = problems(words, catalog, options)
         if found is None:
             computed += 1
         out += ["%s:%d: %s" % (name, number, p) for p in found or []]
-    return len(calls), old, computed, out
+    return len(calls), skipped, computed, out
 
 
 def parse_options(text):
@@ -381,10 +389,21 @@ def selftest():
         bad += not ok
         print("%s %s%s" % ("ok  " if ok else "SAI ", label, "" if ok else " — cần %s, ra %s" % (want, got)))
     counts = check("a.sh", wrap + 'cli "$NAME"\ncli script recompile\ncli gone x  # unity-cli: bản cũ\n', catalog, options)[:3]
-    ok = counts == (3, 1, 1)  # lời gọi · nhánh bản cũ · tên tính lúc chạy: đếm sai thì dòng tổng che lời gọi chưa kiểm
+    ok = counts == (3, 1, 1)  # lời gọi · nhánh đời kia · tên tính lúc chạy: đếm sai thì dòng tổng che lời gọi chưa kiểm
     bad += not ok
     print("%s đếm lời gọi%s" % ("ok  " if ok else "SAI ", "" if ok else " — cần (3, 1, 1), ra %s" % (counts,)))
-    extra = 0
+    legacy_cat = {"script eval": {"code"}, "script eval_file": {"file"}, "editor set_auto_tick": {"enable"}}
+    dual_src = (wrap + 'cli script eval --file x  # unity-cli: ≥1.0\n'
+                'cli script eval_file --file x  # unity-cli: bản cũ\n'
+                'cli script eval --typo x  # unity-cli: ≥1.0\n'
+                'cli script eval_file --typo x  # unity-cli: bản cũ\n')
+    new_err = check("a.sh", dual_src, catalog, options)[3]
+    old_err = check("a.sh", dual_src, legacy_cat, options)[3]
+    dual_ok = (len(new_err) == 1 and "a.sh:5:" in new_err[0]) and (len(old_err) == 1 and "a.sh:6:" in old_err[0])
+    bad += not dual_ok
+    print("%s cặp nhánh ≥1.0 và bản cũ theo đời Editor%s" % ("ok  " if dual_ok else "SAI ",
+          "" if dual_ok else " — 1.0=%s, cũ=%s" % (new_err, old_err)))
+    extra = 1
     for label_ic, got_ic, want_ic in (
         ("nhận đường dẫn Tools~ và manifest gói",
          all(map(cli_touched, ("Tools~/a.sh", "Assets/Hx/Tools~/b.py", "Packages/manifest.json", "Packages/packages-lock.json"))), True),
