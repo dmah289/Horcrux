@@ -1,0 +1,22 @@
+[
+ {"name": "giây chia theo fps trung bình", "file": "video_demo.py", "old": "        times = read_clock(path) if self.own else clock or []", "new": "        times = [] if self.own else clock or []"},
+ {"name": "gói không xếp lại theo giờ hiện", "file": "video_demo.py", "old": "    times.sort()\n", "new": ""},
+ {"name": "video nhịp đều cũng đọc giờ", "file": "video_demo.py", "old": ".max() <= EVEN_SLACK)", "new": ".max() <= -1)"},
+ {"name": "mốc cuối thiếu thời lượng frame cuối", "file": "video_demo.py", "old": "self.clock = np.array([*times, times[-1] + step])", "new": "self.clock = np.array([*times, times[0]])"},
+ {"name": "fps lấy số ở đầu file", "file": "video_demo.py", "old": "                self.fps = 1 / step ", "new": "                pass "},
+ {"name": "index theo fps trung bình", "file": "video_demo.py", "old": "float(np.interp(t, self.clock, self.marks))", "new": "t * self.fps"},
+ {"name": "nhịp đoạn lấy fps cả file", "file": "video_demo.py", "old": "return self.fps if self.clock is None or b <= a else (b - a) / (self.at(b) - self.at(a))", "new": "return self.fps"},
+ {"name": "dòng đầu không nói frame không đều", "file": "video_demo.py", "old": "', frame không đều: giây đọc từ file' if", "new": "'' if"},
+ {"name": "không đọc được giờ mà không nói", "file": "video_demo.py", "old": "        self.blind = self.own and not times", "new": "        self.blind = False"},
+ {"name": "không soát giờ frame giải mã", "file": "video_demo.py", "old": "if abs(shown - self.clock[i]) > 0.5 / self.fps:", "new": "if False:"},
+ {"name": "ô sheet cách đều theo số frame", "file": "video_demo.py", "old": "    if video.clock is not None and b > a and", "new": "    if False and"},
+ {"name": "dải độ động ghi giây theo fps", "file": "video_demo.py", "old": "(v.at(a + k * per), chars", "new": "((a + k * per) / v.fps, chars"},
+ {"name": "motion ghi giây theo fps", "file": "video_demo.py", "old": "    at = lambda k: v.at(m['a'] + k)", "new": "    at = lambda k: (m['a'] + k) / v.fps"},
+ {"name": "chu kỳ lặp của motion theo fps cả file", "file": "video_demo.py", "old": "        fps = v.rate(m['a'] + s, m['a'] + t)", "new": "        fps = v.fps"},
+ {"name": "track ghi giây theo fps", "file": "video_demo.py", "old": "    t = np.array([v.at(r[0]) for r in run])", "new": "    t = np.array([r[0] / v.fps for r in run])"},
+ {"name": "compare canh theo fps", "file": "video_demo.py", "old": "    t = v.at(m['a'] + np.arange(len(m['e'])))", "new": "    t = (m['a'] + np.arange(len(m['e']))) / v.fps"},
+ {"name": "layers ghi giây theo fps", "file": "video_demo.py", "old": "    t = v.at(a + np.arange(cov.shape[1])) - t0", "new": "    t = (a + np.arange(cov.shape[1])) / v.fps - t0"},
+ {"name": "pulse ghi giây theo fps", "file": "video_demo.py", "old": "else v.at(a + s + k)", "new": "else (a + s + k) / v.fps"},
+ {"name": "một lần đổi phụt dài ngắn hơn một frame", "file": "video_demo.py", "old": "sec(max(spans[k][0] + 1.0, spans[k][1]))", "new": "sec(spans[k][1])"},
+ {"name": "khung xuất ra ghi giây theo fps", "file": "video_demo.py", "old": "'%s_%.3fs.png' % (stem, v.at(i))", "new": "'%s_%.3fs.png' % (stem, i / v.fps)"}
+]

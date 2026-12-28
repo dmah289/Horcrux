@@ -1,4 +1,4 @@
-// run_editmode.py chạy bằng `script eval_file`. Huỷ mọi lượt test đang chạy trong Editor, trả số lượt nhận lệnh huỷ.
+// run_editmode.py chạy trong Editor. Huỷ mọi lượt test đang chạy trong Editor, trả số lượt nhận lệnh huỷ.
 // Lệnh `test cancel` và hạn giờ của `test run` chỉ bỏ nơi nhận kết quả, lượt trong Editor vẫn chạy tiếp; CancelTestRun mới
 // dừng lượt, sau vài frame.
 var all = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance

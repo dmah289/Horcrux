@@ -46,12 +46,16 @@ liệu thì grep **tham chiếu chết** trong comment, file hướng dẫn agen
 
 > **Nền tảng — Mermaid `htmlLabels: true`:** trình duyệt giải `&lt;name&gt;` trong `<pre class="mermaid">` thành `<name>` và nuốt mất nó như thẻ HTML lạ mà không báo lỗi. Dùng `{name}` hoặc `&amp;lt;name&amp;gt;` cho placeholder; `repo_audit.py pages` canh lỗi này.
 
+> **Nền tảng — Mermaid đo chữ một lần, lúc vẽ** (đo trên 11.4.1, `htmlLabels: true`): font web nạp xong sau lúc vẽ thì chữ rộng hơn ô đã đo và bị cắt đuôi, không báo lỗi. Đặt `startOnLoad: false`, chờ `document.fonts.load` đủ độ đậm đang dùng, kèm chữ mẫu có dấu và hạn chờ, rồi mới `mermaid.run`.
+
+> **Nền tảng — tên `subgraph` của Mermaid** (đo trên 11.4.1) xuống dòng ở 200 px, mà khối chỉ chừa chỗ cho một dòng: dòng sau bị ô bên trong đè. `wrappingWidth` chỉ nới nhãn ô, không nới tên khối. Rút tên còn một dòng; buộc dài thì chừa chỗ bằng `flowchart.subGraphTitleMargin.bottom`, khoảng 24 px cho mỗi dòng thêm.
+
 **Sổ tay** — bốn dạng demo, chọn rẻ nhất: Canvas theo con trỏ · quá trình nhiều bước (DOM) · input → kết quả (slider) · đồ
 thị tĩnh. Trang: header → mục lục trỏ `id` → `<main>` → footer ghi hệ, namespace.
 
 ## Plan
 
-**Bảy khối, thứ tự cố định**; khảo sát nằm ở đề xuất trong chat, không ở Plan.
+**Sổ tay — bảy khối theo thứ tự** (Plan nhỏ chỉ giữ khối cần thiết; khối không có nội dung thì bỏ, không ghi "không"; khảo sát nằm ở đề xuất trong chat, không ở Plan):
 
 | Khối | Chứa | Không chứa |
 |---|---|---|
@@ -63,7 +67,15 @@ thị tĩnh. Trang: header → mục lục trỏ `id` → `<main>` → footer gh
 | **Chuyển dự án (agent)** | file dự án chuyển, bản tạm xoá, tài liệu hệ, mỗi hành vi đổi một dòng | đoạn cũ → mới, kịch bản chơi thử riêng |
 | **Không làm · Mở rộng sau** | mỗi dòng một phương án bỏ hoặc để sau — vì sao trong một câu | |
 
-Khối không có nội dung thì bỏ, không ghi "không". Tên dự án nguồn chỉ ở dòng mở và Chuyển dự án.
+Tên dự án nguồn chỉ ở dòng mở và Chuyển dự án.
+
+## Thứ trích trong Plan
+
+- **Khớp repo lúc viết:** code gọi hàm có sẵn thì đọc cả nhánh trả về rỗng của nó và chạy đoạn đó một lần trên dữ liệu thật ·
+  số đo kèm lệnh tái lập · chữ thêm vào file có trần thì ghi cỡ và chỗ còn trống của file đích (`check_agent.py all --sizes`),
+  hết chỗ thì nêu chữ đi đâu.
+- **Khớp lại lúc làm:** chạy lệnh đếm và ca kiểm của Plan trước khi dựa vào số; lệch thì tìm bên sai (công cụ hay Plan) rồi
+  sửa đúng bên đó, ghi vào báo cáo, không chỉnh công cụ cho ra số của Plan.
 
 ## Viết Plan
 
@@ -71,19 +83,15 @@ Khối không có nội dung thì bỏ, không ghi "không". Tên dự án ngu�
 - **Theo luồng:** mỗi giai đoạn xuyên qua mọi file chặng đó cần, kết ở một mốc compile sạch và một commit; trong giai đoạn,
   call site trước, phần được gọi sau. Thứ tự theo luồng, không theo cây phụ thuộc type — lá trước gốc là gõ class chưa biết
   ai dùng. Developer gõ lệch Plan là bình thường.
-- **Lý do ở hai chỗ:** comment *vì sao* trong đoạn code, chỗ code làm điều trái trực giác (trần `code-design` › Naming) —
+- **Lý do ở hai chỗ:** comment *vì sao* trong đoạn code, chỗ code làm điều trái trực giác (trần `code-design` › tra cứu › Naming) —
   developer gõ luôn vào code thật · phương án bỏ ở khối cuối. Câu developer hỏi lặp lại thì ghi ngược vào một trong hai chỗ.
 - **File đã có thì chỉ chỗ thêm, không chép lại:** neo `File` › region › member có thật, không số dòng, kèm vài dòng có sẵn
   quanh chỗ thêm; đoạn code của code đã tồn tại khớp nguyên văn file thật. Hệ đang có code: chỗ đổi viết đoạn cũ → đoạn
   mới. File mới thì khung đủ nhưng chỉ chứa thứ giai đoạn đó dùng. Code tạm để chặng đầu chạy chỉ khi vài dòng và giai đoạn
   thay nó nói vì sao thay.
 - **Code trong Plan đã qua compiler, thuật toán đã qua bản mẫu** cùng thuật toán, ngôn ngữ nào cũng được, vét cạn các bảo
-  đảm — developer gõ nguyên và tin. Kết quả kiểm khác ghi trong báo cáo chat, không ghi vào Plan. Code runtime Horcrux là
-  phần developer gõ nên không ghi tạm vào `Assets/`: viết file mẫu ở scratchpad, mỗi giai đoạn một lần
+  đảm — developer gõ nguyên và tin. Kết quả kiểm khác ghi trong báo cáo chat, không ghi vào Plan. Khi ưu tiên tiến độ (`reuse-gate` › Đặt ở đâu), không viết hay đồng bộ `Plans/*.md` song song lúc bản tạm ở dự án còn đang lặp thử — chỉ xuất Plan vào `Plans/` một lần khi bản tạm đã kiểm ổn định. Lúc kiểm biên dịch Plan (chưa developer gõ vào Horcrux), đặt file mẫu ở scratchpad, mỗi giai đoạn một lần
   `Editor/CompileCheck/Tools~/plan_check.py` (cách dùng ở `docs/Editor/CompileCheck.md`).
-- **Trích và số đo kiểm lúc viết:** đoạn gọi hàm có sẵn thì đọc nhánh trả về rỗng của hàm ấy và chạy đoạn đó một lần trên
-  dữ liệu thật · số đo kèm lệnh tái lập · thêm chữ vào file có trần thì ghi cỡ và chỗ còn trống của đích. Người làm theo Plan
-  chạy lệnh đếm và ca kiểm của Plan trước khi dựa vào; lệch thì sửa Plan, nêu trong báo cáo.
 - **Plan chạm cả Horcrux lẫn consumer thì phần Horcrux chỉ thêm** (member mới mang mặc định, API cũ giữ); xoá API cũ là việc
   riêng. Sau mỗi giai đoạn developer gõ, agent compile, so code với Plan, phân loại chỗ lệch: *lỗi* → báo kèm bằng chứng ·
   *trôi* (tên, thứ tự, chi tiết không mang lý do) → sync Plan theo code · *tư tưởng* (đổi hình dạng, ranh giới, kiểu, cách
@@ -102,6 +110,6 @@ thay nguyên khối từ file mẫu, chạy lại tới 0 khối lệch. Văn xu
 khi chưa có mẫu): bỏ khối code, sơ đồ, dòng bảng, heading; phần còn lại chia tổng ký tự. Plan hay tài liệu gõ lại tạo mọi file từ đầu thì
 gõ thử cả Plan bằng `plan_check.py --type`: bắt bước thiếu, neo trùng mà so khối không thấy.
 
-**Nghiệm thu Plan:** đủ khối theo thứ tự · văn xuôi ≤ 20% · đọc giai đoạn nào cũng trả lời được "code này ai gọi" từ sơ đồ
+**Nghiệm thu Plan:** các khối có mặt đi đúng thứ tự (văn xuôi tham khảo ≤ 20%) · đọc giai đoạn nào cũng trả lời được "code này ai gọi" từ sơ đồ
 · không member nào có trước giai đoạn có caller của nó · không đoạn văn quyết định ngoài comment và khối cuối · không đoạn
 nào chép lại cả file đã có · mọi neo trỏ member có thật · đúng công thức, đúng nhịp, self-document.

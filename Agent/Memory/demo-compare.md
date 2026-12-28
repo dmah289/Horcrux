@@ -2,30 +2,40 @@
 
 ### Popup khớp trên điện thoại, tràn hai mép trên tablet
 `2026-11` · vấp 1 · chuyển sang, chưa kiểm lại
-**Thấy:** Khối toàn màn (popup) khớp demo trên điện thoại, trên tablet tiêu đề và nút tràn hai mép. **Vì:** canvas của nó match khác canvas HUD (popup không match height): khung thấp hơn khối thiết kế.
-**Làm:** khối toàn màn thu theo trục chật hơn, `min(1, rộng/thiết kế, cao/thiết kế)`; đọc Match của **đúng canvas chứa khối**, chụp thêm một cỡ tablet.
+**Thấy:** khối popup toàn màn khớp điện thoại nhưng tràn ngang trên tablet. **Vì:** canvas chứa popup đặt Match khác canvas HUD nên khung thấp hơn thiết kế.
+**Làm:** thu khối toàn màn theo trục chật hơn `min(1, rộng/thiết kế, cao/thiết kế)`, đọc Match của đúng canvas chứa khối và chụp kiểm thêm cỡ tablet.
 
 ### Lớp tối, lớp phủ đặt đúng số mà nhạt hơn demo
 `2026-11` · vấp 1 · đã đo
-**Thấy:** Lớp tối alpha cao mà màn chơi phía sau vẫn rõ hơn demo nhiều; lớp phủ đặt đúng màu và % hoạ sĩ ghi mà nhạt hơn demo. **Vì:** project Linear trộn alpha trước khi đổi về sRGB: alpha 0.88 còn khoảng 38% độ sáng nhìn thấy, không phải 12%; màu + % của hoạ sĩ là phép trộn sRGB.
-**Làm:** so độ sáng nền sau lớp tối đo trên cả hai ảnh, không so alpha; lớp phủ thì fit lại trong Linear trên mọi pixel đặc của art bị phủ — chỉ có màu + % hoạ sĩ thì fit cả màu lẫn alpha (`DemoCompare.FitOverlay`), màu phủ đã chốt thì fit alpha (`DemoCompare.FitOverlayAlpha`: alpha sRGB nó trả khớp số hoạ sĩ thì phép đo đúng), kiểm bằng chụp trong Play.
+**Thấy:** đặt đúng màu và alpha sRGB hoạ sĩ ghi nhưng lớp phủ trong game nhạt hơn hẳn demo. **Vì:** project Linear trộn alpha trong không gian tuyến tính trước khi đổi về sRGB.
+**Làm:** so độ sáng thật sau lớp phủ và fit lại màu/alpha trong Linear qua `DemoCompare.FitOverlay` / `FitOverlayAlpha`, kiểm bằng ảnh chụp trong Play.
 
 ### Hai video demo mang tên của nhau
 `2026-11` · vấp 1 · đã đo · đúng với gói demo hoạ sĩ đặt tên tay
-**Thấy:** video tên theo vật A quay vật B và ngược lại; đo theo tên là dựng nhịp của hiệu ứng này cho hiệu ứng kia. **Vì:** hoạ sĩ xuất nhiều bản preview rồi đặt tên tay.
-**Làm:** `video_demo.py sheet` từng video trước khi đo, gọi video theo nội dung thấy trong lưới; tên lệch thì nói trong báo cáo để developer báo lại hoạ sĩ (`demo-compare` › tra cứu › Demo là video).
+**Thấy:** tên file video A thực tế quay hiệu ứng B và ngược lại. **Vì:** hoạ sĩ xuất nhiều bản preview rồi đặt tên thủ công.
+**Làm:** luôn xuất `video_demo.py sheet` xem nội dung lưới trước khi đo và ghi chú tên lệch trong báo cáo (`demo-compare` › tra cứu › Demo là video).
 
 ### Cỡ màn đọc trong Editor là cỡ cửa sổ, không phải cỡ máy
 `2026-10` · vấp 1 · đã đo
-**Thấy:** tính bố cục theo `Handles.GetMainGameViewSize()` ra số của cửa sổ Game view. **Vì:** ở Free Aspect hàm trả cỡ cửa sổ đang mở, không phải độ phân giải máy đang giả lập.
-**Làm:** đặt Game view về cỡ máy cần đo trước khi đọc, hoặc đo trong Simulator; đọc cỡ hiện tại trước khi tin số (`demo-compare` › tra cứu › Game view và Simulator).
+**Thấy:** `Handles.GetMainGameViewSize()` trả kích thước khung cửa sổ thay vì độ phân giải máy. **Vì:** Game view đang để chế độ Free Aspect.
+**Làm:** khoá Game view về đúng độ phân giải máy hoặc dùng Simulator, kiểm lại kích thước trước khi đo (`demo-compare` › tra cứu › Game view và Simulator).
 
 ### Số lệch với ảnh gốc rất nhỏ mà mắt vẫn thấy một vòng mờ trên dải màu
-`2026-12` · vấp 1 · đã đo · đúng với gradient vẽ bằng công thức (shader, code) thay cho ảnh nền mềm
-**Thấy:** vầng sáng có lõi phẳng rồi giảm đều ra mép lệch ảnh gốc trung bình 2.18 trên 255, gần bằng bản làm trơn (2.10), nhưng nhìn thấy một vòng mờ quanh lõi. **Vì:** mắt bắt chỗ độ dốc màu gãy, không bắt sai màu nhỏ trải đều; mean, p95, max không đo độ gãy.
-**Làm:** cho dải chuyển bắt đầu và kết thúc với độ dốc 0 (smoothstep). Nghiệm thu gradient so thêm độ gãy: hiệu bậc hai lớn nhất của màu dọc một tia qua tâm, cùng bước trên hai ảnh — bản có vòng 1.77, bản làm trơn và ảnh gốc 1.0 — rồi nhìn ảnh ghép. Nền phủ kín màn: `DemoCompare.FitCoverGlow` luôn làm trơn (`docs/Editor/UIReskin.md`).
+`2026-12` · vấp 1 · đã đo · đúng với gradient vẽ bằng công thức thay cho ảnh mềm
+**Thấy:** sai số màu trung bình chỉ ~2/255 nhưng mắt vẫn thấy vòng gãy quanh lõi sáng. **Vì:** mắt nhạy với điểm gãy đạo hàm màu trong khi mean/max không bắt độ gãy.
+**Làm:** làm trơn đạo hàm bằng `smoothstep` (`DemoCompare.FitCoverGlow` — `docs/Editor/UIReskin.md`) và đo thêm hiệu bậc hai lớn nhất dọc tia qua tâm kết hợp nhìn ảnh ghép.
 
 ### Phép đếm hình trên ảnh đúng gần hết ở ảnh đã chỉnh, sang bản quay khác thì sót
-`2026-12` · vấp 1 · đã đo · đúng với phép đo khớp hình mẫu hay màu trên khung video, ảnh chụp
-**Thấy:** chỉnh trên 17 ảnh, đa số loại dấu lệch 0–1; chạy lần đầu trên ảnh chưa từng xem thì một loại đọc 6 trên 11, một loại khác 5 trên 14, dù điểm khớp hình của các dấu bị bỏ vẫn cao: vật nhỏ hơn, nền quanh dấu nhạt hơn mọi ảnh đã chỉnh. Lưu lại ảnh bằng JPEG chất lượng 88 cũng làm mất một phần ba hai loại dấu nhỏ. **Vì:** ảnh chỉnh chung vài bản quay nên thiếu dạng hiếm; ngưỡng phụ đặt theo dạng đã gặp *(suy luận)*.
-**Làm:** trước khi chỉnh, để riêng vài ảnh từ bản quay khác, ghi số đếm bằng mắt rồi mới chạy phép đo một lần, báo số lần chạy đó; ảnh đã dùng để sửa thì không còn là ảnh chưa thấy. Ảnh đáp án giữ ở dạng không nén mất.
+`2026-12` · vấp 1 · đã đo · đúng với khớp mẫu/màu trên khung video
+**Thấy:** phép đếm khớp 17 ảnh dùng lúc tinh chỉnh nhưng rớt quá nửa trên bản quay mới có vật nhỏ/nền nhạt hơn. **Vì:** ngưỡng phụ bị overfit theo tập ảnh đã xem.
+**Làm:** tách riêng tập ảnh từ bản quay khác và gán nhãn tay trước khi chỉnh để chấm một lần duy nhất (`workflow` › tra cứu › Kiểm trên dữ liệu thật).
+
+### Giây đọc từ bản quay điện thoại đúng ở đầu và cuối, lệch tới 2 s ở giữa file
+`2026-12` · vấp 1 · đã đo · đúng với bản quay máy thật dài nhiều phút có nhịp khung biến thiên (VFR)
+**Thấy:** tính giây bằng `số khung / fps trung bình` lệch tới 2 s ở giữa video dài dù hai đầu vẫn khớp. **Vì:** điện thoại ghi VFR và rãnh âm thanh mở muộn/có khoảng trống, trong khi video selftest đều nhịp nên không lộ.
+**Làm:** đọc timestamp thực của từng khung qua `CAP_PROP_POS_MSEC` hoặc `ffmpeg -c copy -f framecrc` (`video_demo.py`, giữ cờ timestamp khi cắt — `docs/Editor/VideoDemo.md` › Lệnh) và dùng `UnevenWriter` cho fixture test.
+
+### Ảnh cắt từ bản quay máy thật mang tên người nhắn, mã tài khoản của người quay
+`2026-12` · vấp 1 · đã đo · đúng với ảnh/video quay trên máy cá nhân sắp đưa vào git
+**Thấy:** khung ảnh trích tự động dính banner thông báo tin nhắn cá nhân và ID tài khoản ở mép màn. **Vì:** chỉ chọn khung theo sự kiện game mà quên soát lớp UI hệ điều hành.
+**Làm:** dàn lưới `video_demo.py images` soát mép trên, màn cài đặt/hồ sơ trước khi đưa vào git (dính dữ liệu riêng thì đổi khung hoặc ignore); nhắc bật Không làm phiền trước khi quay.

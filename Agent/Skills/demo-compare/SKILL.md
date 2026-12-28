@@ -5,7 +5,7 @@ description: Dùng khi so màn game với ảnh demo hay ảnh chụp máy thậ
 
 # demo-compare — so demo ở Game view và trên máy giả lập
 
-Dựng prefab UI theo demo: `ui-reskin`. Chọn công cụ đo: `feel-tune` › tra cứu › Công cụ hình, bố cục. Số đo là điểm xuất phát; cảm
+Dựng prefab UI theo demo: `ui-reskin`. Chọn công cụ đo: `docs/Editor/README.md`. Số đo là điểm xuất phát; cảm
 giác do developer chơi thử (`workflow` › Nghiệm thu).
 
 ## Tư tưởng

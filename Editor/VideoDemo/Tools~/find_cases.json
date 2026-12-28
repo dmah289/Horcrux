@@ -1,0 +1,12 @@
+[
+ {"name": "nền là trung vị cả đoạn", "file": "video_demo.py", "old": "    starts, ends = np.searchsorted(t, t - around), np.searchsorted(t, t + around, 'right')", "new": "    starts, ends = np.zeros(len(t), int), np.full(len(t), len(t))"},
+ {"name": "trung vị chia đôi ở mép cảnh", "file": "video_demo.py", "old": "np.partition(cov[i:j], (j - i) // 2)[(j - i) // 2] for", "new": "np.median(cov[i:j]) for"},
+ {"name": "nền 0 vẫn trừ trung vị", "file": "video_demo.py", "old": "    if not around:\n        return cov\n", "new": ""},
+ {"name": "chỗ đứt nào cũng tách", "file": "video_demo.py", "old": "        if spells and t[k] - t[spells[-1][1]] <= gap:", "new": "        if spells and spells[-1][1] == k - 1:"},
+ {"name": "đỉnh là mẫu đầu", "file": "video_demo.py", "old": "    return [(i, i + int(np.argmax(rise[i:j + 1])), j) for i, j in spells]", "new": "    return [(i, i, j) for i, j in spells]"},
+ {"name": "chỉ lớp đầu của thứ nhiều màu", "file": "video_demo.py", "old": "        rise = rises.max(axis=0)", "new": "        rise = rises[0]"},
+ {"name": "đọc mọi frame, không lấy mẫu thưa", "file": "video_demo.py", "old": "    idx = sorted({v.index(t) for t in np.arange(v.at(a), v.at(b) + step / 2, step)})", "new": "    idx = list(range(a, b + 1))"},
+ {"name": "thu nhỏ có trộn màu", "file": "video_demo.py", "old": "            px = crop(frame, rois[k])[::stride, ::stride].astype(np.float32)", "new": "            px = crop(frame, rois[k])\n            px = cv2.resize(px, None, fx=1 / stride / 4, fy=1 / stride / 4, interpolation=cv2.INTER_AREA).astype(np.float32)"},
+ {"name": "ô ảnh của lần đầu cho mọi lần", "file": "video_demo.py", "old": "cell=cv2.imdecode(small[p], cv2.IMREAD_COLOR) if cell else None", "new": "cell=cv2.imdecode(small[0], cv2.IMREAD_COLOR) if cell else None"},
+ {"name": "thứ không thấy thì im lặng", "file": "video_demo.py", "old": "        if not x['found']:\n            print('  không thấy lần nào", "new": "        if False:\n            print('  không thấy lần nào"}
+]

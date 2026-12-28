@@ -13,7 +13,7 @@ tính từ gốc Horcrux. **Hệ Runtime có đủ cặp** `.md` + `.html` trong
 |---|---|---|
 | **`.md`** | **agent** — bản đặc, đủ mọi tầng tới code; nguồn sinh `.html` | cùng lần làm với mỗi thay đổi |
 | **`.html`** | **developer, designer** — dùng hệ không cần đọc code; agent không đọc khi đã có `.md` | cùng lần làm với `.md` |
-| **Plan** | developer **tự gõ** — khi được yêu cầu, và code runtime vào Horcrux đã duyệt | hệ dựng xong có tài liệu module thì xoá Plan |
+| **Plan** | developer **tự gõ** — khi được yêu cầu, hoặc code runtime vào Horcrux (viết trước nếu không gấp; ưu tiên tiến độ thì xuất 1 lần khi bản tạm đã ổn định) | hệ dựng xong có tài liệu module thì xoá Plan |
 | **Tài liệu gõ lại** | developer **học một hệ đã chạy** bằng cách tự dựng lại — khi được yêu cầu | giữ lại; hệ đổi thì sửa cùng lần làm |
 | **Manual** | người dùng tool không phải developer, để **thao tác** | cạnh tài liệu của tool |
 | **Rule, Skill, Reference, Memory** | agent mọi dự án | qua cổng ghi (`lessons`) |
@@ -43,13 +43,14 @@ Developer gõ lại để **hiểu hệ, không chỉ để hệ chạy**: Plan 
 cuối, lý do nằm ở comment *vì sao* trong code và dòng Không làm. **Tự chứa**, kể cả Editor setup. **Dựng theo luồng, chia
 theo giai đoạn — không theo file:** mỗi giai đoạn nối thêm một chặng, kết ở trạng thái **chạy được, thấy được**; member thêm
 vào có caller thật trong cùng giai đoạn (NT2). **Code trong Plan là code developer gõ nguyên và tin:** khớp file thật ở chỗ
-neo, đã qua compiler, thuật toán đã qua bản mẫu; đoạn gọi hàm có sẵn và số đo đã chạy trên dữ liệu thật lúc viết Plan. Lõi developer viết, test agent viết; việc phát sinh lúc làm Plan thì đầu ra
+neo, đã qua compiler, thuật toán đã qua bản mẫu; code gọi hàm có sẵn và mọi con số đã chạy trên dữ liệu thật lúc viết, kèm
+lệnh tái lập. Lõi developer viết, test agent viết; việc phát sinh lúc làm Plan thì đầu ra
 là Plan, không tạo file code.
 
 ## Tài liệu gõ lại — để developer học hệ đã có
 
 Khác Plan ở mục đích: hệ đã chạy, người đọc gõ để **hiểu dần mà không ngợp**, nên giải thích dài tới đâu cũng được miễn phục
-vụ chặng đang gõ; trần văn xuôi và bảy khối của Plan không áp. Đích là bản đang chạy; chỗ cố ý khác bản đó thì nêu.
+vụ chặng đang gõ; mốc văn xuôi tham khảo và khuôn bảy khối của Plan không áp. Đích là bản đang chạy; chỗ cố ý khác bản đó thì nêu.
 **Mỗi chặng thêm một ý vào bản đang chạy được:** vấn đề người đọc vừa thấy ở chặng trước → ý giải nó → code gõ → chạy thử,
 **phải thấy gì**. Thứ tự chặng theo điều thấy được khi chạy thật, không theo mức "nâng cao" của khái niệm.
 **Đã gõ thử trước khi giao:** làm đúng từng bước như người đọc thì mỗi chặng biên dịch được và chạy đúng như tài liệu tả,
@@ -83,5 +84,6 @@ thức cho định lượng, một câu cho trực giác; dễ → khó, tổng 
 | chọn nội dung, hình thức, nghiệm thu trang `.html` | `.html` |
 | thư viện ngoài, demo, Canvas, màu, Mermaid của trang `.html` | Trang là chương trình |
 | khối của Plan, thứ tự khối | Plan |
+| đưa nguyên văn chữ, code, số đo vào Plan; làm theo số của Plan | Thứ trích trong Plan |
 | viết, sửa Plan; so code developer gõ với Plan | Viết Plan |
 | đồng bộ, nghiệm thu Plan; gõ thử Plan, tài liệu gõ lại | Kiểm Plan |

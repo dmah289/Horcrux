@@ -1,45 +1,56 @@
 # compile-check — kinh nghiệm
 
 ### File cấu hình dự án đổi sau verify mà task không chạm
-`2026-12` · vấp 1 · đã đo · đúng với package có script `[InitializeOnLoad]` tự thêm define (Nice Vibrations, Odin Validator, nhiều SDK)
-**Thấy:** sau `verify.sh`, `ProjectSettings.asset` đổi một dòng define của nền không phải target đang mở; task không chạm cấu hình. **Vì:** recompile nạp lại domain; script `[InitializeOnLoad]` ghi define vào `EditorUserBuildSettings.selectedBuildTargetGroup` (nền đang chọn ở cửa sổ Build), không phải target đang build; nền vừa được chọn thì define đó chưa từng commit.
-**Làm:** commit theo pathspec, không mang file đó; báo developer script nào, nền nào, mtime khớp lượt verify. Revert vô ích vì lần nạp sau ghi lại: developer chọn commit define hay chọn lại nền.
+`2026-12` · vấp 1 · đã đo · đúng với package có `[InitializeOnLoad]` tự ghi define (Nice Vibrations, Odin, SDK)
+**Thấy:** sau `verify.sh`, `ProjectSettings.asset` tự thêm define ở nền khác target đang mở. **Vì:** domain reload kích `[InitializeOnLoad]` ghi vào `selectedBuildTargetGroup` chưa từng commit.
+**Làm:** commit theo pathspec bỏ file đó và báo developer (revert vô ích vì reload sau sẽ ghi lại).
+
+### Cần chạy test mà Editor không mở project
+`2026-10` · vấp 1 · đã đo · đúng với Editor không mở project đó
+**Thấy:** cần kết quả test nhưng không có Editor mở để nối CLI/MCP. **Vì:** test runner sống trong Editor, còn nếu Editor đang mở thì giữ `Temp/UnityLockfile` chặn batchmode.
+**Làm:** xác nhận không có `Unity.exe` mở project rồi chạy nền `-batchmode -projectPath <p> -runTests -testPlatform <EditMode|PlayMode> -testFilter <lớp> -testResults <xml> -logFile <log>`; Editor đang mở thì PlayMode giao developer (`compile-check` › Tư tưởng).
 
 ### Assembly test vừa thêm reference vẫn báo thiếu type khi build bằng dotnet
 `2026-10` · vấp 1 · đã đo · đúng với Editor đóng, csproj chưa sinh lại
-**Thấy:** asmdef test thêm reference (UniTask) mà `dotnet build` csproj cùng tên vẫn báo thiếu type. **Vì:** csproj ở gốc do Editor sinh và không vào git; asmdef đổi mà Editor chưa chạy thì csproj vẫn là bản cũ.
-**Làm:** Editor mở thì để `verify.sh` Refresh (`compile-check` › Tư tưởng); Editor đóng thì tạm thêm `<Reference Include="UniTask"><HintPath>Library/ScriptAssemblies/UniTask.dll</HintPath></Reference>` vào csproj local, lần Editor sinh lại sẽ thay.
+**Thấy:** thêm reference vào `.asmdef` nhưng `dotnet build` vẫn báo thiếu type. **Vì:** `.csproj` do Editor sinh và chưa được cập nhật khi Editor đóng.
+**Làm:** Editor mở thì chạy `verify.sh` Refresh (`compile-check` › Tư tưởng); Editor đóng thì chèn tạm `<Reference>` trỏ `Library/ScriptAssemblies/<Tên>.dll` vào csproj local.
 
 ### Grep tên báo không còn caller mà xoá đi lại vỡ, hoặc ngược lại
 `2026-10` · vấp 1 · đã đo
-**Thấy:** grep tên type để tìm code chết báo sai hai chiều. **Vì:** extension method không gọi tên class ở call site · type trùng tên ở namespace khác làm grep dương tính giả.
-**Làm:** chép csproj ra bản dự phòng, bỏ dòng `<Compile Include>` của ứng viên, build mọi csproj tham chiếu assembly đó: sạch mới là không caller trong code; lời gọi từ asset (`m_MethodName` của UnityEvent) và reflection vẫn phải grep riêng (`workflow` › Nghiệm thu).
+**Thấy:** grep tên type tìm code chết báo sai cả hai chiều. **Vì:** extension method không gọi tên class ở call site, còn type trùng tên khác namespace gây dương tính giả.
+**Làm:** sao lưu csproj, thử bỏ `<Compile Include>` của file rồi build mọi csproj tham chiếu nó; đồng thời grep riêng `m_MethodName` trong YAML và reflection (`workflow` › Nghiệm thu).
 
 ### Verify xanh mà commit vừa làm có thể không compile
 `2026-11` · vấp 1 · suy luận · đúng với nhiều phiên cùng sửa một checkout
-**Thấy:** verify xanh, review phát hiện asmdef ở HEAD thiếu reference mà code mới cần (CS0012: đọc member của type có lớp cha ở assembly khác); dòng reference chỉ có trong working tree, do phiên khác thêm, chưa commit. **Vì:** verify build working tree, commit theo pathspec chỉ mang file của task; phần chưa commit của người khác che lỗi của bản commit.
-**Làm:** trước khi báo xong, `git status` các file build (asmdef, csproj, `Packages/manifest.json`) có thay đổi chưa commit thì soát code mới có dựa vào nó không; có thì commit riêng đúng dòng đó và báo developer (`workflow` › tra cứu › Git).
+**Thấy:** `verify.sh` xanh trên working tree nhưng bản commit bị lỗi CS0012 ở `HEAD`. **Vì:** code mới dựa vào dòng reference trong `.asmdef` do phiên khác sửa dở chưa commit.
+**Làm:** trước khi báo xong, soát `git status` các file `.asmdef`, `Packages/manifest.json` xem code mới có phụ thuộc phần chưa commit không (`workflow` › tra cứu › Git).
 
 ### Test EditMode `Assert.AreSame` hai Object Unity đỏ dù cùng một asset
-`2026-12` · vấp 1 · đã đo · đúng với object lấy lại qua property của engine (`renderer.sharedMaterial`) sau khi tạo asset
-**Thấy:** `AreSame(source, renderer.sharedMaterial)` đỏ, thông báo in hai tên giống nhau; `GetInstanceID()` hai bên bằng nhau. **Vì:** engine có thể trả wrapper C# khác cho cùng object native; `AreSame` so tham chiếu C#.
-**Làm:** so Object Unity bằng `AreEqual` trên `GetInstanceID()` (hoặc `==` của Unity), không `AreSame`.
+`2026-12` · vấp 1 · đã đo · đúng với object đọc lại qua property engine (`renderer.sharedMaterial`)
+**Thấy:** `Assert.AreSame` đỏ dù hai bên cùng tên và cùng `GetInstanceID()`. **Vì:** engine có thể bọc cùng object native bằng hai wrapper C# khác nhau.
+**Làm:** so bằng `GetInstanceID()` hoặc toán tử `==` của Unity, không dùng `AreSame`.
 
 ### Test chạy ngay sau một lần recompile lỗi vẫn xanh hoặc đỏ như code cũ
-`2026-12` · vấp 1 · đã đo · đúng với gọi `script recompile` rồi `test run` bằng tay, không qua `verify.sh`
-**Thấy:** recompile báo lỗi biên dịch ở assembly test, `test run` kế tiếp vẫn chạy và trả kết quả: thiếu test vừa thêm, đỏ ở luật vừa sửa. **Vì:** biên dịch hỏng thì Editor giữ assembly cũ đang nạp, Test Runner chạy trên đó, không báo gì.
-**Làm:** chỉ chạy test khi recompile trả `failed: false`, rồi so số test với lượt trước. Lệnh trả hết giờ thì chưa biết gì: Editor còn biên dịch, đợi `EditorApplication.isCompiling` tắt và DLL trong `Library/ScriptAssemblies` mới hơn lần sửa cuối. Lượt đối chứng (cố ý làm hỏng code) càng phải soát: đỏ vì không biên dịch hay xanh vì assembly cũ đều không chứng minh gì.
+`2026-12` · vấp 1 · đã đo · đúng với gọi lẻ `script recompile` rồi `test run` ngoài `verify.sh`
+**Thấy:** recompile đỏ nhưng `test run` vẫn chạy và trả kết quả của code cũ. **Vì:** khi biên dịch lỗi, Editor giữ nguyên assembly cũ trong bộ nhớ và chạy test trên đó.
+**Làm:** chỉ chạy test khi recompile trả `failed: false`, `isCompiling` đã tắt và mtime DLL trong `Library/ScriptAssemblies` mới hơn lần sửa cuối.
 
 ### Cài package công cụ cho agent xong, Editor báo đang chờ nạp mãi, lệnh nào cũng không tới
-`2026-12` · vấp 1 · đã đo · đúng với `unity pipeline install` lấy bản mới nhất; gặp ở `com.unity.pipeline` 1.2.0 trên 6000.3.10f1
-**Thấy:** `unity status` đứng ở `STATUS_PIPELINE_LOAD_PENDING`, trông như Editor không focus; `Library/ScriptAssemblies` thiếu `Unity.Pipeline.Editor.dll`. **Vì:** bản mới nhất gọi API mà bản Editor này chưa mở, package không compile nên cả dự án đỏ. **Làm:** đọc lỗi compile trong `Library/Bee/tundra.log.json` trước khi đụng cửa sổ Editor (`Editor.log` dùng chung với Editor khác đang mở, dễ đọc nhầm); hạ về bản đã chạy trên Editor gần nhất (1.0.1), ghim đúng số đó.
+`2026-12` · vấp 1 · đã đo · đúng với `unity pipeline install` kéo bản mới không tương thích Editor
+**Thấy:** `unity status` treo ở `STATUS_PIPELINE_LOAD_PENDING`, thiếu `Unity.Pipeline.Editor.dll`. **Vì:** bản package mới gọi API chưa có trên bản Editor đang mở làm đỏ biên dịch.
+**Làm:** đọc lỗi biên dịch ở `Library/Bee/tundra.log.json` (tránh `Editor.log` lẫn Editor khác) và hạ/ghim về bản package đã chạy ổn.
 
 ### Lượt test báo pass hết nhưng số test ít hơn hẳn lượt trước, hoặc gửi lại sau khi hết giờ thì chậm gấp mấy lần
-`2026-12` · vấp 1 · đã đo · đúng với gọi `test run`, `test cancel` của `com.unity.pipeline` bằng tay hay qua MCP, không qua `verify.sh`
-**Thấy:** `test run` hết hạn, gửi lại thì trả `success`, 92 kết quả đều pass, trong khi `summary.total` ghi 430. **Vì:** hết hạn và `test cancel` chỉ bỏ nơi nhận kết quả, lượt trong Editor vẫn chạy; lượt gửi sau chen vào và nhận phần đuôi của lượt trước. Editor chạy lệnh CLI lần lượt sau một khoá nên trong lúc `test run` đứng chờ, lệnh hỏi tiến độ và lệnh huỷ cũng không tới nơi.
-**Làm:** chạy test qua `verify.sh` hay `run_editmode.py`: gửi kiểu không chờ, canh số test đã xong, huỷ bằng `TestRunnerApi.CancelTestRun`. Buộc gọi tay thì chờ Editor hết lượt cũ rồi mới gửi, và so số kết quả với `summary.total` trước khi tin chữ pass.
+`2026-12` · vấp 1 · đã đo · đúng với gọi tay `test run` / `test cancel` của `com.unity.pipeline`
+**Thấy:** sau timeout gửi lại `test run` chỉ nhận được một phần kết quả (`92` trong khi `summary.total` là `430`). **Vì:** `test cancel` chỉ ngắt đầu chờ, lượt cũ trong Editor vẫn chạy và xả phần đuôi sang lệnh sau.
+**Làm:** luôn qua `verify.sh` / `run_editmode.py` (huỷ thật bằng `TestRunnerApi.CancelTestRun`) và đối chiếu số kết quả khớp `summary.total`.
 
 ### Phép canh mới xanh trong selftest, chạy với chương trình thật thì chưa lần nào có tác dụng
-`2026-12` · vấp 1 · đã đo · đúng với selftest dùng bản giả của một chương trình ngoài (Editor, CLI, server)
-**Thấy:** phép canh lượt test treo qua mọi ca và mọi đột biến với Editor giả; trên Editor thật mọi câu hỏi tiến độ đều hết hạn, phép canh không bao giờ biết gì. **Vì:** bản giả trả lời ngay cả lúc đang bận, theo điều người viết tưởng; đột biến chỉ chứng minh code khớp bản giả.
-**Làm:** trước khi viết bản giả, hỏi chương trình thật đúng câu đó ở đúng lúc sẽ hỏi (đang bận, đang nạp lại, đang có hộp thoại), rồi dựng bản giả theo câu trả lời. Phép canh mới chỉ coi là xong khi đã thấy nó đọc được số thật một lần.
+`2026-12` · vấp 1 · đã đo · đúng với selftest mock tiến trình ngoài (Editor, CLI, server)
+**Thấy:** phép canh treo xanh mọi ca với Editor giả nhưng luôn timeout trên Editor thật. **Vì:** bản giả trả lời ngay cả lúc bận, trái hành vi khoá hàng chờ thật của Editor.
+**Làm:** ghi lại phản hồi của chương trình thật ngay lúc đang bận/treo trước khi dựng mock, và chỉ chốt khi thấy phép canh đọc được số thật ít nhất một lần.
+
+### Dữ liệu đã commit sai nhiều ngày dù có sẵn phép soát bắt được nó
+`2026-12` · vấp 1 · đã đo · đúng với phép soát rời chưa nối vào cổng tự động
+**Thấy:** dữ liệu lỗi nằm trong git nhiều ngày dù lệnh soát gõ tay bắt được ngay. **Vì:** lệnh soát chỉ ghi trong tài liệu nhắc nhớ mà không được cổng commit/push gọi.
+**Làm:** nối thẳng phép soát mới vào cổng đang chạy, kiểm ca sạch qua trọn cổng rồi cho ca sai đi qua và xác nhận dòng đỏ gọi đúng tên phép soát đó (hỏi hook bằng `context_audit.py hook-ask`).

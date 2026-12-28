@@ -2,7 +2,8 @@
 Xem docs/Editor/MergeAudit.md.
 
   merge_audit.py plan   <ours> <theirs> [--repo .] [--min-renames 20] [--top 30]
-  merge_audit.py lines  [<merge>] [--repo .] [--ext .cs,.md,...] [--top 60] [--samples 3]
+  merge_audit.py take   <file> [ours | theirs | ours+theirs | theirs+ours | none | keep | @<file chữ>]...
+  merge_audit.py lines  [<merge>] [--repo .] [--ext .cs,.md,...] [--top 60] [--samples 3] [--near 3]
   merge_audit.py assets [<merge>] [--repo .] [--all] [--groups <dir>] [--top 60]
   merge_audit.py refs   [<a>..<b> | <commit>] [--repo .] [--top 60]
   merge_audit.py replay <merge>... | --range <a>..<b> [--repo .] [--find-renames <n>]
@@ -13,6 +14,7 @@ Xem docs/Editor/MergeAudit.md.
 """
 import argparse
 import collections
+import json
 import os
 import posixpath
 import re
@@ -32,6 +34,11 @@ AA_ENTRY = re.compile(r"m_GUID: ([0-9a-f]{32})\s*\n\s*m_Address: (.*)")
 DOC_SPLIT = re.compile(r"^--- !u!", re.M)
 SCRIPT_REF = re.compile(r"^\s*m_Script: \{fileID: -?\d+, guid: ([0-9a-f]{32})", re.M)
 YAML_KEY = re.compile(r"^[ \t]*(?:- )?([A-Za-z_]\w*):", re.M)
+HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+")
+CONFLICT = re.compile(r"^<{7} [^\n]*\n(?P<ours>.*?)(?:^\|{7}[^\n]*\n.*?)?^={7}\r?\n(?P<theirs>.*?)^>{7} [^\n]*(?:\n|\Z)", re.S | re.M)
+# Asset YAML không soát chỗ sửa sát nhau: hai bên sửa hai field cạnh nhau của một component là chuyện thường, phần dữ
+# liệu đã có `assets` soát.
+NEAR_SKIP = (".prefab", ".unity", ".asset", ".mat", ".controller", ".anim")
 
 
 class Usage(Exception):
@@ -185,6 +192,25 @@ def norm_lines(text):
     return [l.strip() for l in (text or "").splitlines()]
 
 
+def json_leaves(node, key=""):
+    if isinstance(node, dict):
+        return [l for k, v in node.items() for l in json_leaves(v, k)]
+    if isinstance(node, list):
+        return [l for v in node for l in json_leaves(v, key)]
+    return [f"{json.dumps(key, ensure_ascii=False)}: {json.dumps(node, ensure_ascii=False)}"]
+
+
+def comparable(path, *texts):
+    """Các bản của một file thành dòng để so. JSON so theo từng giá trị kèm khoá: một bên chỉ xuống dòng khác đi thì không
+    phải mất gì. Có bản nào không đọc được bằng JSON thì mọi bản so theo dòng, vì hai cách đọc không so được với nhau."""
+    if path.endswith((".json", ".asmdef", ".asmref")):
+        try:
+            return [json_leaves(json.loads(t.lstrip("\ufeff"))) if t else [] for t in texts]
+        except ValueError:
+            pass
+    return [norm_lines(t) for t in texts]
+
+
 def print_capped(rows, top, indent="  "):
     for r in rows[:top]:
         print(indent + r)
@@ -299,6 +325,66 @@ def cmd_plan(a):
 
 # ---------------------------------------------------------------- lines
 
+def hunks(repo, a, b, path):
+    """Các đoạn `b` đổi so với `a` trên một file: (đầu, cuối, dòng thêm), đầu–cuối theo số dòng của `a`, cuối không tính;
+    đoạn chỉ chèn thì đầu = cuối = dòng ngay sau chỗ chèn."""
+    out = []
+    for line in git(repo, "diff", "-U0", "--no-renames", "--no-ext-diff", "--no-color", a, b, "--", path).splitlines():
+        m = HUNK.match(line)
+        if m:
+            n = int(m.group(2)) if m.group(2) is not None else 1
+            first = int(m.group(1)) if n else int(m.group(1)) + 1
+            out.append((first, first + n, []))
+        elif out and line.startswith("+"):
+            out[-1][2].append(line[1:])
+    return out
+
+
+def near_pairs(h1, h2, limit):
+    """Cặp đoạn của hai cha cách nhau từ 1 tới `limit` dòng base không ai sửa. Cách 0 là chồng hay liền nhau: git đã báo
+    conflict (hoặc hai bên sửa giống hệt), người merge đã đọc."""
+    out = []
+    for one in h1:
+        for two in h2:
+            gap = max(two[0] - one[1], one[0] - two[1])
+            if 1 <= gap <= limit:
+                out.append((gap, one, two))
+    return out
+
+
+def span(h):
+    first, end, _ = h
+    return f"sau {first - 1}" if end == first else str(first) if end - first == 1 else f"{first}–{end - 1}"
+
+
+def near_rows(a, blobs, merge, p1, p2, base, exts, merge_files):
+    """File hai cha cùng sửa, git ghép không conflict, mà hai chỗ sửa sát nhau và merge còn nguyên dòng cả hai bên thêm:
+    chưa ai đọc xem câu bên này còn đúng với bản bên kia không. Chỗ người merge đã viết lại thì nằm ở phần dòng mất."""
+    def modified(side):
+        return {paths[0] for st, paths in name_status(a.repo, base, side, "--no-renames") if st == "M"}
+    rows = []
+    for path in sorted(modified(p1) & modified(p2)):
+        if not path.endswith(exts) or path.endswith(NEAR_SKIP) or path not in merge_files:
+            continue
+        text = blobs.text(merge, path)
+        if text is None:
+            continue
+        kept = collections.Counter(norm_lines(text))
+        pairs = [p for p in near_pairs(hunks(a.repo, base, p1, path), hunks(a.repo, base, p2, path), a.near)
+                 if all(kept[l.strip()] for h in p[1:] for l in h[2] if l.strip())]
+        if not pairs:
+            continue
+        body = []
+        for gap, one, two in pairs[:a.samples]:
+            body.append(f"      dòng base {span(one)} (cha 1) · {span(two)} (cha 2) · cách {gap}")
+            for label, h in (("cha 1", one), ("cha 2", two)):
+                first = next((l.strip() for l in h[2] if l.strip()), "(chỉ xoá)")
+                body.append(f"        {label} | {first[:150]}")
+        rows.append((len(pairs), f"{len(pairs):4} chỗ   {path}\n" + "\n".join(body)))
+    rows.sort(key=lambda r: -r[0])
+    return [r for _, r in rows]
+
+
 def cmd_lines(a):
     merge, p1, p2, base = merge_parents(a.repo, a.merge)
     exts = tuple(e.strip() for e in a.ext.split(",") if e.strip())
@@ -319,9 +405,9 @@ def cmd_lines(a):
             if target is None:
                 rows.append((10 ** 9, f"KHÔNG CÒN trong merge   {path}"))
                 continue
-            side_lines = norm_lines(blobs.text(side, path))
-            kept = collections.Counter(norm_lines(blobs.text(merge, target)))
-            base_lines = collections.Counter(norm_lines(blobs.text(base, gb.get(g, path) if g else path)))
+            side_lines, kept, base_lines = comparable(path, blobs.text(side, path), blobs.text(merge, target),
+                                                      blobs.text(base, gb.get(g, path) if g else path))
+            kept, base_lines = collections.Counter(kept), collections.Counter(base_lines)
             lost = [l for l in dict.fromkeys(side_lines)
                     if l and not TRIVIAL.match(l) and kept[l] == 0 and base_lines[l] == 0]
             if lost:
@@ -332,8 +418,59 @@ def cmd_lines(a):
         print(f"\n=== {label} {short(a.repo, side)}: {len(rows)} file có dòng {label} thêm mà merge không còn")
         print_capped([r for _, r in rows], a.top)
         findings += len(rows)
+    if a.near > 0:
+        rows = near_rows(a, blobs, merge, p1, p2, base, exts, merge_files)
+        print(f"\n=== ghép sạch mà sát nhau: {len(rows)} file hai cha cùng sửa cách nhau ≤ {a.near} dòng, git không báo conflict")
+        print_capped(rows, a.top)
+        findings += len(rows)
     blobs.close()
     return 1 if findings else 0
+
+
+# ---------------------------------------------------------------- take
+
+def cmd_take(a):
+    """Giải từng khối conflict theo thứ tự, phần ngoài khối giữ nguyên từng byte. Không lựa chọn nào thì liệt kê khối."""
+    try:
+        with open(a.file, encoding="utf-8", newline="") as f:
+            text = f.read()
+    except (OSError, UnicodeDecodeError) as e:
+        raise Usage(f"{a.file}: {e}")
+    blocks = list(CONFLICT.finditer(text))
+    if len(re.findall(r"^<{7} ", text, re.M)) != len(blocks):
+        raise Usage(f"{a.file}: có dấu <<<<<<< không thành khối đủ; sửa tay trước")
+    if not a.choices:
+        for n, m in enumerate(blocks, 1):
+            print(f"khối {n} · dòng {text.count(chr(10), 0, m.start()) + 1}")
+            for side in ("ours", "theirs"):
+                body = m.group(side).splitlines()
+                print(f"  {side:6} {len(body):3} dòng" + (f" | {body[0].strip()[:110]}" if body else ""))
+        print(f"{a.file}: {len(blocks)} khối")
+        return 1 if blocks else 0
+    if len(a.choices) != len(blocks):
+        raise Usage(f"{a.file}: {len(blocks)} khối, {len(a.choices)} lựa chọn")
+    nl, out, pos, left = "\r\n" if "\r\n" in text else "\n", [], 0, 0
+    for m, choice in zip(blocks, a.choices):
+        ours, theirs = m.group("ours"), m.group("theirs")
+        fixed = {"ours": ours, "theirs": theirs, "ours+theirs": ours + theirs, "theirs+ours": theirs + ours,
+                 "none": "", "keep": m.group(0)}
+        if choice.startswith("@"):
+            try:
+                with open(choice[1:], encoding="utf-8-sig") as f:
+                    new = "".join(line + nl for line in f.read().splitlines())
+            except OSError as e:
+                raise Usage(str(e))
+        elif choice in fixed:
+            new = fixed[choice]
+        else:
+            raise Usage(f"lựa chọn lạ: {choice}")
+        left += choice == "keep"
+        out += [text[pos:m.start()], new]
+        pos = m.end()
+    with open(a.file, "w", encoding="utf-8", newline="") as f:
+        f.write("".join(out) + text[pos:])
+    print(f"{a.file}: giải {len(blocks) - left} khối, còn {left}")
+    return 1 if left else 0
 
 
 # ---------------------------------------------------------------- assets
@@ -989,10 +1126,18 @@ def build_parser():
     p.add_argument("--min-renames", type=int, default=20, help="ngưỡng coi một commit là commit dời thư mục")
     p.set_defaults(run=cmd_plan)
 
+    t = sub.add_parser("take", help="lúc giải conflict: chọn từng khối của một file, phần git đã ghép sạch giữ nguyên")
+    t.add_argument("file")
+    t.add_argument("choices", nargs="*", help="mỗi khối một chữ: ours, theirs, ours+theirs, theirs+ours, none, keep, "
+                   "@<file chữ thay>; bỏ trống thì liệt kê khối")
+    t.set_defaults(run=cmd_take)
+
     l = sub.add_parser("lines", help="sau merge: dòng mỗi cha thêm (so base) không còn trong merge")
     l.add_argument("merge", nargs="?", default="HEAD")
     l.add_argument("--ext", default=TEXT_EXTS, help=f"mặc định {TEXT_EXTS}")
     l.add_argument("--samples", type=int, default=3, help="số dòng mẫu mỗi file")
+    l.add_argument("--near", type=int, default=3,
+                   help="báo chỗ hai cha sửa cách nhau tối đa chừng này dòng mà git ghép không conflict; 0 để tắt")
     l.set_defaults(run=cmd_lines)
 
     s = sub.add_parser("assets", help="sau merge: GUID trùng, meta, tham chiếu gãy, thư mục sống lại, field đã bỏ, Addressables")

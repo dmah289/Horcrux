@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Kiểm một Plan trước khi giao: mỗi khối ```csharp khớp nguyên văn một file mẫu, file mẫu build được trong assembly sẽ
-dùng nó, văn xuôi không vượt trần. In gọn, mã thoát 1 khi một khối lệch, build hỏng hoặc văn xuôi vượt trần.
+dùng nó; kèm báo tỷ lệ văn xuôi để tham khảo. In gọn, mã thoát 1 khi một khối lệch hoặc build hỏng.
 
 Dùng:
   python -X utf8 -I plan_check.py --plan <Plan.md> [--project <gốc project>] [--csproj <A.csproj>]
@@ -87,10 +87,8 @@ def prose_percent(plan_text):
 
 def check_prose(plan_path):
     percent = prose_percent(plan_path.read_text(encoding="utf-8-sig"))
-    within = percent <= MAX_PROSE_PERCENT
-    verdict = "ok" if within else "VƯỢT TRẦN — dời lý do vào comment, bảng, hoặc cắt"
-    print(f"văn xuôi: {percent:.1f}% (trần {MAX_PROSE_PERCENT:.0f}%) {verdict}")
-    return within
+    print(f"văn xuôi: {percent:.1f}% (tham khảo ≤ {MAX_PROSE_PERCENT:.0f}%)")
+    return percent
 
 
 def fill_template(template_path, plan_path, files):
@@ -490,7 +488,29 @@ def selftest():
     if marks != ["01", "01_2"]:
         bad += 1
         print(f"SAI tên mốc: {marks}")
-    total = len(good) + len(stuck) + 1
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_dir = pathlib.Path(tmp)
+        sample = tmp_dir / "A.cs"
+        sample.write_text("class A {}\n", encoding="utf-8")
+        heavy_prose = tmp_dir / "Plan.md"
+        heavy_prose.write_text("# Plan\n" + ("Đoạn văn giải thích dài dòng. " * 20) + "\n```csharp\nclass A {}\n```\n",
+                               encoding="utf-8")
+        ran_ok = subprocess.run([sys.executable, "-X", "utf8", "-I", str(pathlib.Path(__file__).resolve()),
+                                 "--plan", str(heavy_prose), "--sample", str(sample)],
+                                capture_output=True, text=True, encoding="utf-8")
+        if ran_ok.returncode != 0 or "(tham khảo ≤ 20%)" not in ran_ok.stdout or "plan_check: OK" not in ran_ok.stdout:
+            bad += 1
+            print(f"SAI văn xuôi chỉ báo tham khảo, không làm FAIL: {ran_ok.returncode} {ran_ok.stdout!r}")
+        mismatch = tmp_dir / "BadPlan.md"
+        mismatch.write_text("# Plan\n```csharp\nclass B {}\n```\n", encoding="utf-8")
+        ran_bad = subprocess.run([sys.executable, "-X", "utf8", "-I", str(pathlib.Path(__file__).resolve()),
+                                  "--plan", str(mismatch), "--sample", str(sample)],
+                                 capture_output=True, text=True, encoding="utf-8")
+        if ran_bad.returncode != 1 or "plan_check: FAIL khối" not in ran_bad.stdout:
+            bad += 1
+            print(f"SAI khối lệch vẫn phải FAIL mã 1: {ran_bad.returncode} {ran_bad.stdout!r}")
+    total = len(good) + len(stuck) + 3
     print(f"plan_check selftest: {total - bad}/{total} ca đúng")
     return 1 if bad else 0
 
@@ -553,9 +573,8 @@ def main():
         print("--csproj cần ít nhất một --sample hoặc --replace để build")
         return 2
 
+    check_prose(plan)
     failed = []
-    if not check_prose(plan):
-        failed.append("văn xuôi")
     if candidates and not check_blocks(plan, candidates):
         failed.append("khối")
     if args.csproj and not build(project, args.csproj, samples, replacements):

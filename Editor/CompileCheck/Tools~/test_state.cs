@@ -1,4 +1,4 @@
-// run_editmode.py chạy bằng `script eval_file`. Trả "<số lượt test đang chạy> <số test đã xong của các lượt đó>".
+// run_editmode.py chạy trong Editor. Trả "<số lượt test đang chạy> <số test đã xong của các lượt đó>".
 // Test Framework giữ các lượt trong TestJobDataHolder (internal), không có API công khai nào cho biết tiến độ. Bản khác
 // dời hay đổi tên thì eval ném, nơi gọi coi là "không biết" chứ không coi là "không có lượt nào".
 var all = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance

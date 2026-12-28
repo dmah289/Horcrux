@@ -31,5 +31,8 @@
  {"name": "lệnh ngắn không thoát làm ném lỗi", "file": "run_editmode.py", "old": "        except subprocess.TimeoutExpired:\n", "new": "        except KeyError:\n"},
  {"name": "chỉ giữ kết quả lớp cuối", "file": "run_editmode.py", "old": "        results.append(result)\n", "new": "        results = [result]\n"},
  {"name": "lớp hỏng vẫn đi tiếp", "file": "run_editmode.py", "old": "        if code != OK:\n            return code\n", "new": ""},
- {"name": "mọi lỗi của lệnh hỏi đều là bận", "file": "run_editmode.py", "old": "{\"EDITOR_NOT_RUNNING\": GONE, \"COMMAND_FAILED\": UNKNOWN}", "new": "{}"}
+ {"name": "mọi lỗi của lệnh hỏi đều là bận", "file": "run_editmode.py", "old": "{\"EDITOR_NOT_RUNNING\": GONE, \"COMMAND_FAILED\": UNKNOWN, \"REMOTE_COMMAND_NOT_FOUND\": UNKNOWN}", "new": "{}"},
+ {"name": "không đọc giá trị in trần của eval --file", "file": "run_editmode.py", "old": "return value if isinstance(value, dict) else {\"success\": True, \"result\": value}", "new": "return obj"},
+ {"name": "gói cũ không nhận --file mà không lùi về eval_file", "file": "run_editmode.py", "old": "if \"INVALID_COMMAND_ARGS\" in raw or \"no parameter --file\" in raw:", "new": "if False:"},
+ {"name": "chỉ gọi eval_file đã bị bỏ", "file": "run_editmode.py", "old": "self.ask(\"script\", \"eval\", \"--file\", path)", "new": "self.ask(\"script\", \"eval_file\", \"--file\", path)"}
 ]

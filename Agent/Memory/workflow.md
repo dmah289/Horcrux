@@ -1,55 +1,41 @@
 # workflow — kinh nghiệm
 
 ### `git status` sạch của dự án chủ che submodule đang bẩn
-`2026-11` · vấp 1 · đã đo · đúng với công cụ là submodule của dự án chủ
-**Thấy:** `git status` đầu phiên ở dự án chủ báo sạch trong khi submodule có 36 file sửa, 10 file chưa track từ hai phiên trước; sửa của phiên này rơi vào cùng các file. **Vì:** dự án chủ chỉ báo submodule khi commit đang checkout đổi, không báo khi cây làm việc của nó đổi.
-**Làm:** chạy `git status --short` trong submodule trước khi sửa; file phiên khác để bẩn thì nêu trong báo cáo, không quét vào commit của phiên này (`workflow` › tra cứu › Git).
+`2026-11` · vấp 1 · đã đo · đúng với công cụ là submodule
+**Thấy:** `git status` ở dự án chủ sạch dù submodule còn file sửa dở. **Vì:** dự án chủ chỉ báo khi mã commit checkout của submodule đổi.
+**Làm:** kiểm riêng cây làm việc bên trong từng submodule (`git -C <submodule> status --short`) trước khi sửa để khoanh đúng file chạm (`workflow` › tra cứu › Git).
 
-### Subagent tìm kiếm dừng sớm khi brief đặt trần số lệnh
-`2026-11` · vấp 1 · đã đo · đúng với brief giao subagent tìm web
-**Thấy:** ba brief ghi "tối đa khoảng 25–30 lệnh" kết thúc sau 11–15 lệnh với báo cáo mỏng; một brief ghi "ít nhất 15 lượt tìm khác nhau, tối đa 45 lệnh" chạy 39 lệnh và tìm ra nguồn tốt nhất của đợt. **Vì:** trần được đọc như ngân sách phải ở xa bên dưới *(suy luận)*.
-**Làm:** đặt sàn số truy vấn khác nhau kèm dạng truy vấn mẫu, trần chỉ là cận trên.
+### Ca mẫu mới lấy từ dữ liệu thật đỏ dưới một phép kiểm cũ từng được miễn
+`2026-12` · vấp 1 · đã đo · đúng với bộ phép kiểm có lịch sử miễn
+**Thấy:** mẫu trích từ dữ liệu thật đỏ ở phép kiểm cũ; gọt mẫu cho qua sẽ làm giả mẫu. **Vì:** phép kiểm cũ từng đỏ oan trên dữ liệu đó và đã được miễn.
+**Làm:** giữ nguyên dữ liệu thật; tra lịch sử miễn để sửa phép kiểm cũ hoặc hỏi chọn mẫu khác.
 
-### Ca mẫu mới lấy từ dữ liệu thật đỏ dưới một phép kiểm cũ, mà phép kiểm ấy từng được miễn trên chính dữ liệu đó
-`2026-12` · vấp 1 · đã đo · đúng với bộ phép kiểm có ca mẫu, mỗi ca đỏ chỉ được đúng một phép kiểm bắt
-**Thấy:** ca đỏ mới cắt từ một kết quả thật cũng đỏ dưới một phép kiểm cũ; agent sửa input của ca (dời vùng đo theo phần thật vẽ ra) cho nó qua và commit, sau mới thấy phép kiểm cũ đã đỏ đúng kết quả đó trong việc thật và developer đã miễn. **Vì:** miễn ở việc thật là dấu hiệu phép kiểm cũ đỏ giả trên dạng dữ liệu đó; sửa input của ca giấu lỗi của phép kiểm, và ca không còn giống dữ liệu thật.
-**Làm:** ca mẫu giữ nguyên như dữ liệu thật đưa vào. Đỏ dưới phép kiểm khác thì tra lịch sử miễn của phép kiểm ấy trên cùng dữ liệu trước: đã miễn thì sửa phép kiểm và thêm ca làm ca xanh của nó; chưa miễn thì là lỗi thật, báo developer chọn ca khác.
+### File mới tạo bằng lệnh shell ghi đè mất file cùng tên đang được git theo dõi
+`2026-12` · vấp 1 · đã đo · đúng với tạo file qua shell/Python
+**Thấy:** ghi file mới từ shell đè mất file sẵn có (`git status` hiện `M` thay vì `??`). **Vì:** shell ghi thẳng không qua cổng đọc-trước-khi-ghi.
+**Làm:** kiểm `git ls-files <đường>` trước; thấy `M` thì khôi phục `HEAD` ngay.
 
-### Dời, đổi tên một thư mục trên Windows báo `Permission denied` dù không file nào trong đó đang mở
-`2026-12` · vấp 1 · đã đo · đúng với Windows, nhiều phiên agent hay terminal chung một thư mục dự án
-**Thấy:** `git mv` thư mục submodule báo `Permission denied`, `mv` báo `Device or resource busy`; đổi tên thử từng thư mục con đều được, chỉ chính thư mục đó không. Nhờ các phiên Claude đang nghỉ `cd` về gốc dự án thì dời được ngay. **Vì:** Windows không cho đổi tên thư mục đang là thư mục làm việc của một tiến trình; shell của phiên khác còn đứng trong đó.
-**Làm:** trước khi dời thư mục mà phiên khác có thể đã `cd` vào, tự ra khỏi nó và nhờ các phiên chung thư mục `cd` về gốc (phiên đang chạy thì chờ xong); còn khoá thì đổi tên thử từng thư mục con để biết khoá ở chính thư mục hay ở một file bên trong.
+### Phép kiểm vừa viết đỏ nhẹ trên một ca thật, tự hạ mức chặn thành cảnh báo
+`2026-12` · vấp 1 · đã đo · đúng với ngưỡng/mức báo đã chốt thiết kế
+**Thấy:** gặp ca thật lố ngưỡng 2%, agent tự hạ từ chặn xuống cảnh báo cho xanh. **Vì:** quên mức nghiêm đã duyệt sau compact.
+**Làm:** đối chiếu thiết kế đã duyệt trước khi đổi ngưỡng/mức; đã chốt thì giữ và báo developer (`workflow` › Dừng và hỏi).
 
-### File mới tạo bằng lệnh shell thay trọn một file đang được git theo dõi cùng tên
-`2026-12` · vấp 1 · đã đo · đúng với file tạo qua lệnh shell, Python hay heredoc — đường không đi qua cổng "đọc trước khi ghi" của công cụ ghi file
-**Thấy:** một script đo mới ghi bằng heredoc Python vào đường dẫn đặt theo thứ nó đo; ở đó đã có script cùng tên mà một script khác, các selftest và ca đột biến đang dùng — bị thay trọn, không lỗi nào báo, chỉ lộ khi `git diff --stat` hiện file là sửa chứ không phải mới. **Vì:** tên chọn theo chủ đề mà không nhìn thư mục, và lệnh shell ghi đè không hỏi.
-**Làm:** trước khi tạo file bằng shell, `git ls-files <đường>` và `ls <đường>`; trúng thì đổi tên. File mới hiện trong `git status` là `??`, không bao giờ ` M`: thấy ` M` ở file vừa tạo thì khôi phục bản HEAD ngay.
+### Bản cũ của script đo ra nhanh hơn bản mới vì chết ngay lúc nạp
+`2026-12` · vấp 1 · đã đo · đúng với bấm giờ tiến trình con
+**Thấy:** bản cũ chép lẻ chạy nhanh hơn vì nổ lỗi import thoát sớm mã 1. **Vì:** bấm giờ bỏ qua mã thoát và `stderr`.
+**Làm:** kiểm mã thoát = 0 và `stderr` khi bấm giờ, lấy bản cũ theo trọn cây (`git worktree` / `archive`).
 
-### Phép kiểm vừa viết đỏ ở một ca thật lệch rất ít, cách cho nó xanh là hạ mức báo lỗi
-`2026-12` · vấp 1 · đã đo · đúng với mức báo (chặn, cảnh báo) hay ngưỡng đã nằm trong thiết kế được duyệt, nhất là sau compact
-**Thấy:** đo ra một chuỗi thật vượt khung 2%, agent đổi lỗi đó từ chặn thành cảnh báo và sửa test theo cho xanh; thiết kế đã duyệt ghi là chặn, chỉ lộ khi đọc lại nguyên văn đề xuất trong transcript. **Vì:** số đo mới trông như lý do kỹ thuật nên không nhận ra mình đang đổi luật đã chốt; bản tóm sau compact giữ ý chính, dễ mất mức của từng luật *(suy luận)*.
-**Làm:** trước khi đổi mức, ngưỡng hay giá trị mong đợi của một phép kiểm cùng lượt với code, mở lại nguyên văn thiết kế đã duyệt. Có ghi ở đó thì giữ mức, báo ca lệch kèm số cho developer quyết (`workflow` › Dừng và hỏi).
+### Lỗi xuất hiện ngay sau khi đổi cách chạy bị quy nhầm cho chính cách chạy mới
+`2026-12` · vấp 1 · đã đo · đúng với lỗi có mã riêng trong log
+**Thấy:** vừa bật chạy song song gặp lỗi GPU liền vội bỏ, dù chạy lẻ đường cũ vẫn nổ y hệt do cỡ ảnh. **Vì:** quy cho thay đổi gần nhất mà không đối chứng đường cũ.
+**Làm:** tra mã lỗi và chạy đúng input đó trên đường cũ trước khi kết luận.
 
-### Lời nhắc tự hẹn đến sau compact bị đọc như lời developer
-`2026-12` · vấp 1 · đã đo · đúng với Claude Code, lời nhắc dự phòng của `ScheduleWakeup` hay `/loop`
-**Thấy:** phiên hẹn lời nhắc dự phòng "chờ 4 subagent soát … rồi phân xử"; 74 phút sau, bốn subagent đã xong và phiên đã compact, lời nhắc đến ở vai người dùng; agent đáp "bốn subagent bạn nhắc không nằm trong phiên này" và ghi câu đó vào báo cáo cuối cho developer. **Vì:** lời nhắc mang trạng thái lúc hẹn; bản tóm sau compact không nêu lời đã hẹn *(suy luận)*.
-**Làm:** lời nhắc dự phòng viết việc cần soát ("soát subagent còn chạy không"), không viết trạng thái; tin nhắn khớp nguyên văn lời mình đã hẹn là của mình: đọc trạng thái thật, không quy cho developer; việc xong thì huỷ lời hẹn.
+### Việc do script tự mở nằm chờ nhiều ngày mà mọi bảng trạng thái đều báo đang chạy
+`2026-12` · vấp 1 · đã đo · đúng với luồng tự sinh việc kế tiếp
+**Thấy:** việc tự sinh nằm chết vì bảng hiển thị chung là "đang chạy". **Vì:** thiếu chủ khởi động và không tách trạng thái "chưa bắt đầu".
+**Làm:** gắn chủ khởi động khi sinh việc kế và tách riêng trạng thái "chưa bắt đầu".
 
-### Gọi `ConversationService` cục bộ trong Antigravity trên Windows bị treo và vỡ tiếng Việt
-`2026-12` · vấp 1 · đã đo · đúng với Windows PowerShell 5.1, gọi API cục bộ `http://$ANTIGRAVITY_LS_ADDRESS/product.v1.ConversationService/*`
-**Thấy:** gọi `ListConversations` bằng `Invoke-RestMethod` trong Windows sandbox treo 24 s rồi thoát lỗi `Unable to connect`; ngoài ra trên PowerShell 5.1, `Invoke-RestMethod -Body $str` gửi thân chuỗi theo ANSI/ISO-8859-1 làm vỡ chữ UTF-8 nếu không truyền mảng byte. **Vì:** Windows sandbox chặn kết nối HTTP tới cổng language server cục bộ, và PowerShell 5.1 không mã hoá thân chuỗi HTTP mặc định bằng UTF-8.
-**Làm:** khi cần gọi `ConversationService` (`CreateConversation`, `ListConversations`, …) trên Windows, viết script Python ngắn ở `scratch/` dùng `urllib.request` mã hoá `encode("utf-8")` và chạy trực tiếp ngoài sandbox.
-
-### Subagent trình duyệt chạy lâu khi duyệt tuần tự danh sách lớn
-`2026-12` · vấp 1 · đã đo · đúng với brief giao subagent trình duyệt thu thập nhiều mục từ danh sách dài
-**Thấy:** giao mở 10–15 bài có ảnh trên diễn đàn chạy ~75 phút (>24 bước, 39 lỗi đọc file tạm) tới khi phải nhắn dừng sớm. **Vì:** mở từng trang tuần tự nặng hơn nhiều so với liệt kê metadata trước rồi chỉ kiểm các mục đã lọc.
-**Làm:** có API/JSON metadata công khai thì liệt kê bằng script trước, chỉ mở trình duyệt kiểm trang cần xem trực tiếp; buộc duyệt trình duyệt thì giới hạn lô nhỏ (5–8 mục) kèm điều kiện dừng.
-
-### File ở scratchpad bỗng rỗng khi có subagent chạy
-`2026-12` · vấp 1 · đã đo · đúng với Claude Code
-**Thấy:** `need.txt` của agent chính mất nội dung; transcript subagent có `: > need.txt`. **Vì:** subagent dùng chung scratchpad.
-**Làm:** brief giao mỗi subagent một thư mục con riêng.
-
-### Ca đột biến đỏ vì selftest ném lỗi
-`2026-12` · vấp 1 · đã đo
-**Thấy:** bỏ một bước canh, selftest chết ở `ran[0]` (`IndexError`), sáu phép kiểm sau không chạy; đổi thành `ran[:1] == […]` thì cùng ca đỏ 7 phép kiểm. **Vì:** bước bị bỏ làm rỗng danh sách mà biểu thức kiểm lấy theo chỉ số. **Làm:** phép kiểm so lát cắt hay `any(…)`; ca đột biến báo tên lỗi thay cho số phép kiểm đỏ thì sửa phép kiểm.
+### Developer hỏi "sao lâu vậy", câu trả lời nêu một nguyên nhân chỉ đo ở một quãng
+`2026-12` · vấp 1 · đã đo · đúng với việc chậm kéo qua nhiều lượt, nhiều lệnh
+**Thấy:** lệnh chạy lâu gấp nhiều lần bình thường mà agent chờ im, tới khi được hỏi lại quy cho số bất thường đo ở quãng khác dù hơn nửa thời gian là chờ trả lời hoặc kẹt ở bước trước đó. **Vì:** gán con số lạ đầu tiên làm nguyên nhân mà không xếp giờ từng quãng của cả việc và thiếu mốc báo sớm khi lệnh kéo dài.
+**Làm:** lệnh chạy quá ba lần lượt trước thì báo ngay đã chạy bao lâu và đang đứng ở đâu; khi tìm nguyên nhân chậm thì xếp giờ trước (`workflow` › tra cứu › Học cách triển khai) để nguyên nhân phủ đúng quãng chậm, phần chưa phủ ghi "chưa rõ".

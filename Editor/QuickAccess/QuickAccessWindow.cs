@@ -37,7 +37,7 @@ namespace Horcrux.Editor.QuickAccess
         private readonly List<VisualElement> _groupCards = new(8);
         private int  _hoveredGroup = -1;
         private int  _pendingFocusEditGroup = -1;
-        private bool _uiBuilt;
+        [NonSerialized] private bool _uiBuilt; // field private sống qua domain reload, element nó nói tới thì không
 
         // ──────────────── Lifecycle ────────────────
 

@@ -1,0 +1,13 @@
+[
+ {"name": "json so theo dòng", "file": "merge_audit.py", "old": "if path.endswith((\".json\", \".asmdef\", \".asmref\")):", "new": "if False:"},
+ {"name": "json hỏng thì ném lỗi", "file": "merge_audit.py", "old": "        except ValueError:\n            pass", "new": "        except KeyError:\n            pass"},
+ {"name": "json bỏ khoá khi so", "file": "merge_audit.py", "old": "{json.dumps(key, ensure_ascii=False)}: {json.dumps(node", "new": "{json.dumps(node"},
+ {"name": "không soát dấu mở thừa", "file": "merge_audit.py", "old": "    if len(re.findall(r\"^<{7} \", text, re.M)) != len(blocks):", "new": "    if False:"},
+ {"name": "số lựa chọn lệch vẫn ghi", "file": "merge_audit.py", "old": "    if len(a.choices) != len(blocks):", "new": "    if False:"},
+ {"name": "keep mà vẫn mã 0", "file": "merge_audit.py", "old": "        left += choice == \"keep\"\n", "new": ""},
+ {"name": "chữ thay luôn LF", "file": "merge_audit.py", "old": "\"\\r\\n\" if \"\\r\\n\" in text else \"\\n\", [], 0, 0", "new": "\"\\n\", [], 0, 0"},
+ {"name": "đọc file đổi kiểu xuống dòng", "file": "merge_audit.py", "old": "with open(a.file, encoding=\"utf-8\", newline=\"\") as f:", "new": "with open(a.file, encoding=\"utf-8\") as f:"},
+ {"name": "mất phần sau khối cuối", "file": "merge_audit.py", "old": "f.write(\"\".join(out) + text[pos:])", "new": "f.write(\"\".join(out))"},
+ {"name": "không nhận khối diff3", "file": "merge_audit.py", "old": "(?:^\\|{7}[^\\n]*\\n.*?)?^={7}", "new": "^={7}"},
+ {"name": "liệt kê mà mã 0", "file": "merge_audit.py", "old": "        return 1 if blocks else 0", "new": "        return 0"}
+]

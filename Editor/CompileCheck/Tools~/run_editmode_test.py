@@ -87,15 +87,20 @@ class Editor(R.Editor):
         if line == "test cancel":
             self.dropped = True
             return {"status": "cancelled"}
+        # gói cũ chỉ có `script eval_file`, trả object; gói 1.0 chỉ có `script eval --file`, in trần giá trị
+        if line.startswith("script eval_file" if self.new else "script eval --file"):
+            return error("REMOTE_COMMAND_NOT_FOUND" if self.new else "INVALID_COMMAND_ARGS")
         if not self.reads:
             return error("COMMAND_FAILED")
         if line.endswith("test_cancel.cs"):
             self.cancels += 1
             for job in self.jobs:
                 job.cancelled = job.cancelled or self.obeys
-            return {"success": True, "result": 1}
-        active = [j for j in self.jobs if j.active(self.now)]
-        return {"success": True, "result": "%d %d" % (len(active), sum(j.finished_tests(self.now) for j in active))}
+            value = 1
+        else:
+            active = [j for j in self.jobs if j.active(self.now)]
+            value = "%d %d" % (len(active), sum(j.finished_tests(self.now) for j in active))
+        return json.dumps(value) if self.new else {"success": True, "result": value}
 
     def begin(self):
         self.started.append(self.now)

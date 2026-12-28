@@ -28,22 +28,6 @@
 
 Lệnh, cờ, mẫu script, hợp đồng đường tắt `*Probe` và cách đọc kết quả ở `docs/Editor/`.
 
-## Công cụ hình, bố cục
-
-| Câu hỏi | Công cụ | Tài liệu (`docs/Editor/`) |
-|---|---|---|
-| cây, override, wiring của prefab trước và sau khi sửa | `PrefabDump`, `PrefabAudit` | `Probe.md`, `UIReskin.md` |
-| sửa, thay khối, tạo variant prefab | `PrefabEdit` | `UIReskin.md` |
-| bố cục ngoài Play; một look ở vài giá trị; vật world | `UICapture` | `UIReskin.md` |
-| dò dải màu, vùng chữ được phép nằm, lớp của chữ art, số lệch với demo, ghép ảnh cạnh nhau, fit vầng sáng | `DemoCompare` | `UIReskin.md` |
-| chữ có tràn khung không, cả thư mục | `PrefabAudit.TextFit` | `UIReskin.md` |
-| khung hay cỡ chữ vừa đổi: nhãn nào, chuỗi nào nhỏ đi, chỗ ngắt nào bỏ được | `TextFrameDiff` | `UIReskin.md` |
-| chuyển chữ TMP sang UniText giữ kiểu viền bóng | `TmpToUniText` | `TmpToUniText.md` |
-| atlas thiếu, trùng, trang thưa; art cũ object tắt còn giữ | `AtlasAudit`, `SpriteAtlasBuilder`, `HiddenArt` | `UIReskin.md`, `SpriteAtlasBuilder.md` |
-| màn cần service, nhiều cỡ màn, nhiều máy; chọn, thêm máy Simulator; khung object trên màn | `playrun.sh` với `SIZES`, `ScreenBox` | `Probe.md` |
-| video demo: lưới khung, đoạn động, bám vật ra thời lượng và ease, mốc từng lớp, so nhịp với bản quay Unity | `video_demo.py`; quay bản Unity bằng `FrameRecorder` | `VideoDemo.md`, `Probe.md` |
-| hạt, Spine trên canvas (khi dự án dùng) | UIParticle, Spine | `docs/ToolUsage/UIParticle.md`, `Spine.md` |
-
 ## Tối ưu giữ nguyên hành vi
 
 Cho hệ tất định (mô phỏng, thuật toán) có hành vi đã được developer chốt: nghiệm thu bằng trùng từng bit, không bằng

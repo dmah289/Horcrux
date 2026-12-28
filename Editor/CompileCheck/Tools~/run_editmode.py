@@ -28,7 +28,7 @@ OK, FAIL, AGAIN = 0, 1, 3
 BUSY = "busy"        # Editor không trả lời: lệnh khác đang giữ hàng, một test dài, domain reload, hoặc hộp thoại chờ bấm
 GONE = "gone"        # CLI không thấy Editor: đã đóng, crash, hoặc vài giây sau domain reload
 UNKNOWN = "unknown"  # Test Framework bản khác, test_state.cs không đọc được: không kết luận gì về lượt đang chạy
-CODES = {"EDITOR_NOT_RUNNING": GONE, "COMMAND_FAILED": UNKNOWN}
+CODES = {"EDITOR_NOT_RUNNING": GONE, "COMMAND_FAILED": UNKNOWN, "REMOTE_COMMAND_NOT_FOUND": UNKNOWN}
 POLL_EVERY = 2       # giây giữa hai lần hỏi đã có kết quả chưa
 PROBE_EVERY = 10     # giây giữa hai lần hỏi tiến độ; mỗi lần là một eval trên luồng chính, chen giữa hai test
 STOP_WAIT = 60       # giây chờ Editor xác nhận đã dừng lượt vừa huỷ
@@ -117,7 +117,7 @@ class Editor:
         """Hai kiểu lệnh test. CLI cũ: --filter_type, gửi không chờ. CLI mới (báo `no parameter --filter_type` với kiểu cũ):
         --filter-type, lệnh đứng chờ rồi in mỗi test một dòng."""
         if not self.rows:
-            reply, raw = self.ask("test", "run", "--mode", "EditMode", "--filter_type", kind, "--filter", name,
+            reply, raw = self.ask("test", "run", "--mode", "EditMode", "--filter_type", kind, "--filter", name,  # unity-cli: bản cũ
                                   "--async_tests", "true", limit=60)
             if "no parameter --filter_type" not in raw:
                 return Sent(self, reply, raw)
@@ -125,14 +125,27 @@ class Editor:
         return self.wait_for([*self.base, "--format", "json", "test", "run", "--mode", "editor", "--filter-type", kind,
                               "--filter", name, "--timeout", str(timeout)], timeout + 30)
 
+    def run_file(self, name):
+        """Chạy một file .cs cạnh script này trong Editor, trả {"success", "result"} hay object lỗi của CLI. com.unity.pipeline
+        1.0 bỏ `script eval_file`, thay bằng `script eval --file` và in trần giá trị trả về; bản cũ không nhận `--file`."""
+        path = str(HERE / name)
+        obj, raw = self.ask("script", "eval", "--file", path)
+        if "INVALID_COMMAND_ARGS" in raw or "no parameter --file" in raw:
+            return self.ask("script", "eval_file", "--file", path)[0]  # unity-cli: bản cũ
+        try:
+            value, _ = json.JSONDecoder().raw_decode(raw.lstrip())
+        except ValueError:
+            return obj
+        return value if isinstance(value, dict) else {"success": True, "result": value}
+
     def state(self):
         """(số lượt test đang chạy, số test đã xong của chúng), hoặc BUSY, GONE, UNKNOWN."""
-        obj, _ = self.ask("script", "eval_file", "--file", str(HERE / "test_state.cs"))
+        obj = self.run_file("test_state.cs")
         return tuple(int(n) for n in str(obj["result"]).split()) if obj.get("success") else refusal(obj)
 
     def cancel(self):
         """Dừng lượt trong Editor, rồi `test cancel` bỏ nơi nhận kết quả của lượt đó."""
-        self.ask("script", "eval_file", "--file", str(HERE / "test_cancel.cs"))
+        self.run_file("test_cancel.cs")
         self.ask("test", "cancel")
 
 

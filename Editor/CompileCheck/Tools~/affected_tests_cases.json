@@ -6,5 +6,8 @@
  {"name": "không ghi file đã xoá", "file": "affected_tests.py", "old": "    out = {n: MISSING for n in names if not os.path.lexists(repo / n)}\n", "new": "    out = {}\n"},
  {"name": "băm cả đuôi dòng", "file": "affected_tests.py", "old": "\"hash-object\", \"--stdin-paths\"", "new": "\"hash-object\", \"--no-filters\", \"--stdin-paths\""},
  {"name": "con trỏ submodule tính là file đổi", "file": "affected_tests.py", "old": "            if full not in subs and ", "new": "            if "},
- {"name": "commit mốc không còn vẫn dùng", "file": "affected_tests.py", "old": "        if not commit or git(repo, \"cat-file\", \"-e\", commit + \"^{commit}\")[0] != 0:\n", "new": "        if not commit:\n"}
+ {"name": "commit mốc không còn vẫn dùng", "file": "affected_tests.py", "old": "        if not commit or git(repo, \"cat-file\", \"-e\", commit + \"^{commit}\")[0] != 0:\n", "new": "        if not commit:\n"},
+ {"name": "assembly lớn vẫn gộp cả từ 3 lớp", "file": "affected_tests.py", "old": "max(MAX_CLASS_RUNS, total_asm_classes // 4)", "new": "MAX_CLASS_RUNS"},
+ {"name": "assembly lớn không kẹp trần 6 lớp", "file": "affected_tests.py", "old": "min(MAX_CLASS_CAP, ", "new": "max(MAX_CLASS_CAP, "},
+ {"name": "assembly nhỏ không giữ trần 2 lớp", "file": "affected_tests.py", "old": "total_asm_classes // 4", "new": "total_asm_classes"}
 ]

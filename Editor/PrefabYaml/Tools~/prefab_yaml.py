@@ -420,11 +420,12 @@ def layout_driven(p, tr):
 
 
 def frame_size(p, root_size=None):
-    """((w, h), nguồn) của khung gốc: --root-size, rồi CanvasScaler m_ReferenceResolution; (None, …) thì dùng sizeDelta gốc."""
+    """((w, h), nguồn) của khung gốc: --root-size, rồi CanvasScaler m_ReferenceResolution; (None, …) thì dùng sizeDelta gốc.
+    CanvasScaler không co theo màn (m_UiScaleMode khác 1) vẫn lưu m_ReferenceResolution, thường là 800×600 mặc định, mà không dùng."""
     if root_size:
         return tuple(root_size), '--root-size'
     for d in p.docs:
-        if field(d.body, 'm_ReferenceResolution'):
+        if field(d.body, 'm_ReferenceResolution') and field(d.body, 'm_UiScaleMode') == '1':
             return vec2(d.body, 'm_ReferenceResolution'), 'CanvasScaler m_ReferenceResolution'
     return None, 'sizeDelta của từng gốc'
 
@@ -442,8 +443,9 @@ def place_rect(body, parent_w, parent_h):
     return out[0][0], out[1][0], out[0][1], out[1][1]
 
 
-def walk_rects(p, tr, parent_box, frame, prefix, rows, top=False):
-    """Thêm vào rows một dòng cho tr rồi đệ quy con; parent_box = (trái, dưới, rộng, cao) của cha trong toạ độ khung."""
+def walk_rects(p, tr, parent_box, frame, prefix, rows, top=False, scale=(1, 1)):
+    """Thêm vào rows một dòng cho tr rồi đệ quy con; parent_box = (trái, dưới, rộng, cao) của cha trong toạ độ khung.
+    `scale` cộng dồn từ gốc rect; cỡ và tâm không nhân nó, để đọc được đúng số ghi trong prefab."""
     path = f'{prefix}/{p.name_of(tr)}' if prefix else p.name_of(tr)
     if tr.stripped or tr.cls != '224':
         rows.append({'path': path, 'kind': 'nested' if tr.stripped else 'transform'})
@@ -453,13 +455,15 @@ def walk_rects(p, tr, parent_box, frame, prefix, rows, top=False):
         x, y, w, h = 0, 0, frame[0], frame[1]
     else:
         x, y, w, h = place_rect(tr.body, pw, ph)
+        own = inline_map(field(tr.body, 'm_LocalScale'))
+        scale = (scale[0] * own['x'], scale[1] * own['y'])
     box = (left + x, bottom + y, w, h)
     rows.append({'path': path, 'kind': 'rect', 'size': (w, h), 'frame': frame, 'parent': (pw, ph),
                  'center': (box[0] + w / 2, frame[1] - box[1] - h / 2), 'parent_center': (x + w / 2, ph - y - h / 2),
                  'anchors': (vec2(tr.body, 'm_AnchorMin'), vec2(tr.body, 'm_AnchorMax')),
-                 'pivot': vec2(tr.body, 'm_Pivot'), 'driven': layout_driven(p, tr)})
+                 'pivot': vec2(tr.body, 'm_Pivot'), 'driven': layout_driven(p, tr), 'scale': scale})
     for c in p.children(tr):
-        walk_rects(p, p.by[c], box, frame, path, rows)
+        walk_rects(p, p.by[c], box, frame, path, rows, scale=scale)
 
 
 def rect_rows(p, root_size=None):
@@ -485,7 +489,8 @@ def rect_line(row):
     return (f"{row['path']}  {num(w)}×{num(h)} px · khung {num(pct(w, fw))}%×{num(pct(h, fh))}% · "
             f"cha {num(pct(w, pw))}%×{num(pct(h, ph))}% · tâm/khung {num(pct(cx, fw))}%,{num(pct(cy, fh))}% · "
             f"tâm/cha {num(pct(px, pw))}%,{num(pct(py, ph))}% · neo ({amin[0]:g},{amin[1]:g})-({amax[0]:g},{amax[1]:g})"
-            f" pivot ({pivot[0]:g},{pivot[1]:g})" + (' · layout điều khiển' if row['driven'] else ''))
+            f" pivot ({pivot[0]:g},{pivot[1]:g})" + (' · layout điều khiển' if row['driven'] else '')
+            + (f" · scale {row['scale'][0]:.3g}×{row['scale'][1]:.3g} chưa nhân" if any(abs(s - 1) > 0.005 for s in row['scale']) else ''))
 
 
 def rect_lines(p, root_size=None):
@@ -693,6 +698,18 @@ def selftest():
            and 'Popup/Panel/Sparkle  (Transform, không có rect)' in lines, 'rects: dòng in, % cha chia 0 in —')
     expect(rect_lines(Prefab(fixture('burst.prefab'))) == ['khung gốc: — (sizeDelta của từng gốc)'],
            'rects: prefab không có rect chỉ in dòng khung')
+    # Panel scale 1.5×0.5, Star scale 2: Star vẽ ở 3×1; Canvas gốc lưu scale 0 vì Unity tự đặt lúc chạy
+    scaled = Prefab(popup)
+    for name, value in (('Popup', '{x: 0, y: 0, z: 0}'), ('Panel', '{x: 1.5, y: 0.5, z: 1}'), ('Star', '{x: 2, y: 2, z: 2}')):
+        scaled.set_line(scaled.transform_named(name), 'm_LocalScale', value)
+    by = {r['path']: r for r in rect_rows(scaled)[1]}
+    expect([by[p]['scale'] for p in ('Popup', 'Popup/Dim', 'Popup/Panel/Title', 'Popup/Panel/Holder/Star')]
+           == [(1, 1), (1, 1), (1.5, 0.5), (3, 1)], 'rects: scale cộng dồn từ gốc rect, Canvas gốc tính là 1')
+    expect(close(by['Popup/Panel/Holder/Star']['size'], (64, 64)), 'rects: cỡ giữ số prefab ghi, không nhân scale')
+    expect([line.endswith(' · scale 3×1 chưa nhân') for line in rect_lines(scaled) if '/Star' in line] == [True]
+           and not any('scale' in line for line in lines), 'rects: dòng in nêu scale khi khác 1, bằng 1 thì không')
+    source, _ = rect_rows(Prefab(popup.replace('m_UiScaleMode: 1', 'm_UiScaleMode: 0')))
+    expect(source == 'sizeDelta của từng gốc', 'rects: CanvasScaler không co theo màn thì độ phân giải nó lưu không là khung')
     source, rows = rect_rows(Prefab(popup), (1170, 2532))
     expect(source == '--root-size' and close(rows[0]['size'], (1170, 2532)), 'rects: --root-size thắng CanvasScaler')
     plain = popup.replace('--- !u!223 ', '--- !u!225 ').replace('m_ReferenceResolution', 'm_Other')

@@ -4,10 +4,14 @@
     python -X utf8 -I context_audit.py sessions [--last N] [--harness claude|agy|all] [--transcripts <dir>]
     python -X utf8 -I context_audit.py files    [--last N] [--harness claude|agy|all] [--transcripts <dir>]
     python -X utf8 -I context_audit.py split    [--last N] [--harness claude|agy|all] [--transcripts <dir>]
-    python -X utf8 -I context_audit.py hooks    [--days N] [--harness claude|agy|all] [--replay <luật>]
+    python -X utf8 -I context_audit.py hooks    [--days N] [--harness claude|agy|all] [--since <ngày[Tgiờ]>] [--replay <luật> | --rows <luật> [--width 160]]
     python -X utf8 -I context_audit.py background [--last N] [--transcripts <dir>] [--width 100]
+    python -X utf8 -I context_audit.py shell-time [--last N] [--harness claude|agy|all] [--transcripts <dir>] [--check <regex>] [--long N] [--width 160]
     python -X utf8 -I context_audit.py hook-time [--runs 10] [--settings .claude/settings.json]
-    python -X utf8 -I context_audit.py digest   [--session <id | file.jsonl>] [--harness claude|agy|all] [--width 160] [--show <#,#>] [--with-subagents]
+    python -X utf8 -I context_audit.py hook-ask <file.jsonl> [--settings .claude/settings.json]
+    python -X utf8 -I context_audit.py digest   [--session <id | file.jsonl>] [--harness claude|agy|all] [--width 160] [--show <#,#> [--full]] [--with-subagents]
+    python -X utf8 -I context_audit.py grep     <regex> [--session <id | file.jsonl>] [--harness claude|agy|all] [--last 20] [--width 160] [--transcripts <dir>]
+    python -X utf8 -I context_audit.py rule     <script.py>:<hàm> [--match <regex>] [--last 20] [--width 160] [--transcripts <dir>]
     python -X utf8 -I context_audit.py commit   <hash> [--repo <dir>] [--harness claude|agy|all] [--transcripts <dir>]
     python -X utf8 -I context_audit.py timeline [--session <id | file.jsonl>] [--rows <a-b>] [--top 10] [--width 110] [--transcripts <dir>]
     python -X utf8 -I context_audit.py selftest
@@ -25,32 +29,80 @@ split     tách phiên có đáng không, trên N phiên gần nhất: tổng to
           trung vị; rồi phát lại mỗi phiên như thể mở phiên trắng khi context vượt ngưỡng (về sàn + phần nạp lại, cộng
           vài lượt đọc lại) — số trong `workflow` › tra cứu › Phiên mới đo bằng lệnh này. Phát lại giữ nguyên phần
           context mỗi lượt thêm vào, bỏ cú tụt do compact: cận dưới của giá tách, vì phiên mới còn phải khảo sát lại.
-hooks     số lần hook chặn theo luật, từ `Library/HorcruxVerify/hook-log.jsonl` (`agent_hooks.py` ghi). `--replay <luật>`
+          Dòng `sau compact`: context lượt đầu sau mỗi lần compact và số lượt giữa hai lần; gần bằng sàn + phần nạp lại
+          thì compact đã làm việc của tách, mở phiên mới không bớt token.
+hooks     số lần hook chặn theo luật, từ `Library/HorcruxVerify/hook-log.jsonl` (`agent_hooks.py` ghi). Ba cột tách mỗi
+          lần chặn theo chặng nó rơi vào, mốc mở chặng là dòng `compact-reread` của cùng phiên: `đầu phiên` luật đó chặn
+          lần đầu trong phiên · `sau compact` lần đầu sau một lần compact · `lặp chặng` chặng đó đã có lời chặn này.
+          Hai cột đầu chiếm đa số thì agent chưa từng thấy lời chặn, nhắc trước ở lúc mở phiên và sau compact mới bớt
+          được; `lặp chặng` chiếm đa số thì lời chặn chưa đủ rõ hoặc luật chặn oan (`--replay`). Ba chỗ loại lệch với
+          điều agent thật thấy: lời gọi cùng một lượt cùng bị chặn đếm là `lặp chặng` dù agent chưa kịp đọc lời chặn ·
+          lần chặn trong subagent ghi id phiên cha mà context của nó riêng · phiên mở trước cửa sổ `--days` thì lần
+          chặn đầu trong cửa sổ tính là `đầu phiên`. `--since <mốc>` đo một lần sửa lời nhắc trước–sau: xếp loại trên trọn
+          cửa sổ rồi in hai bảng theo giờ của lần chặn, trước mốc và từ mốc (giờ máy, như cột `t` của log), mỗi bảng
+          kèm số phiên có dòng log và số lần compact, vì hai khoảng dài ngắn khác nhau. `--replay <luật>`
           đưa `detail` của mỗi lần luật đó đã chặn qua bản luật hiện tại: còn chặn bao nhiêu, thôi chặn bao nhiêu, gộp
           theo lệnh — chạy trước và sau khi sửa luật để thấy bản sửa thả đúng ca chặn nhầm mà không thả ca chặn đúng.
           Chỉ luật có trong `agent_hooks.REPLAY` (hiện `check-pipe`): luật khác ghi `detail` đã cắt ở 200 ký tự hay
-          chỉ một phần lệnh, chạy lại ra số sai; luật không chạy lại được thì báo, mã thoát 2.
+          chỉ một phần lệnh, chạy lại ra số sai; luật không chạy lại được thì báo, mã thoát 2. `--rows <luật>` in từng
+          dòng log của một luật thay cho bảng đếm, theo thứ tự ghi: giờ, harness như dòng ghi (dòng của bản hook cũ
+          không có ô này: để trống), 8 ký tự đầu id phiên, event, `detail` cắt ở `--width` — để đọc từng ca trước khi
+          dùng số của bảng. Theo `--days`, `--harness`; có `--since` thì chia hai khối trước mốc và từ mốc. Luật không
+          có dòng nào trong cửa sổ → kể các luật có dòng, mã thoát 1.
 background lệnh shell chạy nền của N phiên Claude Code gần nhất kết thúc ra sao. Cột `lệnh`: `completed`, `failed` có kết
           quả · `killed` bị người dùng hay app dừng · `stopped` phiên đóng khi lệnh chưa xong · `agent dừng` agent tự
           dừng (TaskStop) · `chưa báo`. `killed`, `stopped`, `chưa báo` là chưa có kết quả, liệt kê ở cuối để chạy lại.
           Cột `báo lúc agent đã kết lượt`: lời báo mở một lượt mới thay vì đến giữa lượt — lệnh mà agent kết lượt để
           chờ. Lệnh thường quá trần thời gian bị đẩy nền đếm riêng ở dòng đầu. Dòng `tác vụ nền khác`: subagent, và
           `?` cho tác vụ có lời báo mà transcript không còn lời gọi sinh ra nó (theo dõi dài báo nhiều lần).
+shell-time agent chờ lệnh shell bao lâu ở N phiên gần nhất (`--harness claude|agy|all`, mặc định `all`), theo loại lệnh:
+          số lệnh, phút, % tổng số phút, và phần chạy nền. Giây của một lệnh tính từ dòng gọi tới dòng kết quả (trên
+          Antigravity ưu tiên `Created At` / `Completed At` ở bước `GENERIC` kế tiếp, rơi về timestamp bước); lệnh chạy nền
+          thì tới lời báo hoàn tất. Mỗi lời gọi tính một lần theo id; lệnh chưa có kết quả hay chưa có lời báo đếm ở
+          `không đo được`. Mỗi lệnh vào loại đầu tiên khớp: `vòng chờ` · `lệnh kiểm` (`agent_hooks.CHECK_TOOL_RE`, gồm cả
+          `mutate.py`; thay bằng `--check`) · `git` · `còn lại`. `--long N` in N lệnh dài nhất mỗi loại. Mẫu hỏng → mã 2.
 hook-time mỗi hook trong settings của dự án chạy `--runs` lần trên payload giả như Claude Code chạy (lệnh shell, JSON ở
-          stdin): trung vị, max ms; rồi giá một lần gọi Bash, Read, Edit, Grep, Glob = chậm nhất Pre + chậm nhất Post,
-          vì hook khớp của một event chạy cùng lúc. Gộp hai hook cùng event không bớt giây nào; bỏ hay hẹp matcher thì bớt.
+          stdin): trung vị, max ms, mã thoát; rồi giá một lần gọi mỗi mẫu = chậm nhất Pre + chậm nhất Post, vì hook khớp
+          của một event chạy cùng lúc. Gộp hai hook cùng event không bớt giây nào; bỏ hay hẹp matcher thì bớt. Cột `mã`:
+          mã 2 là hook chặn (`chặn`); mã ngoài 0 và 2, hay stderr có `Traceback`, là hook `HỎNG`: nó dừng sớm nên số ms
+          nhỏ hơn một lần chạy trọn, dòng lỗi in ngay dưới, và giá một lần gọi không tính nó (nêu số hook chưa tính).
+          Bash đo hai mẫu: `Bash` là `ls`, lệnh chắc chắn chỉ đọc, và `Bash ghi` là `python x.py`, lệnh có thể ghi file
+          — hook sau lệnh bỏ phần quét ở lệnh chỉ đọc, nên `Bash ghi` mới là giá của lệnh có thể ghi. Mỗi lượt mang
+          một id lời gọi giả `hook-time-…` và Pre đo trước Post: hook ghép cặp trước–sau lệnh theo id chạy đúng nhánh
+          của một lời gọi thật; mốc nó để lại theo id đó ở `Library/HorcruxVerify/shell-start/` được xoá khi đo xong.
+          Hook chạy thật: dòng nó ghi vào hook-log trong lúc đo mang phiên `hook-time`.
+hook-ask  hỏi các hook `PreToolUse` thật của dự án sẽ chặn hay cho qua một lời gọi công cụ, không chạy lời gọi đó: thử một
+          luật vừa sửa, hay một lệnh commit trước khi gõ. Mỗi dòng file là một lời gọi `{"tool_name": "Bash",
+          "tool_input": {"command": "…"}}`, thêm `"cwd"` khi lệnh dùng đường dẫn tương đối từ chỗ khác gốc dự án. In mỗi
+          hook khớp tên tool: CHẶN, HỎI hay cho qua · giây đã chạy / `timeout` trong settings · lời của hook. Mỗi lời gọi
+          mang một phiên giả riêng nên luật chỉ nhắc lần đầu vẫn trả lời; `hooks` không đếm các phiên này. Chỉ đọc hook
+          khuôn Claude Code. Dòng sai khuôn → mã 2.
 digest    một phiên (mặc định phiên ghi gần nhất, kể cả phần trước compact) cho bước quét cuối chat (`workflow` › Bàn
           giao): lời developer, kể cả lời gõ giữa lượt và lựa chọn bấm trong hộp hỏi (dòng `[hỏi]`) · tin của phiên khác,
           subagent ở mục riêng, không phải lời developer · lỗi công cụ, kể cả lượt bị hook hay harness chặn,
           gộp theo dấu hiệu, lặp trước (ứng viên memory) · script viết ngoài dự án, heredoc trong lệnh shell từ 8 dòng, `eval_file` (ứng viên
-          công cụ). Bản tóm cắt theo `--width`; `--show` in trọn những mục `#` cần đọc kỹ, thay vì viết script tạm lục
-          transcript. Phiên mở từ phiên này (side session) có transcript riêng: gọi lại với `--session` của nó.
+          công cụ). Bản tóm cắt theo `--width`; `--show` in những mục `#` cần đọc kỹ, thay vì viết script tạm lục
+          transcript: mỗi mục tới 4000 ký tự, dài hơn thì dòng cuối nói còn bao nhiêu và `--full` in hết. Phiên mở từ
+          phiên này (side session) có transcript riêng: gọi lại với `--session` của nó.
+grep      lời gọi công cụ và lời nói nào có chữ khớp mẫu (regex Python), trong N phiên gần nhất hay một phiên (`--harness
+          claude|agy|all`, mặc định `all`). Hai câu nó trả lời: phiên cũ đã ghi, sửa thứ này bằng lệnh nào (dựng lại một bản
+          cũ, tìm lại một spec) · phiên khác có tự viết cùng một thứ không (ứng viên công cụ). Mỗi dòng: phiên, `#`, giờ, tên
+          công cụ hay vai, đoạn quanh chỗ khớp đầu; `#` là số của `digest --session <phiên> --show <#>`. Soát mọi ô của lời
+          gọi (kể cả `tool_calls[].args` đã giải mã của Antigravity và đường dẫn file) cùng lời user/assistant; không soát
+          kết quả công cụ hay lời harness chèn. Không mục nào khớp → mã 1; mẫu hỏng → mã 2.
+rule      một luật hook đọc lệnh shell sẽ trúng những lệnh thật nào: gọi `<hàm>(lệnh)` của script trên mọi lệnh Bash,
+          PowerShell khác nhau trong N phiên Claude Code gần nhất và subagent của chúng, không chạy lệnh nào. Dòng cuối: số
+          lệnh, số trúng, tỉ lệ; mỗi lệnh trúng một dòng, kèm giá trị hàm trả khi nó không phải `True`. `hooks --replay`
+          chỉ thấy lệnh luật đã chặn; lệnh này thấy cả ca luật mới sẽ chặn nhầm, và phần lệnh một luật bỏ qua phủ tới
+          đâu. `--match` chỉ in lệnh trúng có chữ khớp mẫu: đáp án độc lập với luật (luật nói "chỉ đọc" mà lệnh có `rm`).
+          Script hay hàm không có, mẫu hỏng → mã 2; hàm ném lỗi ở lệnh nào thì in lệnh ấy, mã 1.
 commit    phiên nào trên máy này đã làm ra một commit của `--repo` (mặc định dự án này), để hỏi hay `digest` đúng phiên. Tính
           mỗi file của commit mà công cụ ghi của phiên (kể cả subagent) đã ghi sau lần commit trước của chính file đó và
           trước giờ commit; phiên chạy chính lệnh commit đó thì đứng đầu: giờ commit nằm giữa lúc gọi và lúc có kết quả
           của một lệnh có chữ `commit` (git hay công cụ commit), kết quả in hash hoặc lệnh mang tiêu đề của commit; hay có dòng `[nhánh hash]`. File
-          do lệnh shell, Editor hay người ghi thì không thấy: dòng cuối đếm chúng. Không phiên nào khớp → mã 1: người
-          commit tay, phiên ở máy khác hay đã xoá.
+          do lệnh shell, Editor hay người ghi thì không thấy: dòng cuối đếm chúng. Không phiên nào khớp → mã 1; dòng
+          đầu nói hỏi ở đâu: mục reflog sớm nhất là lệnh commit → làm trên máy này, người commit tay hay phiên đã xoá · là
+          `pull`, `fetch`, `clone`, hay reflog không có → tới từ máy khác (reflog cũ quá hạn thì cũng mất mục).
 timeline  một phiên Claude Code mất thời gian vào đâu, để trả lời "sao lâu vậy" bằng số trước khi nêu nguyên nhân. Mỗi
           lời developer mở một chặng, dài tới lời kế: phút = model (nghĩ, viết, nén ngữ cảnh) + lệnh (công cụ chạy, lệnh
           song song tính một lần) + chờ nền (agent đã kết lượt, lệnh nền chưa xong) + chờ developer. Lời gõ giữa lượt
@@ -63,8 +115,8 @@ sau so với byte kết quả. Dưới 3 mẫu thì dùng 2.3 (tài liệu tiế
 Transcript: `~/.claude/projects/<đường dẫn dự án, ký tự ngoài chữ-số thành '-'>/<phiên>.jsonl`, subagent ở
 `<phiên>/subagents/`. Gốc dự án: `CLAUDE_PROJECT_DIR`, không có thì tính từ chỗ đặt Agent/.
 
-Đối chứng (`docs/Editor/MutateCheck.md` › Bộ ca của `Agent/`): `context_audit_cases.json` bỏ từng bước của `background`, `hooks --replay`,
-`hook-time`, `digest`, `commit`, `timeline`.
+Đối chứng (`docs/Editor/MutateCheck.md` › Bộ ca của `Agent/`): `context_audit_cases.json` bỏ từng bước của `background`,
+`shell-time`, phép tách và `--since` của `hooks`, `hooks --replay`, `hooks --rows`, `hook-time`, `hook-ask`, `digest`, `grep`, `rule`, `split`, `commit`, `timeline`, và của phép đo đọc nền, đọc qua lệnh shell.
 """
 import argparse
 import collections
@@ -803,6 +855,16 @@ SPLIT_AT = (130_000, 150_000, 180_000, 220_000)  # ngưỡng context mở phiên
 RELOAD = ((25_000, 5), (50_000, 10))  # (token nạp lại: luật, brief, code; số lượt context đó trả thêm khi đọc lại)
 
 
+def compact_stats(sessions):
+    """(context lượt đầu sau mỗi lần compact, số lượt giữa hai lần) của các chuỗi context; compact là cú tụt trên 30%."""
+    after, turns = [], []
+    for ctx in sessions:
+        drops = [i for i in range(1, len(ctx)) if ctx[i] < 0.7 * ctx[i - 1]]
+        after += [ctx[i] for i in drops]
+        turns += [b - a for a, b in zip([0] + drops, drops)]
+    return after, turns
+
+
 def cmd_split(args):
     project = project_dir()
     harness = getattr(args, "harness", "all")
@@ -823,6 +885,10 @@ def cmd_split(args):
     high = sum(x for c in sessions for x in c if x > 150_000)
     print(f"{len(sessions)} phiên · {sum(map(len, sessions))} lượt · {real / 1e6:.0f}M token context · "
           f"{100 * high / real:.0f}% ở lượt trên 150k · sàn trung vị {floor / 1000:.0f}k")
+    after, turns = compact_stats(sessions)
+    if after:
+        print(f"sau compact: {len(after)} lần · context lượt đầu trung vị {statistics.median(after) / 1000:.0f}k "
+              f"({min(after) / 1000:.0f}–{max(after) / 1000:.0f}k) · {statistics.median(turns):.0f} lượt giữa hai lần")
     for at in SPLIT_AT:
         for reload, turns in RELOAD:
             total = splits = 0
@@ -842,21 +908,21 @@ def cmd_split(args):
     return 0
 
 
-def cmd_hooks(args):
+def cmd_hooks(args, now=None):
+    """`now` (giây epoch) là giờ chạy mà cửa sổ `--days` lùi từ đó; ca selftest truyền vào để không dựa giờ thật."""
     log = project_dir() / "Library" / "HorcruxVerify" / "hook-log.jsonl"
     if not log.exists():
         print("chưa có", log)
         return 0
     harness = getattr(args, "harness", "all")
-    since = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(time.time() - args.days * 86400))
-    count, sessions, last = collections.Counter(), collections.defaultdict(set), {}
-    by_harness = collections.defaultdict(collections.Counter)
-    totals_h = collections.Counter()
+    since = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime((time.time() if now is None else now) - args.days * 86400))
     rows = []
     for line in log.read_text(encoding="utf-8").splitlines():
         try:
             e = json.loads(line)
         except ValueError:
+            continue
+        if str(e.get("session")).startswith(ASK_SESSION):
             continue
         if e.get("t", "") < since:
             continue
@@ -866,29 +932,112 @@ def cmd_hooks(args):
         rows.append((e, h))
     if getattr(args, "replay", None):
         return replay_hooks([e for e, _h in rows], args.replay, args.days)
-    for e, h in rows:
+    mark = getattr(args, "since", None)
+    if mark and not HOOK_SINCE.match(mark):
+        print(f"--since {mark}: cần YYYY-MM-DD hoặc YYYY-MM-DDTHH:MM:SS (giờ máy, như cột `t` của log)")
+        return 2
+    if getattr(args, "rows", None):
+        return hook_rows(rows, args.rows, args.days, mark, args.width)
+    rows = [(e, h, kind) for (e, h), kind in zip(rows, hook_stretches([e for e, _h in rows]))]
+    totals_h = collections.Counter(h for _e, h, _kind in rows)
+    h_note = f" (claude:{totals_h['claude']} · agy:{totals_h['agy']})" if totals_h["agy"] else ""
+    print(f"{args.days} ngày qua{h_note}")
+    if not mark:
+        hooks_table(rows)
+        return 0
+    # Mỗi lần chặn đã được xếp loại trên trọn cửa sổ; bảng chỉ chia theo giờ của chính lần chặn.
+    for label, part in split_at(rows, mark):
+        compacts = sum(1 for e, _h, _kind in part if e.get("rule") == COMPACT_RULE)
+        print(f"\n{label}: {len({e.get('session') for e, _h, _kind in part})} phiên có dòng log · {compacts} lần compact")
+        hooks_table(part)
+    return 0
+
+
+COMPACT_RULE = "compact-reread"  # `agent_hooks.py` ghi luật này mỗi lần thấy phiên vừa compact: mốc mở một chặng mới
+HOOK_SINCE = re.compile(r"\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2})?$")
+HOOK_KINDS = ("đầu phiên", "sau compact", "lặp chặng")
+
+
+def split_at(rows, mark):
+    """Hai khối `--since` của các hàng `(dòng log, …)`: giờ của dòng trước mốc, và từ mốc."""
+    return ((f"trước {mark}", [r for r in rows if r[0].get("t", "") < mark]),
+            (f"từ {mark}", [r for r in rows if r[0].get("t", "") >= mark]))
+
+
+def hook_rows(rows, rule, days, mark, width):
+    """In từng dòng hook-log của một luật trong các hàng `(dòng log, harness)`, theo thứ tự bên ghi nối vào: giờ, harness
+    như dòng ghi (dòng bản cũ không có ô này: để trống), 8 ký tự đầu id phiên, event, `detail` cắt ở `width`. Có `mark`
+    thì chia hai khối như bảng. Luật không có dòng nào: kể các luật có dòng (tên luật phải gõ đúng), mã thoát 1."""
+    picked = [(e, h) for e, h in rows if e.get("rule") == rule]
+    if not picked:
+        rules = collections.Counter(e.get("rule", "?") for e, _h in rows)
+        print(f"{rule} · {days} ngày qua: không dòng nào. Luật có dòng: "
+              + (", ".join(f"{r} {n}" for r, n in rules.most_common()) or "không luật nào"))
+        return 1
+    print(f"{rule} · {days} ngày qua: {len(picked)} dòng")
+    for label, part in (split_at(picked, mark) if mark else (("", picked),)):
+        if label:
+            print(f"\n{label}: {len(part)} dòng")
+        print(f"{'t':19} {'harness':11} {'phiên':8} {'event':18} detail")
+        for e, _h in part:
+            print(f"{e.get('t', ''):19} {str(e.get('harness') or ''):11} {str(e.get('session') or '')[:8]:8} "
+                  f"{e.get('event', ''):18} {str(e.get('detail', ''))[:width]}")
+    return 0
+
+
+def hook_stretches(entries):
+    """Loại của từng dòng hook-log, cùng thứ tự với `entries`: lần đầu luật đó chặn trong phiên · lần đầu sau một mốc
+    compact của cùng phiên · lặp trong cùng chặng; dòng mốc compact thì `None`. Lời chặn chỉ sống trong context của
+    chặng nó rơi vào, nên hai loại đầu là lần agent chưa từng thấy lời đó, loại cuối là lần đã thấy mà vẫn lặp.
+    Đi theo thứ tự dòng trong log, là thứ tự bên ghi nối vào: `t` chỉ tới giây, lần chặn ghi trước mốc compact cùng
+    giây thuộc chặng cũ."""
+    kinds = []
+    compacts = collections.Counter()  # phiên -> số mốc compact đã qua
+    seen = {}  # (phiên, luật) -> số mốc compact của phiên lúc luật này chặn lần gần nhất
+    for e in entries:
+        session = e.get("session")
+        if e.get("rule") == COMPACT_RULE:
+            compacts[session] += 1
+            kinds.append(None)
+            continue
+        key = (session, e.get("rule", "?"))
+        at = seen.get(key)
+        kinds.append(HOOK_KINDS[0] if at is None else HOOK_KINDS[1] if at < compacts[session] else HOOK_KINDS[2])
+        seen[key] = compacts[session]
+    return kinds
+
+
+def hooks_table(rows):
+    """Bảng `hooks` của các dòng `(dòng log, harness, loại)`: mỗi luật số lần, số phiên, ba loại của `hook_stretches`."""
+    count, sessions, last = collections.Counter(), collections.defaultdict(set), {}
+    by_harness, by_kind = collections.defaultdict(collections.Counter), collections.defaultdict(collections.Counter)
+    for e, h, kind in rows:
         rule = e.get("rule", "?")
         count[rule] += 1
         by_harness[rule][h] += 1
-        totals_h[h] += 1
+        by_kind[rule][kind] += 1
         sessions[rule].add(e.get("session"))
         last[rule] = e
-    h_note = f" (claude:{totals_h['claude']} · agy:{totals_h['agy']})" if totals_h["agy"] else ""
-    print(f"{args.days} ngày qua{h_note}")
-    print(f"{'luật':22} {'lần':>5} {'phiên':>6}  {'harness':11}  lần cuối")
+    print(f"{'luật':22} {'lần':>5} {'phiên':>6} " + " ".join(f"{k:>11}" for k in HOOK_KINDS) + f"  {'harness':11}  lần cuối")
     for rule, n in count.most_common():
         bh = by_harness[rule]
         hcol = f"c:{bh['claude']} a:{bh['agy']}" if (bh["claude"] and bh["agy"]) else ("agy" if bh["agy"] else "claude")
-        print(f"{rule:22} {n:>5} {len(sessions[rule]):>6}  {hcol:11}  {last[rule]['t']} {last[rule].get('detail', '')[:60]}")
-    return 0
+        split = " ".join(f"{'-' if rule == COMPACT_RULE else by_kind[rule][k]:>11}" for k in HOOK_KINDS)
+        print(f"{rule:22} {n:>5} {len(sessions[rule]):>6} {split}  {hcol:11}  {last[rule]['t']} {last[rule].get('detail', '')[:60]}")
+
+
+def hooks_module():
+    """`agent_hooks.py` cạnh file này: luật hook và mẫu nhận công cụ kiểm định nghĩa ở đó, phép đo dùng lại."""
+    spec = importlib.util.spec_from_file_location("agent_hooks", TOOLS / "agent_hooks.py")
+    hooks = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(hooks)
+    return hooks
 
 
 def replay_hooks(entries, rule, days):
     """Đưa `detail` của mỗi lần `rule` đã chặn qua bản luật hiện tại (`agent_hooks.REPLAY`): còn chặn hay thôi chặn.
     Đo một lần sửa luật trên chính các lệnh từng bị chặn, trước–sau, thay cho script chạy lại viết tay."""
-    spec = importlib.util.spec_from_file_location("agent_hooks", TOOLS / "agent_hooks.py")
-    hooks = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(hooks)
+    hooks = hooks_module()
     if rule not in hooks.REPLAY:
         print(f"--replay {rule}: không chạy lại được. Luật chạy lại được: {', '.join(sorted(hooks.REPLAY))} "
               "(luật khác ghi detail đã cắt hay chỉ một phần lệnh, chạy lại ra số sai)")
@@ -907,6 +1056,151 @@ def replay_hooks(entries, rule, days):
     return 0
 
 
+def selftest_hook_stretches():
+    """Ca của phép tách lần chặn trong `hooks`; trả danh sách ca đỏ cho `cmd_selftest`. Dòng log theo dáng thật của
+    `agent_hooks.log_event`: bản cũ không có ô `harness`, mốc compact của Antigravity là dòng `checkpoint`."""
+    import contextlib
+    import io
+    import tempfile
+    old, new, agy = ("9d80e8ed-60c9-4756-9980-b4b9d6d4345b", "50fee209-ac9a-4155-acb8-023a705debee",
+                     "7ba23666-7ce3-455a-aea4-54576851eb8b")
+    row = lambda t, session, event, rule, detail, harness=None: {
+        "t": t, **({"harness": harness} if harness else {}), "session": session, "event": event, "rule": rule, "detail": detail}
+    first, compact, repeat = HOOK_KINDS
+    # Giờ chạy truyền vào `cmd_hooks`: trưa ngày cuối của ca, cửa sổ 30 ngày phủ trọn ca. Mốc `--since` là đầu ngày đó.
+    far, eve, day = "2026-11-07", "2026-11-25", "2026-11-26"
+    now = time.mktime(time.strptime(f"{day}T12:00:00", "%Y-%m-%dT%H:%M:%S"))
+    cases = [
+        # phiên bản cũ: lần đầu · lặp · mốc compact · luật khác chặn lần đầu dù phiên đã compact · sau compact · lặp
+        (row(f"{far}T23:08:16", old, "PreToolUse", "bash-backslash", "<<'EOF'"), first),
+        (row(f"{far}T23:09:40", old, "PreToolUse", "bash-backslash", "<<'EOF'"), repeat),
+        (row(f"{far}T23:20:00", old, "SessionStart", "compact-reread", ""), None),
+        (row(f"{far}T23:21:05", old, "PreToolUse", "check-pipe", "python check_agent.py all | tail -1"), first),
+        (row(f"{far}T23:22:00", old, "PreToolUse", "bash-backslash", "<<'E'"), compact),
+        (row(f"{far}T23:23:00", old, "PreToolUse", "bash-backslash", "<<'E'"), repeat),
+        # phiên khác: mốc compact của phiên kia không tính · lần chặn ghi trước mốc compact cùng giây · lần chặn đúng
+        # giây mốc --since, rồi một lần nữa không có compact ở giữa
+        (row(f"{eve}T22:40:00", new, "PreToolUse", "bash-backslash", "<<'E'", "claude"), first),
+        (row(f"{eve}T22:46:37", new, "PreToolUse", "bash-backslash", "<<'E'", "claude"), repeat),
+        (row(f"{eve}T22:46:37", new, "SessionStart", "compact-reread", "lần 4", "claude"), None),
+        (row(f"{day}T00:00:00", new, "PreToolUse", "bash-backslash", "<<'E'", "claude"), compact),
+        (row(f"{day}T00:10:00", new, "PreToolUse", "bash-backslash", "<<'E'", "claude"), repeat),
+        # Antigravity: mốc compact không phải event SessionStart
+        (row(f"{day}T09:00:00", agy, "PreToolUse", "check-pipe", "python check_agent.py all | Select-String x", "antigravity"), first),
+        (row(f"{day}T09:05:00", agy, "PostInvocation", "compact-reread", "checkpoint 0->1", "antigravity"), None),
+        (row(f"{day}T09:06:00", agy, "PreToolUse", "check-pipe", "python check_agent.py all | Select-String x", "antigravity"), compact),
+    ]
+    head = "luật lần phiên đầu phiên sau compact lặp chặng harness lần cuối"
+    whole = ["30 ngày qua (claude:11 · agy:3)", head,
+             f"bash-backslash 8 2 2 2 4 claude {day}T00:10:00 <<'E'",
+             f"compact-reread 3 3 - - - c:2 a:1 {day}T09:05:00 checkpoint 0->1",
+             f"check-pipe 3 2 2 1 0 c:1 a:2 {day}T09:06:00 python check_agent.py all | Select-String x"]
+    halves = lambda mark: [
+        "30 ngày qua (claude:11 · agy:3)", "", f"trước {mark}: 2 phiên có dòng log · 2 lần compact", head,
+        f"bash-backslash 6 2 2 1 3 claude {eve}T22:46:37 <<'E'",
+        f"compact-reread 2 2 - - - claude {eve}T22:46:37 lần 4",
+        f"check-pipe 1 1 1 0 0 claude {far}T23:21:05 python check_agent.py all | tail -1",
+        "", f"từ {mark}: 2 phiên có dòng log · 1 lần compact", head,
+        f"bash-backslash 2 1 0 1 1 claude {day}T00:10:00 <<'E'",
+        f"check-pipe 2 1 1 1 0 agy {day}T09:06:00 python check_agent.py all | Select-String x",
+        f"compact-reread 1 1 - - - agy {day}T09:05:00 checkpoint 0->1"]
+    got_kinds = hook_stretches([e for e, _want in cases])
+    runs = {}
+    old_env = os.environ.get("CLAUDE_PROJECT_DIR")
+    with tempfile.TemporaryDirectory() as d:
+        log = pathlib.Path(d) / "proj" / "Library" / "HorcruxVerify" / "hook-log.jsonl"
+        log.parent.mkdir(parents=True)
+        log.write_text("".join(json.dumps(e, ensure_ascii=False) + "\n" for e, _want in cases), encoding="utf-8")
+        os.environ["CLAUDE_PROJECT_DIR"] = str(log.parents[2])
+        try:
+            for mark in (None, f"{day}T00:00:00", day, "26/12/2026"):
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    rc = cmd_hooks(argparse.Namespace(days=30, harness="all", since=mark), now=now)
+                runs[mark] = (rc, [" ".join(line.split()) for line in buf.getvalue().splitlines()])
+        finally:
+            if old_env is None:
+                os.environ.pop("CLAUDE_PROJECT_DIR", None)
+            else:
+                os.environ["CLAUDE_PROJECT_DIR"] = old_env
+    fails = []
+    for ok, name in (
+            (got_kinds == [want for _e, want in cases],
+             f"hooks: loại của từng lần chặn theo phiên, luật và mốc compact ({got_kinds})"),
+            (runs[None] == (0, whole), f"hooks: bảng có ba cột tách, dòng mốc compact để trống ({runs[None]})"),
+            (runs[f"{day}T00:00:00"] == (0, halves(f"{day}T00:00:00")),
+             f"hooks --since: hai bảng chia theo giờ lần chặn, loại xếp trên trọn cửa sổ ({runs[f'{day}T00:00:00']})"),
+            (runs[day] == (0, halves(day)), f"hooks --since nhận mốc chỉ có ngày ({runs[day]})"),
+            (runs["26/12/2026"] == (2, ["--since 26/12/2026: cần YYYY-MM-DD hoặc YYYY-MM-DDTHH:MM:SS (giờ máy, như cột `t` của log)"]),
+             f"hooks --since sai khuôn phải báo, mã 2 ({runs['26/12/2026']})")):
+        print(("ok   " if ok else "FAIL ") + name)
+        if not ok:
+            fails.append(name)
+    return fails
+
+
+def selftest_hook_rows():
+    """Ca của `hooks --rows`; trả danh sách ca đỏ cho `cmd_selftest`. Dòng log theo dáng thật của
+    `agent_hooks.log_event`: bản cũ không có ô `harness`; phiên của `hook-ask` thì `hooks` bỏ."""
+    import contextlib
+    import io
+    import tempfile
+    old, new, agy = ("9d80e8ed-60c9-4756-9980-b4b9d6d4345b", "50fee209-ac9a-4155-acb8-023a705debee",
+                     "7ba23666-7ce3-455a-aea4-54576851eb8b")
+    far, eve, day = "2026-11-07", "2026-11-25", "2026-11-26"
+    now = time.mktime(time.strptime(f"{day}T12:00:00", "%Y-%m-%dT%H:%M:%S"))
+    long = "D:\\du-an\\Assets\\thu-muc\\" + "rat-dai-" * 4 + "a.png.meta"
+    log_rows = [
+        {"t": f"{far}T08:28:54", "session": old, "event": "PostToolUse", "rule": "eol-churn", "detail": "D:\\du-an\\a.py D:\\du-an\\b.py"},
+        {"t": f"{eve}T09:41:43", "harness": "claude", "session": new, "event": "PostToolUse", "rule": "eol-churn", "detail": long},
+        {"t": f"{eve}T09:41:50", "harness": "claude", "session": new, "event": "PreToolUse", "rule": "check-pipe",
+         "detail": "python check_agent.py all | tail -1"},
+        {"t": f"{day}T00:00:00", "harness": "antigravity", "session": agy, "event": "PostInvocation", "rule": "eol-churn",
+         "detail": "D:\\du-an\\c.meta"},
+        {"t": f"{day}T09:52:05", "harness": "claude", "session": f"{ASK_SESSION}4321-1", "event": "PostToolUse", "rule": "eol-churn",
+         "detail": "D:\\du-an\\d.meta"}]
+    head = "t harness phiên event detail"
+    first = f"{far}T08:28:54 9d80e8ed PostToolUse D:\\du-an\\a.py D:\\du-an\\b.py"
+    second = f"{eve}T09:41:43 claude 50fee209 PostToolUse {long}"
+    third = f"{day}T00:00:00 antigravity 7ba23666 PostInvocation D:\\du-an\\c.meta"
+    mark = f"{day}T00:00:00"
+    asked = {
+        "mọi dòng của luật": (dict(rows="eol-churn"), (0, ["eol-churn · 30 ngày qua: 3 dòng", head, first, second, third])),
+        "detail cắt ở --width": (dict(rows="eol-churn", width=12), (0, [
+            "eol-churn · 30 ngày qua: 3 dòng", head, f"{far}T08:28:54 9d80e8ed PostToolUse D:\\du-an\\a.p",
+            f"{eve}T09:41:43 claude 50fee209 PostToolUse D:\\du-an\\Ass", f"{day}T00:00:00 antigravity 7ba23666 PostInvocation D:\\du-an\\c.m"])),
+        "theo --days và --harness": (dict(rows="eol-churn", days=10, harness="claude"), (0, ["eol-churn · 10 ngày qua: 1 dòng", head, second])),
+        "--since chia hai khối, dòng đúng giây mốc ở khối sau": (dict(rows="eol-churn", since=mark), (0, [
+            "eol-churn · 30 ngày qua: 3 dòng", "", f"trước {mark}: 2 dòng", head, first, second, "", f"từ {mark}: 1 dòng", head, third])),
+        "luật không có dòng nào: kể luật có dòng, mã 1": (dict(rows="eol-chum"), (1, [
+            "eol-chum · 30 ngày qua: không dòng nào. Luật có dòng: eol-churn 3, check-pipe 1"]))}
+    got = {}
+    old_env = os.environ.get("CLAUDE_PROJECT_DIR")
+    with tempfile.TemporaryDirectory() as d:
+        log = pathlib.Path(d) / "proj" / "Library" / "HorcruxVerify" / "hook-log.jsonl"
+        log.parent.mkdir(parents=True)
+        log.write_text("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in log_rows), encoding="utf-8")
+        os.environ["CLAUDE_PROJECT_DIR"] = str(log.parents[2])
+        try:
+            for name, (flags, _want) in asked.items():
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    rc = cmd_hooks(argparse.Namespace(**{"days": 30, "harness": "all", "since": None, "width": 160, **flags}), now=now)
+                got[name] = (rc, [" ".join(line.split()) for line in buf.getvalue().splitlines()])
+        finally:
+            if old_env is None:
+                os.environ.pop("CLAUDE_PROJECT_DIR", None)
+            else:
+                os.environ["CLAUDE_PROJECT_DIR"] = old_env
+    fails = []
+    for name, (_flags, want) in asked.items():
+        ok, name = got[name] == want, f"hooks --rows: {name} ({got[name]})"
+        print(("ok   " if ok else "FAIL ") + name)
+        if not ok:
+            fails.append(name)
+    return fails
+
+
 # ---------- background: lệnh nền kết thúc ra sao ----------
 
 TASK_NOTE = re.compile(r"<task-notification>(.*?)</task-notification>", re.S)
@@ -916,12 +1210,24 @@ BG_STATES = ("completed", "failed", "killed", "stopped", "agent dừng", "chưa 
 BG_NO_RESULT = ("killed", "stopped", "chưa báo")
 
 
+def task_notes(text):
+    """Thân từng lời báo `<task-notification>` của một lời mở bằng lời báo. Lời báo nằm giữa một lời khác hay trong kết
+    quả công cụ là chữ được trích lại, không tính."""
+    if isinstance(text, str) and text.lstrip().startswith("<task-notification>"):
+        return TASK_NOTE.findall(text)
+    return []
+
+
+def note_field(body, tag):
+    """Chữ trong thẻ `<tag>` của thân một lời báo; không có thẻ thì chuỗi rỗng."""
+    return (re.search(rf"<{tag}>(.*?)</{tag}>", body, re.S) or [None, ""])[1].strip()
+
+
 def background_tasks(files):
     """{task-id: tác vụ nền} của các transcript Claude Code. Một tác vụ vào bảng khi kết quả lời gọi công cụ mang
-    `toolUseResult.backgroundTaskId` (tự đặt nền, hoặc lệnh thường quá giờ bị đẩy nền) hay khi có lời báo cho nó.
-    Lời báo `<task-notification>` nằm ở ba khuôn dòng: lượt `user` mở bằng lời báo (đến lúc agent đã kết lượt),
-    `attachment` kiểu `queued_command` (đến giữa lượt), `queue-operation` `enqueue`. Lời báo nằm giữa một lời khác hay
-    trong kết quả công cụ là chữ được trích lại, không tính. Trạng thái là của lời báo cuối."""
+    `toolUseResult.backgroundTaskId` (tự đặt nền, hoặc lệnh thường quá giờ bị đẩy nền) hay khi có lời báo cho nó
+    (`task_notes`). Lời báo nằm ở ba khuôn dòng: lượt `user` mở bằng lời báo (đến lúc agent đã kết lượt),
+    `attachment` kiểu `queued_command` (đến giữa lượt), `queue-operation` `enqueue`. Trạng thái là của lời báo cuối."""
     tasks = {}
     for path in sorted(files, key=_safe_mtime):
         uses, stops = {}, set()
@@ -968,13 +1274,11 @@ def background_tasks(files):
                     note = d["attachment"].get("prompt")
                 elif kind == "queue-operation" and d.get("operation") == "enqueue":
                     note = d.get("content")
-                if isinstance(note, str) and note.lstrip().startswith("<task-notification>"):
-                    for body in TASK_NOTE.findall(note):
-                        field = lambda tag: (re.search(rf"<{tag}>(.*?)</{tag}>", body, re.S) or [None, ""])[1].strip()
-                        if field("task-id"):
-                            t = task(field("task-id"), field("tool-use-id"))
-                            t["status"] = field("status")
-                            t["idle"] = t["idle"] or idle
+                for body in task_notes(note):
+                    if note_field(body, "task-id"):
+                        t = task(note_field(body, "task-id"), note_field(body, "tool-use-id"))
+                        t["status"] = note_field(body, "status")
+                        t["idle"] = t["idle"] or idle
         for tid in stops & set(tasks):
             tasks[tid]["agent_stop"] = True
     return tasks
@@ -1086,61 +1390,461 @@ def selftest_background():
     return fails
 
 
+# ---------- shell-time: thời gian chờ lệnh shell theo loại lệnh ----------
+
+SHELL_KINDS = ("vòng chờ", "lệnh kiểm", "git", "còn lại")
+# vòng `until`/`while`/`for … seq` có `sleep`, hay lệnh mở bằng `sleep <giây>`: lệnh chỉ đứng chờ thứ khác xong
+SHELL_WAIT = re.compile(r"\b(?:until|while)\b[^;]*;\s*do\s+[^;]*\bsleep\b|for \w+ in \$\(seq[^;]*;\s*do[^;]*;?[^;]*sleep"
+                        r"|^\s*sleep\s+\d+")
+
+
+def opens_with_git(command):
+    """Chương trình đầu tiên của lệnh là git; câu `cd`, `export` và phép gán biến đứng trước không tính. Lệnh ghép chỉ
+    gọi git ở giữa hay ở cuối thì giây của nó thuộc chương trình chạy trước."""
+    for statement in re.split(r"&&|[;\n]", command):
+        words = statement.split()
+        while words and re.match(r"\w+=", words[0]):
+            words.pop(0)
+        if words and words[0] not in ("cd", "export"):
+            return words[0] == "git"
+    return False
+
+
+def shell_kind(command, check):
+    """Loại của một lệnh shell; lệnh ghép nhiều việc vào loại đứng trước trong `SHELL_KINDS`."""
+    if SHELL_WAIT.search(command):
+        return SHELL_KINDS[0]
+    if check.search(command):
+        return SHELL_KINDS[1]
+    return SHELL_KINDS[2] if opens_with_git(command) else SHELL_KINDS[3]
+
+
+TS_PARSE_RE = re.compile(
+    r"(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.(\d+))?(?:\s*([+-]\d{2}:?\d{2}|Z|UTC))?"
+)
+AGY_CREATED_RE = re.compile(r"(?m)^Created At:\s*(.+)$")
+AGY_COMPLETED_RE = re.compile(r"(?m)^Completed At:\s*(.+)$")
+AGY_BG_START_RE = re.compile(r"Tool is running as a background task with task id:\s*(\S+)")
+AGY_BG_DONE_RE = re.compile(r'Task id "([^"]+)" finished with result:')
+AGY_BG_DUR_RE = re.compile(r"(?m)^Duration:\s*(\d+(?:\.\d+)?)s\b")
+
+
+def epoch_opt(stamp):
+    if not stamp:
+        return None
+    m = TS_PARSE_RE.search(str(stamp).strip())
+    if not m:
+        return None
+    day, hms, frac, tz = m.groups()
+    usec = f".{(frac + '000000')[:6]}" if frac else ""
+    tz_iso = "+00:00" if (not tz or tz in ("Z", "UTC")) else (tz if ":" in tz else f"{tz[:3]}:{tz[3:]}")
+    try:
+        return datetime.datetime.fromisoformat(f"{day}T{hms}{usec}{tz_iso}").timestamp()
+    except ValueError:
+        return None
+
+
+def agy_shell_waits(path):
+    """([(giây, lệnh, chạy nền, phiên)], số lệnh không đo được) của một transcript Antigravity."""
+    sid = session_id_of(path)
+    queue = collections.deque()
+    bg_waiting = {}
+    rows = []
+    unmeasured = 0
+    full_map = None
+    try:
+        f = path.open(encoding="utf-8", errors="replace")
+    except OSError:
+        return [], 0
+    with f:
+        for line in f:
+            if not line.strip():
+                continue
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            t = d.get("type")
+            step_ts = d.get("created_at") or d.get("timestamp")
+            if t in ("USER_INPUT", "SYSTEM_MESSAGE") or (t == "GENERIC" and d.get("source") == "SYSTEM"):
+                text = str(d.get("content") or "")
+                for m in AGY_BG_DONE_RE.finditer(text):
+                    tid = m.group(1)
+                    if tid in bg_waiting:
+                        cmd, call_ts = bg_waiting.pop(tid)
+                        t0, t1 = epoch_opt(call_ts), epoch_opt(step_ts)
+                        dm = AGY_BG_DUR_RE.search(text[m.start():])
+                        if t0 is not None and t1 is not None and t1 >= t0:
+                            rows.append((t1 - t0, cmd, True, sid))
+                        elif dm:
+                            rows.append((float(dm.group(1)), cmd, True, sid))
+                        else:
+                            unmeasured += 1
+                if t == "USER_INPUT":
+                    unmeasured += sum(1 for name, _, _ in queue if name == "run_command")
+                    queue.clear()
+            elif t == "CHECKPOINT":
+                unmeasured += sum(1 for name, _, _ in queue if name == "run_command")
+                queue.clear()
+            elif t == "PLANNER_RESPONSE":
+                unmeasured += sum(1 for name, _, _ in queue if name == "run_command")
+                queue.clear()
+                for tc in d.get("tool_calls") or []:
+                    name = tc.get("name", "")
+                    cargs = _decode_args(tc.get("args"))
+                    cmd = str(cargs.get("CommandLine") or cargs.get("command") or "") if name == "run_command" else ""
+                    queue.append((name, cmd, step_ts))
+            elif t == "GENERIC" and d.get("source") != "SYSTEM":
+                if not queue:
+                    continue
+                name, cmd, call_ts = queue.popleft()
+                if name != "run_command":
+                    continue
+                content = str(d.get("content") or "")
+                if "content" in (d.get("truncated_fields") or []):
+                    if full_map is None:
+                        full_map = _full_step_contents(path)
+                    content = str(full_map.get(d.get("step_index"), content))
+                bgm = AGY_BG_START_RE.search(content)
+                if bgm:
+                    bg_waiting[bgm.group(1)] = (cmd, call_ts)
+                    continue
+                cm1, cm2 = AGY_CREATED_RE.search(content), AGY_COMPLETED_RE.search(content)
+                t0 = epoch_opt(cm1.group(1)) if cm1 else None
+                t1 = epoch_opt(cm2.group(1)) if cm2 else None
+                if t0 is None or t1 is None:
+                    t0, t1 = epoch_opt(call_ts), epoch_opt(d.get("completed_at") or step_ts)
+                if t0 is not None and t1 is not None:
+                    rows.append((max(0.0, t1 - t0), cmd, False, sid))
+                else:
+                    unmeasured += 1
+    unmeasured += sum(1 for name, _, _ in queue if name == "run_command") + len(bg_waiting)
+    return rows, unmeasured
+
+
+def shell_waits(files):
+    """([(giây, lệnh, chạy nền, phiên)], số lệnh không đo được) của các transcript Claude Code và Antigravity."""
+    calls, waiting, done, rows = {}, {}, set(), []
+    agy_unknown = 0
+
+    def measured(use_id, at, background, path):
+        if use_id not in done:
+            done.add(use_id)
+            rows.append((epoch(at) - epoch(calls[use_id][0]), calls[use_id][1], background, session_id_of(path)))
+
+    for path in files:
+        if detect_format(path) == "agy":
+            a_rows, a_unk = agy_shell_waits(path)
+            rows.extend(a_rows)
+            agy_unknown += a_unk
+            continue
+        for _idx, c, _msg, o in claude_blocks(path):
+            kind = c.get("type") if c else None
+            if kind == "tool_use" and c.get("name") in SHELL_TOOLS:
+                calls.setdefault(c.get("id"), (o.get("timestamp"), str((c.get("input") or {}).get("command", ""))))
+            elif kind == "tool_result" and c.get("tool_use_id") in calls:
+                result = o.get("toolUseResult")
+                task = result.get("backgroundTaskId") if isinstance(result, dict) else None
+                if task:
+                    waiting[task] = c["tool_use_id"]
+                else:
+                    measured(c["tool_use_id"], o.get("timestamp"), False, path)
+            elif kind == "text":
+                for body in task_notes(c.get("text")):
+                    if note_field(body, "task-id") in waiting:
+                        measured(waiting.pop(note_field(body, "task-id")), o.get("timestamp"), True, path)
+    return rows, (len(calls) - len(done)) + agy_unknown
+
+
+def cmd_shell_time(args):
+    try:
+        check = re.compile(args.check) if args.check else hooks_module().CHECK_TOOL_RE
+    except re.error as ex:
+        print(f"mẫu hỏng: {ex}")
+        return 2
+    harness = getattr(args, "harness", "all")
+    sessions = transcript_files(args.transcripts, project_dir(), args.last, harness)
+    rows, unknown = shell_waits(sessions)
+    total = sum(row[0] for row in rows)
+    h_tag = " Claude Code" if harness == "claude" else " Antigravity" if harness == "agy" else ""
+    print(f"{len(sessions)} phiên{h_tag} · {len(rows)} lệnh shell có thời gian · {total / 3600:.1f} giờ · "
+          f"không đo được {unknown} (chưa có kết quả, lệnh nền chưa có lời báo)")
+    print(f"{'loại':10} {'lệnh':>6} {'phút':>8} {'%':>5} {'nền':>5} {'phút nền':>9}")
+    by = {kind: [] for kind in SHELL_KINDS}
+    for row in rows:
+        by[shell_kind(row[1], check)].append(row)
+    for kind, part in by.items():
+        secs, back = sum(row[0] for row in part), [row[0] for row in part if row[2]]
+        print(f"{kind:10} {len(part):>6} {secs / 60:>8.1f} {secs / total if total else 0:>5.0%} {len(back):>5} "
+              f"{sum(back) / 60:>9.1f}")
+    for kind, part in by.items() if args.long else ():
+        print(f"{kind} · dài nhất:")
+        for sec, command, background, session in sorted(part, key=lambda row: -row[0])[:args.long]:
+            print(f"  {sec:>6.0f} s {'nền' if background else '   '} {session[:8]} {' '.join(command.split())[:args.width]}")
+    return 0
+
+
+def selftest_shell_time():
+    """Ca của shell-time; trả danh sách ca đỏ cho `cmd_selftest`."""
+    import contextlib
+    import io
+    import tempfile
+    at = lambda clock: f"2026-11-25T03:{clock}.000Z"
+    call = lambda clock, uid, name, **inp: {"type": "assistant", "timestamp": at(clock), "message": {
+        "role": "assistant", "content": [{"type": "tool_use", "id": uid, "name": name, "input": inp}]}}
+    result = lambda clock, uid, outcome: {"type": "user", "timestamp": at(clock), "toolUseResult": outcome, "message": {
+        "role": "user", "content": [{"type": "tool_result", "tool_use_id": uid, "content": "x"}]}}
+    ran = {"stdout": "x", "stderr": "", "interrupted": False}
+    note = lambda tid: f"<task-notification>\n<task-id>{tid}</task-id>\n<status>completed</status>\n</task-notification>"
+    queued = lambda clock, text: {"type": "attachment", "timestamp": at(clock),
+                                  "attachment": {"type": "queued_command", "prompt": text}}
+    turn = lambda clock, text: {"type": "user", "timestamp": at(clock), "message": {"role": "user", "content": text}}
+    first = [
+        # c1 lệnh kiểm 44 s · c2 vòng chờ dù có chữ selftest, 130 s · c3 git 3 s · c4 lệnh kiểm đứng trước git, kết quả lỗi, 20 s
+        call("00:00", "c1", "Bash", command="python tool.py selftest"), result("00:44", "c1", ran),
+        call("01:00", "c2", "Bash", command="until [ -f done.txt ]; do sleep 5; done; python tool.py selftest"),
+        result("03:10", "c2", ran),
+        call("04:00", "c3", "Bash", command="cd repo && git status --short"), result("04:03", "c3", ran),
+        call("05:00", "c4", "Bash", command="git diff --stat; python check_agent.py all"),
+        result("05:20", "c4", "Error: Exit code 1"),
+        # c5 PowerShell 2 s · c6 không phải lệnh shell · c7 chạy nền, 151 s tới lời báo giữa lượt · c8 chạy nền, lệnh kiểm,
+        # 300 s tới lời báo mở lượt
+        call("06:00", "c5", "PowerShell", command="Get-ChildItem"), result("06:02", "c5", ran),
+        call("07:00", "c6", "Read", file_path="a.md"), result("07:30", "c6", {"type": "text"}),
+        call("08:00", "c7", "Bash", command="python build.py", run_in_background=True),
+        result("08:01", "c7", {**ran, "backgroundTaskId": "bt7"}), queued("10:31", note("bt7")),
+        call("11:00", "c8", "Bash", command="bash verify.sh", run_in_background=True),
+        result("11:01", "c8", {**ran, "backgroundTaskId": "bt8"}), turn("16:00", note("bt8")),
+        # c9 chạy nền chưa có lời báo, lời báo trích giữa lời developer không tính · c10 chưa có kết quả · lời báo của một
+        # tác vụ không phải lệnh shell
+        call("17:00", "c9", "Bash", command="python serve.py", run_in_background=True),
+        result("17:01", "c9", {**ran, "backgroundTaskId": "bt9"}), call("18:00", "c10", "Bash", command="ls"),
+        turn("19:00", "xem lời báo này: " + note("bt9")), turn("19:30", note("agent-1")),
+        # c11 git ở dòng sau `cd`, 1 s · c12 chữ git trong đối số của lệnh khác, 2 s · c1 được ghi lại lần hai trong cùng file
+        call("20:00", "c11", "Bash", command="cd repo\ngit log -1"), result("20:01", "c11", ran),
+        call("21:00", "c12", "Bash", command='grep -n "git" notes.txt'), result("21:02", "c12", ran),
+        call("00:00", "c1", "Bash", command="python tool.py selftest"), result("00:44", "c1", ran),
+    ]
+    # phiên rẽ nhánh, ghi sau phiên gốc: chép lại c3, thêm c20 mở bằng sleep, 50 s
+    second = [call("04:00", "c3", "Bash", command="cd repo && git status --short"), result("04:03", "c3", ran),
+              call("22:00", "c20", "Bash", command="sleep 30; cat out.txt"), result("22:50", "c20", ran)]
+    # phiên Antigravity: Created At/Completed At (mutate.py -> lệnh kiểm 30 s), fallback step_ts (git 6 s), nền (90 s), chưa kết quả (1)
+    agy_lines = [
+        {"step_index": 0, "type": "USER_INPUT", "created_at": at("00:00"), "content": "run"},
+        {"step_index": 1, "type": "PLANNER_RESPONSE", "created_at": at("00:01"),
+         "tool_calls": [{"name": "run_command", "args": {"CommandLine": "\"python Tools~/mutate.py run\""}},
+                        {"name": "run_command", "args": {"CommandLine": "\"git status --short\""}}]},
+        {"step_index": 2, "type": "GENERIC", "created_at": at("00:40"),
+         "content": f"Created At: {at('00:05')}\nCompleted At: {at('00:35')}\nCommand exited with code 0."},
+        {"step_index": 3, "type": "GENERIC", "created_at": at("00:07"), "content": "OK"},
+        {"step_index": 4, "type": "PLANNER_RESPONSE", "created_at": at("01:00"),
+         "tool_calls": [{"name": "run_command", "args": {"CommandLine": "\"python bg_job.py\""}}]},
+        {"step_index": 5, "type": "GENERIC", "created_at": at("01:01"),
+         "content": "Tool is running as a background task with task id: agy-t1"},
+        {"step_index": 6, "type": "SYSTEM_MESSAGE", "source": "SYSTEM", "created_at": at("02:30"),
+         "content": 'Task id "agy-t1" finished with result:\nDuration: 90s\nCommand exited with code 0.'},
+        {"step_index": 7, "type": "PLANNER_RESPONSE", "created_at": at("03:00"),
+         "tool_calls": [{"name": "run_command", "args": {"CommandLine": "\"ls\""}}]},
+    ]
+    fails = []
+    with tempfile.TemporaryDirectory() as d:
+        root = pathlib.Path(d)
+        agy_p = root / "agy-st01" / ".system_generated" / "logs" / "transcript.jsonl"
+        agy_p.parent.mkdir(parents=True)
+        for p, lines, age in ((root / "sta-0001-goc.jsonl", first, 0),
+                              (root / "stb-0002-nhanh.jsonl", second, 60),
+                              (agy_p, agy_lines, 120)):
+            p.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in lines) + "\n", encoding="utf-8")
+            os.utime(p, (1795000000 + age, 1795000000 + age))
+        (root / "empty").mkdir()
+        rows, unknown = shell_waits([root / "stb-0002-nhanh.jsonl", root / "sta-0001-goc.jsonl"])
+
+        def run(**over):
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                code = cmd_shell_time(argparse.Namespace(**{"transcripts": d, "last": 10, "check": None, "long": 0,
+                                                            "width": 160, "harness": "claude", **over}))
+            return code, [" ".join(line.split()) for line in buf.getvalue().splitlines()]
+
+        plain, by_check, longest, bad = run(), run(check=r"build\.py"), run(long=2, width=12), run(check="(")
+        newest, empty = run(last=1), run(transcripts=str(root / "empty"))
+        agy_only, both_h = run(harness="agy"), run(harness="all")
+    # các dạng của mỗi loại mà hai phiên giả không có: vòng `while`, vòng `for … seq`, vòng không `sleep`, `sleep` giữa
+    # lệnh, git sau `export`, sau phép gán biến, sau biến môi trường của chính nó, git đứng sau một chương trình khác
+    kinds = [("while ! grep -q xong log.txt; do sleep 2; done", "vòng chờ"),
+             ("for i in $(seq 1 30); do [ -f out.txt ] && break; sleep 2; done", "vòng chờ"),
+             ('while read -r f; do wc -l "$f"; done < list.txt', "còn lại"),
+             ("for i in $(seq 1 3); do echo $i; done", "còn lại"),
+             ("python serve.py & sleep 3; curl localhost:8000", "còn lại"),
+             ("export GIT_PAGER=cat; git log -1", "git"), ("R=/d/repo; git -C $R status", "git"),
+             ("GIT_PAGER=cat LC_ALL=C git log -1", "git"), ("python build.py > out.txt; git status --short", "còn lại"),
+             ("cd repo", "còn lại")]
+    got = [(command, shell_kind(command, re.compile("verify"))) for command, _kind in kinds]
+    head = "{} phiên Claude Code · {} lệnh shell có thời gian · {} giờ · không đo được {} (chưa có kết quả, lệnh nền chưa có lời báo)"
+    for ok, name in (
+            (sorted((round(sec), background, command[:12]) for sec, command, background, _session in rows)
+             == [(1, False, "cd repo\ngit "), (2, False, "Get-ChildIte"), (2, False, 'grep -n "git'),
+                 (3, False, "cd repo && g"), (20, False, "git diff --s"), (44, False, "python tool."),
+                 (50, False, "sleep 30; ca"), (130, False, "until [ -f d"), (151, True, "python build"),
+                 (300, True, "bash verify.")],
+             f"shell-time: giây của mỗi lệnh shell, lệnh nền tính tới lời báo, mỗi id một lần ({rows})"),
+            (unknown == 2, f"shell-time: lệnh chưa có kết quả và lệnh nền chưa có lời báo là không đo được ({unknown})"),
+            (got == kinds, f"shell-time: loại của từng dạng lệnh ({got})"),
+            (plain == (0, [head.format(2, 10, "0.2", 2), "loại lệnh phút % nền phút nền", "vòng chờ 2 3.0 26% 0 0.0",
+                           "lệnh kiểm 3 6.1 52% 1 5.0", "git 2 0.1 1% 0 0.0", "còn lại 3 2.6 22% 1 2.5"]),
+             f"shell-time: bảng bốn loại, vòng chờ rồi lệnh kiểm rồi git ({plain})"),
+            (by_check[1][2:] == ["vòng chờ 2 3.0 26% 0 0.0", "lệnh kiểm 1 2.5 21% 1 2.5", "git 3 0.4 3% 0 0.0",
+                                 "còn lại 4 5.8 50% 1 5.0"],
+             f"shell-time: --check thay mẫu nhận lệnh kiểm ({by_check})"),
+            (longest[1][6:] == ["vòng chờ · dài nhất:", "130 s sta-0001 until [ -f d", "50 s stb-0002 sleep 30; ca",
+                                "lệnh kiểm · dài nhất:", "300 s nền sta-0001 bash verify.", "44 s sta-0001 python tool.",
+                                "git · dài nhất:", "3 s stb-0002 cd repo && g", "1 s sta-0001 cd repo git",
+                                "còn lại · dài nhất:", "151 s nền sta-0001 python build", "2 s sta-0001 Get-ChildIte"],
+             f"shell-time: --long in N lệnh dài nhất mỗi loại, một lệnh một dòng, cắt theo --width ({longest})"),
+            (bad[0] == 2 and len(bad[1]) == 1 and bad[1][0].startswith("mẫu hỏng: "),
+             f"shell-time: mẫu --check hỏng thì báo, mã 2 ({bad})"),
+            (newest[1][:1] == [head.format(1, 2, "0.0", 0)], f"shell-time: --last lấy phiên ghi gần nhất ({newest})"),
+            (empty == (0, [head.format(0, 0, "0.0", 0), "loại lệnh phút % nền phút nền", "vòng chờ 0 0.0 0% 0 0.0",
+                           "lệnh kiểm 0 0.0 0% 0 0.0", "git 0 0.0 0% 0 0.0", "còn lại 0 0.0 0% 0 0.0"]),
+             f"shell-time: không có lệnh nào thì bảng toàn số 0 ({empty})"),
+            (agy_only == (0, ["1 phiên Antigravity · 3 lệnh shell có thời gian · 0.0 giờ · không đo được 1 (chưa có kết quả, lệnh nền chưa có lời báo)",
+                              "loại lệnh phút % nền phút nền", "vòng chờ 0 0.0 0% 0 0.0", "lệnh kiểm 1 0.5 24% 0 0.0",
+                              "git 1 0.1 5% 0 0.0", "còn lại 1 1.5 71% 1 1.5"]),
+             f"shell-time --harness agy: đo Created/Completed, fallback step_ts, task nền, nhận mutate.py ({agy_only})"),
+            (both_h[1][0].startswith("3 phiên · 13 lệnh shell có thời gian · ") and "không đo được 3" in both_h[1][0],
+             f"shell-time --harness all: gộp cả Claude và Antigravity ({both_h})")):
+        print(("ok   " if ok else "FAIL ") + name)
+        if not ok:
+            fails.append(name)
+    return fails
+
+
 # ---------- hook-time: giá thời gian mỗi hook của dự án ----------
 
+WRITE_SAMPLE = "Bash ghi"  # mẫu thứ hai của Bash: lệnh có thể ghi file, hook làm cả phần nó bỏ qua ở lệnh chắc chắn chỉ đọc
+TIME_CALL = "hook-time-"  # đầu id lời gọi giả; mốc hook đặt theo id mang tên này
+CALL_EVENTS = ("PreToolUse", "PostToolUse")  # hai event của một lời gọi công cụ, giá một lần gọi cộng từ chúng
+# trung vị ms, max ms, các mã thoát đã thấy, dòng lỗi của lần chạy hỏng đầu tiên ("" là mọi lần chạy trọn)
+HookTime = collections.namedtuple("HookTime", "median top codes fault")
+
+
 def hook_sample(root):
-    """tool_input giả cho mỗi tool hay gặp: hook nhận đúng khuôn của lần gọi thật."""
+    """tool_input giả cho mỗi mẫu lời gọi: hook nhận đúng khuôn của lần gọi thật. Khoá là tên tool, riêng `WRITE_SAMPLE`
+    là mẫu thứ hai của Bash."""
     root = pathlib.Path(root)
-    return {"Bash": {"command": "ls"}, "Read": {"file_path": str(root / "CLAUDE.md")},
+    return {"Bash": {"command": "ls"}, WRITE_SAMPLE: {"command": "python x.py"},
+            "Read": {"file_path": str(root / "CLAUDE.md")},
             "Edit": {"file_path": str(root / "x.txt"), "old_string": "a", "new_string": "b"},
             "Grep": {"pattern": "x"}, "Glob": {"pattern": "*.md"}}
 
 
-def run_hook_ms(command, payload, env, root):
-    """Wall ms của một lần chạy hook như Claude Code chạy: lệnh shell, payload JSON ở stdin."""
-    import subprocess
+def sample_tool(label):
+    """Tên tool của một mẫu trong `hook_sample`."""
+    return "Bash" if label == WRITE_SAMPLE else label
+
+
+def run_hook(command, payload, env, root):
+    """(wall ms, mã thoát, stderr) của một lần chạy hook như Claude Code chạy: lệnh shell, payload JSON ở stdin."""
     start = time.perf_counter()
-    subprocess.run(command, shell=True, input=payload, capture_output=True, text=True, env=env, cwd=root)
-    return (time.perf_counter() - start) * 1000
+    ran = subprocess.run(command, shell=True, input=payload, capture_output=True, encoding="utf-8", errors="replace", env=env, cwd=root)
+    return (time.perf_counter() - start) * 1000, ran.returncode, ran.stderr
 
 
-def hook_times(settings_path, runs, root, run=run_hook_ms):
-    """{(event, matcher, command): (trung vị ms, max ms)} của mỗi hook dự án, mỗi hook chạy `runs` lần với payload của
-    tool đầu tiên khớp matcher và CLAUDE_PROJECT_DIR trong môi trường. `run` đo một lần chạy; selftest đưa bản giả để
-    phép kiểm không dựa vào đồng hồ."""
+def hook_fault(code, stderr):
+    """Dòng lỗi của một lần chạy hook hỏng, "" khi hook chạy trọn: mã thoát ngoài 0 (cho qua) và 2 (chặn), hay stderr
+    có traceback. Hook hỏng dừng sớm, số ms của nó nhỏ hơn một lần chạy trọn và không phải giá của hook."""
+    if code in (0, 2) and "Traceback" not in stderr:
+        return ""
+    said = [line.strip() for line in stderr.splitlines() if line.strip()]
+    return f"mã {code}" + (f" · {said[-1]}" if said else "")
+
+
+def drop_time_marks(root, call):
+    """Xoá mốc mà hook trước lệnh đặt cho các lời gọi giả `call…` và không hook sau lệnh nào nhận (hook sau lệnh hỏng,
+    không có, hay bỏ qua lệnh đó). `agent_hooks.shell_mark` đặt mỗi mốc một file tên theo id lời gọi ở thư mục này."""
+    marks = pathlib.Path(root) / "Library" / "HorcruxVerify" / "shell-start"
+    for mark in (marks.iterdir() if marks.is_dir() else ()):
+        if mark.name.startswith(call):
+            mark.unlink(missing_ok=True)
+
+
+def hook_times(settings_path, runs, root, run=run_hook):
+    """{(event, matcher, command, mẫu): HookTime} của mỗi hook dự án, mỗi hook chạy `runs` lần với payload của tool đầu
+    tiên khớp matcher và CLAUDE_PROJECT_DIR trong môi trường; hook của một lời gọi công cụ chạy đủ các mẫu của tool đó.
+    Mỗi lượt của mỗi mẫu mang một id lời gọi giả, chung cho mọi hook, và PreToolUse đo trước: hook trước lệnh để mốc
+    theo id thì hook sau lệnh của đúng lượt đó nhận, như một lời gọi thật. `run` đo một lần chạy; selftest đưa bản giả
+    để phép kiểm không dựa vào đồng hồ."""
     hooks = json.loads(pathlib.Path(settings_path).read_text(encoding="utf-8")).get("hooks", {})
     env = {**os.environ, "CLAUDE_PROJECT_DIR": str(root)}
     sample = hook_sample(root)
+    order, call = list(sample), f"{TIME_CALL}{os.getpid()}-"
     found = {}
-    for event, groups in hooks.items():
+    for event, groups in sorted(hooks.items(), key=lambda item: item[0] != "PreToolUse"):
         for group in groups:
             matcher = group.get("matcher", "")
-            tool = next((t for t in sample if not matcher or re.search(matcher, t)), "Bash")
-            payload = json.dumps({"session_id": "hook-time", "cwd": str(root), "hook_event_name": event,
-                                  "tool_name": tool, "tool_input": sample[tool],
-                                  "tool_response": {"stdout": "", "stderr": ""}})
-            for hook in group.get("hooks", []):
-                times = [run(hook["command"], payload, env, root) for _ in range(runs)]
-                found[event, matcher, hook["command"]] = (statistics.median(times), max(times))
+            matched = [label for label in sample if not matcher or re.search(matcher, sample_tool(label))]
+            tool = sample_tool(matched[0]) if matched else "Bash"
+            labels = [label for label in matched if sample_tool(label) == tool] if event in CALL_EVENTS else matched[:1]
+            for label in labels or ["Bash"]:
+                payloads = [json.dumps({"session_id": "hook-time", "cwd": str(root), "hook_event_name": event,
+                                        "tool_name": tool, "tool_use_id": f"{call}{order.index(label)}-{i}",
+                                        "tool_input": sample[label], "tool_response": {"stdout": "", "stderr": ""}})
+                            for i in range(runs)]
+                for hook in group.get("hooks", []):
+                    ran = [run(hook["command"], payload, env, root) for payload in payloads]
+                    times = [ms for ms, _code, _stderr in ran]
+                    found[event, matcher, hook["command"], label] = HookTime(
+                        statistics.median(times), max(times), sorted({code for _ms, code, _stderr in ran}),
+                        next(filter(None, (hook_fault(code, stderr) for _ms, code, stderr in ran)), ""))
+    drop_time_marks(root, call)
     return found
 
 
-def call_cost(found, tool):
-    """Wall ms của một lần gọi `tool`: hook khớp của một event chạy cùng lúc, nên là chậm nhất Pre cộng chậm nhất Post."""
-    worst = lambda event: max((m for (e, matcher, _), (m, _x) in found.items()
-                               if e == event and (not matcher or re.search(matcher, tool))), default=0.0)
-    return worst("PreToolUse") + worst("PostToolUse")
+def call_cost(found, label):
+    """(wall ms của một lần gọi mẫu `label`, số hook hỏng chưa tính vào đó). Hook khớp của một event chạy cùng lúc, nên
+    là chậm nhất Pre cộng chậm nhất Post. Hook không đo mẫu này thì lấy mẫu đầu nó đã đo."""
+    tool, timed = sample_tool(label), {}
+    for (event, matcher, command, sample), t in found.items():
+        if event in CALL_EVENTS and (not matcher or re.search(matcher, tool)):
+            if sample == label or (event, matcher, command) not in timed:
+                timed[event, matcher, command] = t
+    worst = lambda event: max((t.median for (e, _m, _c), t in timed.items() if e == event and not t.fault), default=0.0)
+    return worst("PreToolUse") + worst("PostToolUse"), sum(bool(t.fault) for t in timed.values())
+
+
+def hook_time_lines(found, sample):
+    """Bản in của `hook-time`: mỗi hook và mẫu một dòng, hook hỏng thêm dòng lỗi ngay dưới; rồi giá một lần gọi mỗi mẫu."""
+    lines = [f"{'event':18} {'matcher':40} {'trung vị':>9} {'max':>7}  {'mã':8} {'mẫu':9} lệnh"]
+    for (event, matcher, command, label), t in found.items():
+        code = "/".join(map(str, t.codes)) + (" HỎNG" if t.fault else " chặn" if 2 in t.codes else "")
+        lines.append(f"{event:18} {matcher[:40]:40} {t.median:7.0f} ms {t.top:5.0f} ms  {code:8} {label:9} {command[:70]}")
+        if t.fault:
+            lines.append(f"{'':18} HỎNG: {t.fault[:160]}")
+    costs = []
+    for label in sample:
+        ms, faults = call_cost(found, label)
+        costs.append(f"{label} {ms:.0f} ms" + (f" (chưa tính {faults} hook HỎNG)" if faults else ""))
+    lines.append("một lần gọi (chậm nhất Pre + chậm nhất Post): " + " · ".join(costs))
+    lines.append(f"mẫu Bash: `{sample['Bash']['command']}`, lệnh chỉ đọc · {WRITE_SAMPLE}: "
+                 f"`{sample[WRITE_SAMPLE]['command']}`, lệnh có thể ghi file")
+    return lines
 
 
 def cmd_hook_time(args):
     root = project_dir()
     found = hook_times(args.settings or root / ".claude" / "settings.json", args.runs, root)
-    print(f"{'event':18} {'matcher':40} {'trung vị':>9} {'max':>7}  lệnh")
-    for (event, matcher, command), (median, top) in found.items():
-        print(f"{event:18} {matcher[:40]:40} {median:7.0f} ms {top:5.0f} ms  {command[:70]}")
-    print("một lần gọi (chậm nhất Pre + chậm nhất Post): "
-          + " · ".join(f"{tool} {call_cost(found, tool):.0f} ms" for tool in hook_sample(root)))
+    print("\n".join(hook_time_lines(found, hook_sample(root))))
     return 0
+
+
+TIME_STUB = '''import sys
+open(sys.argv[1], "a", encoding="utf-8").write(sys.stdin.read() + chr(10))
+if sys.argv[2] == "die":
+    raise FileNotFoundError("x.txt")
+if sys.argv[2] == "block":
+    print("stop", file=sys.stderr)
+    sys.exit(2)
+'''
 
 
 def selftest_hook_time():
@@ -1148,42 +1852,242 @@ def selftest_hook_time():
     import tempfile
     fails = []
     with tempfile.TemporaryDirectory() as d:
-        settings = pathlib.Path(d) / "settings.json"
-        # 1. Phép tính, trên thời gian cho sẵn: mỗi lệnh ba lần đo, số chọn để trung vị, max và trung bình khác nhau
-        script = {"pre-a": [50, 70, 60], "pre-b": [150, 400, 140], "post": [100, 90, 300]}
+        root, settings = pathlib.Path(d) / "proj", pathlib.Path(d) / "settings.json"
+        marks = root / "Library" / "HorcruxVerify" / "shell-start"
+        marks.mkdir(parents=True)
+        (marks / "toolu_01khac").write_bytes(b"")  # mốc của một lời gọi thật đang chạy: không phải của phép đo
+        # 1. Phép tính, trên kết quả cho sẵn: mỗi hook và mẫu ba lần đo, số chọn để trung vị, max và trung bình khác nhau.
+        #    Settings xếp PostToolUse trước. `dead` chết lúc nạp, `soft` in traceback mà vẫn thoát 0, `stop` thoát mã lạ,
+        #    `block` chặn bằng mã 2, matcher của `other` không khớp mẫu nào.
+        trace = 'Traceback (most recent call last):\n  File "hook.py", line 1, in <module>\n'
+        ls, write = "ls", "python x.py"
+        script = {("pre-a", ls): ([50, 70, 60], 0, ""), ("pre-a", write): ([80, 95, 90], 0, ""),
+                  ("pre-b", ls): ([150, 400, 140], 0, ""), ("pre-b", write): ([160, 180, 170], 0, ""),
+                  ("dead", ls): ([900, 920, 910], 1, trace + "FileNotFoundError: hook.py\n"),
+                  ("dead", write): ([900, 920, 910], 1, trace + "FileNotFoundError: hook.py\n"),
+                  ("other", ls): ([7, 9, 8], 0, ""),
+                  ("post", ls): ([100, 90, 300], 0, ""), ("post", write): ([500, 480, 520], 0, ""),
+                  ("block", ls): ([120, 125, 110], 2, "dừng\n"), ("block", write): ([130, 135, 125], 2, "dừng\n"),
+                  ("soft", "Grep"): ([700, 705, 690], 0, trace + "ValueError: x\n"),
+                  ("stop", ls): ([10, 30, 20], 3, "hết giờ\n")}
         settings.write_text(json.dumps({"hooks": {
+            "PostToolUse": [{"matcher": "Bash", "hooks": [{"command": "post"}, {"command": "block"}]},
+                            {"matcher": "Grep", "hooks": [{"command": "soft"}]}],
+            "Stop": [{"hooks": [{"command": "stop"}]}],
             "PreToolUse": [{"matcher": "Bash", "hooks": [{"command": "pre-a"}]},
-                           {"matcher": "Grep|Bash", "hooks": [{"command": "pre-b"}]}],
-            "PostToolUse": [{"matcher": "Bash", "hooks": [{"command": "post"}]}]}}), encoding="utf-8")
-        calls = []
+                           {"matcher": "Grep|Bash", "hooks": [{"command": "pre-b"}]},
+                           {"matcher": "Bash|Read", "hooks": [{"command": "dead"}]},
+                           {"matcher": "mcp__khac", "hooks": [{"command": "other"}]}]}}), encoding="utf-8")
+        calls, ids, paired = [], [], []
 
         def scripted(command, payload, env, root):
-            calls.append((command, json.loads(payload)["tool_name"], env.get("CLAUDE_PROJECT_DIR")))
-            return script[command][sum(c[0] == command for c in calls) - 1]
+            call = json.loads(payload)
+            kind = call["tool_input"].get("command", call["tool_name"])
+            turn = sum(c[:3] == (command, call["tool_name"], kind) for c in calls)
+            calls.append((command, call["tool_name"], kind, env.get("CLAUDE_PROJECT_DIR")))
+            ids.append((command, call.get("tool_use_id")))
+            # Bản giả của hook ghép cặp theo id: `pre-a` đặt mốc cho mọi lời gọi, `post` chỉ nhận mốc của lệnh có thể ghi
+            mark = marks / str(call.get("tool_use_id"))
+            if command == "pre-a":
+                mark.write_bytes(b"")
+            if command == "post" and kind == write:
+                paired.append(mark.exists())
+                mark.unlink(missing_ok=True)
+            ms, code, stderr = script.get((command, kind), ([1], 0, ""))
+            return ms[turn % len(ms)], code, stderr
 
-        found = hook_times(settings, 3, d, run=scripted)
-        cost = {tool: call_cost(found, tool) for tool in ("Bash", "Grep", "Read")}
-        # 2. Đo thật một hook: lệnh shell nhận payload ở stdin; hook ghi lại thứ nó nhận vào file tạm (đường dẫn viết
-        #    thẳng trong lệnh: bản hỏng không đặt CLAUDE_PROJECT_DIR cũng không ghi được ra dự án thật)
-        seen = pathlib.Path(d) / "seen.txt"
-        settings.write_text(json.dumps({"hooks": {"PostToolUse": [{"matcher": "Edit", "hooks": [{"command": (
-            f'"{sys.executable}" -I -c "import sys; open(\'{seen.as_posix()}\', \'a\').write(sys.stdin.read() + chr(10))"'
-        )}]}]}}), encoding="utf-8")
-        real = hook_times(settings, 2, d)
+        found = hook_times(settings, 3, root, run=scripted)
+        left = sorted(p.name for p in marks.iterdir())
+        cost = {label: call_cost(found, label) for label in hook_sample(root)}
+        lines = [" ".join(line.split()) for line in hook_time_lines(found, hook_sample(root))]
+        pre_ids, post_ids = ([i for c, i in ids if c == command] for command in ("pre-a", "post"))
+        dead, both = "mã 1 · FileNotFoundError: hook.py", ("Bash", WRITE_SAMPLE)
+        want = [(("PreToolUse", "Bash", "pre-a", "Bash"), (60, 70, [0], "")),
+                (("PreToolUse", "Bash", "pre-a", WRITE_SAMPLE), (90, 95, [0], "")),
+                (("PreToolUse", "Grep|Bash", "pre-b", "Bash"), (150, 400, [0], "")),
+                (("PreToolUse", "Grep|Bash", "pre-b", WRITE_SAMPLE), (170, 180, [0], "")),
+                (("PreToolUse", "Bash|Read", "dead", "Bash"), (910, 920, [1], dead)),
+                (("PreToolUse", "Bash|Read", "dead", WRITE_SAMPLE), (910, 920, [1], dead)),
+                (("PreToolUse", "mcp__khac", "other", "Bash"), (8, 9, [0], "")),
+                (("PostToolUse", "Bash", "post", "Bash"), (100, 300, [0], "")),
+                (("PostToolUse", "Bash", "block", "Bash"), (120, 125, [2], "")),
+                (("PostToolUse", "Bash", "post", WRITE_SAMPLE), (500, 520, [0], "")),
+                (("PostToolUse", "Bash", "block", WRITE_SAMPLE), (130, 135, [2], "")),
+                (("PostToolUse", "Grep", "soft", "Grep"), (700, 705, [0], "mã 0 · ValueError: x")),
+                (("Stop", "", "stop", "Bash"), (20, 30, [3], "mã 3 · hết giờ"))]
+        want_calls = [(command, tool, kind, str(root)) for command, tool, kind in (
+            ("pre-a", "Bash", ls), ("pre-a", "Bash", write), ("pre-b", "Bash", ls), ("pre-b", "Bash", write),
+            ("dead", "Bash", ls), ("dead", "Bash", write), ("other", "Bash", ls),
+            ("post", "Bash", ls), ("block", "Bash", ls), ("post", "Bash", write), ("block", "Bash", write),
+            ("soft", "Grep", "Grep"), ("stop", "Bash", ls)) for _ in range(3)]
+        want_lines = [
+            "event matcher trung vị max mã mẫu lệnh",
+            "PreToolUse Bash 60 ms 70 ms 0 Bash pre-a", "PreToolUse Bash 90 ms 95 ms 0 Bash ghi pre-a",
+            "PreToolUse Grep|Bash 150 ms 400 ms 0 Bash pre-b", "PreToolUse Grep|Bash 170 ms 180 ms 0 Bash ghi pre-b",
+            "PreToolUse Bash|Read 910 ms 920 ms 1 HỎNG Bash dead", f"HỎNG: {dead}",
+            "PreToolUse Bash|Read 910 ms 920 ms 1 HỎNG Bash ghi dead", f"HỎNG: {dead}",
+            "PreToolUse mcp__khac 8 ms 9 ms 0 Bash other",
+            "PostToolUse Bash 100 ms 300 ms 0 Bash post", "PostToolUse Bash 120 ms 125 ms 2 chặn Bash block",
+            "PostToolUse Bash 500 ms 520 ms 0 Bash ghi post", "PostToolUse Bash 130 ms 135 ms 2 chặn Bash ghi block",
+            "PostToolUse Grep 700 ms 705 ms 0 HỎNG Grep soft", "HỎNG: mã 0 · ValueError: x",
+            "Stop 20 ms 30 ms 3 HỎNG Bash stop", "HỎNG: mã 3 · hết giờ",
+            "một lần gọi (chậm nhất Pre + chậm nhất Post): Bash 270 ms (chưa tính 1 hook HỎNG) · "
+            "Bash ghi 670 ms (chưa tính 1 hook HỎNG) · Read 0 ms (chưa tính 1 hook HỎNG) · Edit 0 ms · "
+            "Grep 150 ms (chưa tính 1 hook HỎNG) · Glob 0 ms",
+            "mẫu Bash: `ls`, lệnh chỉ đọc · Bash ghi: `python x.py`, lệnh có thể ghi file"]
+        # 2. Đo thật: lệnh shell nhận payload ở stdin, mã thoát và stderr của nó về tới phép đo. Hook ghi lại thứ nó nhận
+        #    vào file tạm (đường dẫn viết thẳng trong lệnh: bản hỏng không đặt CLAUDE_PROJECT_DIR cũng không ghi được ra
+        #    dự án thật)
+        stub, seen = pathlib.Path(d) / "stub.py", pathlib.Path(d) / "seen.txt"
+        stub.write_text(TIME_STUB, encoding="utf-8")
+        hook = lambda mode: {"command": f'"{sys.executable}" -I "{stub}" "{seen}" {mode}'}
+        settings.write_text(json.dumps({"hooks": {"PostToolUse": [
+            {"matcher": "Edit", "hooks": [hook("ok")]}, {"matcher": "Read", "hooks": [hook("die"), hook("block")]}]}}),
+            encoding="utf-8")
+        real = hook_times(settings, 2, root)
         got = [(p.get("hook_event_name"), p.get("tool_name")) for p in map(json.loads, (
             line for line in (seen.read_text(encoding="utf-8") if seen.exists() else "").splitlines() if line.strip()))]
+        said = [(k[1], t.codes, t.fault.split(":")[0], t.median > 0) for k, t in real.items()]
         for ok, name in (
-                ({k[2]: v for k, v in found.items()} == {"pre-a": (60, 70), "pre-b": (150, 400), "post": (100, 300)},
-                 f"hook-time: mỗi hook ra (trung vị, max) của các lần đo ({sorted(found.values())})"),
-                (cost == {"Bash": 250, "Grep": 150, "Read": 0},
-                 f"hook-time: một lần gọi = chậm nhất Pre + chậm nhất Post trong các hook khớp tool ({cost})"),
-                (calls == [(c, t, d) for c, t in (("pre-a", "Bash"), ("pre-b", "Bash"), ("post", "Bash")) for _ in range(3)],
-                 f"hook-time: mỗi hook chạy đủ số lần, payload của tool khớp matcher, kèm CLAUDE_PROJECT_DIR ({calls})"),
-                (got == [("PostToolUse", "Edit")] * 2 and all(m > 0 for m in next(iter(real.values()), (0, 0))),
-                 f"hook-time: hook thật nhận payload ở stdin, thời gian đo được ({got}, {list(real.values())})")):
+                ([(k, tuple(t)) for k, t in found.items()] == want,
+                 f"hook-time: mỗi hook và mẫu ra (trung vị, max, mã thoát, dòng lỗi), PreToolUse đo trước ({found})"),
+                (cost == {"Bash": (270, 1), WRITE_SAMPLE: (670, 1), "Read": (0, 1), "Edit": (0, 0), "Grep": (150, 1), "Glob": (0, 0)},
+                 "hook-time: một lần gọi = chậm nhất Pre + chậm nhất Post trong các hook khớp tool, theo mẫu; "
+                 f"hook hỏng không tính, đếm riêng ({cost})"),
+                (calls == want_calls,
+                 f"hook-time: mỗi hook chạy đủ số lần trên từng mẫu của nó, payload của tool khớp matcher, kèm CLAUDE_PROJECT_DIR ({calls})"),
+                (len(set(pre_ids)) == 6 and all(str(i).startswith(TIME_CALL) for i in pre_ids) and post_ids == pre_ids,
+                 f"hook-time: mỗi lượt của mỗi mẫu một id lời gọi riêng, hook trước và sau lệnh chung id ({pre_ids}, {post_ids})"),
+                (paired == [True] * 3, f"hook-time: hook sau lệnh thấy mốc mà hook trước lệnh của đúng lượt đó đặt ({paired})"),
+                (left == ["toolu_01khac"], f"hook-time: đo xong không còn mốc của lời gọi giả, mốc của lời gọi khác còn nguyên ({left})"),
+                (lines == want_lines, f"hook-time: bản in đánh dấu hook chặn, hook hỏng kèm dòng lỗi, giá nêu số hook hỏng chưa tính ({lines})"),
+                (got == [("PostToolUse", "Edit")] * 2 + [("PostToolUse", "Read")] * 4
+                 and said == [("Edit", [0], "", True), ("Read", [1], "mã 1 · FileNotFoundError", True), ("Read", [2], "", True)],
+                 f"hook-time: hook thật nhận payload ở stdin; mã thoát, stderr, thời gian về tới phép đo ({got}, {said}, {list(real.values())})")):
             print(("ok   " if ok else "FAIL ") + name)
             if not ok:
                 fails.append(name)
+    return fails
+
+
+# ---------- hook-ask: hook trả lời gì cho một lời gọi công cụ, không chạy lời gọi đó ----------
+
+ASK_SESSION = "hook-ask-"  # đầu tên phiên giả; `hooks` bỏ các dòng của nó khi đếm
+
+
+def hook_verdict(stdout, stderr, code):
+    """(phán quyết, lời) của một hook PreToolUse: mã 2 là chặn, lời ở stderr; mã khác thì theo `permissionDecision` trong
+    JSON ở stdout. Không có quyết định thì cho qua, kèm lời nhắc hay lỗi của chính hook nếu có."""
+    if code == 2:
+        return "CHẶN", stderr.strip()
+    try:
+        said = json.loads(stdout)["hookSpecificOutput"]
+        word = {"deny": "CHẶN", "ask": "HỎI"}.get(said.get("permissionDecision"), "cho qua")
+        return word, said.get("permissionDecisionReason") or said.get("additionalContext") or stderr.strip()
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return "cho qua", stderr.strip()
+
+
+def ask_hooks(settings_path, calls, root):
+    """Mỗi lời gọi một danh sách (lệnh hook, phán quyết, lời, giây, timeout) của các hook PreToolUse có matcher khớp trọn
+    tên tool, chạy như Claude Code chạy: lệnh shell, JSON ở stdin, CLAUDE_PROJECT_DIR trong môi trường."""
+    groups = json.loads(pathlib.Path(settings_path).read_text(encoding="utf-8")).get("hooks", {}).get("PreToolUse", [])
+    answers = []
+    for number, call in enumerate(calls, 1):
+        payload = json.dumps({"session_id": f"{ASK_SESSION}{os.getpid()}-{number}", "cwd": str(root),
+                              "hook_event_name": "PreToolUse", **call}).encode("utf-8")
+        said = []
+        for group in groups:
+            if group.get("matcher") and not re.fullmatch(group["matcher"], call["tool_name"]):
+                continue
+            for hook in group.get("hooks", []):
+                start = time.perf_counter()
+                ran = subprocess.run(hook["command"], shell=True, input=payload, capture_output=True, cwd=root,
+                                     env=dict(os.environ, CLAUDE_PROJECT_DIR=str(root)))
+                took = time.perf_counter() - start
+                verdict = hook_verdict(ran.stdout.decode("utf-8", "replace"), ran.stderr.decode("utf-8", "replace"), ran.returncode)
+                said.append((hook["command"], *verdict, took, hook.get("timeout")))
+        answers.append(said)
+    return answers
+
+
+def cmd_hook_ask(args):
+    root, calls = project_dir(), []
+    for number, line in enumerate(pathlib.Path(args.calls).read_text(encoding="utf-8-sig").splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            call = json.loads(line)
+            ok = isinstance(call["tool_name"], str) and isinstance(call["tool_input"], dict)
+        except (ValueError, KeyError, TypeError):
+            ok = False
+        if not ok:
+            print(f'{args.calls}:{number}: cần một object {{"tool_name": "…", "tool_input": {{…}}}}')
+            return 2
+        calls.append(call)
+    for number, (call, said) in enumerate(zip(calls, ask_hooks(args.settings or root / ".claude" / "settings.json", calls, root)), 1):
+        print(f"{number} · {call['tool_name']} · {json.dumps(call['tool_input'], ensure_ascii=False)[:160]}")
+        for command, word, text, took, limit in said:
+            script = re.search(r"[^'\"\s]+\.py", command)
+            print(f"    {word} · {took:.1f}/{limit or '?'} s · {script[0] if script else command[:70]}" + (f" · {' '.join(text.split())[:400]}" if text else ""))
+        if not said:
+            print("    không hook nào móc tool này")
+    return 0
+
+
+HOOK_STUB = '''import json, os, sys
+sys.stdin.reconfigure(encoding="utf-8")
+sys.stdout.reconfigure(encoding="utf-8")
+sys.stderr.reconfigure(encoding="utf-8")
+call, mode = json.loads(sys.stdin.read()), sys.argv[1]
+if mode == "code":
+    print("dừng ở mã thoát", file=sys.stderr)
+    sys.exit(2)
+if mode == "note":
+    print(json.dumps({"hookSpecificOutput": {"additionalContext": "nhắc"}}))
+elif mode == "ask" or "rm" in call["tool_input"].get("command", ""):
+    print(json.dumps({"hookSpecificOutput": {"permissionDecision": "ask" if mode == "ask" else "deny", "permissionDecisionReason":
+          "|".join((call["session_id"], call["cwd"], os.environ.get("CLAUDE_PROJECT_DIR", "")))}}))
+'''
+
+
+def selftest_hook_ask():
+    """Ca của hook-ask; trả danh sách ca đỏ cho `cmd_selftest`."""
+    import contextlib
+    import io
+    import tempfile
+    fails = []
+    with tempfile.TemporaryDirectory() as d:
+        stub, settings, calls_path = (pathlib.Path(d) / name for name in ("stub.py", "settings.json", "calls.jsonl"))
+        stub.write_text(HOOK_STUB, encoding="utf-8")
+        hook = lambda mode: {"command": f'"{sys.executable}" -I "{stub}" {mode}', "timeout": 30}
+        settings.write_text(json.dumps({"hooks": {
+            "PreToolUse": [{"matcher": "Bash|Write", "hooks": [hook("json")]}, {"matcher": "Bash", "hooks": [hook("note")]},
+                           {"matcher": "Write", "hooks": [hook("code")]}, {"matcher": "Edit", "hooks": [hook("ask")]}],
+            "PostToolUse": [{"matcher": "Bash", "hooks": [hook("code")]}]}}), encoding="utf-8")
+        calls = [{"tool_name": "Bash", "tool_input": {"command": "rm ạ"}},
+                 {"tool_name": "Bash", "tool_input": {"command": "rm b"}, "cwd": "nơi khác"},
+                 {"tool_name": "Write", "tool_input": {}}, {"tool_name": "Edit", "tool_input": {}},
+                 {"tool_name": "NotebookEdit", "tool_input": {}}]
+        answers = [[(word, text) for _c, word, text, _s, _t in said] for said in ask_hooks(settings, calls, d)]
+        session = lambda n: f"{ASK_SESSION}{os.getpid()}-{n}"
+        want = [[("CHẶN", f"{session(1)}|{d}|{d}"), ("cho qua", "nhắc")], [("CHẶN", f"{session(2)}|nơi khác|{d}"), ("cho qua", "nhắc")],
+                [("cho qua", ""), ("CHẶN", "dừng ở mã thoát")], [("HỎI", f"{session(4)}|{d}|{d}")], []]
+        printed = []
+        for lines in (json.dumps(calls[2]) + "\n\n" + json.dumps(calls[4]), '{"tool_name": "Bash"}'):
+            calls_path.write_text(lines, encoding="utf-8")
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                code = cmd_hook_ask(argparse.Namespace(calls=str(calls_path), settings=str(settings)))
+            printed.append((code, re.sub(r"\d+\.\d/30 s · \S+", "<hook>", buf.getvalue()).splitlines()))
+    for ok, name in (
+            (answers == want, f"hook-ask: chặn bằng mã 2 hay JSON, hỏi, lời nhắc, matcher khớp trọn tên, phiên riêng ({answers})"),
+            (printed[0] == (0, ["1 · Write · {}", "    cho qua · <hook>", "    CHẶN · <hook> · dừng ở mã thoát",
+                                "2 · NotebookEdit · {}", "    không hook nào móc tool này"]), f"hook-ask: bản in ({printed[0]})"),
+            (printed[1][0] == 2 and "calls.jsonl:1" in printed[1][1][0], f"hook-ask: dòng sai khuôn thoát 2, nêu dòng ({printed[1]})")):
+        print(("ok   " if ok else "FAIL ") + name)
+        if not ok:
+            fails.append(name)
     return fails
 
 
@@ -1331,10 +2235,205 @@ def _find_agy_session(session, project, brain_roots=None):
     return None
 
 
+def claude_blocks(path):
+    """(số, khối, message, dòng) của từng khối trong transcript Claude Code, số tăng từ 1; mốc compact là (0, None, None,
+    dòng). `digest` và `grep` cùng đi qua đây nên số `#` của hai lệnh là một."""
+    idx = 0
+    for line in open(path, encoding="utf-8"):
+        try:
+            o = json.loads(line)
+        except ValueError:
+            continue
+        if o.get("type") == "system" and o.get("subtype") == "compact_boundary":
+            yield 0, None, None, o
+        # Lời gõ giữa lượt nằm ở `attachment` kiểu `queued_command`. Mọi loại dòng khác (`api-request-blob` chép lại cả yêu
+        # cầu gửi model) lặp nội dung đã có, đọc vào thì đếm lỗi hai lần và lời của harness thành lời developer.
+        queued = o.get("attachment") or {}
+        if o.get("type") == "attachment" and queued.get("type") == "queued_command":
+            o = {**o, "message": {"role": "user", "content": queued.get("prompt")}, "origin": queued.get("origin")}
+        elif o.get("type") not in ("user", "assistant"):
+            continue
+        msg = o.get("message") or {}
+        content = msg.get("content")
+        if isinstance(content, str):
+            content = [{"type": "text", "text": content}]
+        for c in content if isinstance(content, list) else []:
+            if isinstance(c, dict):
+                idx += 1
+                yield idx, c, msg, o
+
+
+def _full_steps(path):
+    """Đọc lười sibling `transcript_full.jsonl` → {step_index: step_dict} khi `transcript.jsonl` cắt trường."""
+    if getattr(path, "name", "") == "transcript_full.jsonl":
+        return {}
+    full = path.with_name("transcript_full.jsonl")
+    out = {}
+    try:
+        if not full.is_file():
+            return {}
+        with full.open(encoding="utf-8") as f:
+            for line in f:
+                if not line.strip():
+                    continue
+                try:
+                    d = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(d, dict) and "step_index" in d:
+                    out[d["step_index"]] = d
+    except OSError:
+        return {}
+    return out
+
+
+def agy_blocks(path):
+    """(số, kind, name_or_role, val, step_dict) cho từng khối trong transcript Antigravity; `digest` và `grep` dùng chung số `#`."""
+    idx = 0
+    queue = collections.deque()
+    full_steps = None
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            if not line.strip():
+                continue
+            try:
+                o = json.loads(line)
+            except ValueError:
+                continue
+            if o.get("truncated_fields"):
+                if full_steps is None:
+                    full_steps = _full_steps(path)
+                o = full_steps.get(o.get("step_index"), o)
+            t = o.get("type")
+            if t == "CHECKPOINT":
+                queue.clear()
+                yield 0, "compact", "", "", o
+            elif t == "USER_INPUT":
+                queue.clear()
+                idx += 1
+                yield idx, "text", "user", _clean_agy_user(o.get("content", "")), o
+            elif t == "PLANNER_RESPONSE":
+                queue.clear()
+                resp = str(o.get("response") or o.get("content") or "").strip()
+                if resp:
+                    idx += 1
+                    yield idx, "text", "assistant", " ".join(resp.split()), o
+                for tc in o.get("tool_calls") or []:
+                    idx += 1
+                    name = tc.get("name", "?")
+                    cargs = _decode_args(tc.get("args"))
+                    queue.append(name)
+                    yield idx, "tool_use", name, cargs, o
+            elif t == "GENERIC" and o.get("source") != "SYSTEM":
+                idx += 1
+                tool_name = queue.popleft() if queue else "?"
+                yield idx, "tool_result", tool_name, str(o.get("content") or ""), o
+
+
+def speech(text):
+    """Lời trong một khối chữ, bỏ khối harness chèn; rỗng khi cả khối là của harness."""
+    text = " ".join(REMINDER.sub("", text).split())
+    return "" if text.startswith(NOT_SPEECH) else text
+
+
+def cmd_grep(args):
+    try:
+        pattern = re.compile(args.pattern)
+    except re.error as ex:
+        print(f"mẫu hỏng: {ex}")
+        return 2
+    harness = getattr(args, "harness", "all")
+    project = project_dir()
+    if args.session and os.path.isfile(args.session):
+        files = [pathlib.Path(args.session)]
+    else:
+        files = transcript_files(args.transcripts, project, 200 if args.session else args.last, harness)
+        if args.session:
+            picked = _pick_digest_transcript(files, args.session)
+            if picked is None and harness in ("agy", "all"):
+                picked = _find_agy_session(args.session, project, brain_roots=_agy_brain_roots(args.transcripts))
+            files = [picked] if picked else []
+    hits, sessions = 0, set()
+    for path in filter(_can_read_file, files):
+        seen = set()  # phiên rẽ nhánh hay compact ghi lại khối cũ: một lời gọi một id, một lời một nguyên văn
+        sid = session_id_of(path)
+        if detect_format(path) == "agy":
+            items = []
+            for idx, kind, label, val, o in agy_blocks(path):
+                if kind not in ("text", "tool_use"):
+                    continue
+                call = kind == "tool_use"
+                if call:
+                    body = "\n".join(v if isinstance(v, str) else json.dumps(v, ensure_ascii=False) for v in val.values())
+                    key = ("call", o.get("step_index"), idx)
+                else:
+                    body = "" if val.startswith(NOT_SPEECH) else val
+                    key = body
+                items.append((idx, label, str(o.get("created_at") or o.get("timestamp") or "")[:16], body, key))
+        else:
+            items = []
+            for idx, c, msg, o in claude_blocks(path):
+                if c is None or c.get("type") not in ("text", "tool_use"):
+                    continue
+                call = c["type"] == "tool_use"
+                body = "\n".join(map(str, (c.get("input") or {}).values())) if call else speech(c["text"])
+                key = c.get("id") if call else body
+                items.append((idx, c["name"] if call else msg.get("role"), (o.get("timestamp") or "")[:16], body, key))
+        for idx, label, stamp, body, key in items:
+            found = None if key in seen else pattern.search(body)
+            seen.add(key)
+            if not found:
+                continue
+            hits += 1
+            sessions.add(path)
+            start = max(0, found.start() - args.width // 3)
+            print(f"{sid} #{idx} {stamp} {label}: " + " ".join(body[start:start + args.width].split()))
+    print(f"{hits} mục ở {len(sessions)}/{len(files)} phiên" + (" · in trọn: digest --session <phiên> --show <#>" if hits else ""))
+    return 0 if hits else 1
+
+
+def cmd_rule(args):
+    script, _, name = args.rule.rpartition(":")
+    try:
+        match = re.compile(args.match)
+        spec = importlib.util.spec_from_file_location("rule_script", script)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        rule = getattr(module, name)
+    except (re.error, OSError, AttributeError) as ex:  # đường không phải .py thì spec là None
+        print(f"cần <script.py>:<hàm> và mẫu đúng: {ex}")
+        return 2
+    main = transcript_files(args.transcripts, project_dir(), args.last, "claude")
+    files = [f for m in main for f in (m, *sorted((m.parent / m.stem / "subagents").glob("*.jsonl")))]
+    seen, hits, shown, broken = set(), 0, 0, 0
+    for path in filter(_can_read_file, files):
+        for idx, c, _msg, _o in claude_blocks(path):
+            command = (c.get("input") or {}).get("command") if c and c.get("type") == "tool_use" and c.get("name") in SHELL_TOOLS else None
+            if not isinstance(command, str) or command in seen:
+                continue
+            seen.add(command)
+            line = f"{path.stem} #{idx} " + " ".join(command.split())[:args.width]
+            try:
+                got = rule(command)
+            except Exception as ex:
+                broken += 1
+                print(f"LỖI {type(ex).__name__}: {ex} | {line}")
+                continue
+            hits += bool(got)
+            if got and match.search(command):
+                shown += 1
+                print(line + ("" if got is True else f" → {str(got)[:args.width]}"))
+    print(f"{name}: trúng {hits}/{len(seen)} lệnh khác nhau ({hits / max(1, len(seen)):.1%}) ở {len(main)} phiên, "
+          f"{len(files) - len(main)} subagent" + (f" · khớp --match {shown}" if args.match else "") + (f" · ném lỗi {broken}" if broken else ""))
+    return 1 if broken else 0
+
+
 def _print_digest(label, compacts, users, errors, scripts, shown, args, subagents=None, peers=()):
     if shown is not None:
         for i, kind, name, body in shown:
-            print(f"=== #{i} {kind} {name}\n{body[:SHOW_CHARS]}\n")
+            rest = 0 if getattr(args, "full", False) else len(body) - SHOW_CHARS
+            print(f"=== #{i} {kind} {name}\n{body[:SHOW_CHARS] if rest > 0 else body}\n"
+                  + (f"[còn {rest} ký tự: thêm --full]\n" if rest > 0 else ""))
         return 0
     print(f"phiên {label} · {compacts} lần compact")
     print(f"\nlời developer ({len(users)}):")
@@ -1362,79 +2461,54 @@ def _print_digest(label, compacts, users, errors, scripts, shown, args, subagent
 
 
 def digest_agy(path, project, args, _seen=None, _brain_roots=None):
-    users, errors, scripts, compacts, idx = [], {}, [], 0, 0
+    users, errors, scripts, compacts = [], {}, [], 0
     subagents = []
     show = {int(x) for x in args.show.split(",")} if args.show else set()
     shown = []
-    queue = collections.deque()
-    full_map = None
-    with path.open(encoding="utf-8") as f:
-        for line in f:
-            if not line.strip():
-                continue
-            try:
-                o = json.loads(line)
-            except ValueError:
-                continue
-            t = o.get("type")
-            if t == "CHECKPOINT":
-                compacts += 1
-                queue.clear()
-            elif t == "USER_INPUT":
-                queue.clear()
-                idx += 1
-                text = _clean_agy_user(o.get("content", ""))
-                if idx in show:
-                    shown.append((idx, "user", "", text))
-                if text and not text.startswith(NOT_SPEECH) and text not in (u for _, u in users):
-                    users.append((idx, text))
-            elif t == "PLANNER_RESPONSE":
-                queue.clear()
-                for tc in o.get("tool_calls") or []:
-                    idx += 1
-                    name = tc.get("name", "?")
-                    cargs = _decode_args(tc.get("args"))
-                    queue.append((idx, name, cargs))
-                    if idx in show:
-                        body = cargs.get("CommandLine") or cargs.get("Content") or json.dumps(cargs, ensure_ascii=False)
-                        shown.append((idx, "tool_use", name, str(body)))
-                    target = str(cargs.get("Path") or cargs.get("file_path") or cargs.get("file") or "")
-                    if name == "write_file" and target and not _inside_project(target, project):
-                        first = str(cargs.get("Content") or "").lstrip().splitlines()[:1]
-                        scripts.append((idx, "write_file", target, first[0] if first else ""))
-                    elif "eval_file" in name or (name == "call_mcp_tool" and "eval_file" in str(cargs.get("ToolName", ""))):
-                        scripts.append((idx, "eval_file", target or str(cargs.get("Arguments", "")), ""))
-                    elif name == "run_command":
-                        cmd = str(cargs.get("CommandLine") or "")
-                        m = HEREDOC.search(cmd) or PS_HERE.search(cmd)
-                        body = [ln for ln in (m.group("body").splitlines() if m else []) if ln.strip()]
-                        if len(body) >= HEREDOC_LINES:
-                            fname = m.groupdict().get("file") if m else None
-                            scripts.append((idx, "heredoc", fname or f"(chạy thẳng) {body[0].strip()[:60]}", body[0].strip()))
-            elif t == "GENERIC" and o.get("source") != "SYSTEM":
-                idx += 1
-                _, tool_name, _ = queue.popleft() if queue else (0, "?", {})
-                content = o.get("content") or ""
-                if "content" in (o.get("truncated_fields") or []):
-                    if full_map is None:
-                        full_map = _full_step_contents(path)
-                    content = full_map.get(o.get("step_index"), content)
-                if idx in show:
-                    shown.append((idx, "tool_result", tool_name, str(content)))
-                if tool_name == "invoke_subagent":
-                    for sid in AGY_SUBAGENT_RE.findall(str(content)):
-                        if sid not in subagents:
-                            subagents.append(sid)
-                err = error_of_agy(content, exit_code=o.get("exit_code"), error_field=o.get("error"))
-                if tool_name == "ask_question" and err is None:
-                    stripped = AGY_TS_HEADER.sub("", str(content))
-                    answer = "[hỏi] " + " ".join(ANSWER_WRAP.sub("", stripped).split())
-                    if answer != "[hỏi] " and answer not in (u for _, u in users):
-                        users.append((idx, answer))
-                if err is not None:
-                    key = (tool_name, signature(err))
-                    hit = errors.setdefault(key, [0, idx, err])
-                    hit[0] += 1
+    for idx, kind, name, val, o in agy_blocks(path):
+        if kind == "compact":
+            compacts += 1
+        elif kind == "text":
+            if idx in show:
+                shown.append((idx, name, "", val))
+            if name == "user" and val and not val.startswith(NOT_SPEECH) and val not in (u for _, u in users):
+                users.append((idx, val))
+        elif kind == "tool_use":
+            cargs = val
+            if idx in show:
+                body = cargs.get("CommandLine") or cargs.get("Content") or json.dumps(cargs, ensure_ascii=False)
+                shown.append((idx, "tool_use", name, str(body)))
+            target = str(cargs.get("Path") or cargs.get("file_path") or cargs.get("file") or "")
+            if name == "write_file" and target and not _inside_project(target, project):
+                first = str(cargs.get("Content") or "").lstrip().splitlines()[:1]
+                scripts.append((idx, "write_file", target, first[0] if first else ""))
+            elif "eval_file" in name or (name == "call_mcp_tool" and "eval_file" in str(cargs.get("ToolName", ""))):
+                scripts.append((idx, "eval_file", target or str(cargs.get("Arguments", "")), ""))
+            elif name == "run_command":
+                cmd = str(cargs.get("CommandLine") or "")
+                m = HEREDOC.search(cmd) or PS_HERE.search(cmd)
+                body = [ln for ln in (m.group("body").splitlines() if m else []) if ln.strip()]
+                if len(body) >= HEREDOC_LINES:
+                    fname = m.groupdict().get("file") if m else None
+                    scripts.append((idx, "heredoc", fname or f"(chạy thẳng) {body[0].strip()[:60]}", body[0].strip()))
+        elif kind == "tool_result":
+            content = val
+            if idx in show:
+                shown.append((idx, "tool_result", name, content))
+            if name == "invoke_subagent":
+                for sid in AGY_SUBAGENT_RE.findall(content):
+                    if sid not in subagents:
+                        subagents.append(sid)
+            err = error_of_agy(content, exit_code=o.get("exit_code"), error_field=o.get("error"))
+            if name == "ask_question" and err is None:
+                stripped = AGY_TS_HEADER.sub("", content)
+                answer = "[hỏi] " + " ".join(ANSWER_WRAP.sub("", stripped).split())
+                if answer != "[hỏi] " and answer not in (u for _, u in users):
+                    users.append((idx, answer))
+            if err is not None:
+                key = (name, signature(err))
+                hit = errors.setdefault(key, [0, idx, err])
+                hit[0] += 1
     sid = session_id_of(path)
     rc = _print_digest(sid, compacts, users, errors, scripts, shown if show else None, args, subagents=subagents)
     if getattr(args, "with_subagents", False) and not show and subagents:
@@ -1489,74 +2563,57 @@ def cmd_digest(args):
         return 1
     if detect_format(path) == "agy":
         return digest_agy(path, project, args)
-    names, users, errors, scripts, compacts, idx = {}, [], {}, [], 0, 0
+    names, users, errors, scripts, compacts = {}, [], {}, [], 0
     peers = []
     counted = set()  # transcript ghi lại cùng một kết quả nhiều lần (sau compact, khi phiên rẽ nhánh)
     show = {int(x) for x in args.show.split(",")} if args.show else set()
     shown = []
-    for line in open(path, encoding="utf-8"):
-        try:
-            o = json.loads(line)
-        except ValueError:
-            continue
-        if o.get("type") == "system" and o.get("subtype") == "compact_boundary":
+    for idx, c, msg, o in claude_blocks(path):
+        if c is None:
             compacts += 1
-        # Lời gõ giữa lượt nằm ở `attachment` kiểu `queued_command`. Mọi loại dòng khác (`api-request-blob` chép lại cả yêu
-        # cầu gửi model) lặp nội dung đã có, đọc vào thì đếm lỗi hai lần và lời của harness thành lời developer.
-        queued = o.get("attachment") or {}
-        if o.get("type") == "attachment" and queued.get("type") == "queued_command":
-            o = {**o, "message": {"role": "user", "content": queued.get("prompt")}, "origin": queued.get("origin")}
-        elif o.get("type") not in ("user", "assistant"):
             continue
         origin = o.get("origin")
         peer = isinstance(origin, dict) and origin.get("kind") == "peer"
-        msg = o.get("message") or {}
-        content = msg.get("content")
-        if isinstance(content, str):
-            content = [{"type": "text", "text": content}]
-        for c in content if isinstance(content, list) else []:
-            if not isinstance(c, dict):
-                continue
-            idx += 1
-            kind = c.get("type")
-            if idx in show:
-                inp = c.get("input") or {}
-                body = c.get("text") or inp.get("command") or inp.get("content") or (
-                    result_text(c) if kind == "tool_result" else json.dumps(inp, ensure_ascii=False))
-                shown.append((idx, kind, c.get("name", ""), body))
-            if kind == "text" and msg.get("role") == "user" and (peer or not o.get("isMeta")):
-                text = " ".join(REMINDER.sub("", c["text"]).split())
-                said = peers if peer else users
-                if text and not text.startswith(NOT_SPEECH) and text not in (u for _, u in said):
-                    said.append((idx, text))
-            elif kind == "tool_use":
-                names[c.get("id")] = c.get("name", "?")
-                inp = c.get("input") or {}
-                target = inp.get("file_path") or inp.get("file") or ""
-                if c.get("name") == "Write" and target and not _inside_project(target, project):
-                    first = (inp.get("content") or "").lstrip().splitlines()[:1]
-                    scripts.append((idx, "Write", target, first[0] if first else ""))
-                elif "eval_file" in c.get("name", ""):
-                    scripts.append((idx, "eval_file", target, ""))
-                elif c.get("name") in ("Bash", "PowerShell"):
-                    m = HEREDOC.search(inp.get("command", ""))
-                    body = [ln for ln in (m["body"].splitlines() if m else []) if ln.strip()]
-                    if len(body) >= HEREDOC_LINES:
-                        scripts.append((idx, "heredoc", m["file"] or f"(chạy thẳng) {body[0].strip()[:60]}", body[0].strip()))
-            elif kind == "tool_result" and (c.get("tool_use_id"), result_text(c)) not in counted:
-                result = result_text(c)
-                counted.add((c.get("tool_use_id"), result))
-                asked = names.get(c.get("tool_use_id")) == "AskUserQuestion"
-                err = error_of(result, bool(c.get("is_error")) and not asked)
-                # Lựa chọn developer bấm trong hộp hỏi là lời chốt như lời gõ, nhưng nằm trong kết quả công cụ.
-                if asked and err is None:
-                    answer = "[hỏi] " + " ".join(ANSWER_WRAP.sub("", result).split())
-                    if answer not in (u for _, u in users):
-                        users.append((idx, answer))
-                if err is not None:
-                    key = (names.get(c.get("tool_use_id"), "?"), signature(err))
-                    hit = errors.setdefault(key, [0, idx, err])
-                    hit[0] += 1
+        kind = c.get("type")
+        if idx in show:
+            inp = c.get("input") or {}
+            body = c.get("text") or inp.get("command") or inp.get("content") or (
+                result_text(c) if kind == "tool_result" else "\n".join(
+                    f"{k}: {v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)}" for k, v in inp.items()))
+            shown.append((idx, kind, c.get("name", ""), body))
+        if kind == "text" and msg.get("role") == "user" and (peer or not o.get("isMeta")):
+            text = speech(c["text"])
+            said = peers if peer else users
+            if text and text not in (u for _, u in said):
+                said.append((idx, text))
+        elif kind == "tool_use":
+            names[c.get("id")] = c.get("name", "?")
+            inp = c.get("input") or {}
+            target = inp.get("file_path") or inp.get("file") or ""
+            if c.get("name") == "Write" and target and not _inside_project(target, project):
+                first = (inp.get("content") or "").lstrip().splitlines()[:1]
+                scripts.append((idx, "Write", target, first[0] if first else ""))
+            elif "eval_file" in c.get("name", ""):
+                scripts.append((idx, "eval_file", target, ""))
+            elif c.get("name") in ("Bash", "PowerShell"):
+                m = HEREDOC.search(inp.get("command", ""))
+                body = [ln for ln in (m["body"].splitlines() if m else []) if ln.strip()]
+                if len(body) >= HEREDOC_LINES:
+                    scripts.append((idx, "heredoc", m["file"] or f"(chạy thẳng) {body[0].strip()[:60]}", body[0].strip()))
+        elif kind == "tool_result" and (c.get("tool_use_id"), result_text(c)) not in counted:
+            result = result_text(c)
+            counted.add((c.get("tool_use_id"), result))
+            asked = names.get(c.get("tool_use_id")) == "AskUserQuestion"
+            err = error_of(result, bool(c.get("is_error")) and not asked)
+            # Lựa chọn developer bấm trong hộp hỏi là lời chốt như lời gõ, nhưng nằm trong kết quả công cụ.
+            if asked and err is None:
+                answer = "[hỏi] " + " ".join(ANSWER_WRAP.sub("", result).split())
+                if answer not in (u for _, u in users):
+                    users.append((idx, answer))
+            if err is not None:
+                key = (names.get(c.get("tool_use_id"), "?"), signature(err))
+                hit = errors.setdefault(key, [0, idx, err])
+                hit[0] += 1
     return _print_digest(path.stem, compacts, users, errors, scripts, shown if show else None, args, peers=peers)
 
 
@@ -1579,6 +2636,19 @@ def commit_windows(repo, rev):
     at = int(git("show", "-s", "--format=%ct", f"{rev}^{{commit}}") or 0)
     files = git("diff-tree", "--root", "-r", "--no-commit-id", "--name-only", rev).splitlines() if at else []
     return at, git("show", "-s", "--format=%s", rev) if at else "", {path_key(repo / f): (f, int(git("log", "-1", "--format=%ct", f"{rev}^", "--", f) or 0), at) for f in files}
+
+
+def arrival(repo, rev):
+    """Mục reflog sớm nhất trỏ tới commit: lệnh đưa nó vào máy này, và lúc nào."""
+    git = lambda *args: subprocess.run(
+        ["git", "-C", str(repo), *args], capture_output=True, encoding="utf-8", errors="replace").stdout
+    full = git("rev-parse", f"{rev}^{{commit}}").strip()
+    rows = [line.split("\t") for line in git("reflog", "show", "--all", "--date=unix", "--format=%H%x09%gd%x09%gs").splitlines()]
+    seen = [(int(ref.rsplit("{", 1)[1][:-1]), said) for commit, ref, said, *_ in rows if commit == full]
+    if not seen:
+        return "reflog không có commit này"
+    at, said = min(seen)
+    return f"vào máy này {datetime.datetime.fromtimestamp(at):%Y-%m-%d %H:%M} bằng `{said[:80]}`"
 
 
 def epoch(stamp):
@@ -1636,7 +2706,7 @@ def cmd_commit(args):
         wrote, committed = session_work(path, repo, args.rev, at, title, windows)
         if wrote or committed:
             rows.append((committed, len(wrote), session_id_of(path), wrote))
-    print(f"commit {args.rev} · {len(windows)} file")
+    print(f"commit {args.rev} · {len(windows)} file · {arrival(repo, args.rev)}")
     for committed, count, sid, wrote in sorted(rows, key=lambda r: (r[0], r[1]), reverse=True):
         last = f" · ghi lần cuối {datetime.datetime.fromtimestamp(max(wrote.values())):%Y-%m-%d %H:%M}" if wrote else ""
         print(f"  {sid} · ghi {count}/{len(windows)} file{last}" + (" · chạy lệnh commit" if committed else ""))
@@ -1698,10 +2768,10 @@ def selftest_commit():
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("\n".join(json.dumps(line) for line in lines), encoding="utf-8")
 
-        def run(which):
+        def run(which, where=repo):
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
-                code = cmd_commit(argparse.Namespace(rev=which, repo=str(repo), transcripts=str(logs), harness="all"))
+                code = cmd_commit(argparse.Namespace(rev=which, repo=str(where), transcripts=str(logs), harness="all"))
             return code, out.getvalue().splitlines()
 
         code, lines = run(rev[:8])
@@ -1728,6 +2798,14 @@ def selftest_commit():
                 os.environ.pop(k, None) if v is None else os.environ.update({k: v})
         if run("0" * 8)[0] != 1:
             fails.append("commit: hash không có phải trả mã 1")
+        git("branch", "later", minute=40)   # mục reflog muộn hơn của cùng commit, không phải lệnh tạo ra nó
+        copy = pathlib.Path(td).resolve() / "copy"
+        git("clone", "-q", str(repo), str(copy))
+        for which, where, want in ((rev, repo, "bằng `commit: tiêu đề`"), (rev, copy, "bằng `clone: from "),
+                                   (git("rev-parse", "HEAD^"), copy, "reflog không có commit này")):
+            head = run(which, where)[1][0]
+            if want not in head:
+                fails.append(f"commit: cách vào máy, chờ {want!r}: {head}")
     return fails
 
 
@@ -2058,6 +3136,9 @@ def cmd_selftest(args):
             encoding="utf-8",
         )
 
+        got = compact_stats([[90, 180, 260, 130, 150, 250, 120], [90, 100, 80], [90]])
+        check(got == ([130, 120], [3, 3]), f"compact_stats sai: {got}")
+
         # Kiểm API mới tồn tại
         check(callable(globals().get("detect_format")), "thiếu detect_format()")
         check(callable(globals().get("parse_agy")), "thiếu parse_agy()")
@@ -2183,6 +3264,84 @@ def cmd_selftest(args):
                 check("×1 Bash" in dout and "lời-chép-lại" not in dout, f"digest claude: đọc cả dòng chép lại: {dout}")
                 check("×2 Bash" in dout and "Không nối pipe" in dout,
                       f"digest claude: lượt bị hook chặn không đếm, hay không gộp hai lệnh khác nhau: {dout}")
+
+                # grep: tìm lời gọi, lời nói theo chữ; số # mở được bằng digest --show; mục dài báo phần còn lại
+                def out_of(command, **given):
+                    gbuf = io.StringIO()
+                    with contextlib.redirect_stdout(gbuf):
+                        code = command(argparse.Namespace(**{**dict(transcripts=str(g_dir), width=160, harness="all", last=5), **given}))
+                    return code, gbuf.getvalue()
+
+                g_dir = root / "grep"
+                g_dir.mkdir()
+                long = "đầu\n" + "x" * SHOW_CHARS + "cuối-mục"
+                wrote = {"type": "assistant", "timestamp": "2026-12-25T02:22:49.779Z", "message": {"role": "assistant", "content": [
+                    {"type": "tool_use", "id": "g1", "name": "Write", "input": {"file_path": "D:/tmp/khoá-lạ.py", "content": long}}]}}
+                g_lines = [
+                    {"type": "user", "message": {"role": "user", "content": "<system-reminder>\nkhoá-lạ của harness\n</system-reminder>\nđổi nút"}},
+                    {"type": "system", "subtype": "compact_boundary"}, wrote, wrote,
+                    {"type": "user", "message": {"role": "user", "content": [
+                        {"type": "tool_result", "tool_use_id": "g1", "content": "khoá-lạ trong kết quả"}]}},
+                    {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "đã đổi nút"}]}}]
+                (g_dir / "phien-mot.jsonl").write_text("\n".join(json.dumps(x) for x in g_lines) + "\n", encoding="utf-8")
+                (g_dir / "phien-hai.jsonl").write_text(json.dumps(g_lines[0]) + "\n", encoding="utf-8")
+                agy_g = g_dir / "agy-g1" / ".system_generated" / "logs" / "transcript.jsonl"
+                agy_g.parent.mkdir(parents=True)
+                agy_g.write_text("\n".join(json.dumps(x) for x in [
+                    {"step_index": 0, "type": "USER_INPUT", "created_at": "2026-12-25T03:00:00Z",
+                     "content": "<USER_REQUEST>đổi nút agy</USER_REQUEST><ADDITIONAL_METADATA>khoá-lạ meta</ADDITIONAL_METADATA>"},
+                    {"step_index": 1, "type": "PLANNER_RESPONSE", "created_at": "2026-12-25T03:01:00Z",
+                     "response": "đã đổi nút trên agy",
+                     "tool_calls": [{"name": "write_file", "args": {"Path": json.dumps("D:/tmp/agy-khoá-lạ.py"), "Content": json.dumps("print(1)")}}]},
+                    {"step_index": 2, "type": "GENERIC", "created_at": "2026-12-25T03:01:02Z", "content": "khoá-lạ trong kết quả agy"},
+                ]) + "\n", encoding="utf-8")
+                code, gout = out_of(cmd_grep, pattern="khoá-lạ", session=None, harness="claude")
+                check(code == 0 and gout.startswith("phien-mot #2 2026-12-25T02:22 Write: D:/tmp/khoá-lạ.py") and "1 mục ở 1/2 phiên" in gout,
+                      f"grep claude: lấy cả lời harness, kết quả công cụ, lời gọi ghi lại, hay sót đường dẫn file: {gout}")
+                code, gout_agy = out_of(cmd_grep, pattern="khoá-lạ", session=None, harness="agy")
+                check(code == 0 and gout_agy.startswith("agy-g1 #3 2026-12-25T03:01 write_file: D:/tmp/agy-khoá-lạ.py") and "1 mục ở 1/1 phiên" in gout_agy,
+                      f"grep agy: lấy cả metadata/kết quả công cụ hay sót args: {gout_agy}")
+                _, agy_shown = out_of(cmd_digest, session="agy-g1", show="3", full=True)
+                check("=== #3 tool_use write_file" in agy_shown and "print(1)" in agy_shown,
+                      f"grep/digest agy lệch số #: {agy_shown}")
+                code, gout = out_of(cmd_grep, pattern="đổi n.t", session=None, harness="all")
+                check(code == 0 and "5 mục ở 3/3 phiên" in gout and "#5 " in gout and "agy-g1 #2 " in gout and " assistant: đã đổi nút" in gout,
+                      f"grep all: sót lời nói Claude hoặc Antigravity: {gout}")
+                code, gout = out_of(cmd_grep, pattern="đổi nút", session="phien-hai")
+                check(code == 0 and "1 mục ở 1/1 phiên" in gout, f"grep --session soát cả phiên khác: {gout}")
+                check(out_of(cmd_grep, pattern="không-có", session=None)[0] == 1 and out_of(cmd_grep, pattern="(", session=None)[0] == 2,
+                      "grep: không khớp phải thoát 1, mẫu hỏng thoát 2")
+
+                # rule: gọi hàm trên mỗi lệnh shell khác nhau, cả của subagent; không đụng công cụ khác
+                r_dir = root / "rule"
+                (r_dir / "phien-r" / "subagents").mkdir(parents=True)
+                (r_dir / "luat.py").write_text(
+                    "def bat(c):\n    return 'có rm' if 'rm ' in c else c.startswith('ls')\ndef hong(c):\n    return 1 / ('ls' not in c)\n",
+                    encoding="utf-8")
+                for r_path, calls in (("phien-r.jsonl", [("Bash", "ls a"), ("Bash", "ls a"), ("Bash", "echo x"), ("Write", "ls w")]),
+                                      ("phien-r/subagents/agent-s.jsonl", [("PowerShell", "rm b"), ("Bash", "ls a")])):
+                    (r_dir / r_path).write_text("\n".join(json.dumps({"type": "assistant", "message": {"role": "assistant", "content": [
+                        {"type": "tool_use", "id": f"{r_path}{i}", "name": tool, "input": {"command": text}}]}})
+                        for i, (tool, text) in enumerate(calls)), encoding="utf-8")
+                run_rule = lambda name, match="": out_of(cmd_rule, rule=f"{r_dir / 'luat.py'}:{name}", match=match, transcripts=str(r_dir))
+                code, rout = run_rule("bat")
+                check((code, rout) == (0, "phien-r #1 ls a\nagent-s #1 rm b → có rm\n"
+                                       "bat: trúng 2/3 lệnh khác nhau (66.7%) ở 1 phiên, 1 subagent\n"), f"rule: sai lệnh trúng: {code} {rout}")
+                code, rout = run_rule("bat", "^rm")
+                check(code == 0 and "ls a" not in rout and rout.endswith("trúng 2/3 lệnh khác nhau (66.7%) ở 1 phiên, 1 subagent · khớp --match 1\n"),
+                      f"rule --match: phải lọc dòng in, không đổi số trúng: {rout}")
+                code, rout = run_rule("hong")
+                check(code == 1 and "LỖI ZeroDivisionError" in rout and "trúng 2/3" in rout and "ném lỗi 1" in rout, f"rule: hàm ném lỗi: {code} {rout}")
+                check([run_rule("khong_co")[0], run_rule("bat", "(")[0]] == [2, 2], "rule: hàm không có, mẫu hỏng phải thoát 2")
+                _, cut = out_of(cmd_digest, session="phien-mot", show="2", full=False)
+                _, whole = out_of(cmd_digest, session="phien-mot", show="2", full=True)
+                check("cuối-mục" not in cut and f"còn {len(long) - SHOW_CHARS} ký tự" in cut, f"--show cắt mục dài mà không nói: {cut[-80:]}")
+                check(whole.endswith("cuối-mục\n\n"), f"--show --full không in hết mục: {whole[-80:]}")
+                (g_dir / "phien-ba.jsonl").write_text(json.dumps({"type": "assistant", "message": {"role": "assistant", "content": [
+                    {"type": "tool_use", "id": "g2", "name": "SubagentHandback", "input": {"message": "dòng một\n\"dòng\" hai", "n": 2}}]}}),
+                    encoding="utf-8")
+                _, report = out_of(cmd_digest, session="phien-ba", show="1", full=True)
+                check("message: dòng một\n\"dòng\" hai\nn: 2\n" in report, f"--show in báo cáo subagent thành JSON, không chép nguyên văn được: {report[-120:]}")
                 check("Kiểm tra hệ thống jump" in out, f"digest agy mất lời user: {out}")
                 check("Sửa dòng 5." in out, f"digest agy mất comment artifact trước <USER_REQUEST> rỗng: {out}")
                 check("<USER_REQUEST>" not in out and "<ADDITIONAL_METADATA>" not in out and "<USER_SETTINGS_CHANGE>" not in out,
@@ -2287,6 +3446,7 @@ def cmd_selftest(args):
                     json.dumps({"t": now_t, "session": "s1", "event": "PreToolUse", "rule": "git-stage-all", "detail": "old"}),
                     json.dumps({"t": now_t, "harness": "antigravity", "session": "a1", "event": "PreToolUse",
                                 "rule": "git-stage-all", "detail": "new"}),
+                    json.dumps({"t": now_t, "session": f"{ASK_SESSION}7-1", "event": "PreToolUse", "rule": "git-stage-all", "detail": "thử"}),
                 ] + [json.dumps({"t": t, "harness": h, "session": "s2", "event": "PreToolUse", "rule": "check-pipe",
                                  "detail": detail})
                      for t, h, detail in ((now_t, "claude", "python check_agent.py all | tail -1"),
@@ -2298,7 +3458,7 @@ def cmd_selftest(args):
                 with contextlib.redirect_stdout(hbuf):
                     hrc = cmd_hooks(argparse.Namespace(days=30, harness="all"))
                 hout = hbuf.getvalue()
-                check(hrc == 0 and "git-stage-all" in hout and "2" in hout, f"cmd_hooks hỗn hợp sai: {hout}")
+                check(hrc == 0 and re.search(r"^git-stage-all +2 +2 ", hout, re.M), f"cmd_hooks hỗn hợp sai, hay đếm cả phiên hook-ask: {hout}")
 
                 # hooks --replay: mỗi lần chặn đã ghi đi lại qua bản luật hiện tại; dòng ngoài --days, harness khác
                 # và luật khác không tính; luật không chạy lại được thì báo, mã thoát 2
@@ -2352,8 +3512,12 @@ def cmd_selftest(args):
             got = f"ném {type(ex).__name__}"
         check(got == want, f"error_of {shape}: {got!r}, mong {want!r}")
 
+    fails += selftest_hook_stretches()
+    fails += selftest_hook_rows()
     fails += selftest_background()
+    fails += selftest_shell_time()
     fails += selftest_hook_time()
+    fails += selftest_hook_ask()
     fails += selftest_commit()
     fails += selftest_timeline()
     if fails:
@@ -2376,13 +3540,27 @@ def main():
     ph = sub.add_parser("hooks")
     ph.add_argument("--days", type=int, default=30)
     ph.add_argument("--harness", choices=("claude", "agy", "all"), default="all")
-    ph.add_argument("--replay", metavar="LUẬT", help="chạy lại detail của các lần luật này chặn qua bản luật hiện tại")
+    one_rule = ph.add_mutually_exclusive_group()
+    one_rule.add_argument("--replay", metavar="LUẬT", help="chạy lại detail của các lần luật này chặn qua bản luật hiện tại")
+    one_rule.add_argument("--rows", metavar="LUẬT", help="in từng dòng log của luật này thay cho bảng đếm")
+    ph.add_argument("--since", metavar="MỐC", help="YYYY-MM-DD[THH:MM:SS]: in hai bảng, lần chặn trước mốc và từ mốc")
+    ph.add_argument("--width", type=int, default=160, help="số ký tự `detail` mỗi dòng của --rows")
     p = sub.add_parser("background")
     p.add_argument("--last", type=int, default=10)
     p.add_argument("--transcripts")
     p.add_argument("--width", type=int, default=100)
+    p = sub.add_parser("shell-time")
+    p.add_argument("--last", type=int, default=10)
+    p.add_argument("--harness", choices=("claude", "agy", "all"), default="all")
+    p.add_argument("--transcripts")
+    p.add_argument("--check", metavar="regex", help="mẫu nhận lệnh kiểm của dự án; mặc định các công cụ kiểm của bộ Agent")
+    p.add_argument("--long", type=int, default=0, metavar="N", help="in N lệnh dài nhất của mỗi loại, để đọc ca")
+    p.add_argument("--width", type=int, default=160)
     p = sub.add_parser("hook-time")
     p.add_argument("--runs", type=int, default=10)
+    p.add_argument("--settings", help="mặc định .claude/settings.json của dự án")
+    p = sub.add_parser("hook-ask")
+    p.add_argument("calls", metavar="file.jsonl", help='mỗi dòng một lời gọi {"tool_name": …, "tool_input": {…}}, có thể kèm "cwd"')
     p.add_argument("--settings", help="mặc định .claude/settings.json của dự án")
     p = sub.add_parser("digest")
     p.add_argument("--session", help="id phiên (đầu tên file) hay đường dẫn .jsonl; mặc định phiên ghi gần nhất")
@@ -2390,7 +3568,21 @@ def main():
     p.add_argument("--harness", choices=("claude", "agy", "all"), default="all")
     p.add_argument("--width", type=int, default=160)
     p.add_argument("--show", help="số # trong bản tóm, cách bằng dấu phẩy: in trọn mục đó (lời, lệnh, script, kết quả)")
+    p.add_argument("--full", action="store_true", help=f"--show in hết mục dài hơn {SHOW_CHARS} ký tự")
     p.add_argument("--with-subagents", action="store_true", help="Antigravity: tự quét kèm các subagent được gọi trong phiên")
+    p = sub.add_parser("grep")
+    p.add_argument("pattern", metavar="regex")
+    p.add_argument("--session", help="chỉ một phiên: id (đầu tên file) hay đường dẫn .jsonl, kể cả file của subagent")
+    p.add_argument("--harness", choices=("claude", "agy", "all"), default="all")
+    p.add_argument("--last", type=int, default=20)
+    p.add_argument("--width", type=int, default=160)
+    p.add_argument("--transcripts")
+    p = sub.add_parser("rule")
+    p.add_argument("rule", metavar="script.py:hàm")
+    p.add_argument("--match", default="", metavar="regex", help="chỉ in lệnh trúng có chữ khớp mẫu")
+    p.add_argument("--last", type=int, default=20)
+    p.add_argument("--width", type=int, default=160)
+    p.add_argument("--transcripts")
     p = sub.add_parser("commit")
     p.add_argument("rev", metavar="hash")
     p.add_argument("--repo", help="thư mục git chứa commit; mặc định dự án này")
@@ -2405,8 +3597,8 @@ def main():
     sub.add_parser("selftest")
     args = ap.parse_args()
     return {"plan": cmd_plan, "sessions": cmd_sessions, "files": cmd_files, "split": cmd_split, "hooks": cmd_hooks,
-            "background": cmd_background, "hook-time": cmd_hook_time, "digest": cmd_digest,
-            "commit": cmd_commit, "timeline": cmd_timeline,
+            "background": cmd_background, "shell-time": cmd_shell_time, "hook-time": cmd_hook_time, "hook-ask": cmd_hook_ask, "digest": cmd_digest,
+            "grep": cmd_grep, "rule": cmd_rule, "commit": cmd_commit, "timeline": cmd_timeline,
             "selftest": cmd_selftest}[args.cmd](args)
 
 

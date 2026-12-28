@@ -1,43 +1,34 @@
 ---
 name: lessons
-description: Dùng khi ghi bài học, tri thức vào Agent/ hay memory — vừa vấp, cuối việc có điều đáng ghi, được nhờ ghi — và khi sửa rule, skill, reference, memory (cổng ghi, khối memory, vòng đời, trần, đo khi sửa luật).
+description: Dùng khi ghi bài học, tri thức vào Agent/ hay memory — vừa vấp bẫy không hiển nhiên, được nhờ ghi — và khi sửa rule, skill, reference, memory (cổng chặn phình chữ, khối memory, vòng đời, trần, đối chứng đúng chỗ).
 ---
 
 # lessons — ghi tri thức vào đúng tầng
 
 ## Rule, skill, reference
 
-`RULE.md` và `SKILL.md` chỉ giữ luật và tư tưởng — thứ đúng cho mọi game Unity, viết ở mức *cần
-đạt gì*, mỗi tư tưởng một câu, không trình tự cứng, không lệnh chi tiết. Nền tảng, Sổ tay, trình tự đã chạy được vào
-`reference.md`, mỗi mục một hàng bảng Tra cứu; lệnh, cờ, mẫu script, cách đọc kết quả của tool ở `docs/Editor/<Tool>.md`
-— skill chỉ trỏ tên tool. Thêm dòng trước hết là gộp vào luật đang có (`horcrux.md` › Các loại: một điều một nơi).
+`RULE.md` và `SKILL.md` chỉ giữ luật và tư tưởng đúng cho mọi game Unity — viết ở mức *cần đạt gì*, không trình tự cứng, không lệnh chi tiết (`RULE.md`, `SKILL.md`: developer duyệt trước khi sửa). `Nền tảng`, `Sổ tay` đã ổn định vào `reference.md` (mỗi mục một hàng bảng Tra cứu); lệnh, cờ, mẫu script và cách đọc kết quả của công cụ vào `docs/Editor/<Tool>.md` (`reference.md` và tài liệu tool: agent cập nhật cùng việc đã duyệt rồi báo để developer phủ quyết). Trước khi thêm dòng mới, luôn ưu tiên gộp vào luật đang có (`horcrux.md` › Các loại: một điều một nơi).
 
 ## Cổng ghi
 
+**Sửa ở gốc trước khi ghi chữ:** lỗi chắn được bằng sửa code, mặc định an toàn hay câu báo lỗi rõ ngay trong tool thì **sửa tool và không ghi vào `Agent/`**. Chỉ đưa vào tầng chung `Agent/` điều **agent không tự suy ra ngay từ code/mã lỗi** và **lặp lại được ở ≥ 2 dự án Unity**.
+
 Một điều mới đi từ trên xuống, dừng ở câu đầu tiên trả lời "có":
 
-| # | Câu hỏi | Có → ghi vào | Quyền |
+| # | Câu hỏi | Có → xử lý | Quyền |
 |---|---|---|---|
-| 0 | Có "vì sao" lặp lại được không? | *Không → không ghi* (hằng số, tên, trạng thái task, thứ git đã ghi) | |
+| 0 | Chắn được ngay bằng sửa tool/câu báo lỗi, hoặc agent tự suy ra từ code/mã lỗi, hoặc chỉ là hằng số/trạng thái git đã ghi? | *sửa thẳng ở tool (nếu là lỗi tool) và **không ghi vào `Agent/`*** | |
 | 1 | Chỉ đúng cho bài toán hoặc hệ đang làm? | Plan (đang dựng) · tài liệu module (đã dựng) | ghi thẳng |
 | 2 | Chỉ đúng cho máy này — đường dẫn cài đặt, bản đã cài, cấu hình local? | memory máy | ghi thẳng |
-| 3 | Chỉ đúng cho dự án này? **Khái quát trước**: phần cơ chế đi tiếp xuống câu 5–7, chỉ phần từ vựng dừng ở đây | *ràng buộc* → `AGENTS.md` của dự án (file cửa vào) · *sự thật, bài học, quyết định* → `docs/agent-memory/` | đề xuất · ghi thẳng |
+| 3 | Chỉ đúng cho dự án này? **Khái quát trước**: phần cơ chế đi tiếp xuống câu 5–7, chỉ phần từ vựng dừng ở đây | *ràng buộc* → `AGENTS.md` dự án · *sự thật, bài học, quyết định* → `docs/agent-memory/` | đề xuất · ghi thẳng |
 | 4 | Nói về chính developer? | mục developer-only | **agent không ghi**, nêu trong báo cáo |
-| 5 | Là tư tưởng và công cụ cho một loại việc sẽ lặp lại? | `Skills/<việc>/` (Sổ tay vào `reference.md` của skill, cách dùng tool vào tài liệu tool) | đề xuất |
-| 6 | Là **lựa chọn** của ta — có phương án hợp lệ khác mà ta không chọn? Đúng cho ít nhất hai loại game? | `Rules/<miền>/RULE.md` | đề xuất |
-| 7 | Là **sự thật** hay **bài học** về engine, thư viện, công cụ, cách làm việc? | `Memory/<miền>.md`; chưa rõ miền thì `Memory/inbox.md` | ghi thẳng |
+| 5 | Là tư tưởng cho một loại việc lặp lại ở ≥ 2 dự án Unity? | `Skills/<việc>/SKILL.md` (`Sổ tay` ổn định vào `reference.md`, lệnh vào tài liệu tool) | `SKILL.md`: developer duyệt · `reference.md`, tool: cập nhật, báo để phủ quyết |
+| 6 | Là **lựa chọn** của ta (có phương án hợp lệ khác mà ta không chọn), đúng ở ≥ 2 dự án Unity? | `Rules/<miền>/RULE.md` (`Nền tảng`, `Sổ tay` vào `reference.md`) | `RULE.md`: developer duyệt · `reference.md`: cập nhật, báo để phủ quyết |
+| 7 | Là **sự thật** hay **bài học** không hiển nhiên về engine, thư viện, công cụ, lặp lại ở ≥ 2 dự án Unity? | `Memory/<miền>.md`; chưa rõ miền thì `Memory/inbox.md` | ghi thẳng |
 
-**Khái quát trước khi hạ tầng:** tách *cơ chế* (vì sao vấp, cách làm) khỏi *từ vựng* (tên type, đường dẫn, con số, scene).
-Cơ chế viết không gọi tên dự án và lên tầng chung; tầng dự án chỉ giữ từ vựng, trỏ về khối chung; không tách được cơ chế
-nào mới ghi trọn ở dự án. Memory ba tầng, ghi ở tầng **cao nhất** còn đúng vì máy khác chỉ nhận hai tầng đầu: **chung**
-`Memory/` · **dự án** `docs/agent-memory/<cùng tên>.md`, đi theo git · **máy** — chỉ đường dẫn cài đặt, bản đã cài, cấu
-hình local. Quyết định của developer ở tầng dự án ghi
-`### <chủ đề>` · `` `YYYY-MM` · developer chốt `` rồi nội dung.
+**Khái quát trước khi hạ tầng:** tách *cơ chế* (vì sao vấp, cách tránh) khỏi *từ vựng* (tên type, đường dẫn, con số, scene). Cơ chế viết không gọi tên dự án và lên tầng chung; tầng dự án (`docs/agent-memory/<tên>.md`) chỉ giữ từ vựng, trỏ về khối chung; tầng máy chỉ giữ đường dẫn và cấu hình local. Quyết định developer chốt ở tầng dự án ghi `### <chủ đề>` · `` `YYYY-MM` · developer chốt ``.
 
-**Qua cổng rồi đối chiếu với nội dung cũ** — mọi rule, skill, memory cùng chủ đề ở cả ba tầng: đã có thì thôi · là trường
-hợp riêng của luật đang có thì trỏ về · **bổ trợ nhau hoặc là bản cải tiến thì tổng hợp thành một tri thức** — viết lại khối
-cũ bao trọn cả hai, xoá bản thừa, sửa con trỏ, khối memory gộp thì cộng số vấp; tổng hợp theo quyền của file đích · mâu
-thuẫn thì theo `docs` › Kỷ luật viết.
+**Qua cổng rồi đối chiếu nội dung cũ** ở cả ba tầng: đã có thì thôi · là trường hợp riêng thì trỏ về · bổ trợ hay cải tiến thì **tổng hợp thành một khối duy nhất** (xoá bản thừa, sửa con trỏ, cộng số vấp theo quyền file đích) · mâu thuẫn thì theo `docs` › Kỷ luật viết.
 
 ## Khối memory
 
@@ -47,28 +38,13 @@ thuẫn thì theo `docs` › Kỷ luật viết.
 **Thấy:** <triệu chứng>. **Vì:** <nguyên nhân>. **Làm:** <cách làm>.
 ```
 
-- Tên trung tính, không tường thuật, không tên màn, tính năng, kịch bản của game nào. **Ghi ngay lúc vấp**, không đợi cuối
-  phiên; trước khi ghi tìm dấu hiệu ở cả ba tầng: đã có thì sửa khối cũ; khối ở tầng thấp mà cơ chế khái quát được thì
-  dời lên.
-- **Vấp lại dù đã ghi** thì tăng số vấp — chỉ khi đó. Lên 2 thì **buộc đề xuất nâng cấp**, bậc cao nhất làm được, nâng xong
-  xoá khối: ① *sửa gốc* — đổi API, tool của Horcrux để không vấp được nữa (đề xuất) · ② *máy canh* — hook, phép kiểm trong
-  tool (đề xuất) · ③ *thành luật* (đề xuất) · ④ *thành tra cứu* — sự thật ổn định về engine, thư viện → `reference.md`
-  (ghi thẳng, báo để veto). Trước khi nâng, coi cái hại và nguyên nhân trong mô tả cũ là giả thuyết: dựng ca tái hiện để đo, máy canh đo chính cái hại thật (không đo dấu hiệu bề mặt), đề xuất ①② ghi kèm kết quả chạy thử trên ca gốc.
-- **Xoá** khi điều kiện "đúng với" đã hết hoặc hệ liên quan đã viết lại. **Dọn** khi file vượt trần hoặc developer yêu cầu:
-  gộp khối trùng · kiểm lại khối *suy luận*, *chuyển sang* · khối trên sáu tháng mà vấp 1 thì xác minh hoặc xoá · xếp
-  `inbox.md` về miền · báo bảng *giữ / gộp / nâng / xoá*. Xoá, dời khối bằng `Agent/Tools~/check_agent.py memory drop|move`.
+- Tên trung tính, không tường thuật, không tên màn/kịch bản của game nào. Ghi ngay khi thực sự vấp bẫy tốn lượt thử lại; tìm dấu hiệu ở cả ba tầng trước khi ghi để sửa khối cũ hoặc nâng khối tầng thấp lên thay vì tạo trùng.
+- **Vấp lại dù đã ghi** thì tăng số vấp. Từ `vấp 2` **buộc đề xuất nâng cấp** ở bậc cao nhất làm được, nâng xong xoá khối: ① *sửa gốc* ở API/tool Horcrux (đề xuất) · ② *máy canh* bằng hook/phép kiểm (đề xuất; dựng ca tái hiện đo đúng cái hại thật) · ③ *thành luật* (developer duyệt) · ④ *thành tra cứu* ổn định ở `reference.md` (cập nhật cùng việc, báo để phủ quyết).
+- **Máy canh và luật né lỗi ngoài:** ghi kèm phiên bản đã đo + ca tái hiện (lên bản mới hết lỗi thì gỡ luôn luật, hook và ca kiểm); hook chỉ quy trách nhiệm trong phạm vi thao tác vừa chạm, và khi chặn nhiều lần thì tách lần đầu phiên / sau compact khỏi lặp trong chặng bằng `context_audit.py hooks`.
+- **Xoá và dọn:** xoá ngay khi điều kiện `đúng với` đã hết hoặc hệ đã sửa gốc. Khi file sát trần hoặc developer yêu cầu: gộp khối trùng, kiểm lại khối *suy luận* / *chuyển sang*, xoá khối trên 6 tháng `vấp 1` không còn áp, xếp `inbox.md` về miền (`Agent/Tools~/check_agent.py memory drop|move`) và báo bảng *giữ / gộp / nâng / xoá*.
 
 ## Trần và đo
 
-`horcrux.md` 19 KB · mỗi `RULE.md` 14 KB · mỗi `SKILL.md` 8 KB · mỗi file memory 9 KB · mỗi mục `## ` của
-`reference.md` 4 KB, vì agent đọc theo mục — vượt thì tách theo chủ đề con, thêm hàng Tra cứu; vượt thì không ghi thêm
-tới khi dọn hoặc dời bớt — `RULE.md`, `SKILL.md` vượt trần là dấu hiệu chi tiết chưa dời sang tra cứu, tài liệu tool.
-Dọn, dời xong mà còn chạm trần thì cân nhắc **nâng trần** kèm số đo context trước–sau; không gọt chữ đang tốt để nhét
-thêm, vì chất lượng tệ đi.
-`horcrux.md` là phần duy nhất đọc đầu phiên: thêm vào thì cắt chỗ khác. Kiểm bằng
-`Agent/Tools~/check_agent.py all`. **Sửa luật thì đo** (`Agent/Tools~/`): context nạp trước–sau (`context_audit.py plan`) ·
-ca hành vi bị chạm (`agent_evals.py plan --affected` để lấy danh sách ca chưa xanh và token ước tính, hỏi developer trước khi `run --affected` hay `run --rule <tên>`); dọn hay đề xuất nâng lấy số từ `context_audit.py hooks`, `files`. Skill, quy trình hay cơ chế mới cho agent thì chạy thử một lần trên việc thật đã có ở phiên trắng, so với bản cũ, trước khi coi là xong. Ca cũ xanh chỉ chứng minh hành vi cũ không
-hỏng: báo tách *không hỏng hành vi cũ* · *hành vi mới đã kiểm* · *chưa kiểm*. Hành vi mới đáng giữ thì thêm ca vào
-`evals.json` — có ca khó, kèm câu `ok`, `bad` để `selftest` chứng minh phép chấm đỏ được. Sửa phép chấm (script
-`Agent/Tools~/`) thì `selftest` của nó phải đỏ khi bỏ bước vừa thêm: thêm ca bỏ bước đó vào `<script>_cases.json` cạnh nó rồi
-chạy `docs/Editor/MutateCheck.md` › Bộ ca của `Agent/`.
+`horcrux.md` 19 KB · mỗi `RULE.md` 14,15 KB · mỗi `SKILL.md` 8 KB · mỗi file memory 11 KB · mỗi mục `## ` của `reference.md` 4 KB (vượt thì tách mục con + hàng Tra cứu, hoặc dời chi tiết sang tra cứu/tài liệu tool; dọn xong vẫn chạm trần mới cân nhắc nâng trần kèm số đo context trước–sau, không cắt chữ đang tốt để nhét thêm). Kiểm bằng `Agent/Tools~/check_agent.py all`.
+
+**Sửa luật và công cụ kiểm:** đo context nạp trước–sau (`context_audit.py plan`) và xem ca hành vi bị chạm (`agent_evals.py plan --affected`, hỏi developer trước khi `run`). Số từ log/transcript dùng làm lý do phải đọc từng ca và phát lại trên công cụ hiện tại. Hành vi luật mới đáng giữ thì thêm vào `evals.json` kèm mẫu `ok`, `bad` để `agent_evals.py selftest` đỏ được. **Đối chứng đột biến (`docs/Editor/MutateCheck.md`) chỉ bắt buộc cho cổng chặn tự động, phép chấm và cơ chế bảo toàn dữ liệu**, và khi sửa chỉ chạy trên **hàm vừa đổi** (`mutate_check.py revert` / `--changed`); script báo cáo, đọc log hay tra cứu chỉ cần `selftest` phủ ca biên và 1 ca đỏ-trước cho mỗi bug sửa, không bắt nuôi `*_cases.json` tĩnh cho mọi nhánh.

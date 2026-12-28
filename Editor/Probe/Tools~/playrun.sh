@@ -38,7 +38,7 @@ evalfile() {
   local out code
   out="$("$U" cmd --project-path "$P" --result-only script eval --file "$(cygpath -w "$1")" 2>&1)"; code=$?
   if [ $code -ne 0 ] && echo "$out" | grep -qE 'INVALID_COMMAND_ARGS|no parameter --file'; then
-    out="$("$U" cmd --project-path "$P" --result-only script eval_file --file "$(cygpath -w "$1")" 2>&1)"; code=$?
+    out="$("$U" cmd --project-path "$P" --result-only script eval_file --file "$(cygpath -w "$1")" 2>&1)"; code=$?  # unity-cli: bản cũ
   fi
   echo "$out"; return $code
 }
@@ -145,8 +145,8 @@ if cli editor.playmode set_run_in_background --enabled true; then
   cli editor set_auto_tick --enabled true
   trap 'cli editor.playmode set_run_in_background --enabled false; restore_pipe_config' EXIT
 else
-  cli editor.playmode set_run_in_background --enable true; cli editor set_auto_tick --enable true
-  trap 'cli editor.playmode set_run_in_background --enable false; cli editor set_auto_tick --enable false; restore_pipe_config' EXIT
+  cli editor.playmode set_run_in_background --enable true; cli editor set_auto_tick --enable true  # unity-cli: bản cũ
+  trap 'cli editor.playmode set_run_in_background --enable false; cli editor set_auto_tick --enable false; restore_pipe_config' EXIT  # unity-cli: bản cũ
 fi
 cli editor.playmode stop
 sleep 2; waitready || exit 1

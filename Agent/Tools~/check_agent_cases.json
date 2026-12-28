@@ -12,5 +12,7 @@
  {"name": "leaks không khoanh file", "file": "Tools~/check_agent.py", "old": "roots = [horcrux] if only is None else only", "new": "roots = [horcrux]"},
  {"name": "bỏ dò watch trỏ mục đã đổi tên", "file": "Tools~/check_agent.py", "old": "                out.append(f\"{c.get('name')}: {w}\")", "new": "                pass"},
  {"name": "đầu tiêu đề khớp giữa một từ", "file": "Tools~/check_agent.py", "old": " and not f[len(flat_want)].isalnum()]", "new": "]"},
- {"name": "nhiều mục cùng khớp vẫn chọn", "file": "Tools~/check_agent.py", "old": "return hits[0] if len(hits) == 1 else None", "new": "return hits[0] if hits else None"}
+ {"name": "nhiều mục cùng khớp vẫn chọn", "file": "Tools~/check_agent.py", "old": "return hits[0] if len(hits) == 1 else None", "new": "return hits[0] if hits else None"},
+ {"name": "ca cổng chặn lệch chỉ cảnh báo", "file": "Tools~/check_agent.py", "old": "gate = f.name in GATE_CASES", "new": "gate = False"},
+ {"name": "ca tool báo cáo lệch vẫn tính lỗi", "file": "Tools~/check_agent.py", "old": "gate = f.name in GATE_CASES", "new": "gate = True"}
 ]

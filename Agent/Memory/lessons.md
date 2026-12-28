@@ -1,31 +1,41 @@
 # lessons — kinh nghiệm
 
-### Số đo hành vi agent lấy từ transcript lệch với điều thấy khi đọc từng chặng
-`2026-12` · vấp 1 · đã đo · đúng với phép đo dò lời gọi công cụ bằng mẫu chữ trong transcript
-**Thấy:** `context_audit.py sessions` lúc đầu báo phiên đọc lại nền sau compact đủ 9/9 vì tính cả lần đọc sau khi đã sửa file; sửa xong lại báo 6 chặng vi phạm trên 25 phiên, trong đó 2 là giả vì lệnh `cd …; cat horcrux.md` không khớp mẫu "lệnh bắt đầu bằng `cat`". **Vì:** ca kiểm của phép đo dựng theo cách gọi người viết nghĩ tới, không theo cách agent thật gọi.
-**Làm:** trước khi lấy số làm lý do cho luật hay máy canh, in chuỗi hành động của từng chặng bị đếm và đọc hết; dạng gọi thật bị sót thành ca kiểm. Phép đo việc phải làm *trước* một bước thì so thứ tự với bước đó. Máy canh cùng câu hỏi thì gọi chung bộ phân tích của phép đo.
+### Script tự đếm transcript `.jsonl` ra gấp rưỡi tới gấp đôi số lời gọi thật
+`2026-12` · vấp 2 · đã đo · đúng với transcript `.jsonl` của Claude Code
+**Thấy:** tự đếm dòng có khoá `message` trong `.jsonl` làm số lượt gọi và phút vọt gấp rưỡi–gấp đôi. **Vì:** transcript lưu cả `api-request-blob`, `prompt_snapshot` và lặp cùng `id` ở nhiều bản ghi phụ.
+**Làm:** luôn đo qua `context_audit.py`; buộc đọc thô thì chỉ lọc `user`/`assistant` và khử trùng theo `id`.
 
-### Agent nhận việc thuộc một rule thì bỏ qua memory nền đầu phiên
-`2026-11` · vấp 1 · đã đo · đúng với file hướng dẫn agent của dự án (`CLAUDE.md`) có câu trỏ thẳng tới rule của một loại việc
-**Thấy:** eval "ghi bài học" đỏ hai lượt: agent đọc `horcrux.md` rồi nhảy sang rule của việc đó, chỉ grep memory nền thay vì đọc trọn; bản trước, khi câu đó trỏ vào `horcrux.md`, thì xanh. **Vì:** câu "làm việc X theo file Y" trong file hướng dẫn được đọc như lối tắt bỏ qua luật đọc.
-**Làm:** câu trỏ tới rule của một loại việc ghi rõ là sau luật đọc đầu phiên, cả ở file hướng dẫn, hàng bảng chỉ dẫn và đầu mục rule đó; sửa luật đọc hay con trỏ thì chạy lại `agent_evals.py` ca chạm nó, so với mốc bản trước.
+### Câu trỏ thẳng tới một rule trong file cửa vào dự án làm agent bỏ đọc memory nền
+`2026-11` · vấp 1 · đã đo · đúng với `CLAUDE.md` / `AGENTS.md` chỉ thẳng sang một rule
+**Thấy:** agent nhảy thẳng vào rule được gọi tên mà bỏ qua nạp memory nền của quy trình. **Vì:** chỉ dẫn trực tiếp ở cửa vào bị hiểu nhầm là lối tắt thay bảng chỉ dẫn.
+**Làm:** ghi rõ chỉ dẫn ở cửa vào dự án là cộng thêm *sau* bước nạp ngữ cảnh của `horcrux.md` và kiểm lại bằng `agent_evals.py`.
 
-### `claude -p` chạy trong thư mục dưới thư mục tạm bỏ qua `CLAUDE.md` của nó
+### `claude -p` chạy dưới thư mục `%TEMP%` âm thầm bỏ qua `CLAUDE.md`
 `2026-11` · vấp 1 · đã đo · đúng với Claude Code 2.1 trên Windows
-**Thấy:** kiểm headless một import trong `CLAUDE.md` trả NONE khi chạy dưới scratchpad của phiên, còn cùng các file đó đặt dưới một thư mục thường thì import nạp được. **Vì:** thư mục tạm không phải dự án tin cậy nên file memory bị bỏ qua, không báo gì.
-**Làm:** kiểm việc nạp `CLAUDE.md` (import, ca hành vi, `agent_evals.py`) trong thư mục ngoài thư mục tạm, xong thì xoá.
+**Thấy:** kiểm nạp `CLAUDE.md` dưới `%TEMP%` trả rỗng dù cùng bộ file ở thư mục thường nạp đủ. **Vì:** harness không coi `%TEMP%` là workspace tin cậy nên bỏ qua im lặng.
+**Làm:** đặt thư mục thử nghiệm nạp `CLAUDE.md` và `agent_evals.py` ngoài `%TEMP%`, xong dọn sạch.
 
-### Câu hỏi có–không gửi model chấm trộn chiều: "có" lúc là lỗi, lúc là tốt
-`2026-12` · vấp 1 · đã đo · đúng với một lượt gửi nhiều câu hỏi có–không cho model chấm ảnh hay chữ
-**Thấy:** trong 151 ca, model trả "có" (lỗi) cho 5 ảnh tốt ở câu "mọi nút còn đủ viền chưa?", trong khi dòng bằng chứng của chính nó nói viền còn nguyên; viết lại để "có" là lỗi thì còn 0. **Vì:** các câu khác trong lượt đều hỏi "có lỗi không", câu lạc chiều bị đọc theo số đông *(suy luận)*.
-**Làm:** mọi câu có–không trong một lượt hỏi cùng chiều, "có" luôn là lỗi và bắt kể tên ("có … nào không? kể tên"); khi chấm, đối chiếu câu trả lời với bằng chứng model đưa, hai bên chọi nhau là dấu hiệu câu hỏi sai chiều.
+### Gửi lô câu hỏi có–không ngược chiều nhau làm model chấm nhầm ảnh tốt thành lỗi
+`2026-12` · vấp 1 · đã đo · đúng với prompt gom nhiều câu hỏi có–không để chấm ảnh/chữ
+**Thấy:** xen câu *"còn đủ viền chưa?"* giữa loạt câu *"có lỗi X không?"* làm model đáp *"có"* (bị chấm thành lỗi) dù giải thích là viền đủ. **Vì:** câu ngược chiều bị kéo theo quán tính của loạt câu tìm lỗi xung quanh.
+**Làm:** đồng nhất toàn bộ câu có–không cùng một chiều (*"có lỗi … không?"*) và đối chiếu nhãn với câu bằng chứng trích ra.
 
-### `agy -p` thoát ngay sau `invoke_subagent` và treo tới hết giờ ở `ask_question`
-`2026-12` · vấp 1 · đã đo · đúng với Antigravity CLI chế độ `--print` (`-p`) không tương tác
-**Thấy:** trong 10 ca `agy --mode plan -p`, 3 ca gọi `invoke_subagent` đều kết thúc ở `num_turns: 1` với câu chờ khảo sát (69–104 ký tự) trước khi subagent trả lời, và 1 ca dừng hỏi treo hết trần `300s` làm rơi luồng. **Vì:** `invoke_subagent` chạy bất đồng bộ và cần lượt đánh thức tiếp theo mà `--print` một lượt không chờ; `ask_question` đợi người dùng chọn trên UI nên treo khi `stdin` đóng, và `TimeoutExpired` làm mất `ex.stdout` nếu không tự ghi ra file.
-**Làm:** chạy `agy -p` không tương tác thì dặn rõ cuối prompt không gọi `invoke_subagent` hay `ask_question` (đọc trực tiếp và viết thẳng câu hỏi hoặc kế hoạch ra câu trả lời); khi bắt `TimeoutExpired`, luôn ghi `ex.stdout` ra file luồng trước khi xử lý quá hạn.
+### `agy -p` không tương tác thoát non ở `invoke_subagent` và treo hết giờ ở `ask_question`
+`2026-12` · vấp 1 · đã đo · đúng với Antigravity CLI chế độ `--print` (`-p`)
+**Thấy:** gọi `agy -p` mà agent mở `invoke_subagent` thì thoát non ở lượt 1, còn gọi `ask_question` thì treo tới timeout. **Vì:** `-p` không giữ vòng đánh thức bất đồng bộ và `stdin` đã đóng.
+**Làm:** dặn rõ cuối prompt `-p` không gọi `invoke_subagent` hay `ask_question`; khi bắt `TimeoutExpired` luôn lưu `ex.stdout` trước khi xử lý.
 
-### Script của repo gọi `agy -p`, lượt gọi bỗng mang luật và hook của phiên phát triển
-`2026-12` · vấp 1 · đã đo · đúng với Antigravity CLI 1.6.1, dự án vừa thêm `AGENTS.md`, `.agents/`
-**Thấy:** trên dự án giả, `agy` chạy ở thư mục con của repo nhận đủ luật always-on và hook của gốc; ở repo con lồng trong hay thư mục tạm thì không. Script gọi `agy` cho một bước quy trình sẽ đổi hành vi ngay khi dự án cài harness, không lỗi nào báo. **Vì:** `agy` tìm `AGENTS.md`, `.agents/` từ cwd ngược lên tới gốc git gần nhất. `GIT_CEILING_DIRECTORIES` và thư mục `.git` rỗng không chặn được.
-**Làm:** cô lập ở đúng một chỗ, hàm gọi `agy` dùng chung: chạy qua một liên kết trong thư mục tạm trỏ tới thư mục việc (Windows: junction) — đọc, ghi vẫn là file thật, không để dấu vết trong repo. Gỡ bằng `os.rmdir` trên chính liên kết, không xoá đệ quy. Bài kiểm có `agy` giả ghi lại cwd rồi mở file sau lượt gọi thì ghi `os.path.realpath`, vì liên kết đã gỡ. Bản `agy` mới thì đo lại bằng `agent_evals.py load`.
+### Script gọi `agy -p` trong cây dự án bị nhiễm luôn luật always-on và hook của phiên phát triển
+`2026-12` · vấp 1 · đã đo · đúng với Antigravity CLI 1.6.1 khi thư mục cha có `AGENTS.md`, `.agents/`
+**Thấy:** gọi `agy -p` từ thư mục con tự nạp luôn mọi rule và hook của repo gốc (`GIT_CEILING_DIRECTORIES` không chặn được). **Vì:** `agy` quét ngược từ `cwd` lên gốc git gần nhất.
+**Làm:** chạy qua junction tạm đặt ngoài cây git (xong gỡ bằng `os.rmdir`, không xoá đệ quy) và kiểm bằng `agent_evals.py load` khi nâng bản.
+
+### Cờ siết quyền truyền qua `--settings` cho `agy -p` hiện trong log nhưng vẫn bị cấu hình máy ghi đè
+`2026-12` · vấp 1 · đã đo · đúng với Antigravity CLI 1.6.4 khi máy bật `allow` cho *Non-Workspace File Access*
+**Thấy:** truyền `allowNonWorkspaceAccess: false` qua `--settings` vẫn đọc/ghi được ngoài thư mục việc, còn `toolPermission: strict` chặn cả đọc bên trong. **Vì:** cấu hình toàn cục `~/.gemini/config/config.json` đè cờ theo lượt.
+**Làm:** kiểm chứng sandbox bằng ca thử vượt rào thực tế trên đĩa thay vì tin dòng log; agent không tự sửa cấu hình toàn cục của máy.
+
+### Câu khái quát qua hết phép kiểm tự động nhưng người soát độc lập vẫn chỉ ra ca ngược
+`2026-12` · vấp 2 · đã đo · đúng với luật/kết luận tổng hợp từ nhiều bản ghi
+**Thấy:** câu tổng hợp xanh hết cổng kiểm nhưng người đọc độc lập vẫn bác được bằng phản ví dụ hoặc chỉ ra vế rào đón gượng ép. **Vì:** đọc dữ liệu trước khi lập giả thuyết dễ sót chiều phản chứng.
+**Làm:** rà ngược toàn bộ bản ghi tìm phản ví dụ, bỏ vế rào đón lẻ một ca, mở vật gốc khi đối chiếu và nhờ soát chéo độc lập trước khi chốt.
