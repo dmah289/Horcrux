@@ -64,3 +64,13 @@
 `2026-12` · vấp 1 · đã đo · đúng với dự án nạp scene qua Addressables hay bundle
 **Thấy:** phép quét scene chỉ kiểm scene boot, bỏ lọt lỗi ở các scene gameplay. **Vì:** lấy danh sách từ `EditorBuildSettings.scenes` không chứa scene nạp qua Addressables.
 **Làm:** quét bằng `FindAssets("t:Scene", <thư mục game>)` và đối chứng báo cáo có đủ tên từng scene.
+
+### Cấu hình trong repo đúng mà bản từ hệ build ngoài chạy như một cấu hình khác
+`2026-12` · vấp 1 · đã đo · đúng với hệ build tự gán `PlayerSettings` trước khi gọi `BuildPlayer`
+**Thấy:** logo splash không hiện ở bản tải về dù commit của tag build bật splash; soát asset, atlas, nhánh git đều không ra. **Vì:** hệ build tắt cờ trong lúc chạy, không để dấu nào trong repo.
+**Làm:** đọc giá trị đã đóng gói trước khi soát repo, so ba bên: gói cài · commit của tag · bản build thử cùng cấu hình. Splash nằm ở `assets/bin/Data/globalgamemanagers`: ngay sau màu nền (4 float) là hai byte `show`, `showUnityLogo` (Unity 6000.0). Cần đè lại thì `IPreprocessBuildWithReport` với `callbackOrder` lớn nhất thắng cả giá trị gán trước build lẫn hook khác.
+
+### Cờ đóng gói đã đúng mà màn khởi động trên máy vẫn phải làm lại
+`2026-12` · vấp 1 · suy luận · đúng với màn khởi động, splash trên Android
+**Thấy:** bản sửa splash nghiệm thu bằng cờ trong bản build thử, đã commit; developer mở trên máy thật thấy nền đen lúc mới mở app nên phải bỏ và đổi cách. **Vì:** khởi động là chuỗi nhiều chặng của hệ điều hành rồi engine; cờ chỉ cho biết một chặng có chạy, không cho biết chỗ nối trông ra sao.
+**Làm:** quay màn hình máy thật từ lúc chạm icon tới scene đầu rồi soát từng chặng trước khi chốt cách; nhiều cách cùng ra logo thì bày hình ở từng chặng để chọn (`editor-first` › tra cứu › Màn splash).

@@ -101,7 +101,9 @@ Hàng đầu bảng khớp thì thắng; keyword báo ra là keyword đầu tron
 keyword bị bỏ qua.
 
 **Kế thừa.** `UserSegmentInheritance.Pick(target, prev)` trả `prev` khi `target == -1`, còn lại trả `target`. Số `0` là giá
-trị thật, không kế thừa. DTO của dự án gọi `Pick` cho từng cột `int` trong `InheritFrom`.
+trị thật, không kế thừa. DTO của dự án gọi `Pick` cho từng cột `int` trong `InheritFrom`. Cột `bool`, `string` không có giá trị
+"kế thừa": `InheritFrom` chép thẳng (`isX = isX`), nên hàng `purchased` luôn dùng giá trị của chính nó và phải điền giá trị thật.
+Cột loại này mà cần kế thừa thì khai `int` 0/1.
 
 **Tra hàng.** Thiếu hàng của tập thì dùng hàng `default` kèm `LogError`. Thiếu cả hàng `default` thì ném
 `InvalidOperationException`. Config trả ra không bao giờ là hàng rỗng.
@@ -117,7 +119,8 @@ trị thật, không kế thừa. DTO của dự án gọi `Pick` cho từng c�
 
 Hệ không tự setup. Dựng từ 0 theo thứ tự:
 
-**1 · DTO hàng pool** — cột `int` nào cũng phải có một dòng `Pick`; đòi đủ khoá để hàng thiếu cột bị từ chối thay vì đọc ra 0:
+**1 · DTO hàng pool** — cột `int` nào cũng phải có một dòng `Pick`, cột `bool`, `string` một dòng chép thẳng (thiếu thì hàng
+`purchased` luôn ra `false`, `null`); đòi đủ khoá để hàng thiếu cột bị từ chối thay vì đọc ra 0:
 
 ```csharp
 [Serializable]
@@ -201,6 +204,10 @@ internal sealed class MySegmentationHostInitializer : Initializer<MySegmentation
 Tập đổi được ở mọi phiên, giữa level cũng vậy. Consumer đọc `CurrConfig` lúc cần, không giữ bản sao; cần phản ứng thì nghe
 `UserSegmentChanged`. Việc chỉ chạy một lần theo tập lúc đó (quà khởi đầu) là quyết định của consumer.
 
+**Không chờ `UserSegmentChanged` để biết attribution đã trả lời.** Câu trả lời trùng tập đang đứng (camp không khớp hàng nào,
+user vốn ở `default`) không phát gì và `LastChangeReason` vẫn là `Initial`. Hỏi `LastCampaign`: `null` là chưa trả lời, `""` là
+đã trả lời và organic. Nhiều thứ chọn theo tập và phải khớp nhau thì đọc chung một lần, ở đúng lúc dùng.
+
 Log mỗi lần đổi tập, một dòng: `[UserSegmentation]: CampaignResolved: segment 1 -> 2 by keyword 'X', another segment's
 keyword also matched`.
 
@@ -262,7 +269,7 @@ duy nhất thử tập theo camp.
 - **Pool rỗng hoặc thiếu hàng `default`.** Exception ném trong `InitializeAsync` sau khi state đã nạp: `IsReady` là true nhưng
   `CurrConfig` vẫn `null`. `BootstrapService` ghi lỗi bước rồi vào game; consumer đầu tiên đọc config ném NRE.
 - **Lỗi "order must be lower" của bước Adjust** cũng hiện khi host thiếu Initializer: đọc dòng lỗi của host in trước nó.
-- **Thêm một cột là bốn chỗ cùng lần:** field và dòng `Pick` · mọi hàng trong asset · mọi hàng trên console · danh sách cột trong
+- **Thêm một cột là bốn chỗ cùng lần:** field và dòng `Pick` hay chép thẳng · mọi hàng trong asset · mọi hàng trên console · danh sách cột trong
   test. DTO đòi đủ khoá nên một hàng console thiếu cột mới làm **cả pool** bị từ chối: game chạy bằng giá trị asset, chỉ một dòng
   `LogError` lúc boot. Lên console trước khi phát hành bản có cột đó, rồi soát bằng `RemoteConfigDiff` với template console
   (`docs/Editor/RemoteConfigDiff.md`): hàng thiếu khoá hiện là "console không parse được".
@@ -283,7 +290,8 @@ duy nhất thử tập theo camp.
 | `UserSegmentConfigTableTests` | `Find`: có, trùng id, vắng, `null` · `Validate`: từng dòng kiểm ở mục Luật, mỗi lỗi đúng một dòng, không ném với input `null` |
 | `UserSegmentDeciderTests` | mọi dòng bảng Luật · `OnBoot` xoá `""` của state chưa quyết, giữ `""` organic của state đã quyết · `AcceptsCampaign` từng lý do, kể cả lý do chưa có tên · `PrevSegmentId` sau camp, mua, mua lại, mua lúc chưa quyết · camp sau camp, sau mua, save chưa có lý do · `OnForcedCampaign`: rời `purchased`, không khớp về `default`, cùng tập không đổi · wire format qua `PersistenceDataEntry`: `LastChangeReason` ghi dạng số, save cũ có `LockReason` đọc ra `None` |
 
-`InheritFrom` là code dự án: test ở dự án, bằng reflection trên mọi field `int` public để bắt cột mới thiếu dòng `Pick`.
+`InheritFrom` là code dự án: test ở dự án, bằng reflection trên mọi field `int` public để bắt cột mới thiếu dòng `Pick`, cộng một ca
+cho mỗi cột `bool`, `string`. Nút **Kiểm hợp lệ** của Simulator bắt cả hai loại (`docs/Editor/UserSegmentationSimulator.md`).
 Host và bước Adjust không có test tự động (MonoBehaviour gắn chuỗi boot và SDK); kiểm bằng biên dịch.
 
 ## Chữ ký

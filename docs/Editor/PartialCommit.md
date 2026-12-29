@@ -92,7 +92,7 @@ và khi một path có phần đã stage riêng (index giữ nguyên, `git statu
 | `--whole` trên file người khác cũng đang sửa | file lấy nguyên lúc commit, kể cả phần họ ghi sau lần soát; dùng `--hunks`, và soát số dòng mỗi file trong `--stat` tool in ra |
 | Gán dòng `locate` in ra vào một biến rồi truyền `$H` | dấu nháy trong dòng ấy thành ký tự, tool dừng ở `ValueError`; dán thẳng `--hunks "<path>:…"` vào lệnh `commit` |
 | File mới chưa track đưa vào `--hunks` | diff với `HEAD` của file chưa track rỗng; file mới dùng `--whole` |
-| Commit trong submodule mà quên con trỏ ở dự án | dự án vẫn trỏ bản cũ; chạy thêm một lần ở dự án với `--whole <đường dẫn submodule>` |
+| Commit trong submodule không đổi con trỏ ở dự án | dự án vẫn trỏ bản cũ; developer yêu cầu commit con trỏ thì chạy thêm một lần ở dự án với `--whole <đường dẫn submodule>` |
 | `save` ghi file vào trong repo | file ấy hiện `??` trong `git status`, `changed` kéo nó vào commit; để ở thư mục tạm của phiên |
 | Path chính mình đã stage trước (`git mv`, `git add` của mình hay subagent) | commit đúng working tree nhưng index giữ bản stage cũ, tool cảnh báo, `git status` hiện `MM`; `git diff HEAD -- <path>` rỗng thì `git restore --staged <path>` |
 

@@ -74,3 +74,8 @@
 `2026-12` · vấp 1 · đọc tài liệu · đúng với quà mốc (mở khoá, lên cấp, quà đầu) cộng vào kho mà nguồn khác cũng cộng
 **Thấy:** người mua gói trước mốc không được tặng gì khi tới mốc dù người không mua vẫn được, không lỗi nào báo. **Vì:** code bù kho lên mức tối thiểu (`max(0, mức − đang có)`), lấy số dư làm dấu hiệu đã tặng nên tính nhầm đồ đã mua là quà.
 **Làm:** quà là phép cộng và chống tặng lặp bằng cờ riêng của mốc (chỉ bù khi thiết kế ghi rõ "bảo đảm tối thiểu"); kịch bản kiểm mốc luôn có ca *đã có sẵn từ nguồn khác*.
+
+### Việc treo vào sự kiện "đã đổi" chạy với đa số, không bao giờ chạy với một phần người dùng
+`2026-12` · vấp 1 · suy luận · đúng với trạng thái có mặc định ngay từ đầu, câu trả lời về muộn quyết lại
+**Thấy:** người có câu trả lời trùng mặc định đứng mãi ở nhánh chờ, không lỗi nào báo. **Vì:** cửa ghi bỏ qua khi giá trị không đổi nên "đã trả lời" không phát ra ngoài.
+**Làm:** bên dùng đọc trạng thái ngay lúc cần thay vì chờ sự kiện; cần mốc "đã trả lời" thì giữ riêng, tách *chưa trả lời* khỏi *trả lời rỗng*; test luôn có ca câu trả lời trùng mặc định.

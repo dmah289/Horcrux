@@ -53,7 +53,7 @@ Antigravity nạp `AGENTS.md`, `.agents/` từ thư mục mở phiên ngược l
 gốc phiên không thấy luật của dự án chủ, phải có `AGENTS.md` và lượt `install` của riêng nó. Đo lại: `agent_evals.py load`.
 
 Horcrux đổi skill hay hook thì phiên mới báo lệch (hook lúc mở phiên); chạy lại lệnh rồi commit phần đổi. `--check` chỉ in
-phần lệch (mã thoát 1 khi `lệch > 0`) và cảnh báo thủ công (`cảnh báo:` cho thiếu `AGENTS.md`, thiếu `@AGENTS.md` ở
+phần lệch kèm dòng `+`/`-` của file sắp ghi đè (mã thoát 1 khi `lệch > 0`) và cảnh báo thủ công (`cảnh báo:` cho thiếu `AGENTS.md`, thiếu `@AGENTS.md` ở
 `CLAUDE.md`, hoặc file xung đột graphify — không làm mã thoát thành 1).
 
 | Hook | Chặn / nhắc gì | Claude Code | Antigravity | Luật |

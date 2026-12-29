@@ -201,7 +201,7 @@ footer{text-align:center;padding:2.5rem 1rem;color:var(--tx3);font-size:.82rem;b
   <p>Hệ không tự setup. Dựng từ 0 theo thứ tự:</p>
   <ol class="steps">
     <li><strong>DTO hàng pool</strong>
-      <p>Cột <code>int</code> nào cũng phải có một dòng <code>Pick</code>; đòi đủ khoá để hàng thiếu cột bị từ chối thay vì đọc ra 0.</p>
+      <p>Cột <code>int</code> nào cũng phải có một dòng <code>Pick</code>, cột <code>bool</code>, <code>string</code> một dòng chép thẳng (<code>isX = isX</code>): hai loại này không có giá trị "kế thừa", hàng <code>purchased</code> phải điền giá trị thật. Đòi đủ khoá để hàng thiếu cột bị từ chối thay vì đọc ra 0.</p>
 <pre><code>[Serializable]
 [JsonObject(ItemRequired = Required.Always)]
 public sealed class MySegmentConfig : IUserSegmentConfig&lt;MySegmentConfig&gt;
@@ -281,7 +281,7 @@ internal sealed class MySegmentationHostInitializer : Initializer&lt;MySegmentat
       <tr><td><code>EventBus&lt;UserSegmentChanged&gt;</code></td><td>phát đồng bộ sau khi state đã ghi vào entry, chỉ khi tập đổi. Field: <code>PrevSegmentId</code> · <code>CurrentSegmentId</code> · <code>Reason</code> · <code>MatchedKeyword</code> (null với <code>Initial</code>, <code>Purchase</code>) · <code>IsAmbiguous</code></td></tr>
     </tbody>
   </table></div>
-  <p>Tập đổi được ở mọi phiên, giữa level cũng vậy. Đọc <code>CurrConfig</code> lúc cần, không giữ bản sao; cần phản ứng thì nghe <code>UserSegmentChanged</code>.</p>
+  <p>Tập đổi được ở mọi phiên, giữa level cũng vậy. Đọc <code>CurrConfig</code> lúc cần, không giữ bản sao; cần phản ứng thì nghe <code>UserSegmentChanged</code>. Câu trả lời trùng tập đang đứng không phát sự kiện: muốn biết attribution đã trả lời thì hỏi <code>LastCampaign</code> (<code>null</code> là chưa, <code>""</code> là organic).</p>
   <p>Log mỗi lần đổi tập, một dòng:</p>
   <pre><code>[UserSegmentation]: CampaignResolved: segment 1 -&gt; 2 by keyword 'X', another segment's keyword also matched</code></pre>
 
@@ -381,7 +381,7 @@ Commit   entry.Value = state                     luôn: SessionCount, LastCampai
   <div class="note bad"><strong>Cheat không đi qua <code>ReportCampaign</code>.</strong> Lệnh thật bỏ qua camp khi hành vi đã quyết tập, mà QA cần thử camp cả lúc đang ở <code>purchased</code>; trong Editor Adjust không trả lời nên cheat là đường duy nhất.</div>
   <div class="note"><strong>Thiếu package Adjust</strong> thì hệ vẫn chạy: mọi user ở tập <code>default</code>.</div>
   <div class="note"><strong>Lỗi "order must be lower" của bước Adjust</strong> cũng hiện khi host thiếu Initializer: đọc dòng lỗi của host in trước nó.</div>
-  <div class="note bad"><strong>Thêm một cột là bốn chỗ cùng lần:</strong> field và dòng <code>Pick</code> · mọi hàng trong asset · mọi hàng trên console · danh sách cột trong test. DTO đòi đủ khoá nên một hàng console thiếu cột mới làm <strong>cả pool</strong> bị từ chối: game chạy bằng giá trị asset, chỉ một dòng <code>LogError</code> lúc boot. Lên console trước khi phát hành bản có cột đó, rồi soát bằng <code>RemoteConfigDiff</code> với template console (<code>docs/Editor/RemoteConfigDiff.md</code>): hàng thiếu khoá hiện là "console không parse được".</div>
+  <div class="note bad"><strong>Thêm một cột là bốn chỗ cùng lần:</strong> field và dòng <code>Pick</code> hay chép thẳng · mọi hàng trong asset · mọi hàng trên console · danh sách cột trong test. DTO đòi đủ khoá nên một hàng console thiếu cột mới làm <strong>cả pool</strong> bị từ chối: game chạy bằng giá trị asset, chỉ một dòng <code>LogError</code> lúc boot. Lên console trước khi phát hành bản có cột đó, rồi soát bằng <code>RemoteConfigDiff</code> với template console (<code>docs/Editor/RemoteConfigDiff.md</code>): hàng thiếu khoá hiện là "console không parse được".</div>
 </section>
 
 </main>

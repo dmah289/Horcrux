@@ -371,6 +371,9 @@ def select(project, tests):
     extra = sorted(set(by_asm) - set(tests))
     if extra:
         out.append(("note", "tự thêm assembly test bị chạm: " + ", ".join(extra)))
+    idle = [a for a in tests if not by_asm.get(a)]
+    if idle and any(by_asm.values()):  # không assembly nào bị chạm thì verify.sh đã báo bỏ cả bước test
+        out.append(("note", "không lớp nào bị chạm, bỏ qua: " + ", ".join(idle)))
     for a in list(tests) + extra:
         classes = sorted(by_asm.get(a, ()))
         if not classes:
@@ -446,6 +449,18 @@ def selftest():
         g("add", "-A")
         g("commit", "-q", "-m", "40")
         check_select("assembly 40 lớp, chạm 7 lớp → vẫn kẹp trần 6, gộp cả assembly", 7, "all", 1)
+
+        # Assembly được yêu cầu mà không lớp nào bị chạm phải có một dòng nêu tên; không assembly nào bị chạm thì verify.sh đã nói.
+        idle = "không lớp nào bị chạm, bỏ qua: G.Idle"
+        for label, touched, want in (("có assembly khác bị chạm → nêu assembly bị bỏ", 1, True),
+                                     ("không assembly nào bị chạm → không nêu", 0, False)):
+            snapshot(root, base_path(root))
+            for i in range(touched):
+                (code_dir / f"P{i}.cs").write_text(f"namespace G {{\npublic class P{i} {{ int idle; }}\n}}\n", encoding="utf8")
+            notes = [r[1] for r in select(root, ["G.Tests", "G.Idle"]) if r[0] == "note"]
+            ok = (idle in notes) == want
+            red += not ok
+            print("%s %s: %s" % ("ok  " if ok else "FAIL", label, notes))
     return 1 if red else 0
 
 
