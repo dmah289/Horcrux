@@ -12,8 +12,10 @@ namespace Horcrux.Editor.UserSegmentation
     public static class UserSegmentationSimulatorCore
     {
         private const int IdProbeValue = 271828;
+        private const string TextProbeValue = "probe";
 
         private static readonly MethodInfo ValidateDefinition = typeof(UserSegmentConfigTable).GetMethod(nameof(UserSegmentConfigTable.Validate));
+        private static readonly MethodInfo ShallowCopy = typeof(object).GetMethod("MemberwiseClone", BindingFlags.NonPublic | BindingFlags.Instance);
 
         /// <summary>Public instance int fields: the columns a -1 may inherit, plus the id column (<see cref="FindIdField"/>).</summary>
         public static FieldInfo[] IntFieldsOf(Type configType)
@@ -53,7 +55,7 @@ namespace Horcrux.Editor.UserSegmentation
         }
 
         /// <summary>
-        /// Runs the host's boot guard (<see cref="UserSegmentConfigTable.Validate{TConfig}"/>), then the three Editor-only checks:
+        /// Runs the host's boot guard (<see cref="UserSegmentConfigTable.Validate{TConfig}"/>), then the Editor-only checks:
         /// -1 outside the purchased row, a column InheritFrom forgets, a keyword row pointing at the purchased segment.
         /// </summary>
         /// <param name="configs">The host's pool; its runtime type must be a list of <paramref name="configType"/>.</param>
@@ -67,6 +69,7 @@ namespace Horcrux.Editor.UserSegmentation
 
             CheckInheritOutsidePurchased(configs, intFields, idField, purchasedSegmentId, errors);
             CheckInheritFromCoversColumns(configType, configs, intFields, idField, defaultSegmentId, errors);
+            CheckInheritFromCarriesFlagsAndTexts(configType, configs, defaultSegmentId, errors);
             CheckKeywordsAvoidPurchased(rules, purchasedSegmentId, errors);
         }
 
@@ -117,6 +120,48 @@ namespace Horcrux.Editor.UserSegmentation
                     errors.Add($"{configType.Name}.InheritFrom does not take {intFields[f].Name} from prev; add its Pick line");
             }
         }
+
+        // Bool and string have no inherit value, so either row is a valid source: with both rows probed, a column still at its
+        // default is one InheritFrom drops. The default row is copied first: the pool must not change.
+        private static void CheckInheritFromCarriesFlagsAndTexts(Type configType, IReadOnlyList<IUserSegmentConfig> configs,
+            int defaultSegmentId, List<string> errors)
+        {
+            IUserSegmentConfig source = UserSegmentConfigTable.Find(configs, defaultSegmentId);
+
+            if (source == null)
+                return;
+
+            var prev = (IUserSegmentConfig)ShallowCopy.Invoke(source, null);
+            var target = (IUserSegmentConfig)Activator.CreateInstance(configType, true);
+            FieldInfo[] all = configType.GetFields(BindingFlags.Public | BindingFlags.Instance);
+
+            for (int f = 0; f < all.Length; f++)
+            {
+                object probe = ProbeOf(all[f].FieldType);
+
+                if (probe == null)
+                    continue;
+
+                all[f].SetValue(prev, probe);
+                all[f].SetValue(target, probe);
+            }
+
+            IUserSegmentConfig merged = Inherit(configType, target, prev);
+
+            for (int f = 0; f < all.Length; f++)
+            {
+                if (ProbeOf(all[f].FieldType) == null)
+                    continue;
+
+                object value = all[f].GetValue(merged);
+
+                if (value == null || value.Equals(false))
+                    errors.Add($"{configType.Name}.InheritFrom drops {all[f].Name}; copy it straight ({all[f].Name} = {all[f].Name})");
+            }
+        }
+
+        private static object ProbeOf(Type fieldType)
+            => fieldType == typeof(bool) ? true : fieldType == typeof(string) ? TextProbeValue : null;
 
         private static void CheckKeywordsAvoidPurchased(IReadOnlyList<IUserSegmentKeywordRule> rules, int purchasedSegmentId, List<string> errors)
         {

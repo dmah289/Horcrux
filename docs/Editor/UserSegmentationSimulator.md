@@ -57,6 +57,7 @@ Lõi cố ý chỉ kiểm hình dạng dữ liệu và vai `default` (`UserSegme
 |---|---|---|
 | (a) `-1` sai hàng | hàng không phải `purchased` có ô `int` (trừ cột id) bằng `-1` | tập đó chạy với giá trị `-1`: quảng cáo từ level −1, giá âm |
 | (b) `InheritFrom` bỏ sót cột | hàng toàn `-1` kế thừa từ hàng `default` mà một cột còn `-1` trong khi hàng `default` có số | cột mới quên dòng `Pick`: user `purchased` chạy với `-1` ở cột đó |
+| (b) với cột `bool`, `string` | đặt giá trị dò vào cột ở cả hai hàng (bản sao, không chạm pool) mà kết quả vẫn `false`, `null` | cột mới quên dòng chép: user `purchased` luôn ra `false`, `null` dù pool điền gì |
 | (c) keyword trỏ `purchased` | hàng keyword có `SegmentId` bằng tập `purchased` | camp khớp hàng đó rơi về `default` không một dòng log, hàng dưới không được xét |
 
 Cột id tìm bằng thử: gán một số dò vào từng field `int` của một hàng mới, field nào làm `Id` đổi theo là cột id.
@@ -80,5 +81,6 @@ Cột id tìm bằng thử: gán một số dò vào từng field `int` của m�
 | dữ liệu hợp lệ | 0 dòng |
 | `-1` ở hàng không phải `purchased` | một dòng nêu tập và field |
 | DTO quên `Pick` một cột | một dòng nêu cột |
+| DTO quên một cột `bool`, một cột `string` | mỗi cột một dòng; cột chép từ hàng nào cũng được; hàng trong pool giữ nguyên |
 | keyword trỏ `purchased` | một dòng nêu chỉ số hàng |
 | bảng keyword rỗng · thiếu hàng `default` | dòng của `Validate`; kiểm (b) bỏ qua khi không có hàng `default` |

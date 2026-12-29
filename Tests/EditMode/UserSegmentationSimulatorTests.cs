@@ -49,6 +49,25 @@ namespace Horcrux.Tests
             };
         }
 
+        /// <summary>Bool and string columns have no inherit value: this row copies one of each and forgets the other two.</summary>
+        public sealed class ForgetfulFlagConfig : IUserSegmentConfig<ForgetfulFlagConfig>
+        {
+            public int segment_id;
+            public bool copied;
+            public bool forgotten;
+            public string label;
+            public string note;
+
+            public int Id => segment_id;
+
+            public ForgetfulFlagConfig InheritFrom(ForgetfulFlagConfig prev) => new()
+            {
+                segment_id = segment_id,
+                copied = copied,
+                label = prev.label,
+            };
+        }
+
         private sealed class Rule : IUserSegmentKeywordRule
         {
             public int SegmentId { get; }
@@ -131,6 +150,24 @@ namespace Horcrux.Tests
 
             Assert.AreEqual(1, errors.Count, string.Join("\n", errors));
             StringAssert.Contains("does not take b", errors[0]);
+        }
+
+        [Test]
+        public void InheritFromForgetsBoolOrString_OneLineEach_PoolUntouched()
+        {
+            var pool = new List<ForgetfulFlagConfig>
+            {
+                new() { segment_id = Default },
+                new() { segment_id = Purchased },
+            };
+
+            var errors = Check(pool, Rules().Where(r => r.SegmentId == Default).ToList());
+
+            Assert.AreEqual(2, errors.Count, string.Join("\n", errors));
+            StringAssert.Contains("drops forgotten", errors[0]);
+            StringAssert.Contains("drops note", errors[1]);
+            Assert.IsFalse(pool[0].forgotten);
+            Assert.IsNull(pool[0].note);
         }
 
         [Test]

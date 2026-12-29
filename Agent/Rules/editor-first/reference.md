@@ -19,7 +19,7 @@
 
 ## Sửa asset qua công cụ
 
-- **Lệnh lưu kéo theo mọi asset đang bẩn** trong Editor. `SaveAssetIfDirty` không ghi `PlayerSettings` (đo 2026-12): soát
+- **Lệnh lưu kéo theo mọi asset đang bẩn**, cả `EditorSceneManager.SaveScene(scene)` (đo 6000.0). `SaveAssetIfDirty` không ghi `PlayerSettings` (đo 2026-12): soát
   asset bẩn rồi `SaveAssets()`.
 - **Ghi hàng loạt field vào asset** (chuyển dữ liệu khi dời field, điền field mới): eval
   `Horcrux.Editor.Utilities.AssetEdit.EditAll("t:<Type>", new[] { "<thư mục>" }, so => { …; return "<ghi chú>"; })` —
@@ -68,6 +68,12 @@
 > ref và gỡ component lúc lưu scene. Dấu hiệu: `IInitializable` nổ `NullReferenceException` ở field tiêm, `Init()` không chạy dù
 > component chính còn; `git diff` scene mất component `*Initializer` (`HideFlags: 2`). Không ignore `.cs.meta`; khôi phục GUID
 > cũ từ git rồi nạp lại scene (đo 2026-12).
+
+> **Nền tảng** — `executionOrder` của `*Initializer.cs.meta` tự đổi (InitArgs 1.5.5, đo 2026-12): mỗi lần import một
+> Initializer, gói đánh số lại cả chuỗi theo class đứng cạnh, nên thêm class hay thêm phụ thuộc là số class khác dời theo. Gói
+> chừa class có `[DefaultExecutionOrder(n)]`: ghi `n` bằng đúng số đang có trong `.meta` và **giữ** số đó. Đưa `.meta` về 0 thì
+> class chưa gắn đứng cạnh bị kéo lên sát 0, chạy sau cả thứ cần nó. Initializer mới thì gắn luôn, số nhỏ hơn mọi class nhận
+> client của nó. Kiểm: gọi `UpdateExecutionOrderOfAllInitializers` hai lần, số phải đứng yên.
 
 ## Eval và Play qua công cụ
 
@@ -134,13 +140,23 @@ override, ô tham chiếu và soát bằng mở prefab lồng nó.
 > mặc định 1 phủ tối cả nền màu trơn (Light on Dark: mỗi kênh còn khoảng 90%), đặt 0 mới ra đúng mã màu. Bản không Pro vẫn
 > tắt được `Show Unity Logo`.
 
-> **Nền tảng** — màn hiện trước splash của Unity (đọc tài liệu và resource sinh ra, chưa thử máy): Android 12+ lấy
-> `Background Color` làm nền kể cả khi có `Background Image`, nên nền là ảnh thì màu phải khớp ảnh. iOS `Launch Screen` là bộ ô
-> riêng, để `Default` là hình xanh đen của Unity; kiểu `Image and background (relative size)` tính `Fill percentage` theo cạnh
-> ngắn của màn, nên cùng một ảnh thì khoảng 80 mới bằng cỡ logo splash, 100 thì logo co lại lúc chuyển màn.
+> **Nền tảng** — Android khởi động qua hai chặng (đo 2026-12 trên máy Android 16, Unity 6000.0). ① Màn hệ thống của Android
+> 12+: chỉ có `Background Color`, icon trong suốt, kể cả khi đặt `Background Image` hay ảnh tĩnh; khoảng 0,9 giây. ② Unity nạp
+> tới scene đầu, khoảng 2 giây: tắt `Show Splash Screen` thì giữ nguyên màu nền, không khung đen; bật thì lộ nền đen lúc mới mở
+> (developer thấy trên máy, chưa rõ cơ chế).
+
+> **Nền tảng** — `Static Splash Image` (chỉ Android; đọc resource sinh ra, chưa quay trên máy): tắt `Show Splash Screen` ảnh
+> vẫn vào gói. Hiện trong lúc nạp nên dài ngắn theo máy, `Logo Duration` không áp. `Scale to fit` đưa trọn ảnh vừa bề ngang màn
+> dọc: logo rộng p% ảnh thì rộng p% màn, không nhân 80% như splash của Unity.
+
+> **Nền tảng** — iOS `Launch Screen` (đọc tài liệu) là bộ ô riêng, để `Default` là hình xanh đen của Unity; kiểu `Image and
+> background (relative size)` tính `Fill percentage` theo cạnh ngắn của màn: 100 bằng cỡ ảnh tĩnh `Scale to fit`, khoảng 80 bằng
+> cỡ logo splash của Unity.
 
 **Sổ tay** —
 
+- **Chọn cách trên Android:** cần liền màu từ lúc chạm icon → ảnh tĩnh, tắt `Show Splash Screen`; cần logo hiện đủ số giây cố
+  định → splash của Unity, quay máy thật xem chỗ nối trước khi chốt.
 - **Trước khi đặt:** đo màu thật của ảnh nền so với mã màu được giao, lệch thì hỏi dùng bên nào; hỏi có demo không. Không
   có demo thì bàn giao kèm số *logo rộng bao nhiêu % màn* — đúng màu, đúng tâm vẫn có thể sai cỡ.
 - **Ảnh dư lề:** cắt vuông quanh tâm, cạnh chia hết cho 4 (không thì Android để RGBA32). Quầng sáng bị cắt ngang lộ mép vuông:

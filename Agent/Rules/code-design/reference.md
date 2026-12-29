@@ -199,6 +199,8 @@ khối lượng (đủ điểm mốc cuối) · trạng thái đầu (save mới
 - **Cheat đi đường thật, tracking tắt ở đúng một cửa gửi:** chọn cửa ghi khác để né tracking là kiểm một đường người chơi không đi;
   để số cheat gửi đi thì lẫn vào số liệu, không lọc ra được. Cờ "đang do cheat" đặt ở lệnh cheat, cửa gửi đọc nó.
 - **Ô nhập ngoài miền người chơi tới được** thì từ chối kèm log, không kẹp — QA thấy mình gõ sai.
+- **Chọn một giá trị trong tập lớn dần theo dữ liệu:** một ô nhập, một lệnh Set, hàng đọc giá trị đang dùng kèm nguồn; không
+  mỗi giá trị một nút.
 - **Panel có trong build chính thức, không `#if`** — QA kiểm bản người chơi cầm.
 - **Lệnh, cửa đọc `private` và suy luận thuộc hệ**, không phụ thuộc công cụ debug; lớp nối với panel thuộc dự án.
 - **Đưa về trạng thái đầu** đi qua chủ giữ state: thay bản trong RAM lẫn bản lưu, flush, rồi **thoát app** — xoá kho lưu

@@ -249,6 +249,10 @@ restore_save
 [ -f "$OUT.done" ] || { echo "timeout sau $TIMEOUT giây, xem $WORK"; print_exit_log; exit 1; }
 mkdir -p "$(dirname "$DEST")"
 mv "$OUT" "$DEST"
+# Ảnh script ghi cạnh __OUT__ nằm trong thư mục tạm: dời về cạnh file ra trước khi dọn.
+for shot in "$WORK"/*.png "$WORK"/*.jpg; do
+  [ -f "$shot" ] && mv "$shot" "$(dirname "$DEST")/" && echo "ảnh: $(dirname "$DEST")/$(basename "$shot")"
+done
 rm -rf "$WORK"
 echo "$DEST ($(wc -c < "$DEST") byte)"
 # Trace thì không in thân (đọc bằng feeltrace.py); probe thì in phần kết quả trước LOG, tối đa 4 KB.

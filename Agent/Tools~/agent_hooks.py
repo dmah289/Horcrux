@@ -20,6 +20,7 @@ tiêm `systemMessage` mà giữ nguyên output gốc của tool. Hook hỏng (ng
 liệu và giới hạn mỗi chặng, luật git, chọn lệnh kiểm theo pathspec, mốc dừng lượt, chặn sửa file khi chưa đọc lại nền sau
 compact, lời nhắc shell lúc mở phiên và sau compact.
 """
+import difflib
 import hashlib
 import importlib.util
 import json
@@ -877,7 +878,7 @@ def pre_install_drift(ev, top, paths):
     return deny(
         ev, "install-drift", what,
         f"Bộ Agent của dự án chủ đang lệch Horcrux ({len(acts)} mục: {what}). Chạy "
-        f"`python -X utf8 -I {agent_rel(proj)}/Tools~/agent_hooks.py install` và đưa phần đổi ở `.claude/`, `.agents/` "
+        f"`python -X utf8 -I {agent_rel(proj)}/Tools~/agent_hooks.py install` (thêm `--check` để xem trước) và đưa phần đổi ở `.claude/`, `.agents/` "
         "(cùng `.horcrux.json` nếu có) vào commit này.")
 
 
@@ -890,9 +891,8 @@ def pre_shell(data):
                     "tới khi lệnh xong. Chạy lệnh kiểm thẳng (hoặc ghi ra file rồi kiểm mã thoát).")
     # 2026-12, một lượt chạy Plan: 11 heredoc tự viết hàm thay chuỗi (agent chính 5, subagent 6) dù tool đã có.
     if hand_replace(command, ev["cwd"]) and first_time(ev, "hand-replace", command):
-        tool = rel(AGENT.parent / "Editor" / "TextEdit" / "Tools~" / "text_edit.py", project_dir(ev))
         return deny(ev, "hand-replace", command[:200],
-                    f"Script Python tự thay chuỗi rồi ghi file: dùng `python -X utf8 -I {tool} apply <spec.json>` — "
+                    f"Script Python tự thay chuỗi rồi ghi file: dùng `python -X utf8 -I {text_edit_rel(project_dir(ev))} apply <spec.json>` — "
                     "spec ghi bằng file write: JSON `{\"<file>\": [[\"<cũ>\", \"<mới>\"], …]}`, hay chữ thô không phải thoát ký tự "
                     "(`=== <file>`, rồi mỗi chỗ `<<<<` cũ `====` mới `>>>>`, mốc đứng riêng dòng; thay cả đoạn dài thì phần cũ là dòng "
                     "đầu, `....`, dòng cuối); tool soát mọi cặp khớp đúng một lần "
@@ -1496,6 +1496,10 @@ def agent_rel(project):
     return rel(AGENT, project)
 
 
+def text_edit_rel(project):
+    return rel(AGENT.parent / "Editor" / "TextEdit" / "Tools~" / "text_edit.py", project)
+
+
 def rel(path, project):
     try:
         return pathlib.Path(os.path.relpath(path, project)).as_posix()
@@ -1749,6 +1753,14 @@ def plan(project, add=None):
     return acts, advisories_for(project, exts)
 
 
+def act_diff(path, text):
+    """Dòng `+`/`-` của mục sắp ghi đè file đang có; mục tạo mới, xoá thì tên việc đã nói đủ."""
+    if text is None or not path.exists():
+        return []
+    old = path.read_bytes().decode("utf-8-sig")
+    return list(difflib.unified_diff(old.splitlines(), text.splitlines(), lineterm="", n=2))[2:]
+
+
 def install(check, add=None):
     project = project_dir({})
     acts, advisories = plan(project, add)
@@ -1757,8 +1769,10 @@ def install(check, add=None):
         print("HAI BẢN HORCRUX trong một dự án:", ", ".join(rel(c, project) for c in copies),
               "— giữ một bản (bản lồng thì không checkout submodule đó) rồi cài lại.")
         return 1
-    for verb, path, _ in acts:
+    for verb, path, text in acts:
         print(f"{verb:12} {path.relative_to(project).as_posix()}")
+        for line in act_diff(path, text):
+            print("    " + line)
     for _, msg in advisories:
         print(f"cảnh báo:    {msg}")
     if check:
@@ -1784,14 +1798,14 @@ def reread_list(project):
     return [f for f in files if (project / f).exists()]
 
 
-def shell_hint():
+def shell_hint(project):
     """Hai luật shell hook chặn nhiều nhất, nhắc trước khi agent vấp. Đo 2026-12 trên hook-log 14 ngày của một dự án: 430
     trong 493 lần chặn của các luật shell là lần đầu của phiên (189) hoặc lần đầu sau một lần compact (241), mỗi lần tốn
     một lượt gọi."""
     return ("Lệnh shell — hook chặn lệnh sai (`workflow` › tra cứu › Shell trên Windows):\n"
             "- lệnh kiểm (`verify.sh`, `check_agent.py`, `selftest`, …) chạy riêng, không nối `| tail`, `| head`, "
             "`| grep`: cần lọc thì ghi output ra file rồi đọc file.\n"
-            "- thay chuỗi trong file bằng công cụ sửa file hoặc `text_edit.py`, không viết script Python thay chuỗi "
+            f"- thay chuỗi trong file bằng công cụ sửa file hoặc `{text_edit_rel(project)}`, không viết script Python thay chuỗi "
             "rồi ghi file.")
 
 
@@ -1805,7 +1819,7 @@ def compact_notice(project, count):
     if count >= 2:
         msg += (f" Phiên đã compact {count} lần: ở cổng ra kế tiếp, phần còn lại nhiều lượt thì đề xuất phiên mới kèm "
                 "brief (`workflow` › Chia phiên).")
-    return msg + "\n" + shell_hint()
+    return msg + "\n" + shell_hint(project)
 
 
 def bump_compact_count(ev):
@@ -1851,7 +1865,7 @@ def session_start(data):
         parts.extend(msg for _, msg in shown_adv)
     # Claude bỏ qua phiên resume; Antigravity dùng first_time để không tiêm lặp nếu SessionStart phát lại trong cùng phiên.
     want_hint = (ev["source"] != "resume") if ev["harness"] == "claude" else first_time(ev, "shell-hint", "start")
-    hint = shell_hint() if want_hint else ""
+    hint = shell_hint(project) if want_hint else ""
     if parts:
         return emit_session_start(ev, "\n".join(parts), show_user=True, agent_only=hint)
     return emit_session_start(ev, hint, show_user=False) if hint else False
@@ -2244,7 +2258,7 @@ def selftest_shell_hint(project):
             os.environ.pop("CLAUDE_PROJECT_DIR", None)
         else:
             os.environ["CLAUDE_PROJECT_DIR"] = old_env
-    if SHELL_MARK not in opened or "text_edit.py" not in opened:
+    if SHELL_MARK not in opened or "Editor/TextEdit/Tools~/text_edit.py" not in opened:
         bad.append(f"lời nhắc shell: phiên mới không nhận đủ: {opened[-200:]}")
     if SHELL_MARK in resumed:
         bad.append("lời nhắc shell: phiên nối lại nhận lần hai")
@@ -2431,6 +2445,22 @@ def selftest_dual_install_and_advisories(tmp):
             rc2 = install(True)
         if rc2 != 0 or "lệch: 0" not in chk.getvalue() or "cảnh báo:" not in chk.getvalue():
             bad.append(f"install --check sai với advisory: rc={rc2} out={chk.getvalue()[:200]}")
+        # install --check in dòng +/- của file sắp ghi đè, không ghi gì: hook bị bớt hay thêm phải thấy được trước khi cài.
+        settings_f = proj / ".claude" / "settings.json"
+        fresh = settings_f.read_bytes()
+        stale = json.loads(fresh.decode("utf-8"))
+        for group in stale["hooks"]["PostToolUse"]:
+            group["matcher"] = "Cu|" + group.get("matcher", "")
+        settings_f.write_text(json.dumps(stale, indent=2, ensure_ascii=False) + "\n", "utf-8")
+        before = settings_f.read_bytes()
+        chk = io.StringIO()
+        with contextlib.redirect_stdout(chk):
+            install(True)
+        shown = [line.strip() for line in chk.getvalue().splitlines()]
+        if (not any(s.startswith("-") and '"matcher": "Cu|' in s for s in shown)
+                or not any(s.startswith("+") and '"matcher": ' in s for s in shown) or settings_f.read_bytes() != before):
+            bad.append(f"install --check không in phần sẽ đổi của settings.json: {chk.getvalue()[:300]}")
+        settings_f.write_bytes(fresh)
         # SessionStart Antigravity phải báo graphify conflict kèm lời nhắc shell lần đầu; Claude cũng báo thiếu @AGENTS.md + graphify conflict
         ss_agy = _run_hook({"hookEventName": "SessionStart", "conversationId": "ss1", "cwd": str(proj), "workspacePaths": [str(proj)]})
         if "graphify" not in ss_agy or SHELL_MARK not in ss_agy:

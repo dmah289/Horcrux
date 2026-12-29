@@ -255,9 +255,11 @@ dạng đường truyền.
 | **`OnDestroy` và `OnRemoteConfigsApplied` phải qua `base`** | lớp con khai `OnDestroy` không `override` chỉ bị warning CS0114, Unity gọi bản lớp con, listener chết nằm lại trên provider. `OnRemoteConfigsApplied` không gọi `base` thì `AllRemoteConfigsApplied` mãi `false` |
 | **Field mark nhưng không phải `IRemoteConfig`** | `Initialize` log tên field rồi `continue`, các biến khác vẫn apply. Hai nút collection thì cast thẳng và ném |
 | **Ô import là `[NonSerialized]`** | `[SerializeField]` bọc `#if UNITY_EDITOR` làm Editor ghi field vào asset mà build strip nó → layout lệch → **crash native** khi đọc asset (`Read N bytes but expected M bytes`). Hiện trong Inspector mà không serialize: `[NonSerialized, ShowInInspector]` |
-| **Play trong Editor ghi giá trị remote lên chính asset** | collection load qua `Resources` là asset thật; apply đổi **Value** trong memory và Unity giữ bản đó khi thoát Play. `RemoteConfigAssetReload` (Editor) nạp lại mọi collection từ đĩa lúc về Edit mode, nên Inspector và test EditMode đọc giá trị trên đĩa. Asset có thay đổi chưa lưu thì không nạp lại, chỉ `LogWarning`: sửa một ô **trong lúc Play** rồi lưu thì giá trị remote thành mặc định — soát diff asset trước khi commit |
+| **Play trong Editor ghi giá trị remote lên chính asset** | collection load qua `Resources` là asset thật; apply đổi **Value** trong memory và Unity giữ bản đó khi thoát Play. `RemoteConfigAssetReload` (Editor) nạp lại mọi collection từ đĩa lúc về Edit mode, nên Inspector và test EditMode đọc giá trị trên đĩa. Trước Play nó bỏ cờ chưa lưu của asset có nội dung vẫn y hệt đĩa, để lượt nạp lại không bị bỏ qua oan. Asset có sửa thật chưa lưu thì không nạp lại, chỉ `LogWarning`: lần lưu bất kỳ kế tiếp, kể cả lưu một scene không liên quan, ghi giá trị remote thành mặc định — lưu asset trước khi Play, soát diff asset trước khi commit |
+| **Ba bậc chỉ đỡ ca không lấy được hay không parse được** | chuỗi parse được nhưng trỏ tới thứ build này không có (tên bộ dữ liệu, tên asset, id) vẫn thắng, không bậc nào lùi. Build cũ gặp tên mới là ca chắc chắn xảy ra, không chỉ gõ nhầm. Consumer kiểm tên lúc chọn, sai thì `LogError` rồi lùi theo chuỗi của mình, chốt bằng một mặc định luôn có trong build |
+| **Hai key phải khớp nhau vẫn rơi bậc riêng** | một key nhận remote, key kia parse hỏng nên lấy cache hay Inspector: ra một cặp chưa ai thử. Đi cùng nhau thì gộp một key; buộc tách (bảng lớn dùng chung) thì một key mang **tên**, key kia là bảng tra theo tên, và lùi thì lùi cả cặp |
 | **`implicit operator T` bất đối xứng khi so sánh** | `variable == null` so **tham chiếu** (literal `null` không có kiểu, `RemoteConfig<T>` không khai `operator ==`). So với toán hạng **có kiểu `T`** thì `T.op_Equality` vào tập ứng viên và variable bị convert: với `RemoteConfig<string>` có `Value` null, `variable == null` ra `false`, `variable == s` (`s` là `string` null) ra `true` |
-| **Đổi hình JSON của key đã phát hành** | build đang chạy vẫn đọc key đó theo hình cũ: parse hỏng, rơi về cache rồi Inspector. Đổi hình thì sang key mới; xoá key cũ khi không build nào còn đọc. Gốc giá trị có cấu trúc là object, không mảng trần: thêm khoá sau vẫn đọc được ở build cũ vì key thừa bị bỏ qua |
+| **Đổi hình JSON của key đã phát hành** | build đang chạy vẫn đọc key đó theo hình cũ: parse hỏng, rơi về cache rồi Inspector. Đổi hình thì sang key mới; xoá key cũ khi không build nào còn đọc. Mặc định của key mới lấy từ giá trị key cũ **đang chạy trên console**, không lấy từ asset: hai bên có thể đã lệch từ lâu. Gốc giá trị có cấu trúc là object, không mảng trần: thêm khoá sau vẫn đọc được ở build cũ vì key thừa bị bỏ qua |
 | **Một lần parse hỏng ra nhiều dòng log** | `TryParseValueFromString` tự `LogError`, `ApplyRemoteValue` log thêm một dòng mỗi bậc trượt |
 
 ## 10. Quyết định
@@ -336,10 +338,11 @@ Vendors/Firebase/                 asmdef com.horcrux.firebase — bật khi có 
 └── FirebaseRemoteConfigProvider.cs
 
 Editor/RemoteConfigDiff/
-└── RemoteConfigAssetReload.cs    về Edit mode thì nạp lại mọi collection từ đĩa (§9); ReloadAll() gọi tay được
+└── RemoteConfigAssetReload.cs    trước Play bỏ cờ chưa lưu oan, về Edit mode nạp lại mọi collection từ đĩa (§9); hai hàm gọi tay được
 ```
 
 ## Tests
 
 Chưa có test cho hệ runtime. `Tests/EditMode/RemoteConfigDiffTests.cs` thuộc tool `RemoteConfigDiff`, gián tiếp chạy
-quét field và `TryParseValueFromString`.
+quét field và `TryParseValueFromString`. `RemoteConfigAssetReloadTests.cs`: cờ chưa lưu oan được bỏ, sửa thật chưa lưu giữ
+nguyên cờ và giá trị.
