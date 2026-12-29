@@ -1,11 +1,14 @@
 using Sisus.Init;
 using Horcrux.Runtime.Abstractions.Persistence;
+using UnityEngine;
 
 namespace Horcrux.Runtime.Implementations.Persistence
 {
 	/// <summary>
 	/// Initializer for the <see cref="SaveBootstep"/> component.
 	/// </summary>
+	// InitArgs ghi lại executionOrder theo từng dự án chủ, trừ lớp có attribute này; số phải trùng executionOrder trong .meta.
+	[DefaultExecutionOrder(-20023)]
 	internal sealed class SaveBootstepInitializer : Initializer<SaveBootstep, BasePersistenceDataCollection>
 	{
 		#if UNITY_EDITOR
