@@ -28,7 +28,7 @@
 ### Script gọi `agy -p` trong cây dự án bị nhiễm luôn luật always-on và hook của phiên phát triển
 `2026-12` · vấp 1 · đã đo · đúng với Antigravity CLI 1.6.1 khi thư mục cha có `AGENTS.md`, `.agents/`
 **Thấy:** gọi `agy -p` từ thư mục con tự nạp luôn mọi rule và hook của repo gốc (`GIT_CEILING_DIRECTORIES` không chặn được). **Vì:** `agy` quét ngược từ `cwd` lên gốc git gần nhất.
-**Làm:** chạy qua junction tạm đặt ngoài cây git (xong gỡ bằng `os.rmdir`, không xoá đệ quy) và kiểm bằng `agent_evals.py load` khi nâng bản.
+**Làm:** chạy qua junction tạm đặt trong thư mục tạm của máy, ngoài cây git (chỗ khác trong `AppData` làm Windows rò bộ nhớ — `docs/Editor/MemoryAudit.md`; xong gỡ bằng `os.rmdir`, không xoá đệ quy) và kiểm bằng `agent_evals.py load` khi nâng bản.
 
 ### Cờ siết quyền truyền qua `--settings` cho `agy -p` hiện trong log nhưng vẫn bị cấu hình máy ghi đè
 `2026-12` · vấp 1 · đã đo · đúng với Antigravity CLI 1.6.4 khi máy bật `allow` cho *Non-Workspace File Access*

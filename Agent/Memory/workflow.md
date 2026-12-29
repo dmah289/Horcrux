@@ -39,3 +39,8 @@
 `2026-12` · vấp 1 · đã đo · đúng với việc chậm kéo qua nhiều lượt, nhiều lệnh
 **Thấy:** lệnh chạy lâu gấp nhiều lần bình thường mà agent chờ im, tới khi được hỏi lại quy cho số bất thường đo ở quãng khác dù hơn nửa thời gian là chờ trả lời hoặc kẹt ở bước trước đó. **Vì:** gán con số lạ đầu tiên làm nguyên nhân mà không xếp giờ từng quãng của cả việc và thiếu mốc báo sớm khi lệnh kéo dài.
 **Làm:** lệnh chạy quá ba lần lượt trước thì báo ngay đã chạy bao lâu và đang đứng ở đâu; khi tìm nguyên nhân chậm thì xếp giờ trước (`workflow` › tra cứu › Học cách triển khai) để nguyên nhân phủ đúng quãng chậm, phần chưa phủ ghi "chưa rõ".
+
+### RAM máy cạn dần qua nhiều giờ làm với agent, cộng mọi tiến trình vẫn thiếu hàng chục GB
+`2026-12` · vấp 1 · đã đo · đúng với Windows 10.0.26300.10251, Claude desktop bản MSIX 20.3155.2.0
+**Thấy:** 77 giờ mất 35 GB; giảm RAM của test, của tiến trình không đụng tới phần này, chỉ khởi động lại máy mới trả. **Vì:** Windows giữ lại bộ nhớ nhân mỗi lần tiến trình do app mở chạm file qua thư mục nối trong `AppData`, mà môi trường uv dựng bằng `--python 3.14` chạy qua đúng loại thư mục nối đó.
+**Làm:** chạy `memory_audit.py report` xem RAM nằm ở tiến trình hay ở nhân trước khi tối ưu; dựng môi trường, đặt thư mục nối theo `docs/Editor/MemoryAudit.md` › Nguồn rò đã biết; Windows hay app lên bản mới thì chạy `repro`, hết rò thì xoá khối này.
