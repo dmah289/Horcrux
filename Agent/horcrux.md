@@ -20,7 +20,7 @@ Mỗi lượt gửi lại toàn bộ context:
 1. Đầu phiên đọc **trọn file này, và chỉ file này**.
 2. Tra **bảng chỉ dẫn**: đọc trọn cột *Bắt buộc* kèm memory hai tầng (`Agent/Memory/`, `docs/agent-memory/`) trước khi chạm miền; *Thêm khi chạm* chỉ nạp khi đụng. Ô `` `tên` › tra cứu › Mục `` chỉ đọc mục đó trong `reference.md`. Nhiều hàng khớp thì gộp.
 3. `reference.md` chỉ đọc từng mục qua bảng **Tra cứu** cuối `RULE.md`, `SKILL.md`.
-4. Không đọc ngoài bảng chỉ dẫn; lộ miền mới thì nạp ngay trước khi chạm.
+4. Không đọc ngoài bảng chỉ dẫn; lộ miền mới thì nạp ngay trước khi chạm (khi merge/pull chỉ nạp miền của file phải tự giải conflict hay sửa gãy, không nạp miền git đã tự ghép sạch).
 5. Luật chưa đổi không đọc lại. Sau compact, đọc lại file này và **chỉ rule, skill (kèm memory) của miền đang dở**.
 6. **Ngân sách:** một phiên một việc (`workflow` › Chia phiên) · file lớn ngoài luật thì grep rồi đọc đoạn · đọc bản tóm tool, ảnh thu nhỏ/cắt vùng · mỗi lần đo một lệnh trọn kịch bản · lệnh quá 1 phút chạy nền · không chạy song song hai lệnh chiếm Editor.
 
@@ -91,7 +91,7 @@ Va nhau tra **Phân xử**, ngoài bảng thì hỏi; hy sinh vế nào nêu gi�
 |---|---|---|
 | Hỏi, đọc, giải thích — không đo, không lập kế hoạch, không tạo hay sửa gì | file này | rule, skill của miền được hỏi |
 | Mọi việc làm: khảo sát, đo, soát, chẩn đoán, lập kế hoạch, ghi chép, tạo, sửa | `workflow` | `lessons` khi vừa vấp hay cuối việc có điều đáng ghi |
-| Mọi việc tạo, sửa hay lên Plan cho code, asset, cấu hình, tài liệu hệ, công cụ, script tạm | `reuse-gate` | |
+| Mọi việc tạo, sửa hay lên Plan cho code, asset, cấu hình, tài liệu hệ, công cụ, script tạm (trừ merge/pull thuần) | `reuse-gate` | |
 | Sinh code mới, hệ mới, tính năng mới | `code-design` | `async-presentation` · `editor-first` · `math-physics` · `compile-check` |
 | Sửa lỗi, refactor code runtime | `code-design` | `async-presentation` · `feel-tune` › tra cứu › Chọn công cụ · `compile-check` |
 | Viết code, tài liệu, Plan, công cụ vào Horcrux | NT8 | `code-design` › Module · `docs` · `compile-check` |
@@ -109,7 +109,7 @@ Va nhau tra **Phân xử**, ngoài bảng thì hỏi; hy sinh vế nào nêu gi�
 | Gắn key cho chữ; thêm ngôn ngữ, font; dịch, soát hay sửa bản dịch | `localize` | `ui-reskin` · `editor-first` · `compile-check` |
 | Viết changelog từ commit A tới B | `changelog` | |
 | Kết thúc task sửa code C#, trước khi báo xong hay commit | `compile-check` | |
-| Merge nhánh, `git pull` ra merge commit, soát merge người khác đẩy, dời commit sang nhánh khác | `merge-audit`, `compile-check` | `editor-first` khi ghép prefab, scene |
+| Merge nhánh, `git pull` ra merge commit, soát merge người khác đẩy, dời commit sang nhánh khác | `merge-audit` | `compile-check` khi có đổi C#/asmdef/package · `editor-first` khi ghép prefab, scene |
 | Giao việc cho subagent | `workflow` › tra cứu › Subagent | hàng của việc được giao |
 
 ## Phần mở rộng

@@ -69,3 +69,8 @@
 `2026-12` · vấp 1 · đã đo · đúng với lô bản ghi trỏ chéo chọn duyệt từng mục
 **Thấy:** mục đã lưu vẫn giữ id trỏ sang mục vừa bị loại. **Vì:** kiểm con trỏ chạy trước bước duyệt, không kiểm lại lúc ghi.
 **Làm:** kiểm/cắt con trỏ ngay tại mọi cửa ghi trên tập sắp lưu, kèm ca test loại mục đang được trỏ.
+
+### Quà ở một mốc hụt hoặc mất khi người chơi đã có sẵn món đó từ nguồn khác
+`2026-12` · vấp 1 · đọc tài liệu · đúng với quà mốc (mở khoá, lên cấp, quà đầu) cộng vào kho mà nguồn khác cũng cộng
+**Thấy:** người mua gói trước mốc không được tặng gì khi tới mốc dù người không mua vẫn được, không lỗi nào báo. **Vì:** code bù kho lên mức tối thiểu (`max(0, mức − đang có)`), lấy số dư làm dấu hiệu đã tặng nên tính nhầm đồ đã mua là quà.
+**Làm:** quà là phép cộng và chống tặng lặp bằng cờ riêng của mốc (chỉ bù khi thiết kế ghi rõ "bảo đảm tối thiểu"); kịch bản kiểm mốc luôn có ca *đã có sẵn từ nguồn khác*.

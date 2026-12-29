@@ -76,7 +76,10 @@ Câu trống không được ghi. Ngôn ngữ có cột mà chưa dịch câu n�
 **Câu gốc đã đổi:** `stale.tsv` giữ câu gốc mà bản dịch được dịch từ đó (`mã ⇥ key ⇥ câu gốc cũ`). Thiếu file này thì lần nhập sau
 lấy câu gốc mới làm mốc và im lặng, nên commit nó cùng file chữ. Dòng tự mất khi bản dịch đổi hoặc câu gốc trở lại như cũ. Câu gốc chỉ
 đổi chỗ xuống dòng (kể cả dấu gạch ngay trước chỗ ngắt) thì không tính là đổi. Đọc lại
-mà bản dịch vẫn đúng thì bấm **Bản dịch vẫn đúng** cạnh cảnh báo, hoặc gọi `LocalizationImport.ConfirmTranslation`.
+mà bản dịch vẫn đúng thì bấm **Bản dịch vẫn đúng** cạnh cảnh báo; sửa câu gốc mà mọi ngôn ngữ vẫn đúng (sửa chính tả, đổi chữ hoa) thì gọi
+`LocalizationImport.ConfirmTranslations(plan, project, key…)`: xác nhận mọi bản dịch cũ của các key đó trong `plan`, trả số bản đã xác nhận. Gọi sau
+`Write` của chính `plan` đó; gọi trước thì `CheckFile` lại rồi mới `Write`, vì `Write` ghi `stale.tsv` theo lúc kiểm.
+Không còn bản dịch cũ nào thì `stale.tsv` bị xoá: commit cả lần xoá.
 
 ## Trước khi chạy
 

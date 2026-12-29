@@ -22,7 +22,7 @@ kiểm tĩnh trước: `PrefabDump` không cần vào Play.
 |---|---|
 | Chạy từ menu Editor | eval của Unity CLI chạy được trong Play, đổi script không cần domain reload |
 | Vẽ nhãn lên ảnh ghép | thứ tự ảnh cố định (trên trái, theo hàng) là đủ đọc; vẽ chữ cần font và shader |
-| `PlayProbe` bọc `UniTask.WaitUntil`, `DelayFrame` | UniTask đã có, gọi thẳng |
+| `PlayProbe` bọc `UniTask.WaitUntil`, `DelayFrame` | UniTask đã có, gọi thẳng. `SecondsUntilAsync` không phải lớp bọc: nó trả số giây đã chờ, `TimeoutWithoutException` chỉ cho biết đã quá giờ |
 
 **Quyết định trái trực giác**
 
@@ -30,7 +30,8 @@ kiểm tĩnh trước: `PrefabDump` không cần vào Play.
 |---|---|
 | `playrun.sh` in phần kết quả tối đa 4 KB, không in thân trace | kết quả đo nên là bản tóm tắt; trace đọc bằng `feeltrace.py stat`, không đổ vào ngữ cảnh |
 | `playrun.sh` in `LOG` đã bỏ stack trace và gộp dòng lặp; file vẫn giữ đủ | lỗi có sẵn của game (thiếu remote config…) lặp hàng trăm dòng stack che mất kết quả; cần stack thì mở file |
-| `PlayProbe.Field`, `Call` dò lên từng base | `GetField(NonPublic)` không thấy private khai trên base, script tự viết reflection hay quên |
+| `PlayProbe.Field`, `SetField`, `Call` dò lên từng base | `GetField(NonPublic)` không thấy private khai trên base, script tự viết reflection hay quên |
+| `SetField` tự trả giá trị cũ khi `Run` kết thúc | config là asset ScriptableObject: số thử còn trong bộ nhớ Editor sau lượt chạy, và vào file ở lần lưu asset kế tiếp; `try/finally` viết tay ở từng script hay sót một field |
 | `PrefabDump` tính bounds từ `sprite.bounds`, không từ `Renderer.bounds` | prefab asset chưa instantiate thì renderer không có bounds thế giới |
 | `GameViewSize` đi qua reflection | Unity CLI và API công khai không có lệnh đổi cỡ Game view; tên type, method nội bộ đã kiểm trên Unity 6, đổi version thì kiểm lại |
 | `PlayFrom` nhớ scene khởi động cũ bằng `SessionState` | vào Play có domain reload: biến static mất, `SessionState` còn tới khi đóng Editor |
@@ -78,6 +79,7 @@ playrun.sh: thấy .done → nhớ cursor console → playmode stop → PrefsSna
 | `PlayProbe.WaitForActiveAsync(string objectName, CancellationToken ct)` | trả GameObject active đầu tiên mang đúng tên; kiểm mỗi frame ở `Update` |
 | `PlayProbe.WaitForComponentAsync<T>(CancellationToken ct)` · `WaitForComponentAsync(string typeName, CancellationToken ct)` | trả component đang bật đầu tiên của kiểu `T`, hay `MonoBehaviour` đầu tiên mang tên kiểu `typeName` (không kèm namespace). Bản theo tên cho kiểu `internal` của package, script không viết ra được: đọc, gọi tiếp bằng `Field`, `Call` |
 | `PlayProbe.WaitForSceneAsync(string sceneName, CancellationToken ct)` | trả `Scene` khi scene đúng tên đã nạp xong. Gọi service của game trước khi scene chứa nó nạp là chạy trước boot |
+| `PlayProbe.SecondsUntilAsync(Func<bool> condition, float timeout, CancellationToken ct)` | chờ `condition` đúng, trả số giây `Time.time` đã chờ; quá `timeout` thì trả `-1`, không ném — đo "bao lâu thì hiện" và kiểm "không bao giờ hiện" bằng cùng một hàm. Kiểm mỗi frame ở `PostLateUpdate`, sau khi tween ghi; `timeScale` 0 thì không hết giờ |
 | `PlayProbe.Step(string what)` | ghi bước script đang làm; body ném hay bị huỷ thì `LOG` có dòng `probe: dừng ở bước "<what>" sau <n> s` trước exception. Mọi lỗi console lúc bước đang chạy mang nhãn `(<what>)` trong `LOG`: kịch bản nhiều ca gọi `Step` đầu mỗi ca thì biết lỗi thuộc ca nào, không cần tự bắt log. Các hàm `WaitFor…` tự ghi bước; vòng chờ tự viết (`UniTask.WaitUntil`, `while`) gọi `Step` trước vòng |
 | `PlayProbe.Click(GameObject target)` | pointerDown, pointerUp, pointerClick vào handler gần nhất từ `target` lên cha; cần EventSystem |
 | `PlayProbe.ClickReceiver(GameObject target)` | raycast mọi raycaster tại tâm `ScreenBox.Of(target)`, trả `ok: <target> tại (x,y) trúng <hit> → <handler>` khi handler click của hit trên cùng là handler `Click(target)` tới, không thì `CHẶN: … trúng <hit> → <handler>, Click(target) tới <…>` (hay `không trúng gì`). Toạ độ gốc dưới trái như EventSystem. Không có EventSystem thì ném `InvalidOperationException` |
@@ -90,6 +92,7 @@ playrun.sh: thấy .done → nhớ cursor console → playmode stop → PrefsSna
 | `SimulatorDevice.Set(string name)` · `Restore()` · `Current()` · `List()` | đưa Device Simulator lên làm view Play chính và chọn máy theo tên (không phân biệt hoa thường, tên trần khớp máy mẫu Unity có đuôi `" (WxH)"`), trả `index: tên rộng×cao safe x,y,w,h`; không thấy tên thì ném `ArgumentException` kèm danh sách. `Restore` về view và máy trước lần `Set` đầu; `List` mọi máy Simulator thấy. `GameViewSize` tự đưa Game view về trước khi đổi cỡ |
 | `PlayFrom.FirstBuildScene()` · `Arm()` | đặt scene đầu Build Settings làm scene khởi động (`FirstBuildScene` vào Play luôn); về Edit mode thì trả scene khởi động cũ. Trong Play bật `Application.runInBackground` |
 | `PlayProbe.Field<T>(object target, string fieldName)` · `Call(object target, string methodName, params object[] args)` | instance, public hay không, dò từ type thật lên base. Không có thì ném `MissingFieldException` / `MissingMethodException`; nhiều overload cùng tên thì `AmbiguousMatchException` |
+| `PlayProbe.SetField(object target, string fieldName, object value)` | ghi field, dò như `Field`. `Run` trả mọi field về giá trị trước lần ghi đầu ở mọi đường ra (xong, ném, thoát Play), trước khi ghi cờ `.done`. `target` là struct thì chỉ bản boxed đổi |
 | `PrefabDump.Dump(GameObject root, string pathFilter = null)` | một dòng mỗi object (xem "Đọc PrefabDump"); `pathFilter` giữ dòng có đường dẫn chứa chuỗi đó. Soát override, reference gãy của prefab UI ở `docs/Editor/UIReskin.md` |
 | `PrefabDump.DumpAsset(string assetPath, string pathFilter = null)` | prefab nạp qua `AssetDatabase`, không instantiate, không cần Play |
 | `PrefabDump.Refs(GameObject root, string pathFilter = null)` | một dòng mỗi ô reference của component logic (MonoBehaviour không phải UIBehaviour): `đường dẫn:Kiểu.ô -> đích (Kiểu)`; đích trong cây in đường dẫn, ngoài cây `asset tên`, ô trống `null`. Soát wiring sau khi sửa, thay khối, ghép prefab. Graphic, Selectable không in — ô của chúng là art, `Dump` đã có |
@@ -312,6 +315,9 @@ Run In Background và auto-tick runner tự bật, và trả lại khi thoát �
 - **`FindObjectsByType` mỗi frame cấp phát**: trong script đo GC, gom danh sách một lần lúc vào level.
 - **`Time.captureFramerate` còn khoá sau khi script tự đặt**: `PlayProbe.Run` không trả về 0; script đặt thì tự trả, hoặc dùng
   `FeelTraceRecorder`, `FrameRecorder` (tự trả về giá trị trước đó ở mọi đường ra).
+- **Lệnh gọi ngay sau một lần đổi trạng thái không có tác dụng, trông như tính năng hỏng**: trên màn trạng thái đã đổi mà cờ chặn của hệ
+  còn bật thêm một quãng (cờ "đã kết thúc" tắt muộn hơn một giây), lệnh bị bỏ qua im lặng. Chờ đúng cờ mà caller thật của game chờ bằng
+  `UniTask.WaitUntil`, không chờ số giây. *Đã sai một lần.*
 
 ## Tìm chữ viết cứng, không qua bảng dịch
 
@@ -323,7 +329,8 @@ Run In Background và auto-tick runner tự bật, và trả lại khi thoát �
 `StateLog` kiểm bằng chạy thật: probe một vật Spine nối nhiều clip in đúng thứ tự clip, mỗi đổi một dòng, mốc `Note`
 xen đúng chỗ; chuỗi có vị trí thì ra mỗi frame một dòng (lý do câu "không gồm vị trí" ở bảng API).
 
-`Tests/EditMode/ProbeTests.cs`: `Field`, `Call` với private khai trên base, tên không có thì ném; `Shrink` lấy trung bình trong vùng
+`Tests/EditMode/ProbeTests.cs`: `Field`, `Call`, `SetField` với private khai trên base, tên không có thì ném; field ghi hai lần về đúng giá trị
+đầu cả khi body ném lẫn khi xong; `SecondsUntilAsync` điều kiện đúng sẵn thì trả 0; `Shrink` lấy trung bình trong vùng
 cắt; `Compose` đặt ảnh 0 trên trái theo hàng; `TextDump.Active` xếp theo đường dẫn, bỏ chữ tắt, object tắt, đường dẫn trong `skipPaths`; `Dump` tính bounds trong hệ toạ độ root và đánh dấu object tắt.
 
 Runner kiểm bằng chạy thật: trace quay qua `playrun.sh` khớp 0 chênh với trace cùng chữ ký quay bằng runner trước nó; một probe vào
@@ -340,6 +347,8 @@ cùng điểm đầu cuối, cùng số frame đi ngược với bản viết ta
 Thử lại khi quá giờ và dòng báo stage kiểm bằng `unity` giả: 504 một lần thì đặt lại rồi vào Play; 504 mãi thì gọi 3 lần, mã thoát 1, không vào Play;
 file stage với giá trị tạm thì in dòng báo, không stage thì im; file ra không kèm cờ thì dừng sau 30 giây, file ghi dần mỗi 10 giây thì chờ tiếp tới khi có cờ.
 `PixelAsync` và nhãn bước trong `LOG` kiểm bằng chạy thật: một probe năm ca trên sprite đổi màu qua property block ra cùng số với bản viết tay bằng `CaptureScreenshotAsTexture`, `logMessageReceived` trước đó; lỗi cố ý ở ca cuối mang đúng nhãn ca cuối.
+`SetField`, `SecondsUntilAsync` kiểm bằng chạy thật: hai kịch bản đo chu kỳ và nhịp nhún viết lại bằng chúng ra số giây lệch tối đa một frame so với bản tự viết
+reflection và vòng chờ; bốn field đổi trong lượt chạy (hai trên component, hai trên config) về đúng giá trị cũ khi có cờ `.done`.
 `SignalMeter` có test EditMode trên sóng tính tay (kênh tối đi, kênh trễ, kênh đứng yên); chạy thật trên hai hiệu ứng nhịp (sprite, UI) ra cùng đỉnh, số nhịp, lệch pha với hai vòng lấy mẫu viết tay trước đó, độ dài hơn đúng một frame (vòng viết tay dò lúc bắt đầu ở `Update`, trước khi tween ghi ở `LateUpdate`).
 `WindowShot` kiểm bằng chạy thật trên Unity 6000.0, Direct3D 11: ảnh một cửa sổ IMGUI trùng từng pixel với bản chụp viết tay trước đó (lệch 0
 trên 760×420; so với bản lật ngược thì lệch 75 nghìn pixel), Inspector có khối Odin ra đủ field, cửa sổ nằm sau tab khác bị từ chối; `ProbeTests.WindowShot_PreservesExactSrgbColor` kiểm giữ đúng byte sRGB `#383838` trong project Linear ColorSpace; `WindowShot_SettlesTransitions_AndRestoresInlineStyle` kiểm chụp đúng màu đích sau khi đổi màu có transition 0.5 s (đối chứng `settleTransitions: false` bắt màu cũ) và trả lại `transitionDuration`.

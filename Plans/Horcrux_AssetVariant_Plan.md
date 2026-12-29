@@ -1,7 +1,7 @@
 # Plan — `AssetVariant`: bản asset chọn theo tên đến từ ngoài build, vào Horcrux `Runtime/Abstractions/Composites`
 
 Bản tạm: category-jam `Scripts/Level/LevelSetHost.cs`, `Scripts/Level/LevelSetResolver.cs`; phép kiểm Editor đã ở Horcrux (`Editor/AddressablesLayout/AssetVariantCheck.cs`).
-**Phụ thuộc:** không — gõ lúc nào cũng được.
+**Phụ thuộc:** chốt thêm trước khi gõ, vì bản tạm đã cần hơn thiết kế dưới đây: hai tên từ remote theo thứ tự (theo tập user, rồi mặc định), chọn lại giữa phiên khi lựa chọn của user đổi (`RefreshAsync`), và đổi cùng lúc với dữ liệu đi kèm bản (bộ độ khó).
 Kiểm (từ gốc dự án): `bash "<horcrux>/Editor/CompileCheck/Tools~/verify.sh" --csproj com.horcrux.runtime.csproj,Horcrux.EditModeTests.csproj --tests Horcrux.EditModeTests`.
 
 ## Kịch bản
@@ -376,10 +376,10 @@ Hành vi của host (Addressables, PlayerPrefs) nghiệm thu bằng chơi thử 
 
 | Chỗ | Đổi |
 |---|---|
-| `Scripts/Level/LevelSetHost.cs` | thành `LevelSetHost : AAssetVariantHost<CategoryLevelDatabase>, IInitializable<IGameRemoteConfig>`, giữ `[Service(FindFromScene = true)]` (attribute không kế thừa) và `LABEL`; override `Label` = `LABEL` · `OverridePrefsKey` = `"level_set_cheat"` · `RemoteName` = `_remoteConfig.LevelSet.Value` · `EditorHandoffName` = `levelSetName` của `PlaytestHandoff.TryRead`, không có thì null. Bỏ mọi thứ còn lại |
+| `Scripts/Level/LevelSetHost.cs` | thành `LevelSetHost : AAssetVariantHost<CategoryLevelDatabase>, IInitializable<IGameRemoteConfig>`, giữ `[Service(FindFromScene = true)]` (attribute không kế thừa) và `LABEL`; override `Label` = `LABEL` · `OverridePrefsKey` = `"level_set_cheat"` · `RemoteName`: chưa đủ, `LevelSetHost` có hai tên remote (`IUserSegmentation.CurrGameDesign.LevelSet`, `default_level_set`) — xem **Phụ thuộc** · `EditorHandoffName` = `levelSetName` của `PlaytestHandoff.TryRead`, không có thì null. Bỏ mọi thứ còn lại |
 | `Scripts/Level/LevelSetResolver.cs`, `Tests/EditMode/LevelSetResolverTests.cs` | xoá cùng `.meta`; grep `LevelSetResolver`, `LevelSetCandidate`, `LevelSetSource` trong `Assets/` = 0 |
 | `_Game/Scripts/Cheat/LevelSetCheatDebugOptions.cs` | `AvailableSets` → `AvailableNames` |
-| `Scenes/Launcher.unity` › `level_set_host` | field đổi tên `defaultSet` → `defaultVariant`, giá trị cũ rơi: đặt **Default Variant** = `LevelSet_Base` qua MCP, lưu, soát `git status` chỉ còn scene đó |
+| `Scenes/Launcher.unity` › `level_set_host` | field đổi tên `defaultSet` → `defaultVariant`, giá trị cũ rơi: đặt **Default Variant** = giá trị `defaultSet` đang có (hiện là `LevelSet_addCate_v2`) qua MCP, lưu, soát `git status` chỉ còn scene đó |
 | PlayerPrefs | cheat lưu ở khoá `level_set_cheat` dạng chuỗi thô; bộ QA chọn trước khi chuyển (`KPrefs` `level_set_override`, JSON) bị quên một lần, khoá cũ còn đó không ai đọc |
 | `docs/Runtime/AssetVariant/AssetVariant.md` | tạo, mở `Code: Runtime/Abstractions/Composites/AssetVariant/`: luồng boot → chọn → nạp → lùi · bảng nguồn và thứ tự · bảng API (`Current`, `CurrentSource`, `AvailableNames`, `SelectAsync`, `ClearOverrideAsync`, bốn member lớp con) · Trước khi chạy: lớp con kèm `[Service]` và `*Initializer` nếu cần, component trên object con của `BootstrapService` nằm trong **Steps**, **Default Variant**, group Addressables theo bảng luật của `docs/Editor/AssetVariantCheck.md` · Lưu ý AB test: build cũ thiếu bản mới rơi về mặc định mà vẫn tính vào nhóm thử (lọc experiment theo phiên bản app) · fetch phiên đầu trễ thì phiên đó chạy mặc định · `FetchAsync()` không tham số giữ cache 12 giờ, kiểm nhanh bằng cheat hoặc xoá dữ liệu app |
 | `docs/Runtime/AssetVariant/AssetVariant.html` | tạo theo `docs` › `.html`: Kịch bản (bảng trên) · Cách dùng · Flow · Lưu ý (ba ý AB test, tên lạ rơi về mặc định kèm `LogError`, bản đứng yên cả phiên) |
@@ -389,7 +389,7 @@ Hành vi của host (Addressables, PlayerPrefs) nghiệm thu bằng chơi thử 
 | `Editor/Levels/LevelDatabase.md` | dòng `Code:` trỏ host Horcrux · bảng nguồn: hàng Cheat `PlayerPrefs` `level_set_cheat` · bỏ gạch "Mở rộng sau" của bản tạm · Trước khi chạy #2: **Default Variant** · Kiểm thử: bỏ `LevelSetResolverTests`, thứ tự nguồn ở `AssetVariantPickerTests` của Horcrux |
 | `Structure.md` › `Level/` | `LevelSetHost` là lớp con của `AAssetVariantHost` (Horcrux); bỏ `LevelSetResolver` |
 | Plan này | xoá cùng `.meta` |
-| chơi thử | Editor, remote mặc định: vào level 1, cheat **Cheat Level Set** hàng đầu `LevelSet_Base · Default` hoặc `· Remote` · bấm một bộ khác → hàng đầu đổi, `Override`; thoát Play, vào lại → vẫn bộ đó · **Theo remote** → về bộ cũ · Level Editor chọn bộ rồi Play test → `EditorHandoff` · đặt Value của `level_set` thành `Typo` → một `LogError` có `Typo`, chơi bộ mặc định. Hỏng: hàng đầu không đổi sau khi bấm, bộ mất sau khi vào lại, level đang chơi mất hình sau khi đổi bộ |
+| chơi thử | Editor, remote mặc định: vào level 1, cheat **Cheat Level Set** hàng đầu `LevelSet_Base · Default` hoặc `· Remote` · bấm một bộ khác → hàng đầu đổi, `Override`; thoát Play, vào lại → vẫn bộ đó · **Theo remote** → về bộ cũ · Level Editor chọn bộ rồi Play test → `EditorHandoff` · đặt `default_level_set` của `user_segmentation_game_design` thành `Typo`, chưa báo campaign → một `LogError` có `Typo`, chơi bộ mặc định. Hỏng: hàng đầu không đổi sau khi bấm, bộ mất sau khi vào lại, level đang chơi mất hình sau khi đổi bộ |
 
 ## Không làm · Mở rộng sau
 

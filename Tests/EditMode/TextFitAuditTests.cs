@@ -128,8 +128,10 @@ namespace Horcrux.Tests
             Assert.IsTrue(tooTall.Overflows);
 
             Assert.IsTrue(PrefabAudit.FitTexts(prefab, "fixed", new[] { "mmmmmmmmmm" })[0].SplitsWord, "từ rộng hơn khung, cỡ cố định");
+            var joined = string.Join("\u2060", "mmmmmmmmmm".ToCharArray());
+            Assert.IsTrue(PrefabAudit.FitTexts(prefab, "fixed", new[] { joined })[0].SplitsWord, "bẻ ngay cạnh U+2060 thì mắt vẫn thấy từ bị xé");
             Assert.IsFalse(tooTall.SplitsWord, "ngắt ở dấu cách");
-            foreach (var sample in PrefabAudit.FitTexts(prefab, "auto", new[] { "mmmm-mmmm", "mmmm\nmmmm", "mmmm\u00ADmmmm", "mmmmmmmmmm" }))
+            foreach (var sample in PrefabAudit.FitTexts(prefab, "auto", new[] { "mmmm-mmmm", "mmmm\nmmmm", "mm\u2060\n\u2060mm", "mmmm\u00ADmmmm", "mmmmmmmmmm", joined }))
                 Assert.IsFalse(sample.SplitsWord, sample.Text);
 
             // U+E123 thuộc vùng dùng riêng, font chữ thường không có

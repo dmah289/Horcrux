@@ -352,7 +352,7 @@ namespace Horcrux.Runtime.Utilities.Picking
 | `Utilities/Extensions/LegacyHelpers.cs` › `LegacyListExtensions` | xoá `GetRandomFromListReseeded`, thân `GetRandomFromListWithProrityPredicates`, `MatchesAllFrom`, `MatchBuffer<T>`; thay bằng `UnityRangeReseeded` và lời gọi `PickByPriority` (code dưới) — reseed rồi `Range` ở mỗi lần rút như bản cũ, cả nhánh không predicate; `DivideEqually`, `GetRandomElementsInGroups` giữ; thêm `using Horcrux.Runtime.Utilities.Picking;` |
 | năm call site, hai test của dự án | không đổi dòng nào |
 | `LevelTypeTable` | không chạm: dự án không có bảng level → loại (level gắn một `LevelDifficultyType`) |
-| bảng remote `level_difficulty` | không đổi: `DifficultyStep` giữ tên field serialize |
+| biến remote `level_difficulty_collection` | không đổi: `DifficultyStep` giữ tên field serialize |
 | Plan này | xoá cùng `.meta` |
 | kiểm | grep `GetRandomFromListReseeded`, `MatchBuffer`, `MatchesAllFrom` trong `Assets/_CategoryJam` ra 0 · compile dự án sạch · `Tests/EditMode/DifficultyCurveTests.cs` (giữ tên file, test `LevelDifficulty.PointAt`), `PriorityPredicatePickTests.cs`, `LevelDifficultyAssetTests.cs` xanh không sửa dòng nào — phép kiểm "không đổi hành vi" |
 | chơi thử | vào một level, chơi tới khi vài box xong: box kế có tileId hợp lý với tile trong cache (không lặp box cùng id liên tiếp khi còn id khác), auto-play (cheat) chọn tile và chạy hết level, panel debug của `GameDifficultyManager` hiện `Point Per Free Slot` tăng theo mốc curve khi `Play: %` vượt mốc; hỏng: log `finalDiag is null`, auto-play đứng, point không đổi qua mốc |

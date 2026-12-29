@@ -321,6 +321,8 @@ namespace Horcrux.Editor.UIReskin
         // UniText ngừng co khi chiều cao còn lố dưới 0.01 đơn vị; chặt hơn thì chữ nó coi là vừa bị báo tràn.
         private const float FitTolerance = 0.011f;
 
+        private const int WordJoiner = 0x2060;
+
         internal static TextFitSample FitText(UniTextBase text, string value)
         {
             text.Text = value;
@@ -373,8 +375,14 @@ namespace Horcrux.Editor.UIReskin
         {
             for (var i = 0; i < buffers.lines.count - 1; i++)
             {
-                var end = buffers.lines[i].range.End;
-                if (IsLetter(buffers.codepoints[end - 1]) && IsLetter(buffers.codepoints[end]))
+                // U+2060 không vẽ ra gì: từ nối bằng nó mà UniText vẫn bẻ thì mắt vẫn thấy một từ bị xé.
+                var after = buffers.lines[i].range.End;
+                var before = after - 1;
+                while (before > 0 && buffers.codepoints[before] == WordJoiner)
+                    before--;
+                while (after < buffers.codepoints.count - 1 && buffers.codepoints[after] == WordJoiner)
+                    after++;
+                if (IsLetter(buffers.codepoints[before]) && IsLetter(buffers.codepoints[after]))
                     return true;
             }
             return false;

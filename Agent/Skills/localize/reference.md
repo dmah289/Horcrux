@@ -55,7 +55,8 @@ bảng chỉ còn một nghĩa là *mình đã chẻ từ này*, máy soát đư
 
 Không gõ dấu gạch ở tiếng Nhật, Hàn. Tiếng Hàn không ngắt trong từ. Tiếng Nhật không có dấu cách nên hết chỗ là nhãn **tự bẻ ở gần như mọi ký tự,
 không báo gì** (trừ trước `ー`, kana nhỏ, dấu câu): `ラジ⏎オ`. Nối các ký tự của từ bằng U+2060 thì chữ co lại thay vì bẻ; tên hai từ thì tự xuống
-dòng ở ranh từ rồi nối riêng từng dòng. Lần đầu dùng thì chụp một ảnh, xem U+2060 không vẽ ra gì.
+dòng ở ranh từ rồi nối riêng từng dòng. Từ gần vừa khít bề ngang thì nối rồi vẫn bị bẻ, ở mọi ngôn ngữ: thêm U+00A0 và U+2060 ở cuối từ, rồi đo lại
+`SplitsWord`. Lần đầu dùng thì chụp một ảnh, xem U+2060 không vẽ ra gì.
 
 Giữ hai từ trên một dòng: nối bằng U+00A0. Tiếng Pháp dùng U+202F trước dấu câu: dấu cách thường thì `!` rơi một mình xuống dòng sau.
 

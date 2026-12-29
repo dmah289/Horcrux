@@ -19,7 +19,8 @@
 
 ## Sửa asset qua công cụ
 
-- **Lệnh lưu kéo theo mọi asset đang bẩn** trong Editor.
+- **Lệnh lưu kéo theo mọi asset đang bẩn** trong Editor. `SaveAssetIfDirty` không ghi `PlayerSettings` (đo 2026-12): soát
+  asset bẩn rồi `SaveAssets()`.
 - **Ghi hàng loạt field vào asset** (chuyển dữ liệu khi dời field, điền field mới): eval
   `Horcrux.Editor.Utilities.AssetEdit.EditAll("t:<Type>", new[] { "<thư mục>" }, so => { …; return "<ghi chú>"; })` —
   lưu đúng asset đổi, ném khi asset khớp đang bẩn, edit chỉ gán giá trị đích thì chạy lại báo "không đổi". Thêm luật kiểm
@@ -76,8 +77,8 @@
 > rộng: `Query<T>()` cần `using UnityEngine.UIElements;`, thiếu thì CS1061. Type `internal` của dự án báo CS0122 kể cả bật
 > `internals` (cờ đó chỉ mở module của Unity). `Object` mơ hồ giữa `System` và `UnityEngine` — luôn viết
 > `UnityEngine.Object`. Component vắng trả object giả-null: `?.`, `??` bỏ qua phép so null của Unity, dùng
-> `TryGetComponent` hoặc `x != null`. Bản trước 1.0 (`eval_file`) không nhận `using` ở đầu (`Identifier
-> expected`), `await` thẳng: viết đủ namespace, LINQ qua `System.Linq.Enumerable`, chờ bằng hàm cục bộ `async UniTaskVoid` hoặc lượt eval sau.
+> `TryGetComponent` hoặc `x != null`. Bản trước 1.0 (xem `Packages/manifest.json`; MCP,
+> `eval_file` như nhau) không nhận `using` ở đầu (`Identifier expected`), `await` thẳng: viết đủ namespace, LINQ qua `System.Linq.Enumerable`, chờ bằng hàm cục bộ `async UniTaskVoid` hoặc lượt eval sau.
 
 > **Nền tảng** — Editor mất focus thì frame Play đứng: bật `Application.runInBackground` trong Play (`PlayFrom` của Probe
 > tự bật). Scene đang mở có thay đổi chưa lưu thì vào Play hay chạy test bật hộp thoại hỏi lưu: Editor đứng, CLI chỉ thấy
@@ -124,6 +125,30 @@ của gói cho canvas, khi dự án dùng UIParticle).
 import đè thì override rơi, ô thành null, không lỗi nào báo; `UnityPackageAudit` báo `GÃY` kèm file bị gãy. Bản mới chỉ đổi
 giá trị thì chép vào prefab đang có, giữ fileID (`docs/Editor/PrefabYaml.md` › `copy`); đổi cấu trúc thì import rồi gán lại
 override, ô tham chiếu và soát bằng mở prefab lồng nó.
+
+## Màn splash
+
+> **Nền tảng** — splash của Unity (đo 2026-12 trên player Windows, Unity 6000.0, màn dọc, ảnh logo vuông): logo vẽ theo rect
+> của sprite, rộng khoảng 80% bề ngang màn ở mọi tỉ lệ đã đo; Pixels Per Unit không đổi cỡ, không có ô chỉnh cỡ. Lề trong
+> suốt của ảnh vì vậy quyết định cỡ thấy được: muốn logo rộng p% màn thì cạnh ảnh = bề rộng logo × 80 / p. `Overlay Opacity`
+> mặc định 1 phủ tối cả nền màu trơn (Light on Dark: mỗi kênh còn khoảng 90%), đặt 0 mới ra đúng mã màu. Bản không Pro vẫn
+> tắt được `Show Unity Logo`.
+
+> **Nền tảng** — màn hiện trước splash của Unity (đọc tài liệu và resource sinh ra, chưa thử máy): Android 12+ lấy
+> `Background Color` làm nền kể cả khi có `Background Image`, nên nền là ảnh thì màu phải khớp ảnh. iOS `Launch Screen` là bộ ô
+> riêng, để `Default` là hình xanh đen của Unity; kiểu `Image and background (relative size)` tính `Fill percentage` theo cạnh
+> ngắn của màn, nên cùng một ảnh thì khoảng 80 mới bằng cỡ logo splash, 100 thì logo co lại lúc chuyển màn.
+
+**Sổ tay** —
+
+- **Trước khi đặt:** đo màu thật của ảnh nền so với mã màu được giao, lệch thì hỏi dùng bên nào; hỏi có demo không. Không
+  có demo thì bàn giao kèm số *logo rộng bao nhiêu % màn* — đúng màu, đúng tâm vẫn có thể sai cỡ.
+- **Ảnh dư lề:** cắt vuông quanh tâm, cạnh chia hết cho 4 (không thì Android để RGBA32). Quầng sáng bị cắt ngang lộ mép vuông:
+  nhân alpha với smoothstep ở dải sát mép, dải không chạm phần đặc của logo. Chuẩn hơn là hoạ sĩ xuất lại.
+- **Nhìn hình thật:** `SplashScreen.Draw()` vào RenderTexture trong Editor batchmode ra khung đen. Dựng dự án tạm ngoài repo, một
+  scene trống, build player Windows; script chờ `SplashScreen.isFinished`, gọi `SplashScreen.Begin()`, mỗi `WaitForEndOfFrame`
+  gọi `Draw()` rồi `ReadPixels`. Chạy với `-screen-width`, `-screen-height` đúng cỡ demo, đo bề ngang logo và màu góc trên cả
+  hai ảnh. Máy thật vẫn là bước nghiệm thu cuối.
 
 ## Import/export và UX của tool
 

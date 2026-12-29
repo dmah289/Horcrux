@@ -35,9 +35,13 @@
  {"name": "shell-time-lenh-nen-claude-toi-loi-bao", "file": "Tools~/context_audit.py", "old": "                task = result.get(\"backgroundTaskId\") if isinstance(result, dict) else None\n                if task:\n                    waiting[task] = c[\"tool_use_id\"]", "new": "                if False:\n                    waiting[None] = c[\"tool_use_id\"]"},
  {"name": "shell-time-mau-mac-dinh-cua-hook", "file": "Tools~/context_audit.py", "old": "check = re.compile(args.check) if args.check else hooks_module().CHECK_TOOL_RE", "new": "check = re.compile(args.check or \"selftest\")"},
  {"name": "shell-time-bo-transcript-agy", "file": "Tools~/context_audit.py", "old": "        if detect_format(path) == \"agy\":\n            a_rows, a_unk = agy_shell_waits(path)", "new": "        if False:\n            a_rows, a_unk = agy_shell_waits(path)"},
- {"name": "shell-time-agy-bo-created-completed", "file": "Tools~/context_audit.py", "old": "cm1, cm2 = AGY_CREATED_RE.search(content), AGY_COMPLETED_RE.search(content)", "new": "cm1, cm2 = None, None"},
+ {"name": "shell-time-agy-bo-created-completed", "file": "Tools~/context_audit.py", "old": "                    bg_waiting[bgm.group(1)] = (cmd, call_ts)\n                    continue\n                cm1, cm2 = AGY_CREATED_RE.search(content), AGY_COMPLETED_RE.search(content)", "new": "                    bg_waiting[bgm.group(1)] = (cmd, call_ts)\n                    continue\n                cm1, cm2 = None, None"},
  {"name": "bg-loi-bao-cuoi-thang", "file": "Tools~/context_audit.py", "old": "t[\"status\"] = note_field(body, \"status\")", "new": "t[\"status\"] = t[\"status\"] or note_field(body, \"status\")"},
  {"name": "split-tut-nhe-cung-la-compact", "file": "Tools~/context_audit.py", "old": "ctx[i] < 0.7 * ctx[i - 1]", "new": "ctx[i] < ctx[i - 1]"},
  {"name": "rule-bo-subagent", "file": "Tools~/context_audit.py", "old": "sorted((m.parent / m.stem / \"subagents\").glob(\"*.jsonl\"))", "new": "()"},
- {"name": "commit-bo-antigravity", "file": "Tools~/context_audit.py", "old": "calls += [(c.get(\"name\"), _decode_args(c.get(\"args\"))) for c in o.get(\"tool_calls\") or []]", "new": "calls += []"}
+ {"name": "commit-bo-antigravity", "file": "Tools~/context_audit.py", "old": "calls += [(c.get(\"name\"), _decode_args(c.get(\"args\"))) for c in o.get(\"tool_calls\") or []]", "new": "calls += []"},
+ {"name": "timeline-cong-chong-gio", "file": "Tools~/context_audit.py", "old": "a, b = max(a, at), min(b, end)", "new": "a, b = max(a, start), min(b, end)"},
+ {"name": "timeline-bo-qua-lenh-nen", "file": "Tools~/context_audit.py", "old": "max((b for a, b in running if a <= start < b), default=start)", "new": "start"},
+ {"name": "timeline-hop-hoi-la-lenh", "file": "Tools~/context_audit.py", "old": "ASK_TOOLS = (\"AskUserQuestion\", \"ExitPlanMode\")", "new": "ASK_TOOLS = (\"ExitPlanMode\",)"},
+ {"name": "timeline-bo-antigravity", "file": "Tools~/context_audit.py", "old": "is_agy = detect_format(path) == \"agy\"", "new": "is_agy = False"}
 ]

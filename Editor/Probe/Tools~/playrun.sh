@@ -36,7 +36,7 @@ SCRIPT="$1"; DEST="$2"; MARKER="${3:-__OUT__}"; TOKEN="${4:-playrun}"; TIMEOUT="
 # chỉ khi Editor báo không nhận tham số (chưa chạy gì) mới gọi lệnh cũ.
 evalfile() {
   local out code
-  out="$("$U" cmd --project-path "$P" --result-only script eval --file "$(cygpath -w "$1")" 2>&1)"; code=$?
+  out="$("$U" cmd --project-path "$P" --result-only script eval --file "$(cygpath -w "$1")" 2>&1)"; code=$?  # unity-cli: ≥1.0
   if [ $code -ne 0 ] && echo "$out" | grep -qE 'INVALID_COMMAND_ARGS|no parameter --file'; then
     out="$("$U" cmd --project-path "$P" --result-only script eval_file --file "$(cygpath -w "$1")" 2>&1)"; code=$?  # unity-cli: bản cũ
   fi
@@ -141,9 +141,9 @@ restore_pipe_config() {
   return 0
 }
 # Cờ --enabled từ com.unity.pipeline 1.0, bản trước là --enable. Từ 1.0 auto-tick bật sẵn: lúc trả lại thì để nguyên bật.
-if cli editor.playmode set_run_in_background --enabled true; then
-  cli editor set_auto_tick --enabled true
-  trap 'cli editor.playmode set_run_in_background --enabled false; restore_pipe_config' EXIT
+if cli editor.playmode set_run_in_background --enabled true; then  # unity-cli: ≥1.0
+  cli editor set_auto_tick --enabled true  # unity-cli: ≥1.0
+  trap 'cli editor.playmode set_run_in_background --enabled false; restore_pipe_config' EXIT  # unity-cli: ≥1.0
 else
   cli editor.playmode set_run_in_background --enable true; cli editor set_auto_tick --enable true  # unity-cli: bản cũ
   trap 'cli editor.playmode set_run_in_background --enable false; cli editor set_auto_tick --enable false; restore_pipe_config' EXIT  # unity-cli: bản cũ

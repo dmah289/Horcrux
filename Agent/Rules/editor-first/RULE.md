@@ -62,6 +62,7 @@ trước) · **không giấu thứ có thật** · kiểm hợp lệ chạy **kh
 | viết eval, vào Play qua CLI hay MCP; lệnh bị 504, rớt kết nối | Eval và Play qua công cụ |
 | eval chạm type `internal`, nối ô trong scene, sửa prefab, chạy file `.cs` | Khuôn eval |
 | nhập `.unitypackage`, gói art, plugin | Gói asset từ ngoài |
+| splash screen, Launch Screen iOS, màn khởi động Android | Màn splash |
 | tool import, export dữ liệu; bố cục, điều kiện vẽ của tool có người dùng | Import/export và UX của tool |
 | viết `OnGUI`, nút đổi state hay mở hộp thoại, `PropertyDrawer`, cache style, tool đọc đối tượng runtime | IMGUI |
 | viết `EditorWindow` bằng UI Toolkit (`CreateGUI`), USS token Dark/Light, bo góc, chụp preview | UI Toolkit |

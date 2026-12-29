@@ -34,3 +34,8 @@
 `2026-12` · vấp 1 · đã đo · đúng với luồng tự sinh việc kế tiếp
 **Thấy:** việc tự sinh nằm chết vì bảng hiển thị chung là "đang chạy". **Vì:** thiếu chủ khởi động và không tách trạng thái "chưa bắt đầu".
 **Làm:** gắn chủ khởi động khi sinh việc kế và tách riêng trạng thái "chưa bắt đầu".
+
+### Developer hỏi "sao lâu vậy", câu trả lời nêu một nguyên nhân chỉ đo ở một quãng
+`2026-12` · vấp 1 · đã đo · đúng với việc chậm kéo qua nhiều lượt, nhiều lệnh
+**Thấy:** lệnh chạy lâu gấp nhiều lần bình thường mà agent chờ im, tới khi được hỏi lại quy cho số bất thường đo ở quãng khác dù hơn nửa thời gian là chờ trả lời hoặc kẹt ở bước trước đó. **Vì:** gán con số lạ đầu tiên làm nguyên nhân mà không xếp giờ từng quãng của cả việc và thiếu mốc báo sớm khi lệnh kéo dài.
+**Làm:** lệnh chạy quá ba lần lượt trước thì báo ngay đã chạy bao lâu và đang đứng ở đâu; khi tìm nguyên nhân chậm thì xếp giờ trước (`workflow` › tra cứu › Học cách triển khai) để nguyên nhân phủ đúng quãng chậm, phần chưa phủ ghi "chưa rõ".

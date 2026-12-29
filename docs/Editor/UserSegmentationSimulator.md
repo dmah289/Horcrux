@@ -23,7 +23,7 @@ Ngoài Play có một nút xoá save phân tập để lần Play sau chạy nh�
 | Thấy giá trị host đang giữ, không tự fetch | remote chưa setup thì đó là giá trị trên asset; fetch đã chạy trong phiên thì là giá trị console |
 | Ba property `protected` của host (`KeywordRules`, `DefaultSegmentId`, `PurchasedSegmentId`) và `Configs` đọc bằng reflection | tool không gọi tên type dự án; `Configs` khai ở lớp generic nên tool lần chuỗi `BaseType` tới `AUserSegmentationHost<TConfig>` (type con không thấy member không public của lớp cha) |
 | Hàng `purchased` gọi `InheritFrom` của DTO, kiểm chạy `UserSegmentConfigTable.Validate` | cùng bản host chạy lúc boot; tool không viết lại luật nào |
-| Cột lưới quét field `public` kiểu `int` và `string` của `TConfig` | reflection trên DTO chỉ sống ở Editor; lõi runtime không biết cột |
+| Cột lưới quét field `public` kiểu `int`, `string`, `bool` của `TConfig` | reflection trên DTO chỉ sống ở Editor; lõi runtime không biết cột |
 | Key save lấy bằng hàm private `GetFinalKey` của collection | xoá đúng key runtime ghi, không chép tiền tố `persistence_` sang tool |
 
 **Cố ý KHÔNG làm**

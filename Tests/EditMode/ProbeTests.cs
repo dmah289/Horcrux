@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
+using Cysharp.Threading.Tasks;
 using Horcrux.Editor.Probe;
 using LightSide;
 using NUnit.Framework;
@@ -75,6 +77,42 @@ namespace Horcrux.Tests
         [Test]
         public void Field_MissingName_Throws() =>
             Assert.Throws<MissingFieldException>(() => PlayProbe.Field<int>(new Derived(), "nothing"));
+
+        [Test]
+        public void SetField_MissingName_Throws() =>
+            Assert.Throws<MissingFieldException>(() => PlayProbe.SetField(new Derived(), "nothing", 1));
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void Run_RestoresFieldsWrittenBySetField(bool bodyThrows)
+        {
+            var target = new Derived();
+            var inside = 0;
+            var outPath = Path.Combine(Path.GetTempPath(), "probe-" + Guid.NewGuid().ToString("N") + ".txt");
+            try
+            {
+                PlayProbe.Run(outPath, (_, _) =>
+                {
+                    PlayProbe.SetField(target, "secret", 1);
+                    PlayProbe.SetField(target, "secret", 2);
+                    inside = PlayProbe.Field<int>(target, "secret");
+                    return bodyThrows ? throw new InvalidOperationException("stop") : UniTask.CompletedTask;
+                });
+
+                Assert.AreEqual(2, inside, "inside the run");
+                Assert.AreEqual(7, PlayProbe.Field<int>(target, "secret"), "after the run");
+                Assert.IsTrue(File.Exists(PlayProbe.DoneFlagPath(outPath)), "done flag");
+            }
+            finally
+            {
+                File.Delete(outPath);
+                File.Delete(PlayProbe.DoneFlagPath(outPath));
+            }
+        }
+
+        [Test]
+        public void SecondsUntilAsync_AlreadyTrue_ReturnsZero() =>
+            Assert.AreEqual(0f, PlayProbe.SecondsUntilAsync(() => true, 1f, CancellationToken.None).GetAwaiter().GetResult());
 
         [Test]
         public void Shrink_AveragesEachBlockInsideCrop()

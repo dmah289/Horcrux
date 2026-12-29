@@ -14,7 +14,7 @@ namespace Horcrux.Editor.Probe
 {
     /// <summary>
     /// Phần chung của script đo chạy trong Play qua playrun.sh: ghi file kết quả và cờ .done ở mọi đường ra, chờ object theo tên,
-    /// đọc field và gọi method không public kể cả khai trên base, ghi bước đang làm để lượt bị huỷ nói được nó dừng ở đâu.
+    /// đọc, ghi field và gọi method không public kể cả khai trên base, ghi bước đang làm để lượt bị huỷ nói được nó dừng ở đâu.
     /// </summary>
     public static class PlayProbe
     {
@@ -23,6 +23,8 @@ namespace Horcrux.Editor.Probe
 
         // Ngoài dải ngón thật và chuột để không đụng dữ liệu con trỏ của chúng.
         private const int SwipeFingerId = 90;
+
+        private static readonly List<(object target, FieldInfo field, object value)> Overwritten = new();
 
         private static string _step;
         private static float _stepSince;
@@ -106,6 +108,22 @@ namespace Horcrux.Editor.Probe
                     return scene;
                 await UniTask.Yield(ct);
             }
+        }
+
+        /// <summary>
+        /// Chờ condition đúng, trả số giây game đã chờ; quá timeout thì trả -1, không ném. Kiểm mỗi frame ở PostLateUpdate, sau
+        /// khi tween ghi. timeScale 0 thì không bao giờ hết giờ.
+        /// </summary>
+        public static async UniTask<float> SecondsUntilAsync(Func<bool> condition, float timeout, CancellationToken ct)
+        {
+            var start = Time.time;
+            while (!condition())
+            {
+                if (Time.time - start > timeout)
+                    return -1f;
+                await UniTask.Yield(PlayerLoopTiming.PostLateUpdate, ct);
+            }
+            return Time.time - start;
         }
 
         /// <summary>
@@ -288,6 +306,17 @@ namespace Horcrux.Editor.Probe
         /// <summary>Đọc field theo tên, kể cả private khai trên base: GetField(NonPublic) không thấy private của base.</summary>
         public static T Field<T>(object target, string fieldName) => (T)FindField(target.GetType(), fieldName).GetValue(target);
 
+        /// <summary>
+        /// Ghi field theo tên, kể cả private khai trên base. Run trả giá trị cũ ở mọi đường ra, nên số thử trên asset config không
+        /// ở lại sau lượt chạy.
+        /// </summary>
+        public static void SetField(object target, string fieldName, object value)
+        {
+            var field = FindField(target.GetType(), fieldName);
+            Overwritten.Add((target, field, field.GetValue(target)));
+            field.SetValue(target, value);
+        }
+
         /// <summary>Gọi method theo tên, kể cả private khai trên base. Trùng tên nhiều overload thì ném AmbiguousMatchException.</summary>
         public static object Call(object target, string methodName, params object[] args) =>
             FindMethod(target.GetType(), methodName).Invoke(target, args);
@@ -316,9 +345,18 @@ namespace Horcrux.Editor.Probe
             finally
             {
                 Application.logMessageReceived -= onLog;
+                RestoreFields();
                 File.WriteAllText(outPath, result.Append("\nLOG\n").Append(log).ToString());
                 File.WriteAllText(DoneFlagPath(outPath), "1");
             }
+        }
+
+        // Ngược thứ tự ghi: một field ghi nhiều lần thì về giá trị trước lần đầu.
+        private static void RestoreFields()
+        {
+            for (var i = Overwritten.Count - 1; i >= 0; i--)
+                Overwritten[i].field.SetValue(Overwritten[i].target, Overwritten[i].value);
+            Overwritten.Clear();
         }
 
         private static string StepLabel() => _step != null ? "(" + _step + ") " : "";
