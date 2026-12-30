@@ -59,7 +59,7 @@ Ngoài mục tiêu đã chốt là phạm vi mới — dừng hỏi. **Bản ghi
 | đúng–sai rõ nhưng kiểm tay dễ sót | vét cạn (tra cứu › Heuristic, vét cạn) | agent đề xuất |
 | cảm giác chơi, nhịp, hình ảnh · máy thật | **chơi thử** kịch bản ngắn nhất · cheat / `feel-tune` | **developer**, QA |
 
-Mỗi mục tiêu có bằng chứng **sau sửa cuối** hoặc kịch bản chơi thử (*vào đâu · làm gì · nhìn gì · dấu hiệu hỏng*), phần chưa phủ ghi ở *Chưa kiểm*. Soát diff theo NT2–NT5, NT8 (tra cứu › Nghiệm thu); phép kiểm phải **tất định** và **đỏ được** khi sai.
+Một luồng chỉ xong khi đã chạy qua **cửa thật trên dữ liệu thật**. Mỗi mục tiêu có bằng chứng **sau sửa cuối** hoặc kịch bản chơi thử (*vào đâu · làm gì · nhìn gì · dấu hiệu hỏng*), phần chưa phủ ghi ở *Chưa kiểm*. Soát diff theo NT2–NT5, NT8 (tra cứu › Nghiệm thu); phép kiểm phải **tất định** và **đỏ được** khi sai.
 
 ## Bàn giao
 
@@ -86,7 +86,7 @@ Chỉ ghi `lessons` khi vấp bẫy không hiển nhiên; chỉ đề xuất *H�
 | soát diff, ca khó hệ thống, `MutateCheck`, tất định | Nghiệm thu |
 | chọn ngưỡng heuristic; vét cạn | Heuristic, vét cạn |
 | dựng ca có đáp án; gán nhãn mắt | Đáp án dựng |
-| đổi phép đo, so số trước–sau | Đo trước–sau |
+| đổi phép đo, so số trước–sau; tìm nguyên nhân trên máy đang bận | Đo trước–sau |
 | hướng dẫn tay, Play/cheat, wire format, asset sống | Kiểm trên dữ liệu thật |
 | giao subagent, chạy Plan, soát chéo | Subagent |
 | tách phiên mới, viết brief | Phiên mới |

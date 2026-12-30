@@ -44,3 +44,13 @@
 `2026-12` · vấp 1 · đã đo · đúng với Windows 10.0.26300.10251, Claude desktop bản MSIX 20.3155.2.0
 **Thấy:** 77 giờ mất 35 GB; giảm RAM của test, của tiến trình không đụng tới phần này, chỉ khởi động lại máy mới trả. **Vì:** Windows giữ lại bộ nhớ nhân mỗi lần tiến trình do app mở chạm file qua thư mục nối trong `AppData`, mà môi trường uv dựng bằng `--python 3.14` chạy qua đúng loại thư mục nối đó.
 **Làm:** chạy `memory_audit.py report` xem RAM nằm ở tiến trình hay ở nhân trước khi tối ưu; dựng môi trường, đặt thư mục nối theo `docs/Editor/MemoryAudit.md` › Nguồn rò đã biết; Windows hay app lên bản mới thì chạy `repro`, hết rò thì xoá khối này.
+
+### Số trước–sau tốt lên hẳn ngay sau khi đổi cả cách làm lẫn thang chấm
+`2026-12` · vấp 1 · đã đo · đúng với tỉ lệ đạt, tỉ lệ lỗi do người hay model chấm
+**Thấy:** tỉ lệ hàng bị chấm sai giảm từ 21% xuống 7%, suýt thành kết luận "bản nháp tốt gấp ba". **Vì:** cùng đợt đó thang chấm có thêm mức "đúng nhưng nên sửa", lỗi nhẹ rời khỏi cột "sai"; gộp lại thì còn 17%.
+**Làm:** trước khi báo số tốt lên, xem thang chấm, mẫu, loại hàng có đổi theo không; quy hai bên về cùng thang rồi mới so (`workflow` › tra cứu › Đo trước–sau).
+
+### Phép chạy lại trên dữ liệu thật vẫn xanh khi một bước ghi hỏng file khác
+`2026-12` · vấp 1 · đã đo · đúng với bộ kiểm so đầu ra với bản mốc
+**Thấy:** cấy lỗi cho một bước ghi sai sổ chung, 167 lượt chạy lại vẫn xanh. **Vì:** bộ kiểm chỉ so những nơi nó biết bước ấy ghi vào; file ngoài danh sách sai thì không ai so.
+**Làm:** kê đủ nơi một bước ghi ra, cấy một lỗi vào từng nơi và đòi đỏ trước khi tin bộ kiểm (`workflow` › tra cứu › Nghiệm thu).
