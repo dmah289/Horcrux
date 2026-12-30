@@ -19,7 +19,7 @@
 
 - Không gắn tag ở đầu từng dòng.
 - Mỗi dòng khoảng 10–20 chữ.
-- **Đủ kịch bản, ngắn từng dòng:** đọc code của tính năng rồi rà ca chính · từng nhánh (loại, tập user, giá trị biên) · xen ngang (chạm
-  sớm, chơi lại, thoát, mở lại app) · khi nào không xảy ra · thứ liền kề phải giữ nguyên. Ca nào có nhánh thật trong code thì ghi một dòng
-  kèm kết quả đúng và con số; không có thì bỏ, không bịa ca cho đủ.
+- **Đủ mà gọn:** đọc code để rà đủ ca (nhánh, tập user, giá trị biên, xen ngang, khi nào không xảy ra), nhưng chỉ ghi ca QA không tự đoán
+  ra từ dòng chính, kèm con số. Thường 0–3 gạch con mỗi tính năng; ca cùng kết quả gộp một dòng; ca hiển nhiên (tắt Sound, chữ không
+  tràn, "như cũ") bỏ. Không bịa ca cho đủ.
 - Đưa cả khối trong khối code markdown: chat hiển thị đã render thì copy mất gạch đầu dòng.
