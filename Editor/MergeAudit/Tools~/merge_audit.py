@@ -10,11 +10,13 @@ Xem docs/Editor/MergeAudit.md.
   merge_audit.py replay <merge>... | --range <a>..<b> [--repo .] [--find-renames <n>]
   merge_audit.py move   <source> <target> [--range <a>..<b>] [--keep-source] [--dry-run] [--repo .]
   merge_audit.py squash [--repo .] [-m <repo>=<file>]... [--dry-run]
+  merge_audit.py regroup [--plan <file>] [--base <rev>] [--trailer <dòng>] [--allow-lost] [--dry-run] [--repo .]
 
 <merge> mặc định HEAD, phải là commit hai cha (`--repo` đặt trước hay sau lệnh con đều được). Mã thoát: 0 sạch · 1 có phát hiện · 2 dùng sai hoặc git lỗi.
 """
 import argparse
 import collections
+import itertools
 import json
 import os
 import posixpath
@@ -1158,6 +1160,193 @@ def cmd_squash(a):
     return 0
 
 
+# ---------------------------------------------------------------- regroup
+
+GROUPED = re.compile(r"^Gom \d+ commit:", re.M)
+
+
+def is_ancestor(repo, a, b):
+    return git_rc(repo, "merge-base", "--is-ancestor", a, b)[0] == 0
+
+
+def read_cuts(repo, file):
+    """Kế hoạch gom: mỗi dòng `<commit cuối nhóm> [tiêu đề]`, cũ trước mới sau; bỏ dòng trống và dòng `#`."""
+    cuts = []
+    with open(file, encoding="utf-8-sig") as f:
+        for line in f:
+            rev, _, title = line.strip().partition(" ")
+            if rev and not rev.startswith("#"):
+                cuts.append((resolve(repo, rev), title.strip()))
+    return cuts
+
+
+def deletions(repo, rng):
+    """(commit, blob, đường dẫn) của mỗi lần một file bị xoá trong rng, cũ trước; file dời chỗ không tính."""
+    rows, cur = [], None
+    for line in git(repo, "-c", "core.quotePath=false", "log", "--reverse", "--topo-order", "-M", "--diff-filter=D", "--raw",
+                    "--no-abbrev", "--format=C %H", rng).splitlines():
+        if line.startswith("C "):
+            cur = line[2:]
+        elif line.startswith(":") and not line.startswith(":160000"):
+            meta, _, path = line.partition("\t")
+            rows.append((cur, meta.split()[2], path))
+    return rows
+
+
+def commit_info(repo, rng):
+    """{sha: (ngày, tiêu đề, message, biến môi trường giữ tác giả và ngày)} của rng, đọc một lượt."""
+    res = {}
+    keys = ("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_AUTHOR_DATE", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "GIT_COMMITTER_DATE")
+    for rec in git(repo, "log", "--format=%H%x1f%as%x1f%s%x1f%an%x1f%ae%x1f%aI%x1f%cn%x1f%ce%x1f%cI%x1f%B%x1e", rng).split("\x1e"):
+        if rec.strip():
+            sha, day, subject, *who, body = rec.lstrip("\n").split("\x1f")
+            res[sha] = (day, subject, body, dict(zip(keys, who)))
+    return res
+
+
+def group_message(title, mine, info, trailer):
+    rows = []
+    for c in mine:
+        _, subject, body, _ = info[c]
+        rows.append(f"* {subject}")
+        if GROUPED.search(body):  # commit đã gom ở lần trước: mang theo danh sách của nó
+            rows += ["  " + l for l in body.splitlines() if l.lstrip().startswith("* ")]
+    return f"{title}\n\nGom {len(mine)} commit:\n\n" + "\n".join(rows) + (f"\n\n{trailer}" if trailer else "") + "\n"
+
+
+def print_draft(repo, rng, info):
+    """Kế hoạch nháp để sửa: mỗi ngày một nhóm, kèm chỗ cần cắt thêm nếu muốn giữ bản cuối của file bị xoá."""
+    gone = collections.Counter(c for c, _, _ in deletions(repo, rng))
+    # Chỉ cắt trên chuỗi cha thứ nhất: điểm cắt sau luôn chứa điểm cắt trước.
+    chain = git(repo, "rev-list", "--reverse", "--first-parent", rng).split()
+    print("# <commit cuối nhóm> <tiêu đề>. Gộp hay tách nhóm bằng cách bỏ, thêm dòng; dòng cuối phải là đỉnh nhánh.")
+    for day, run in itertools.groupby(chain, key=lambda c: info[c][0]):
+        mine = list(run)
+        print(f"# {day} · {len(mine)} commit" + (f" · {info[mine[-1]][1]}" if len(mine) == 1 else ""))
+        for c in mine:
+            if gone[c]:
+                before = (parents_of(repo, c) or ["gốc"])[0]
+                print(f"#   {c[:8]} xoá {gone[c]} file; cắt ở {before[:8]} thì bản cuối của chúng còn trong lịch sử")
+        print(mine[-1][:12] + (f" {info[mine[-1]][1]}" if len(mine) > 1 else ""))
+
+
+def tags_in(repo, old, tips):
+    """(tên, sha tag, commit nó trỏ) của mỗi tag đứng trong phần viết lại; tag ở giữa nhóm thì không biết dời đi đâu."""
+    rows = []
+    for line in git(repo, "for-each-ref", "--format=%(refname)|%(objectname)|%(*objectname)", "refs/tags").splitlines():
+        name, obj, peeled = line.split("|")
+        commit = peeled or obj
+        if commit in old:
+            if commit not in tips:
+                raise Usage(f"{name} trỏ {commit[:8]} ở giữa một nhóm; thêm điểm cắt ở đó để tag có chỗ đứng")
+            rows.append((name, obj, commit))
+    return rows
+
+
+def moved_tag(repo, obj, commit, new):
+    if obj == commit:
+        return new
+    raw = git(repo, "cat-file", "-p", obj).replace(f"object {commit}", f"object {new}", 1)
+    return git_io(repo, "mktag", data=raw)[1].strip()
+
+
+def unseen_upstream(repo, branch, up):
+    """Số commit của upstream mà nhánh chưa từng có. Commit nhánh từng có (còn trong reflog) là bản cũ của chính nó, bị một
+    lần gom chưa đẩy thay đi: gom lại lúc đó là chuyện thường, không phải mất commit của ai."""
+    seen = git(repo, "log", "-g", "--format=^%H", f"refs/heads/{branch}")
+    return int(git_io(repo, "rev-list", "--count", "--stdin", data=f"{up}\n^refs/heads/{branch}\n{seen}")[1])
+
+
+def stale_links(repo, old):
+    """(repo cha, số commit của phần viết lại mà nó từng trỏ tới); None khi repo không phải submodule."""
+    parent = git(repo, "rev-parse", "--show-superproject-working-tree").strip()
+    if not parent:
+        return None
+    path = os.path.relpath(git(repo, "rev-parse", "--show-toplevel").strip(), parent).replace(os.sep, "/")
+    return parent, len(set(link_history(parent, path, set())) & old)
+
+
+def cmd_regroup(a):
+    repo = a.repo
+    branch = git(repo, "symbolic-ref", "-q", "--short", "HEAD", ok=(0, 1)).strip()
+    if not branch:
+        raise Usage("HEAD tách rời (detached); checkout nhánh trước khi gom")
+    head, base = resolve(repo, "HEAD"), resolve(repo, a.base) if a.base else None
+    if base and not is_ancestor(repo, base, head):
+        raise Usage(f"--base {a.base} không nằm trong lịch sử của {branch}")
+    rng = f"{base}..{head}" if base else head
+    rc, up, _ = git_rc(repo, "rev-parse", "--verify", "-q", "@{upstream}")
+    up = "" if rc else up.strip()
+    unseen = unseen_upstream(repo, branch, up) if up else 0
+    if unseen:
+        raise Usage(f"upstream có {unseen} commit chưa có trên {branch}; nhận về trước, không thì lần đẩy đè sẽ xoá chúng")
+    info = commit_info(repo, rng)
+    if not info:
+        raise Usage(f"{rng} không có commit nào")
+    if not a.plan:
+        print_draft(repo, rng, info)
+        return 0
+
+    cuts, groups, prev = read_cuts(repo, a.plan), [], base
+    if not cuts or cuts[-1][0] != head:
+        raise Usage(f"dòng cuối của kế hoạch phải là đỉnh {branch} ({head[:8]})")
+    for sha, title in cuts:
+        if prev and (sha == prev or not is_ancestor(repo, prev, sha)):
+            raise Usage(f"điểm cắt {sha[:8]} không nằm sau {prev[:8]}; xếp kế hoạch từ cũ tới mới")
+        mine = git(repo, "rev-list", "--reverse", "--topo-order", f"{prev}..{sha}" if prev else sha).split()
+        if len(mine) > 1 and not title:
+            raise Usage(f"nhóm kết ở {sha[:8]} có {len(mine)} commit, cần tiêu đề")
+        groups.append((mine, title))
+        prev = sha
+    tips = [mine[-1] for mine, _ in groups]
+    tags = tags_in(repo, set(info), set(tips))
+
+    kept = {l.split()[2] for t in tips + ([base] if base else []) for l in git(repo, "ls-tree", "-r", t).splitlines()}
+    lost = [f"{path} — xoá ở {c[:8]}" for c, blob, path in deletions(repo, rng) if blob not in kept]
+    if lost:
+        print(f"bản cuối trước khi xoá của {len(lost)} file không còn ở điểm cắt nào:")
+        print_capped(lost, a.top)
+        if not a.allow_lost:
+            print("chưa đổi gì; thêm điểm cắt ở commit ngay trước lần xoá, hay --allow-lost nếu bỏ được")
+            return 1
+
+    new_of, parent = {}, base
+    for (mine, title), tip in zip(groups, tips):
+        _, subject, body, who = info[tip]
+        msg = group_message(title, mine, info, a.trailer) if len(mine) > 1 else (title + "\n" if title else body)
+        tree = git(repo, "rev-parse", f"{tip}^{{tree}}").strip()
+        parent = git_io(repo, "commit-tree", tree, *(["-p", parent] if parent else []), "-F", "-", data=msg, env=who)[1].strip()
+        new_of[tip] = parent
+        print(f"{len(mine):5} commit  {tip[:8]} → {parent[:8]}  {title or subject}")
+    if git_rc(repo, "diff", "--quiet", "--no-ext-diff", head, parent)[0]:
+        raise Usage(f"đỉnh mới {parent[:8]} khác nội dung đỉnh cũ {head[:8]}; chưa đổi nhánh")
+    print(f"{len(info)} commit → {len(groups)}, nội dung ở mọi điểm cắt giữ nguyên")
+
+    authors = {who["GIT_AUTHOR_EMAIL"] for _, _, _, who in info.values()}
+    if len(authors) > 1:
+        print(f"{len(authors)} tác giả trong phần viết lại: ai đã kéo bản cũ phải lấy lại nhánh sau lần đẩy đè")
+    for sha, name in other_tips(repo, branch):
+        mb = git_rc(repo, "merge-base", sha, head)[1].strip()
+        if sha != up and mb in info and not name.startswith("refs/tags/"):
+            print(f"{name}: còn đứng trên lịch sử cũ ({mb[:8]})")
+    links = stale_links(repo, set(info) - set(new_of.values()))
+    if links and links[1]:
+        print(f"repo cha {links[0]}: đang hay từng trỏ {links[1]} commit cũ; sau lần đẩy đè máy khác không lấy được chúng, "
+              f"commit con trỏ mới")
+    if a.dry_run:
+        return 0
+    moves = [(f"refs/heads/{branch}", parent, head)] + [(n, moved_tag(repo, obj, c, new_of[c]), obj) for n, obj, c in tags]
+    git_io(repo, "update-ref", "-m", f"merge_audit regroup: {len(info)} → {len(groups)} commit", "--stdin",
+           data="".join(f"update {name} {new} {old}\n" for name, new, old in moves))
+    print(f"{branch}: {head[:8]} → {parent[:8]}" + "".join(f", {n} dời theo" for n, _, _ in tags)
+          + f"; lấy lại bản cũ: git update-ref refs/heads/{branch} {head}")
+    if up and not is_ancestor(repo, up, parent):
+        remote, ref = git(repo, "for-each-ref", "--format=%(upstream:remotename) %(upstream:remoteref)", f"refs/heads/{branch}").split()
+        print(f"chưa đẩy. Đừng pull trước khi đẩy: git push --force-with-lease={ref}:{up} {remote} {branch}:{ref}"
+              + "".join(f" +{n}" for n, _, _ in tags))
+    return 0
+
+
 def cmd_check(a):
     """Một lệnh soát trọn sau merge: chạy `lines` rồi `assets` trên cùng merge commit."""
     rc_lines = cmd_lines(a)
@@ -1234,7 +1423,15 @@ def build_parser():
     q.add_argument("--dry-run", action="store_true", help="in phần giữ, phần gộp của từng repo, không đổi gì")
     q.set_defaults(run=cmd_squash)
 
-    for sp in (p, c, l, s, f, r, m, q):
+    g = sub.add_parser("regroup", help="gom lịch sử của nhánh, kể cả phần đã push, thành ít commit theo điểm cắt chọn sẵn")
+    g.add_argument("--plan", help="file kế hoạch, mỗi dòng `<commit cuối nhóm> [tiêu đề]`; bỏ trống thì in kế hoạch nháp theo ngày")
+    g.add_argument("--base", help="giữ nguyên lịch sử tới commit này, chỉ gom phần sau")
+    g.add_argument("--trailer", help="dòng cuối thêm vào message của nhóm gom, như Co-Authored-By")
+    g.add_argument("--allow-lost", action="store_true", help="vẫn gom khi bản cuối của file đã xoá không còn ở điểm cắt nào")
+    g.add_argument("--dry-run", action="store_true", help="dựng và kiểm lịch sử mới, không dời nhánh, tag")
+    g.set_defaults(run=cmd_regroup)
+
+    for sp in (p, c, l, s, f, r, m, q, g):
         sp.add_argument("--repo", default=None)
         sp.add_argument("--top", type=int, default=None, help="số dòng tối đa mỗi mục")
     return ap

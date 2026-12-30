@@ -11,7 +11,7 @@
 - **Git báo `index.lock` tồn tại** (Windows, thường do lệnh git nền bị ngắt): `partial_commit.py lock` kiểm khoá còn chủ hay mồ côi kèm lệnh dời cho cả submodule; không tự xoá khoá, dời xong báo developer. Lệnh `commit` đã báo *ĐÃ THÀNH* thì không commit lại.
 - **Đưa file ra khỏi git, giữ trên đĩa:** `partial_commit.py commit --untrack` (`git rm --cached` rồi commit theo pathspec làm file vào lại). Trước `git rm`, soát `git status --short` các đường dẫn sẽ xoá để không mất sửa dở `M` ngoài lịch sử.
 - **Dời thư mục trên Windows báo `Permission denied` dù không file nào mở:** Windows khoá thư mục đang là cwd của tiến trình khác; tự `cd` ra ngoài và nhờ các phiên chung dự án về gốc trước khi `git mv`.
-- **Gộp commit khi việc xong:** chỉ gộp commit của chính việc đó, chưa push, liền nhau, không xen commit phiên khác, và giữ mọi commit submodule đã được nhánh/worktree/commit đã push của dự án trỏ tới. Gộp submodule trước rồi dự án trỏ tới commit gộp đó bằng `merge_audit.py squash` (`docs/Editor/MergeAudit.md`, chạy `--dry-run` trước và nêu phần giữ, phần gộp).
+- **Gộp commit khi việc xong:** chỉ gộp commit của chính việc đó, chưa push, liền nhau, không xen commit phiên khác, và giữ mọi commit submodule đã được nhánh/worktree/commit đã push của dự án trỏ tới. Gộp submodule trước rồi dự án trỏ tới commit gộp đó bằng `merge_audit.py squash` (`docs/Editor/MergeAudit.md`, chạy `--dry-run` trước và nêu phần giữ, phần gộp). Gom cả lịch sử đã push (`regroup`, cùng tài liệu) chỉ khi developer bảo và nhánh không ai khác dùng; developer chạy lệnh đẩy đè.
 
 ## File nhiễu, worktree
 

@@ -1,0 +1,14 @@
+[
+ {"name": "mất bản cuối mà vẫn gom", "file": "merge_audit.py", "old": "        if not a.allow_lost:\n", "new": "        if False:\n"},
+ {"name": "chỉ xét đường dẫn, không xét bản cuối", "file": "merge_audit.py", "old": "kept = {l.split()[2] for t in tips", "new": "kept = {blob for _, blob, p in deletions(repo, rng) for t in tips if entry(repo, t, p)} | {l.split()[2] for t in tips"},
+ {"name": "file dời bị coi là xoá", "file": "merge_audit.py", "old": "\"--topo-order\", \"-M\", \"--diff-filter=D\"", "new": "\"--topo-order\", \"--no-renames\", \"--diff-filter=D\""},
+ {"name": "không xét commit remote chưa nhận", "file": "merge_audit.py", "old": "    if unseen:\n", "new": "    if False:\n"},
+ {"name": "coi bản cũ của mình là commit người khác", "file": "merge_audit.py", "old": "data=f\"{up}\\n^refs/heads/{branch}\\n{seen}\")", "new": "data=f\"{up}\\n^refs/heads/{branch}\\n\")"},
+ {"name": "kế hoạch không cần tới đỉnh", "file": "merge_audit.py", "old": "    if not cuts or cuts[-1][0] != head:\n", "new": "    if not cuts:\n"},
+ {"name": "không soát thứ tự điểm cắt", "file": "merge_audit.py", "old": "        if prev and (sha == prev or not is_ancestor(repo, prev, sha)):\n", "new": "        if False:\n"},
+ {"name": "tag giữa nhóm bị bỏ qua", "file": "merge_audit.py", "old": "            if commit not in tips:\n                raise Usage(f\"{name} trỏ", "new": "            if commit not in tips:\n                continue\n                raise Usage(f\"{name} trỏ"},
+ {"name": "mất tác giả, ngày của commit cũ", "file": "merge_audit.py", "old": "data=msg, env=who)[1].strip()\n        new_of", "new": "data=msg)[1].strip()\n        new_of"},
+ {"name": "--base bị bỏ qua khi nối", "file": "merge_audit.py", "old": "    new_of, parent = {}, base\n", "new": "    new_of, parent = {}, None\n"},
+ {"name": "khoá lần đẩy theo đỉnh mới", "file": "merge_audit.py", "old": "--force-with-lease={ref}:{up} {remote}", "new": "--force-with-lease={ref}:{parent} {remote}"},
+ {"name": "không báo commit cũ repo cha trỏ tới", "file": "merge_audit.py", "old": "    if links and links[1]:\n", "new": "    if False:\n"}
+]
