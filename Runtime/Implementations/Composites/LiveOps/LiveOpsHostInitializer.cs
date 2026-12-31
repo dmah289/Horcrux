@@ -1,11 +1,14 @@
 using Sisus.Init;
 using Horcrux.Runtime.Abstractions.Time;
+using UnityEngine;
 
 namespace Horcrux.Runtime.Implementations.LiveOps
 {
 	/// <summary>
 	/// Initializer for the <see cref="LiveOpsHost"/> component.
 	/// </summary>
+	// InitArgs ghi lại executionOrder theo từng dự án chủ, trừ lớp có attribute này; số phải trùng executionOrder trong .meta.
+	[DefaultExecutionOrder(-20368)]
 	internal sealed class LiveOpsHostInitializer : Initializer<LiveOpsHost, ITimeService>
 	{
 		#if UNITY_EDITOR

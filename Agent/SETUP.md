@@ -172,4 +172,5 @@ Máy mới chỉ nhận thứ git mang. Trước khi rời máy cũ:
 4. **Commit, gộp, push** theo thứ tự submodule sâu nhất trước, dự án sau (`workflow` › tra cứu › Git).
 
 Ở máy mới: `git clone --recursive`, checkout nhánh trong từng submodule · cài theo ghi chú bàn giao ·
-`machine_move.py unpack --from <thư mục>` · chạy bước 3 và 4 ở trên (`install` dựng lại `.claude/` và `.agents/`).
+`machine_move.py unpack --from <thư mục>` · chạy bước 3 và 4 ở trên (`install` dựng lại `.claude/` và `.agents/`) · trên
+Windows, dựng môi trường Python xong thì `memory_audit.py scan` phải ra 0 chỗ (`docs/Editor/MemoryAudit.md`).

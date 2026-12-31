@@ -19,6 +19,7 @@ không theo ngôn ngữ hay miền của việc: công cụ trả lời có th�
 | file nào còn ai đọc, chữ của hệ đã bỏ còn sót ở đâu, điều nào viết ở hai nơi | `RepoAudit.md` |
 | trang `.html` còn khớp bản `.md` không, mục lục có trỏ hụt không | `RepoAudit.md` (`pages`) |
 | chuyển dự án sang máy khác, kể cả thứ git không mang | `MachineMove.md` |
+| máy cạn RAM mà cộng mọi tiến trình vẫn thiếu; lệnh này có làm Windows rò bộ nhớ nhân không; môi trường Python vừa dựng có dính nguồn rò đã biết không | `MemoryAudit.md` |
 | asset này đang được dùng ở đâu, xoá có an toàn không | `UsageFinder.md`, `AssetReferenceIndex.md` |
 | xoá GameObject, component này có để null reference trong scene, prefab không | `SceneReferenceFinder.md` |
 | `AssetReference` đã gán còn trỏ một entry Addressables không | `AddressableReferenceAudit.md` |
